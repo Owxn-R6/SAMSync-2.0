@@ -84,14 +84,14 @@ public sealed class AppLoginGrantsTests
             ("shared.document_section_blocks", "SIUD"), ("shared.document_templates", "SIUD"), ("shared.document_snapshots", "S"),
             ("shared.page_overrides", "SIUD"), ("shared.custom_pages", "SIUD"), ("shared.api_clients", "SIUD"),
             ("shared.impersonation_handoffs", "I"), ("shared.password_links", "SIUD"), ("shared.app_settings", "SIU"), ("shared.audit_log", "SI"), ("shared.cases", "S"),
-            ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "S"), ("shared.products", "S"),
+            ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "SIU"), ("shared.products", "S"),
             ("platform.connection_secrets", "SIUD"), ("platform.servicenow_code_mappings", "SIUD"), ("platform.servicenow_auto_raise", "SIU"),
             ("platform.dataset_poll_runs", "SIU"), ("platform.dataset_poll_run_items", "SIU"), ("platform.bulk_import_batches", "SIU"),
             ("platform.outbound_sync_jobs", "SIU"), ("platform.outbox_events", "SI"), ("platform.app_events", "I"),
             ("platform.automation_rules", "S"), ("platform.automation_job_runs", "S"), ("platform.sync_watermarks", "S"),
             ("platform.connector_test_logs", "S"), ("platform.generated_files", "S"),
-            ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "S"), ("samsync.lookup_catalog", "S"),
-            ("samsync.consultancy_tasks", "S"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"),
+            ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "SIU"), ("samsync.lookup_catalog", "SIU"),
+            ("samsync.consultancy_tasks", "SIU"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"),
             ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
         ],
@@ -168,7 +168,7 @@ public sealed class AppLoginGrantsTests
             await using (var db = new NpgsqlConnection(live))
             {
                 await db.OpenAsync();
-                foreach (var (login, obj) in new[] { ("app_samsync_api", "shared.document_templates"), ("app_admin_api", "samsync.lookup_catalog") })
+                foreach (var (login, obj) in new[] { ("app_samsync_api", "shared.document_templates"), ("app_admin_api", "shared.products") })
                     Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('{login}', '{obj}', 'INSERT')"))![0]!, $"live: {login} may write {obj}");
             }
             Assert.Empty(missing);
