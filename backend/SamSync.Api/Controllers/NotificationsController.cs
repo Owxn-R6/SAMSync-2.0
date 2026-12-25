@@ -243,7 +243,8 @@ public sealed class NotificationsController(
             catch (Exception ex)
             {
                 await WriteAuditAsync("AdminNotificationDispatchFailed", ex.Message);
-                return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+                // The reason is in the audit log; the page gets a fixed message, so engine internals stay on the server
+                return StatusCode(StatusCodes.Status502BadGateway, new { error = "The notification engine couldn't send it. The audit log has the reason." });
             }
             await WriteAuditAsync("AdminNotificationSent", null);
             return Content(json ?? "{}", "application/json");
