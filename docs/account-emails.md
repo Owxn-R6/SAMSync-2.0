@@ -12,9 +12,9 @@ ORBIT has no forgot-password form of its own: with Sync sign-in, its page points
 
 ## How it's sent
 
-- **Channel.** The email connection in the admin console (Connections, type SMTP), through the notification engine, the same as the rule builder's "Send an email". The engine's `POST /api/account-email` sends one email at once and saves nothing, because the link must exist only in the email. If no connection is switched on there, the engine falls back to its old `SMTP_*` settings, as it does for every email.
+- **Channel.** The email connection in the admin console (Connections, type SMTP), through the notification engine, the same as the rule builder's "Send an email". The engine's `POST /api/account-email` sends one email at once and saves nothing, because the link must exist only in the email. If no connection is switched on there, nothing is sent: the old `SMTP_*` settings are no longer read (issue #28). The engine sends with MailKit and keeps one connection to the server open between emails.
 - **Sender.** The connection's "from" address. The owner of the admin console's connections owns it. Don't switch a production sender on before the organisation has approved it.
-- **Failures.** The engine tries a busy email server three times (a few seconds apart). Nothing is queued for later, because the link isn't stored. Every send is in the audit log (`PasswordLinkEmailed` or `PasswordLinkEmailFailed`, with the reason). An Admin who sends a link sees at once whether it went; if it didn't, the page shows the link to copy and give to the person. When a forgot-password email can't go, the Admins get an in-app notification (without the link).
+- **Failures.** The engine tries a busy email server three times (a few seconds apart). Nothing is queued for later, because the link isn't stored. Every send is in the audit log (`PasswordLinkEmailed` or `PasswordLinkEmailFailed`, with the reason). An Admin who sends a link sees at once whether it went; if it didn't, the page shows the link to copy and give to the person. When a forgot-password email can't go, the Admins get an in-app notification (without the link), written to the outbox with the rest of the request and delivered by the engine.
 - **Environments.** Wherever the notification engine has an email connection. Today that's nowhere until an Admin adds one.
 
 ## Security

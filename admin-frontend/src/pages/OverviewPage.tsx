@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { NotificationDeliveryCard } from '../components/NotificationDeliveryCard';
 import { useReconnectCount } from '../api/connection';
 import { auditTarget } from '../utils/auditTarget';
 import { appLabel } from '../utils/appLabel';
@@ -132,6 +133,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
           <div className="kpi-sub">Links to other systems, switched on</div>
         </Link>
       </div>
+
+      <NotificationDeliveryCard />
 
       <div className="card">
         <div className="card-header">

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
 
 namespace SamSyncOrbit.Auth;
 
@@ -115,20 +116,17 @@ public static class AccountLinks
         var result = await SendLinkAsync(services, db, user, Reset, user.Id, sourceApp, ct);
         if (result.Sent) return;
 
-        // The person is waiting for an email that isn't coming: tell the Admins, without the link
-        foreach (var adminId in await db.Users.AsNoTracking()
-                     .Where(u => u.AppRole == Roles.Admin && u.IsActive && u.ArchivedAt == null).Select(u => u.Id).ToListAsync(ct))
+        // The person is waiting for an email that isn't coming: tell the Admins, without the link. In-app only, through the
+        // outbox (issue #28); the engine was just asked about email, so it is awake to pick this up
+        db.OutboxEvents.Add(PostgresOutboxMessageBus.NewEvent(sourceApp, "PasswordResetRequested", new
         {
-            db.Notifications.Add(new PlatformNotification
-            {
-                Id = Guid.NewGuid(), RecipientUserId = adminId, SourceApp = sourceApp == "admin" ? "platform" : sourceApp,
-                EventType = "PasswordResetRequested", DedupeKey = $"pw-reset:{user.Id}:{adminId}:{now.ToUnixTimeSeconds()}",
-                Title = $"Password reset requested: {user.FullName}",
-                Message = $"{user.Email} asked to reset their password, but the reset email couldn't be sent: {result.Detail} " +
-                          "Send them a reset link from Users in the admin console.",
-                DeepLinkUrl = "/users", IsRead = false, DeliveryLogsJson = "[]", CreatedAt = now,
-            });
-        }
+            recipientRoles = new[] { Roles.Admin },
+            inAppOnly = true,
+            title = $"Password reset requested: {user.FullName}",
+            message = $"{user.Email} asked to reset their password, but the reset email couldn't be sent: {result.Detail} " +
+                      "Send them a reset link from Users in the admin console.",
+            deepLinkUrl = "/users",
+        }));
         await db.SaveChangesAsync(ct);
     }
 

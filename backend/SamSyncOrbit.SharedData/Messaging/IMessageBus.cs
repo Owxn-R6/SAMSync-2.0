@@ -28,18 +28,22 @@ public sealed class PostgresOutboxMessageBus(PlatformDbContext db) : IMessageBus
         string? correlationId = null,
         CancellationToken ct = default)
     {
-        var evt = new PlatformOutboxEvent
-        {
-            Id = Guid.NewGuid(),
-            SourceApp = sourceApp,
-            EventType = eventType,
-            CorrelationId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId,
-            PayloadJson = JsonSerializer.Serialize(payload, JsonOptions),
-            Status = "Pending",
-            CreatedAt = DateTimeOffset.UtcNow
-        };
-
-        db.OutboxEvents.Add(evt);
+        db.OutboxEvents.Add(NewEvent(sourceApp, eventType, payload, correlationId));
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// An event for the caller to add to its own unit of work, so it is saved in the same transaction as the change it is
+    /// about (issue #28). Nothing reaches anyone until that transaction commits and the notification engine picks it up.
+    /// </summary>
+    public static PlatformOutboxEvent NewEvent(string sourceApp, string eventType, object payload, string? correlationId = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        SourceApp = sourceApp,
+        EventType = eventType,
+        CorrelationId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId,
+        PayloadJson = JsonSerializer.Serialize(payload, JsonOptions),
+        Status = "Pending",
+        CreatedAt = DateTimeOffset.UtcNow
+    };
 }

@@ -12,4 +12,8 @@
     <ProjectReference Include="..\SamSyncOrbit.Connectors\SamSyncOrbit.Connectors.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.2.0" />
+  </ItemGroup>
+
 </Project>

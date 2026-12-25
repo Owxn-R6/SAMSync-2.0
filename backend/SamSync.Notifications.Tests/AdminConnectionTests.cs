@@ -10,12 +10,12 @@ using Xunit;
 
 namespace SamSync.Notifications.Tests;
 
-/// <summary>Email and webhook come from the Admin console's connections; the old variables only while there is none.</summary>
+/// <summary>Email comes only from the Admin console's connection (issue #28); the webhook also from its old variable while there is none.</summary>
 public sealed class AdminConnectionTests
 {
     private static readonly IConfiguration Env = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
-        ["SMTP_HOST"] = "old.example.test",
+        ["SMTP_HOST"] = "old.example.test", // no longer read
         ["NOTIFICATION_WEBHOOK_URL"] = "https://old.example.test/hook",
     }).Build();
 
@@ -43,16 +43,18 @@ public sealed class AdminConnectionTests
     }
 
     private static SmtpNotificationChannel Smtp(ServiceProvider p)
-        => new(Env, NullLogger<SmtpNotificationChannel>.Instance, p.GetRequiredService<IServiceScopeFactory>());
+        => new(NullLogger<SmtpNotificationChannel>.Instance, p.GetRequiredService<IServiceScopeFactory>());
 
     private static WebhookNotificationChannel Webhook(ServiceProvider p)
         => new(null!, Env, NullLogger<WebhookNotificationChannel>.Instance, p.GetRequiredService<IServiceScopeFactory>());
 
     [Fact]
-    public async Task WithNoConnection_TheOldVariablesStillWork()
+    public async Task WithNoConnection_EmailIsOff_AndOnlyTheWebhookVariableStillWorks()
     {
         using var p = Provider();
-        Assert.Equal("old.example.test", (await Smtp(p).SettingsAsync())!.Host);
+        Assert.Null(await Smtp(p).SettingsAsync());
+        Assert.False(await Smtp(p).IsConfiguredAsync());
+        Assert.False(await new SmtpNotificationChannel(NullLogger<SmtpNotificationChannel>.Instance).IsConfiguredAsync());
         Assert.True(await Webhook(p).IsConfiguredAsync());
     }
 

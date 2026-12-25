@@ -130,6 +130,8 @@ public sealed class OutboxNotificationWorker(
                 var message = ReadString(root, "message") ?? payload.ToJsonString();
                 var deepLinkUrl = ReadString(root, "deepLinkUrl");
                 var explicitChannels = ReadStringSet(root, "channels");
+                // Set by writers whose text comes from someone signed out (an access request), so it never leaves the app
+                var inAppOnly = TryGetPropertyCaseInsensitive(root, "inAppOnly", out var inAppOnlyEl) && inAppOnlyEl.ValueKind == JsonValueKind.True;
 
                 var recipients = ResolveRecipients(root, activeUsers, usersById);
                 var stillFailing = new List<string>();
@@ -182,7 +184,7 @@ public sealed class OutboxNotificationWorker(
 
                     var dispatchCtx = new NotificationDispatchContext(notification, recipient, prefs, explicitChannels,
                         ReadString(root, "emailText"), ReadString(root, "emailHtml"));
-                    foreach (var channel in _channels)
+                    foreach (var channel in inAppOnly ? Array.Empty<INotificationChannel>() : _channels)
                     {
                         if (!await channel.IsConfiguredAsync(ct) && !(explicitChannels is not null && explicitChannels.Contains(channel.ChannelName)))
                         {
@@ -208,7 +210,8 @@ public sealed class OutboxNotificationWorker(
                             }
                         }
 
-                        var target = $"{channel.ChannelName} to {recipient.Email}";
+                        // The user's id, not their address: this text is shown in the admin console and kept on the event
+                        var target = $"{channel.ChannelName} to user {recipientKey}";
                         if (log.Status == "Retrying")
                         {
                             stillFailing.Add($"{target}: {log.Detail}");
@@ -222,6 +225,7 @@ public sealed class OutboxNotificationWorker(
                         else
                         {
                             failures.Remove(target);
+                            failures.Remove($"{channel.ChannelName} to {recipient.Email}"); // the key before this change
                         }
 
                         done[channel.ChannelName] = log.Status;
@@ -298,7 +302,7 @@ public sealed class OutboxNotificationWorker(
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 evt.RetryCount++;
-                evt.LastError = ex.Message;
+                evt.LastError = Truncate(ex.Message, 2000);
                 evt.Status = evt.RetryCount >= MaxAttempts ? "DeadLetter" : "Pending";
                 state["nextAttemptAt"] = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount)).ToString("O");
                 logger.LogWarning(ex, "Failed to process outbox event {EventId} (attempt {RetryCount})", evt.Id, evt.RetryCount);

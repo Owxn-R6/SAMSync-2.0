@@ -12,6 +12,8 @@ using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
+using SamSync.Api.Services;
 
 namespace SamSync.Api.Controllers;
 
@@ -563,29 +565,16 @@ public sealed class AuthController(
         };
         db.AccessRequests.Add(entity);
 
-        var adminIds = await db.Users.AsNoTracking()
-            .Where(u => u.AppRole == Roles.Admin && u.IsActive && u.ArchivedAt == null)
-            .Select(u => u.Id)
-            .ToListAsync(ct);
-
-        foreach (var adminId in adminIds)
+        // Issue #28: through the outbox, in the same save as the request. In-app only: anyone can submit this form
+        db.OutboxEvents.Add(PostgresOutboxMessageBus.NewEvent("samsync", "AccessRequestSubmitted", new
         {
-            db.Notifications.Add(new PlatformNotification
-            {
-                Id = Guid.NewGuid(),
-                RecipientUserId = adminId,
-                SourceApp = "samsync",
-                EventType = "AccessRequestSubmitted",
-                DedupeKey = $"access-req:{entity.Id}:{adminId}",
-                Title = $"Access request: {entity.FullName}",
-                Message = $"{entity.Email} requested {entity.RequestedRole} access" +
-                          (string.IsNullOrWhiteSpace(entity.TeamName) ? "." : $" ({entity.TeamName})."),
-                DeepLinkUrl = "/users",
-                IsRead = false,
-                DeliveryLogsJson = "[]",
-                CreatedAt = now,
-            });
-        }
+            recipientRoles = new[] { Roles.Admin },
+            inAppOnly = true,
+            title = $"Access request: {entity.FullName}",
+            message = $"{entity.Email} requested {entity.RequestedRole} access" +
+                      (string.IsNullOrWhiteSpace(entity.TeamName) ? "." : $" ({entity.TeamName})."),
+            deepLinkUrl = "/users",
+        }, entity.Id.ToString("N")));
 
         db.AuditLogs.Add(new SharedAuditLog
         {
@@ -601,6 +590,7 @@ public sealed class AuthController(
         });
 
         await db.SaveChangesAsync(ct);
+        services.GetService<NotifyEngineClient>()?.TriggerOutboxProcessFireAndForget();
 
         return Accepted(new { message = AccessRequestReceived });
     }

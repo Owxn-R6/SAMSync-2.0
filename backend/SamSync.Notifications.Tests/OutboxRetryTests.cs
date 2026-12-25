@@ -1,5 +1,7 @@
 using System.Net;
-using System.Net.Mail;
+using MailKit;
+using MailKit.Net.Smtp;
+using MailKit.Security;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -166,7 +168,8 @@ public sealed class OutboxRetryTests
         var evt = Event(provider, id);
         Assert.Equal("Pending", evt.Status);
         Assert.Equal(1, evt.RetryCount);
-        Assert.Contains("bob@example.test", evt.LastError);
+        Assert.Contains($"webhook to user {BobId:N}", evt.LastError);
+        Assert.DoesNotContain("@", evt.LastError); // shown to Admins: the user's id, never their address
         Assert.True(OutboxNotificationWorker.NextAttemptAt(evt) > DateTimeOffset.UtcNow);
 
         // In-app notifications are stored once, straight away, with the webhook marked as being retried
@@ -214,7 +217,7 @@ public sealed class OutboxRetryTests
         Assert.Equal(0, await worker.ProcessPendingBatchAsync(CancellationToken.None));
         var evt = Event(provider, id);
         Assert.Equal("DeadLetter", evt.Status);
-        Assert.Contains("bob@example.test: HTTP 400", evt.LastError);
+        Assert.Contains($"user {BobId:N}: HTTP 400", evt.LastError);
 
         Requeue(provider, id);
         channel.Answer = null;
@@ -324,12 +327,35 @@ public sealed class OutboxRetryTests
     [Fact]
     public void Smtp_and_network_failures_worth_retrying()
     {
-        Assert.True(DeliveryFailures.IsTransient(new SmtpException(SmtpStatusCode.MailboxBusy)));
-        Assert.True(DeliveryFailures.IsTransient(new SmtpException(SmtpStatusCode.ServiceNotAvailable)));
+        Assert.True(DeliveryFailures.IsTransient(new SmtpCommandException(SmtpErrorCode.MessageNotAccepted, SmtpStatusCode.MailboxBusy, "busy")));
+        Assert.True(DeliveryFailures.IsTransient(new SmtpCommandException(SmtpErrorCode.UnexpectedStatusCode, SmtpStatusCode.ServiceNotAvailable, "later")));
+        Assert.True(DeliveryFailures.IsTransient(new SmtpProtocolException("dropped")));
+        Assert.True(DeliveryFailures.IsTransient(new ServiceNotConnectedException()));
+        Assert.True(DeliveryFailures.IsTransient(new IOException("reset")));
         Assert.True(DeliveryFailures.IsTransient(new HttpRequestException("connection refused")));
         Assert.True(DeliveryFailures.IsTransient(new TaskCanceledException("timeout")));
-        Assert.False(DeliveryFailures.IsTransient(new SmtpFailedRecipientException(SmtpStatusCode.MailboxUnavailable, "nobody@example.test")));
+        Assert.False(DeliveryFailures.IsTransient(new SmtpCommandException(SmtpErrorCode.RecipientNotAccepted, SmtpStatusCode.MailboxUnavailable, "nobody@example.test unknown")));
+        Assert.False(DeliveryFailures.IsTransient(new AuthenticationException("bad password")));
         Assert.False(DeliveryFailures.IsTransient(new InvalidOperationException("bad config")));
+    }
+
+    /// <summary>Issue #28: an event marked in-app only (an access request anyone can submit) never reaches email or chat.</summary>
+    [Fact]
+    public async Task An_in_app_only_event_skips_every_other_channel()
+    {
+        var (provider, worker, channel, id) = Build();
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var evt = db.OutboxEvents.Single(e => e.Id == id);
+            evt.PayloadJson = evt.PayloadJson.Replace("{", "{\"inAppOnly\":true,");
+            db.SaveChanges();
+        }
+
+        Assert.Equal(1, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+        Assert.Empty(channel.SentTo);
+        using var check = provider.CreateScope();
+        Assert.Equal(2, await check.ServiceProvider.GetRequiredService<PlatformDbContext>().Notifications.CountAsync());
     }
 
     private sealed class StubHandler(HttpStatusCode status) : HttpMessageHandler
