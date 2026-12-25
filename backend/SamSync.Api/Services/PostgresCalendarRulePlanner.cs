@@ -28,6 +28,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
             .GroupBy(r => r.AccountId)
             .ToDictionary(g => g.Key, g => g.ToList());
         var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        var agreed = await db.AccountPlans.AsNoTracking().Where(p => p.QbrCadenceMonths != null).ToDictionaryAsync(p => p.AccountId, p => p.QbrCadenceMonths, ct);
 
         var settings = await db.CalendarRuleAccountSettings.AsNoTracking().ToListAsync(ct);
         var events = await db.CalendarEvents.AsNoTracking()
@@ -50,7 +51,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                 renewalsByAcc.TryGetValue(acc.Id, out var accRenewals);
                 ruleEvents.TryGetValue(acc.Id, out var accEvents);
 
-                var plan = PlanFor(rule, setting, prof, accRenewals ?? [], services, today);
+                var plan = PlanFor(rule, setting, prof, accRenewals ?? [], services, agreed.GetValueOrDefault(acc.Id), today);
                 var (anchor, kind) = (plan.Anchor, plan.Kind);
 
                 DateOnly? nextScheduled = accEvents?
@@ -67,7 +68,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                         plan.OffsetDays,
                         setting?.StaggerOffsetDays ?? 0,
                         plan.CadenceType,
-                        rule.CustomIntervalDays,
+                        plan.Interval,
                         today,
                         today.AddMonths(rule.HorizonMonths));
                     nextScheduled = preview.Count > 0 ? preview[0].Date : null;
@@ -99,19 +100,21 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
         return result;
     }
 
-    private readonly record struct Plan(DateOnly? Anchor, string? Kind, int OffsetDays, string CadenceType, bool NoReviews = false);
+    private readonly record struct Plan(DateOnly? Anchor, string? Kind, int OffsetDays, string CadenceType, int? Interval, bool NoReviews = false);
 
-    /// <summary>Where one customer's dates are counted from, and how often: from the service they bought when it's a review and we know it, otherwise as the rule says.</summary>
+    /// <summary>Where one customer's dates are counted from, and how often: for a review, how often was agreed in their account plan, or the service they bought says. Otherwise as the rule says.</summary>
     private static Plan PlanFor(SamCalendarScheduleRule rule, SamCalendarRuleAccountSetting? setting, SamAccountProfile? profile,
-        List<SharedAccountRenewal> renewals, IReadOnlyDictionary<Guid, SamService> services, DateOnly today)
+        List<SharedAccountRenewal> renewals, IReadOnlyDictionary<Guid, SamService> services, int? agreed, DateOnly today)
     {
         var (anchor, kind) = CalendarScheduleCalculator.ResolveAnchorDate(rule.AnchorSource, setting?.CustomAnchorDate, profile?.NextRenewalDate,
             renewals.Select(r => (r.EndDate, r.IsExpired)).ToList(), today);
-        if (rule.EventType != "QBR" || CalendarScheduleCalculator.ReviewsFrom(renewals, services, today) is not { } bought)
-            return new Plan(anchor, kind, rule.OffsetDays, rule.CadenceType);
-        if (bought.Last is not DateOnly last) return new Plan(null, "Service", 0, bought.CadenceType, NoReviews: true);
-        // A date somebody pinned for this customer still wins; only how often comes from the service
-        return kind == "CustomAnchor" ? new Plan(anchor, kind, rule.OffsetDays, bought.CadenceType) : new Plan(last, "Service", 0, bought.CadenceType);
+        if (rule.EventType != "QBR") return new Plan(anchor, kind, rule.OffsetDays, rule.CadenceType, rule.CustomIntervalDays);
+        const string months = CalendarScheduleCalculator.EveryMonths;
+        if (CalendarScheduleCalculator.ReviewsFrom(renewals, services, today, agreed) is not { } bought)
+            return agreed is null ? new Plan(anchor, kind, rule.OffsetDays, rule.CadenceType, rule.CustomIntervalDays) : new Plan(anchor, kind, rule.OffsetDays, months, agreed);
+        if (bought.Last is not DateOnly last) return new Plan(null, "Service", 0, months, 12, NoReviews: true);
+        // A date somebody pinned for this customer still wins; only how often comes from the plan or service
+        return kind == "CustomAnchor" ? new Plan(anchor, kind, rule.OffsetDays, months, bought.Months) : new Plan(last, "Service", 0, months, bought.Months);
     }
 
     /// <param name="automatic">The hourly run: it leaves alone any meeting somebody has changed by hand.</param>
@@ -137,6 +140,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
             .GroupBy(r => r.AccountId)
             .ToDictionary(g => g.Key, g => g.ToList());
         var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        var agreed = await db.AccountPlans.AsNoTracking().Where(p => p.QbrCadenceMonths != null).ToDictionaryAsync(p => p.AccountId, p => p.QbrCadenceMonths, ct);
 
         var settings = await db.CalendarRuleAccountSettings.AsNoTracking()
             .Where(s => s.RuleId == ruleId)
@@ -183,7 +187,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
             profiles.TryGetValue(acc.Id, out var prof);
             renewalsByAcc.TryGetValue(acc.Id, out var accRenewals);
 
-            var plan = PlanFor(rule, setting, prof, accRenewals ?? [], services, today);
+            var plan = PlanFor(rule, setting, prof, accRenewals ?? [], services, agreed.GetValueOrDefault(acc.Id), today);
 
             // Planned meetings from today on are the rule's to move. Ones already past, deleted, or (hourly) changed by hand are not: only the rule leaves both times the same
             var open = accEvents.Where(e => e.Status == "Planned" && e.ArchivedAt is null && e.ScheduledDate >= today
@@ -206,13 +210,13 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                 plan.OffsetDays,
                 setting?.StaggerOffsetDays ?? 0,
                 plan.CadenceType,
-                rule.CustomIntervalDays,
+                plan.Interval,
                 windowStart,
                 windowEnd);
 
             foreach (var (occIndex, date) in occurrences)
             {
-                if (CalendarScheduleCalculator.IsAlreadyThere(date, kept, plan.CadenceType, rule.CustomIntervalDays)) continue;
+                if (CalendarScheduleCalculator.IsAlreadyThere(date, kept, plan.CadenceType, plan.Interval)) continue;
                 // KEEP IN STEP: InMemoryCalendarService. Counting back never invents a missed meeting
                 if (occIndex < 0 && date < today) continue;
 

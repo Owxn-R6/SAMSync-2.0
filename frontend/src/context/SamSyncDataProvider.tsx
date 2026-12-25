@@ -398,6 +398,12 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
+  // Issue #180: archived on the server (CJT may: archiving is retiring); an optional reason goes to the audit log
+  const removeContact = async (contactId: string, reason: string) => {
+    await postWithFallback<{ reason: string }, { archived: boolean }>(`/contacts/${encodeURIComponent(contactId)}/archive`, role, { reason: reason.trim() }, () => ({ archived: true }));
+    setData((prev) => ({ ...prev, contacts: prev.contacts.filter((c) => c.id !== contactId) }));
+  };
+
   const upsertContact = async (contact: AccountContact): Promise<AccountContact> => {
     const exists = data.contacts.some((c) => c.id === contact.id);
     const res = exists
@@ -853,6 +859,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setAccountRetired,
         deleteAccount,
         upsertContact,
+        removeContact,
         addAccountProduct,
         upsertRenewal,
         addProject,

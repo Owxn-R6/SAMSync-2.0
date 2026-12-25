@@ -103,6 +103,7 @@ public sealed class OrbitDbContext(DbContextOptions<OrbitDbContext> options) : D
             e.ToTable("account_metrics_daily", "orbit");
             e.HasKey(x => x.Id);
             e.Property(x => x.BreakdownJson).HasColumnType("jsonb");
+            e.Property(x => x.HealthJson).HasColumnType("jsonb");
         });
     }
 }

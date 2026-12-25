@@ -39,6 +39,7 @@ public sealed partial class PostgresSamSyncRepository
             BookedDate = p.BookedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
             DueDate = p.DueOn?.ToString("yyyy-MM-dd") ?? string.Empty,
             WaitingOn = p.WaitingOn,
+            CompletedAt = p.CompletedAt is { } done ? NoteTime(done) : string.Empty,
             Description = p.Description ?? string.Empty
         }).ToList();
     }

@@ -22,14 +22,14 @@ public sealed partial class PostgresSamSyncRepository
             .ToDictionaryAsync(p => p.AccountId, ct);
 
         var lookupIds = profiles.Values
-            .SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId, p.SamSupportLookupId, p.IntelAnalystLookupId, p.L3EscalationLookupId, p.ItxmSpecialistLookupId })
+            .SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId, p.SamSupportLookupId, p.IntelAnalystLookupId, p.L3EscalationLookupId })
             .OfType<Guid>().Distinct().ToList();
         var lookups = await refDb.LookupCatalog.AsNoTracking()
             .Where(l => lookupIds.Contains(l.Id))
             .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
 
         var userIds = profiles.Values
-            .SelectMany(p => new[] { p.SamSupportUserId, p.IntelAnalystUserId, p.L3EscalationUserId, p.ItxmSpecialistUserId, p.CjtContactUserId })
+            .SelectMany(p => new[] { p.SamSupportUserId, p.IntelAnalystUserId, p.L3EscalationUserId, p.CjtContactUserId })
             .Concat(accounts.Select(a => a.RetiredByUserId))
             .OfType<Guid>().Distinct().ToList();
         var users = await db.Users.AsNoTracking()
@@ -70,8 +70,7 @@ public sealed partial class PostgresSamSyncRepository
                 IntelligenceAnalystUserId = p?.IntelAnalystUserId?.ToString() ?? string.Empty,
                 L3Escalation = PersonName(p?.L3EscalationLookupId, p?.L3EscalationUserId, lookups, users),
                 L3EscalationUserId = p?.L3EscalationUserId?.ToString() ?? string.Empty,
-                ItxmSpecialist = PersonName(p?.ItxmSpecialistLookupId, p?.ItxmSpecialistUserId, lookups, users),
-                ItxmSpecialistUserId = p?.ItxmSpecialistUserId?.ToString() ?? string.Empty,
+                ItxmSpecialist = p?.ItxmSpecialist ?? string.Empty,
                 AccountManager = a.AccountManager ?? string.Empty,
                 AccountManagerSetLocallyAt = a.AccountManagerSetLocallyAt?.ToString("o"),
                 CjtContact = p?.CjtContactUserId is Guid cjt && users.TryGetValue(cjt, out var cjtName) ? cjtName : null,
@@ -118,7 +117,7 @@ public sealed partial class PostgresSamSyncRepository
             SamSupportUserId = UserIdOf(account.SamSupportOwnerUserId),
             IntelAnalystUserId = UserIdOf(account.IntelligenceAnalystUserId),
             L3EscalationUserId = UserIdOf(account.L3EscalationUserId),
-            ItxmSpecialistUserId = UserIdOf(account.ItxmSpecialistUserId),
+            ItxmSpecialist = string.IsNullOrWhiteSpace(account.ItxmSpecialist) ? null : account.ItxmSpecialist.Trim(),
             IsManagedService = account.IsManagedService,
             ManagedServiceType = account.ManagedServiceType,
             IsHotCustomer = account.IsHotCustomer,
@@ -165,10 +164,11 @@ public sealed partial class PostgresSamSyncRepository
         await db.SaveChangesAsync(ct);
 
         account.Id = id.ToString();
+        account.AccountManager = await SavedAccountManagerAsync(id, ct);
         (account.SamSupportOwnerUserId, account.SamSupportOwner) = await SavedPersonAsync(profile.SamSupportUserId, null, ct);
         (account.IntelligenceAnalystUserId, account.IntelligenceAnalyst) = await SavedPersonAsync(profile.IntelAnalystUserId, null, ct);
         (account.L3EscalationUserId, account.L3Escalation) = await SavedPersonAsync(profile.L3EscalationUserId, null, ct);
-        (account.ItxmSpecialistUserId, account.ItxmSpecialist) = await SavedPersonAsync(profile.ItxmSpecialistUserId, null, ct);
+        account.ItxmSpecialist = await SavedItxmSpecialistAsync(id, ct);
         account.DeviceCountSource = null;
         account.DeviceCountSetAt = profile.DeviceCountSetAt?.ToString("o");
         return account;
@@ -186,7 +186,8 @@ public sealed partial class PostgresSamSyncRepository
         entity.Name = updated.Name;
         entity.ServicenowAccountId = updated.ServiceNowId;
         // A hand edit wins over ServiceNow from now on (owner decision, 22 Dec; see ConnectorUpsertPipeline)
-        if ((entity.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim())
+        // Only a different name counts: db/099 stores case and spacing variants as the listed spelling anyway
+        if (AccountFieldOptions.AccountManagerKey(entity.AccountManager) != AccountFieldOptions.AccountManagerKey(updated.AccountManager))
             entity.AccountManagerSetLocallyAt = now;
         entity.AccountManager = updated.AccountManager;
         entity.BillingSchedule = updated.BillingSchedule;
@@ -206,7 +207,9 @@ public sealed partial class PostgresSamSyncRepository
         if (SetsPerson(updated.SamSupportOwnerUserId, updated.SamSupportOwner, out var sam)) (profile.SamSupportUserId, profile.SamSupportLookupId) = (sam, null);
         if (SetsPerson(updated.IntelligenceAnalystUserId, updated.IntelligenceAnalyst, out var intel)) (profile.IntelAnalystUserId, profile.IntelAnalystLookupId) = (intel, null);
         if (SetsPerson(updated.L3EscalationUserId, updated.L3Escalation, out var l3)) (profile.L3EscalationUserId, profile.L3EscalationLookupId) = (l3, null);
-        if (SetsPerson(updated.ItxmSpecialistUserId, updated.ItxmSpecialist, out var itxm)) (profile.ItxmSpecialistUserId, profile.ItxmSpecialistLookupId) = (itxm, null);
+        // Only a different name is written, and it replaces the old user / list columns db/108 copied it from
+        if (AccountFieldOptions.AccountManagerKey(profile.ItxmSpecialist) != AccountFieldOptions.AccountManagerKey(updated.ItxmSpecialist))
+            (profile.ItxmSpecialist, profile.ItxmSpecialistUserId, profile.ItxmSpecialistLookupId) = (string.IsNullOrWhiteSpace(updated.ItxmSpecialist) ? null : updated.ItxmSpecialist.Trim(), null, null);
         profile.IntelVendorsJson = JsonSerializer.Serialize(
             (updated.Vendors ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             JsonOptions);
@@ -228,10 +231,11 @@ public sealed partial class PostgresSamSyncRepository
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.AccountManager = await SavedAccountManagerAsync(accountId, ct);
         (updated.SamSupportOwnerUserId, updated.SamSupportOwner) = await SavedPersonAsync(profile.SamSupportUserId, updated.SamSupportOwner, ct);
         (updated.IntelligenceAnalystUserId, updated.IntelligenceAnalyst) = await SavedPersonAsync(profile.IntelAnalystUserId, updated.IntelligenceAnalyst, ct);
         (updated.L3EscalationUserId, updated.L3Escalation) = await SavedPersonAsync(profile.L3EscalationUserId, updated.L3Escalation, ct);
-        (updated.ItxmSpecialistUserId, updated.ItxmSpecialist) = await SavedPersonAsync(profile.ItxmSpecialistUserId, updated.ItxmSpecialist, ct);
+        updated.ItxmSpecialist = await SavedItxmSpecialistAsync(accountId, ct);
         updated.AccountManagerSetLocallyAt = entity.AccountManagerSetLocallyAt?.ToString("o");
         updated.DeviceCountSource = profile.DeviceCount is null ? null : profile.DeviceCountSource;
         updated.DeviceCountSetAt = profile.DeviceCount is null ? null : profile.DeviceCountSetAt?.ToString("o");
@@ -304,8 +308,19 @@ public sealed partial class PostgresSamSyncRepository
         account.HotReason = null;
     }
 
+    // What db/099's trigger stored (tidied, in the listed spelling), so the page shows that rather than what was typed
+    private async Task<string> SavedAccountManagerAsync(Guid accountId, CancellationToken ct)
+        => await db.Accounts.AsNoTracking().Where(a => a.Id == accountId).Select(a => a.AccountManager).FirstOrDefaultAsync(ct) ?? string.Empty;
+
     public async Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default)
         => await db.Database.SqlQuery<string>($"SELECT name AS \"Value\" FROM shared.account_managers ORDER BY name_key").ToListAsync(ct);
+
+    // What db/108's trigger stored (tidied, in the listed spelling)
+    private async Task<string> SavedItxmSpecialistAsync(Guid accountId, CancellationToken ct)
+        => await db.AccountProfiles.AsNoTracking().Where(p => p.AccountId == accountId).Select(p => p.ItxmSpecialist).FirstOrDefaultAsync(ct) ?? string.Empty;
+
+    public async Task<IReadOnlyList<string>> GetItxmSpecialistsAsync(CancellationToken ct = default)
+        => await db.Database.SqlQuery<string>($"SELECT name AS \"Value\" FROM samsync.itxm_specialists ORDER BY name_key").ToListAsync(ct);
 
     public async Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
     {

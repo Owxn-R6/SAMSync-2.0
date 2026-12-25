@@ -13,6 +13,7 @@ import { personOptions } from '../data/people';
 import { PersonPicker } from './PersonPicker';
 import { AccountActivity } from '../types';
 import { Combobox } from './Combobox';
+import { orbitAccountUrl, useOrbitSite } from './orbitLink';
 
 type Draft = Omit<AccountActivity, 'id' | 'accountId' | 'authorName' | 'canEdit'> & { id?: string };
 
@@ -25,9 +26,12 @@ const FIELDS: { key: 'attendees' | 'summary' | 'outcome'; label: string; require
 /** Issue #173: log and list the calls, meetings and other contact with one account. */
 export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> = ({ accountId, canWrite }) => {
   const { role } = useRole();
-  const { users } = useSamSyncData();
+  const { users, contacts } = useSamSyncData();
+  const accountContacts = contacts.filter((c) => c.accountId === accountId);
+  const contactName = (id: string) => contacts.find((c) => c.id === id)?.fullName;
   const me = useMe();
   const types = useOptionLists().ActivityType;
+  const inOrbit = orbitAccountUrl(useOrbitSite(), accountId);
   const { showToast } = useToast();
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -63,6 +67,7 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
       // Whoever logs it owns the follow-up, when they can be given work
       followUpOwnerUserId: personOptions(users).find((o) => o.value === me.id || (!me.id && o.label === me.name))?.value ?? '',
       followUpDone: false,
+      contactIds: [],
     });
   };
 
@@ -129,6 +134,25 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
                 <label htmlFor="act-date">Date</label>
                 <input id="act-date" type="date" className="input" required max={isoDay(new Date(), 1)} value={draft.date} onChange={(e) => patch({ date: e.target.value })} />
               </div>
+              {accountContacts.length > 0 && (
+                <fieldset className="form-group full" style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend>Spoke to (sets each contact's last spoke to)</legend>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+                    {accountContacts.map((c) => (
+                      <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={draft.contactIds.includes(c.id)}
+                          onChange={(e) =>
+                            patch({ contactIds: e.target.checked ? [...draft.contactIds, c.id] : draft.contactIds.filter((x) => x !== c.id) })
+                          }
+                        />
+                        {c.fullName}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               {FIELDS.map((f) => (
                 <div key={f.key} className="form-group full">
                   <label htmlFor={`act-${f.key}`}>{f.label}</label>
@@ -182,7 +206,7 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
                 </div>
                 {canWrite && a.canEdit && (
                   <div style={{ display: 'flex' }}>
-                    <button type="button" className="btn-icon" aria-label={`Edit ${a.type} on ${a.date}`} title="Edit" onClick={() => setDraft({ ...a })}>
+                    <button type="button" className="btn-icon" aria-label={`Edit ${a.type} on ${a.date}`} title="Edit" onClick={() => setDraft({ ...a, contactIds: a.contactIds ?? [] })}>
                       <Pencil size={14} />
                     </button>
                     {role !== 'CJT' && (
@@ -195,8 +219,16 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
               </div>
               <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, marginTop: 6 }}>{a.summary}</div>
               <div style={{ fontSize: 12.5, color: 'var(--muted)', whiteSpace: 'pre-wrap' }}>
+                {a.contactIds?.length ? <div>Spoke to: {a.contactIds.map(contactName).filter(Boolean).join(', ')}</div> : null}
                 {a.attendees && <div>Attendees: {a.attendees}</div>}
                 {a.outcome && <div>Outcome: {a.outcome}</div>}
+                {a.sourceApp === 'orbit' && inOrbit && (
+                  <div>
+                    <a href={inOrbit} target="_blank" rel="noopener noreferrer">
+                      Open in ORBIT
+                    </a>
+                  </div>
+                )}
                 {a.followUpDate && (
                   <div>
                     Follow-up {a.followUpDate}

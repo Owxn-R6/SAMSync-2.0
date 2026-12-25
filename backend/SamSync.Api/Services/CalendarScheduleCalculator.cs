@@ -4,7 +4,7 @@ using SamSyncOrbit.SharedData.Entities;
 namespace SamSync.Api.Services;
 
 /// <summary>When a customer's last review is and how often they have one. No last review: their service doesn't include any.</summary>
-public sealed record ServiceReviews(DateOnly? Last, string CadenceType);
+public sealed record ServiceReviews(DateOnly? Last, int Months);
 
 /// <summary>A meeting's time as people in the UK say it. The database keeps the exact moment, so the clocks changing can't move it.</summary>
 public static class UkTime
@@ -23,11 +23,14 @@ public static class UkTime
 /// <summary>The scheduling rules: what a valid rule is, where its anchor date comes from and when its occurrences fall.</summary>
 public static class CalendarScheduleCalculator
 {
-    // KEEP IN STEP: ck_calendar_event_type in db/110, CalendarRuleEventType in frontend/src/types.ts and MeetingKinds in orbit/src/Orbit.Core/Journey.cs
+    // KEEP IN STEP: ck_calendar_event_type in db/118, CalendarRuleEventType in frontend/src/types.ts and MeetingKinds in orbit/src/Orbit.Core/Journey.cs
     public static readonly HashSet<string> ValidEventTypes = new(StringComparer.Ordinal)
     {
         "Healthcheck", "QBR", "Reminder", "Consultancy", "Custom", "Call", "Check-in", "Kick-off", "Sign-off", "Session"
     };
+
+    /// <summary>A review every so many months, from the customer's plan or service. The interval is then months, not days. Never a rule's own cadence, so not in the list below.</summary>
+    public const string EveryMonths = "Months";
 
     /// <summary>The last review falls this long before the customer has to decide, so there's time to put right what comes up.</summary>
     public const int ReviewBeforeDeciding = 30;
@@ -92,6 +95,7 @@ public static class CalendarScheduleCalculator
             "SemiAnnual" => baseDate.AddMonths(6 * index),
             "Annual" => baseDate.AddYears(index),
             "CustomDays" => baseDate.AddDays((customIntervalDays ?? 90) * index),
+            EveryMonths => baseDate.AddMonths((customIntervalDays ?? 12) * index),
             _ => baseDate.AddYears(index)
         };
     }
@@ -213,16 +217,17 @@ public static class CalendarScheduleCalculator
     /// <summary>
     /// The service a customer bought says how often they get a review, and when the last one is: before they have to decide, not before the end date.
     /// With more than one service it's still one review: the most often wins, and it's timed for the first to end. Null when no service is recorded, so the rule's own dates are used.
+    /// <paramref name="agreed"/> is how often was agreed with this customer in their account plan. It wins over the service.
     /// </summary>
-    public static ServiceReviews? ReviewsFrom(IEnumerable<SharedAccountRenewal> renewals, IReadOnlyDictionary<Guid, SamService> services, DateOnly today)
+    public static ServiceReviews? ReviewsFrom(IEnumerable<SharedAccountRenewal> renewals, IReadOnlyDictionary<Guid, SamService> services, DateOnly today, int? agreed = null)
     {
         var bought = renewals.Where(r => !r.IsExpired && r.EndDate >= today && r.ServiceId is Guid id && services.ContainsKey(id))
             .Select(r => (r.EndDate, Service: services[r.ServiceId!.Value])).ToList();
         if (bought.Count == 0) return null;
-        var reviewed = bought.Where(x => x.Service.ReviewMonths > 0).ToList();
-        if (reviewed.Count == 0) return new ServiceReviews(null, "Quarterly");
+        var reviewed = bought.Where(x => agreed is not null || x.Service.ReviewMonths > 0).ToList();
+        if (reviewed.Count == 0) return new ServiceReviews(null, 0);
         var last = reviewed.Min(x => DecideBy(x.EndDate, x.Service) ?? x.EndDate).AddDays(-ReviewBeforeDeciding);
-        return new ServiceReviews(last, reviewed.Min(x => x.Service.ReviewMonths) switch { 3 => "Quarterly", 6 => "SemiAnnual", _ => "Annual" });
+        return new ServiceReviews(last, agreed ?? reviewed.Min(x => x.Service.ReviewMonths));
     }
 
     public static string BuildEventTitle(string ruleName, string accountName) => $"{ruleName} — {accountName}";

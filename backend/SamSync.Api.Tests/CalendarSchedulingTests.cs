@@ -51,6 +51,8 @@ public sealed class CalendarSchedulingTests
     [InlineData("CustomDays", 10, 3, "2027-03-02")]
     [InlineData("CustomDays", null, 1, "2027-05-01")] // a missing interval means 90 days
     [InlineData("Quarterly", null, 0, "2027-01-31")]
+    [InlineData("Months", 4, 1, "2027-05-31")] // from an account plan or a service
+    [InlineData("Months", 1, 1, "2027-02-28")]
     public void Cadence_steps_count_from_the_base_date(string cadence, int? days, int index, string expected)
     {
         var actual = CalendarScheduleCalculator.AddCadence(new DateOnly(2027, 1, 31), index, cadence, days);
@@ -317,6 +319,31 @@ public sealed class CalendarSchedulingTests
         var rows = (await service1.GetRulesAsync()).Single().Accounts;
         Assert.False(rows.Single(a => a.AccountId == never.ToString()).MissingAnchor);
         Assert.Equal("Service", rows.Single(a => a.AccountId == often.ToString()).SourceAnchorKind);
+    }
+
+    [Fact]
+    public async Task How_often_agreed_in_the_account_plan_wins_over_the_service_and_the_rule()
+    {
+        await using var db = NewDb();
+        var (withService, reviewsOff, noService) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var quarterly = new SamService { Id = Guid.NewGuid(), Name = "A", ReviewMonths = 3 };
+        var none = new SamService { Id = Guid.NewGuid(), Name = "B" };
+        db.AddRange(quarterly, none);
+        foreach (var (id, service) in new[] { (withService, quarterly.Id), (reviewsOff, none.Id), (noService, (Guid?)null) })
+        {
+            db.Accounts.Add(new SharedAccount { Id = id, Name = $"Customer {id:N}", IsActive = true });
+            db.AccountRenewals.Add(new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = id, StartDate = Today.AddDays(-10), EndDate = Today.AddDays(400), ServiceId = service });
+            db.AccountPlans.Add(new SamAccountPlan { AccountId = id, QbrCadenceMonths = 4 });
+        }
+        await db.SaveChangesAsync();
+        await new PostgresCalendarService(db).CreateRuleAsync(new UpsertCalendarRuleRequest { Name = "QBR", EventType = "QBR", CadenceType = "Annual", AnchorSource = "LicenseEndDate", HorizonMonths = 12 }, Actor);
+
+        foreach (var id in new[] { withService, reviewsOff, noService })
+        {
+            var days = await db.CalendarEvents.Where(e => e.AccountId == id).OrderBy(e => e.ScheduledDate).Select(e => e.ScheduledDate).ToListAsync();
+            Assert.InRange(days.Count, 3, 4);
+            Assert.All(days.Zip(days.Skip(1), (a, b) => b.DayNumber - a.DayNumber), gap => Assert.InRange(gap, 119, 124));
+        }
     }
 
     [Fact]

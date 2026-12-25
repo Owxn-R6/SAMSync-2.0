@@ -93,6 +93,11 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<string>>> GetAccountManagers(CancellationToken ct) => Ok(await repo.GetAccountManagersAsync(ct));
 
+    /// <summary>Issue #535: the ITXM Specialist names already in use, for the type-ahead. A new name is still allowed.</summary>
+    [HttpGet("itxm-specialists")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<string>>> GetItxmSpecialists(CancellationToken ct) => Ok(await repo.GetItxmSpecialistsAsync(ct));
+
     /// <summary>Every spell a customer was HOT, newest first, for the HOT Customers page.</summary>
     [HttpGet("hot-history")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
@@ -522,6 +527,18 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
         if (AccountItemValidation.ValidateContact(updated) is { } error) return BadRequest(new { error });
         var res = await repo.UpdateContactAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Contact);
+    }
+
+    /// <summary>
+    /// Issue #180: removes the contact from the account by archiving it, never deleting it. Archiving is retiring, so CJT may (owner
+    /// decision). The reason is optional and audited.
+    /// </summary>
+    [HttpPost("{id}/archive")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public async Task<IActionResult> Archive(string id, [FromBody] RetireAccountRequest? body, CancellationToken ct)
+    {
+        if (body?.Reason?.Length > 500) return BadRequest(new { error = "The reason can be up to 500 characters." });
+        return await repo.RemoveContactAsync(id, body?.Reason, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? Ok(new { archived = true }) : NotFound();
     }
 }
 

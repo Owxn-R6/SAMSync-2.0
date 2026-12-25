@@ -102,6 +102,18 @@ public static class ReviewPack
         return b.ToString();
     }
 
+    // Issue #533: the headline points for the customer's Sync activity log. Plain text: Sync shows it as it is. Only what the pack already says
+    public static string Points(Dictionary<string, object> pack)
+    {
+        int score = Json.Int(pack, "score") ?? 0, to = Json.Int(pack, "to") ?? 0;
+        var b = new StringBuilder("Technical health " + score + " (" + Word(score) + ")" + (to > score ? ", " + to + " with the plan done" : "") + ". Target " + (Json.Int(pack, "target") ?? 0) + "% of devices reporting.");
+        var since = Json.Dict(pack, "since"); var items = since == null ? new List<Dictionary<string, object>>() : Json.List(since, "items");
+        if (items.Count > 0) b.Append(" " + items.Count(x => Json.Str(x, "state") == "done") + " of " + items.Count + " agreed jobs done since the last review.");
+        var top = Json.List(pack, "plan").Take(3).Select(p => Json.Str(p, "what")).ToList();
+        b.Append(top.Count == 0 ? " Nothing needs fixing." : " Top actions: " + string.Join("; ", top) + ".");
+        return b.ToString();
+    }
+
     // A whole page, for the copy SAMSync can show. Nothing in it runs, and it loads nothing from anywhere
     public static string Page(string customer, Dictionary<string, object> pack)
     {

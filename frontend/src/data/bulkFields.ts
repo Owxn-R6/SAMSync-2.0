@@ -13,6 +13,8 @@ export interface BulkField {
   options: readonly string[] | 'yesno' | 'text' | 'people';
   /** Issue #488: the list admins edit, which replaces options once it has loaded. */
   list?: OptionListName;
+  /** Free text typed ahead from the names in use at this address (issues #489, #535). */
+  names?: string;
 }
 
 export const BULK_FIELDS: Record<BulkRecordType, readonly BulkField[]> = {
@@ -21,7 +23,8 @@ export const BULK_FIELDS: Record<BulkRecordType, readonly BulkField[]> = {
     { key: 'platformLocation', label: 'Platform location', options: [...new Set(Object.values(PLATFORM_LOCATIONS).flat())] },
     { key: 'billingSchedule', label: 'Billing schedule', options: BILLING_SCHEDULES, list: 'BillingSchedule' },
     { key: 'managedServiceType', label: 'Managed service type', options: MANAGED_SERVICE_TYPES, list: 'ManagedServiceType' },
-    { key: 'accountManager', label: 'Account manager', options: 'text' },
+    { key: 'accountManager', label: 'Account manager', options: 'text', names: '/accounts/account-managers' },
+    { key: 'itxmSpecialist', label: 'ITXM specialist', options: 'text', names: '/accounts/itxm-specialists' },
   ],
   contacts: [
     { key: 'accountPermission', label: 'Account permission', options: ['Viewer', 'Viewer with reports', 'User', 'Administrator', 'System Administrator', 'Licensing Administrator'] },

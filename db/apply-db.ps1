@@ -24,7 +24,7 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir 'migration-plan.ps1')
 . (Join-Path $scriptDir '..\infra\secret-args.ps1')
 if ($Baseline -and $Force) { throw 'Use -Baseline or -Force, not both.' }
-foreach ($login in @($LoginPasswords.Keys)) {
+foreach ($login in @(if ($LoginPasswords) { $LoginPasswords.Keys })) {  # @($null.Keys) would be one $null entry
     # Both go into SQL as they are, so only what infra/deploy.ps1 makes is accepted
     if ($login -notmatch '^app_[a-z_]+$') { throw "'$login' isn't an app login." }
     if ($LoginPasswords[$login] -cnotmatch '^[A-Za-z0-9]{32,}$') { throw "The password for $login must be 32 or more letters and digits." }
@@ -149,7 +149,7 @@ foreach ($step in $plan) {
 }
 
 if ($DryRun) { Write-Host 'Dry run: nothing was changed.' -ForegroundColor Green; return }
-foreach ($login in @($LoginPasswords.Keys)) {
+foreach ($login in @(if ($LoginPasswords) { $LoginPasswords.Keys })) {  # @($null.Keys) would be one $null entry
     Write-Host "Setting the password of $login..." -ForegroundColor Cyan
     Invoke-SqlText "ALTER ROLE $login WITH LOGIN PASSWORD '$($LoginPasswords[$login])';"
 }

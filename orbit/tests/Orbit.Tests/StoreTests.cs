@@ -168,6 +168,9 @@ static class StoreTests
 
         var since = good(); since["since"] = With("at", "2026-09-01T09:00:00Z", "was", 61, "items", new[] { With("what", "Job one", "state", "done"), With("what", "Job two", "state", "open"), With("what", "Job three", "state", "unknown") });
         html = save(ann, anns, since).Text("html");
+        paper = work.Lines.Last(x => x.Paper != null).Paper;
+        Check("issue #533: it leaves a review pack summary for Sync's activities, with only the pack's own headline points", paper.Kind == "Review pack" && paper.Summary.Contains("version " + paper.Version)
+            && paper.Points.Contains("Technical health 72 (Needs attention), 90 with the plan done") && paper.Points.Contains("Top actions: Fix the <b>A</b> connector.") && paper.Points.Contains("1 of 3 agreed jobs done"));
         Check("the next review says what got done, and never claims what it couldn't check", html.Contains("On 1 September 2026 the score was <b>61</b>") && html.Contains("1 of 3</b> agreed jobs done") && html.Contains("Still to do") && html.Contains("Couldn't check this time"));
 
         Func<string, object, bool> refused = (k, v) => { var p = good(); p[k] = v; return save(ann, anns, p).Code == "bad"; };

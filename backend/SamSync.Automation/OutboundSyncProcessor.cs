@@ -16,6 +16,13 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
 {
     public const int MaxOutboundBatchSize = 25;
 
+    /// <summary>
+    /// Issue #27: a claimed job's next_attempt_at is pushed this far ahead. Every outcome sets it again, so one still
+    /// Processing after it has passed was left by a replica that stopped, and is claimed again. Longer than a whole batch
+    /// can take (25 sends at the HTTP timeout), so a slow replica's job is never sent twice.
+    /// </summary>
+    public static readonly TimeSpan ClaimLease = TimeSpan.FromHours(1);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly SemaphoreSlim _outboundClaimLock = new(1, 1);
@@ -82,7 +89,7 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
                 continue;
             }
 
-            if (!support.TryAcquireRateLimit(conn))
+            if (!await support.TryAcquireRateLimitAsync(db, conn, ct))
             {
                 var rateMsg = $"Rate limit exceeded ({Math.Clamp(conn.RateLimitRpm, 1, 6000)} RPM); deferred.";
                 job.Status = "Failed";
@@ -259,11 +266,11 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
                     cmd.Transaction = tx.GetDbTransaction();
                     cmd.CommandText = """
                         UPDATE platform.outbound_sync_jobs
-                        SET status = 'Processing'
+                        SET status = 'Processing', next_attempt_at = @leaseUntil
                         WHERE id IN (
                             SELECT id
                             FROM platform.outbound_sync_jobs
-                            WHERE status IN ('Pending', 'Failed')
+                            WHERE status IN ('Pending', 'Failed', 'Processing')
                               AND next_attempt_at <= @now
                             ORDER BY next_attempt_at ASC, created_at ASC
                             LIMIT @batchSize
@@ -281,6 +288,11 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
                     pBatch.ParameterName = "@batchSize";
                     pBatch.Value = batchSize;
                     cmd.Parameters.Add(pBatch);
+
+                    var pLease = cmd.CreateParameter();
+                    pLease.ParameterName = "@leaseUntil";
+                    pLease.Value = now + ClaimLease;
+                    cmd.Parameters.Add(pLease);
 
                     await using var reader = await cmd.ExecuteReaderAsync(ct);
                     while (await reader.ReadAsync(ct))
@@ -308,7 +320,7 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
 
         // InMemory EF Core fallback (synchronized via _outboundClaimLock)
         var dueJobs = await db.OutboundSyncJobs
-            .Where(j => (j.Status == "Pending" || j.Status == "Failed") && j.NextAttemptAt <= now)
+            .Where(j => (j.Status == "Pending" || j.Status == "Failed" || j.Status == "Processing") && j.NextAttemptAt <= now)
             .OrderBy(j => j.NextAttemptAt)
             .ThenBy(j => j.CreatedAt)
             .Take(batchSize)
@@ -317,6 +329,7 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
         foreach (var job in dueJobs)
         {
             job.Status = "Processing";
+            job.NextAttemptAt = now + ClaimLease;
         }
 
         if (dueJobs.Count > 0)

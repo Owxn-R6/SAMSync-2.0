@@ -6,7 +6,7 @@
 //   shared.platform_connections                 the platforms connected for one customer in the admin console: only which, never its address or keys
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects + consultancy_tasks, project_notes   each project: its consultant, steps, dates, what it's waiting on and the latest note
-//   samsync.services, service_promises, promise_log, calendar_events, account_activities   Customer Journey (db/110): what they bought, what we promised, and every call booked or written up. JourneyWork.cs saves these
+//   samsync.services, service_promises, promise_log, calendar_events, account_activities   Customer Journey (db/118): what they bought, what we promised, and every call booked or written up. JourneyWork.cs saves these
 //   shared.cases + consultancy_projects again   once an hour, the last year of them, for Team Day (Year)
 // The two samsync ones need read access: db/018 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
 // so, and the Data check page under Sources shows it. Once granted they fill in at the next read, with no change here.
@@ -129,9 +129,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // switched off still counts, because they're still on the platform; a removed one doesn't. A connection several customers share (SLM / SPE) names nobody, so it adds nobody
     public const string Connected = "SELECT DISTINCT account_id::text, platform_type FROM shared.platform_connections WHERE account_id IS NOT NULL AND archived_at IS NULL";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
-    // The four people are Sync users (issue #486). A name from the old people lists (lookup_catalog, db/016) that db/098 couldn't match to anyone still shows.
+    // Three people are Sync users (issue #486). A name from the old people lists (lookup_catalog, db/016) that db/098 couldn't match to anyone still shows.
+    // ITXM is a typed name (db/108, issue #535), read through to_jsonb so this still works before 108 has run; until then the old user or list name shows
     const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service,"
-        + " COALESCE(ia.full_name, ial.display_name), COALESCE(ss.full_name, ssl.display_name), COALESCE(l3.full_name, l3l.display_name), COALESCE(it.full_name, itl.display_name), p.is_hot_customer, p.hot_level_code"
+        + " COALESCE(ia.full_name, ial.display_name), COALESCE(ss.full_name, ssl.display_name), COALESCE(l3.full_name, l3l.display_name), COALESCE(to_jsonb(p) ->> 'itxm_specialist', it.full_name, itl.display_name), p.is_hot_customer, p.hot_level_code"
         + " FROM samsync.account_profiles p LEFT JOIN samsync.lookup_catalog pl ON pl.id = p.platform_lookup_id"
         + " LEFT JOIN shared.users ia ON ia.id = p.intel_analyst_user_id LEFT JOIN shared.users ss ON ss.id = p.sam_support_user_id"
         + " LEFT JOIN shared.users l3 ON l3.id = p.l3_escalation_user_id LEFT JOIN shared.users it ON it.id = p.itxm_specialist_user_id"
@@ -142,13 +143,13 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // Separate from the queries above so that, before 056 has run, only these are missing
     const string Cjts = "SELECT p.account_id::text, u.full_name FROM samsync.account_profiles p JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.archived_at IS NULL";
     const string LocalAm = "SELECT id::text FROM shared.accounts WHERE archived_at IS NULL AND account_manager_set_locally_at IS NOT NULL";
-    // due_on, waiting_on and completed_at are db/110's. Read through to_jsonb so this still works before it has run
+    // due_on and waiting_on are db/118's, completed_at db/111's. Read through to_jsonb so this still works before it has run
     public const string Projects = "SELECT cp.account_id::text, cp.project_name, COALESCE(st.display_name, cp.status_code), cp.work_type_code, u.full_name, cp.id::text, to_char(cp.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'),"
         + " to_jsonb(cp) ->> 'due_on', to_jsonb(cp) ->> 'waiting_on', to_char((to_jsonb(cp) ->> 'completed_at')::timestamptz AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') FROM samsync.consultancy_projects cp"
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 
-    // ------------------------------------------------------------ Customer Journey (db/110). Days are UK days, as text
+    // ------------------------------------------------------------ Customer Journey (db/118). Days are UK days, as text
     const string Today = "(now() AT TIME ZONE 'Europe/London')::date";
     // The steps of every project that isn't finished, in the order they're booked, and the last thing written about it
     public const string Steps = "SELECT t.project_id::text, t.task_name, t.status_code, COALESCE(u.full_name, ''), COALESCE(to_char(t.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), '') FROM samsync.consultancy_tasks t"
@@ -164,10 +165,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " FROM samsync.calendar_events e LEFT JOIN shared.users u ON u.id = e.organiser_user_id WHERE e.archived_at IS NULL AND e.status <> 'Cancelled' AND e.scheduled_date BETWEEN " + Today + " - 400 AND " + Today + " + 400 ORDER BY e.scheduled_date, e.starts_at NULLS LAST, e.id";
     public const string Deals = "SELECT r.account_id::text, r.id::text, r.start_date, r.end_date, r.service_id::text, r.told_on, COALESCE(u.full_name, ''), COALESCE(r.answer, ''), r.answered_on, to_char(r." + Changed
         + " FROM shared.account_renewals r LEFT JOIN shared.users u ON u.id = r.told_by_user_id WHERE r.archived_at IS NULL AND NOT r.is_expired AND r.end_date >= " + Today + " - 120 ORDER BY r.end_date, r.id";
-    // Everything written up in the last 13 months, the newest 20 for each customer
+    // Everything written up in the last 13 months, the newest 20 for each customer. One with a source_ref is a document ORBIT made (db/117), which isn't speaking to them
     public const string Spoken = "SELECT account_id::text, id::text, activity_type, to_char(activity_date, 'YYYY-MM-DD'), attendees, left(summary, 600), left(outcome, 600), COALESCE(to_char(follow_up_date, 'YYYY-MM-DD'), ''), COALESCE(next_who, follow_up_owner, ''), follow_up_done, who"
         + " FROM (SELECT a.*, COALESCE(u.full_name, '') AS who, o.full_name AS next_who, row_number() OVER (PARTITION BY a.account_id ORDER BY a.activity_date DESC, a.created_at DESC) AS n FROM samsync.account_activities a LEFT JOIN shared.users u ON u.id = a.created_by_user_id LEFT JOIN shared.users o ON o.id = a.follow_up_owner_user_id"
-        + " WHERE a.archived_at IS NULL AND a.activity_date >= " + Today + " - 400) x WHERE n <= 20 ORDER BY activity_date DESC, n";
+        + " WHERE a.archived_at IS NULL AND a.source_ref IS NULL AND a.activity_date >= " + Today + " - 400) x WHERE n <= 20 ORDER BY activity_date DESC, n";
     public const string KeptOnes = "SELECT account_id::text, promise_id::text, to_char(max(done_on), 'YYYY-MM-DD') FROM samsync.promise_log GROUP BY account_id, promise_id";
     // Opened in the last 30 days, and in the 90 before that, which is what "usual" means. Never a priority: Customer Journey don't use them
     public const string Tickets = "SELECT account_id::text, count(*) FILTER (WHERE opened_at >= now() - interval '30 days')::int, count(*) FILTER (WHERE opened_at < now() - interval '30 days')::int FROM shared.cases"
@@ -313,7 +314,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             }
             if (projects != null)
                 c["projects"] = proj[key].Take(10).Select(project).ToList();
-            // Customer Journey. Left out altogether until db/110 has run, so the pages can say so instead of looking empty
+            // Customer Journey. Left out altogether until db/118 has run, so the pages can say so instead of looking empty
             if (J.Meetings != null) c["meets"] = meets[key].Take(40).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "title", s(r[2]) }, { "kind", s(r[3]) }, { "status", s(r[4]) }, { "day", s(r[5]) }, { "time", s(r[6]) }, { "mins", r[7] is int ? (int)r[7] : 0 }, { "who", s(r[8]) }, { "people", s(r[9]) }, { "note", s(r[10]) }, { "join", web(r[11]) }, { "at", s(r[12]) } }).ToList();
             if (J.Deals != null) c["deals"] = deals[key].Take(12).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "start", day(r[2]) }, { "end", day(r[3]) }, { "svc", s(r[4]) }, { "by", decideBy(r) }, { "told", day(r[5]) }, { "toldBy", s(r[6]) }, { "answer", s(r[7]) }, { "answered", day(r[8]) }, { "at", s(r[9]) } }).ToList();
             if (J.Spoken != null) c["spoke"] = spoken[key].Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "kind", s(r[2]) }, { "day", s(r[3]) }, { "people", s(r[4]) }, { "summary", s(r[5]) }, { "outcome", s(r[6]) }, { "next", s(r[7]) }, { "nextWho", s(r[8]) }, { "done", yes(r[9]) }, { "who", s(r[10]) } }).ToList();

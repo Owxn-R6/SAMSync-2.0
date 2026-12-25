@@ -21,13 +21,13 @@ public sealed class JourneyRefused : Exception { public readonly string Code; pu
 
 public static class Journey
 {
-    // KEEP IN STEP: ck_calendar_event_type in db/110. Sync's Reminder, Consultancy and Custom aren't meetings ORBIT books
+    // KEEP IN STEP: ck_calendar_event_type in db/118. Sync's Reminder, Consultancy and Custom aren't meetings ORBIT books
     public static readonly string[] MeetingKinds = { "QBR", "Call", "Check-in", "Kick-off", "Sign-off", "Session", "Healthcheck" };
     // KEEP IN STEP: the first values of Sync's list of activity types (ActivityType in db/092)
     public static readonly string[] WriteUpKinds = { "Call", "Meeting", "QBR", "Workshop", "Email", "Site visit" };
-    // KEEP IN STEP: ck_account_renewals_answer in db/110 and RENEWAL_ANSWERS in frontend/src/types.ts
+    // KEEP IN STEP: ck_account_renewals_answer in db/118 and RENEWAL_ANSWERS in frontend/src/types.ts
     public static readonly string[] Answers = { "Staying", "Not sure", "Leaving" };
-    // KEEP IN STEP: the checks on samsync.services and service_promises in db/110
+    // KEEP IN STEP: the checks on samsync.services and service_promises in db/118
     public static readonly string[] IfSilent = { "Renews", "Stops", "Ask" }, Teams = { "tech", "intel", "deliv", "dex", "cjt", "finops" }, CountsAs = { "", "Call", "Meeting", "QBR", "Workshop" };
     static readonly int[] ReviewMonths = { 0, 3, 6, 12 };
 

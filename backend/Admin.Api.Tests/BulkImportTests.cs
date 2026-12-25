@@ -275,6 +275,38 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         }
     }
 
+    // Issue #535: ITXM specialist is any typed name, replaces the old user, and the undo puts the user back
+    [Fact]
+    public async Task Itxm_specialist_is_a_typed_name_that_replaces_the_old_user_until_undone()
+    {
+        await SeedAsync();
+        var oldUser = Guid.NewGuid();
+        await using (var db = Db())
+        {
+            db.AccountProfiles.Add(new SamAccountProfile { AccountId = Contoso, ItxmSpecialistUserId = oldUser, ItxmSpecialist = "Old Person" });
+            await db.SaveChangesAsync();
+        }
+        var client = Client();
+        var preview = (await (await client.PostAsync("/api/bulk-import/preview", Csv("customers", "ServiceNow ID,ITXM\nSN-1,old  PERSON\n")))
+            .Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("skip", (string)preview["rows"]![0]!["action"]!);   // the same name in other letters is no change
+
+        var res = await client.PostAsync("/api/bulk-import/apply", Csv("customers", "ServiceNow ID,ITXM\nSN-1,Dana Free\n"));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var batchId = (Guid)(await res.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
+        await using (var db = Db())
+        {
+            var p = await db.AccountProfiles.SingleAsync(x => x.AccountId == Contoso);
+            Assert.Equal(("Dana Free", null), (p.ItxmSpecialist, p.ItxmSpecialistUserId));
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/bulk-import/batches/{batchId}/undo", null)).StatusCode);
+        await using (var db = Db())
+        {
+            var p = await db.AccountProfiles.SingleAsync(x => x.AccountId == Contoso);
+            Assert.Equal(("Old Person", oldUser), (p.ItxmSpecialist, p.ItxmSpecialistUserId));
+        }
+    }
+
     [Fact]
     public async Task Saved_mappings_are_kept_per_record_type()
     {

@@ -58,7 +58,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.RetiredBy = current.RetiredBy;
         updated.RetiredReason = current.RetiredReason;
         updated.CjtContact = current.CjtContact;
-        updated.AccountManagerSetLocallyAt = (current.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim()
+        updated.AccountManagerSetLocallyAt = AccountFieldOptions.AccountManagerKey(current.AccountManager) != AccountFieldOptions.AccountManagerKey(updated.AccountManager)
             ? DateTimeOffset.UtcNow.ToString("o") : current.AccountManagerSetLocallyAt;
         // Same rule as PostgresSamSyncRepository: a hand edit clears the Snow Atlas source
         var handEdited = current.DeviceCount != updated.DeviceCount;
@@ -77,7 +77,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         (a.SamSupportOwnerUserId, a.SamSupportOwner) = Person(a.SamSupportOwnerUserId, a.SamSupportOwner, saved.SamSupportOwnerUserId, saved.SamSupportOwner);
         (a.IntelligenceAnalystUserId, a.IntelligenceAnalyst) = Person(a.IntelligenceAnalystUserId, a.IntelligenceAnalyst, saved.IntelligenceAnalystUserId, saved.IntelligenceAnalyst);
         (a.L3EscalationUserId, a.L3Escalation) = Person(a.L3EscalationUserId, a.L3Escalation, saved.L3EscalationUserId, saved.L3Escalation);
-        (a.ItxmSpecialistUserId, a.ItxmSpecialist) = Person(a.ItxmSpecialistUserId, a.ItxmSpecialist, saved.ItxmSpecialistUserId, saved.ItxmSpecialist);
+        // Issue #535: a typed name, tidied like db/108; a case-only change of the same name is kept
+        a.ItxmSpecialist = Tidy(a.ItxmSpecialist);
+        if (AccountFieldOptions.AccountManagerKey(a.ItxmSpecialist) != AccountFieldOptions.AccountManagerKey(saved.ItxmSpecialist))
+            a.ItxmSpecialist = store.Accounts.Where(o => o.Id != a.Id).Select(o => o.ItxmSpecialist)
+                .FirstOrDefault(n => AccountFieldOptions.AccountManagerKey(n) == AccountFieldOptions.AccountManagerKey(a.ItxmSpecialist) && n.Length > 0) ?? a.ItxmSpecialist;
     }
 
     /// <summary>
@@ -133,8 +137,15 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
     public Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<string>>(store.Accounts
-            .Select(a => string.Join(' ', (a.AccountManager ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Select(a => Tidy(a.AccountManager))
             .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
+
+    public Task<IReadOnlyList<string>> GetItxmSpecialistsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<string>>(store.Accounts
+            .Select(a => Tidy(a.ItxmSpecialist))
+            .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
+
+    private static string Tidy(string? name) => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
     {
@@ -427,8 +438,13 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             var (main, backup) = ContactRoles.Pick(account.Select(c => new ContactRoles.Person(c.Id, c.FullName, c.IsLeadContact, c.ServiceNowId, null)).ToList(), null);
             foreach (var c in account) c.ContactRole = c.Id == main ? ContactRoles.Main : c.Id == backup ? ContactRoles.Backup : string.Empty;
         }
+        foreach (var c in store.Contacts)
+            c.LastSpokeTo = store.Activities.Where(a => a.ContactIds.Contains(c.Id)).Select(a => a.Date).DefaultIfEmpty(string.Empty).Max(StringComparer.Ordinal)!;
         return Task.FromResult<IReadOnlyList<AccountContact>>(store.Contacts);
     }
+
+    public Task<bool> RemoveContactAsync(string id, string? reason, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Contacts.RemoveAll(c => c.Id == id) > 0);
 
     public Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default)
     {

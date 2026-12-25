@@ -20,7 +20,8 @@ public sealed partial class PostgresSamSyncRepository
         var accountIds = renewals.Select(r => r.AccountId).Distinct().ToList();
         var accountNames = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var renewalIds = renewals.Select(r => r.Id).ToList();
-        var renewalProducts = await db.RenewalProducts.AsNoTracking().Where(rp => renewalIds.Contains(rp.RenewalId)).ToListAsync(ct);
+        // A lookup, not a scan per renewal: the data quality page reads every renewal at once (#177).
+        var renewalProducts = (await db.RenewalProducts.AsNoTracking().Where(rp => renewalIds.Contains(rp.RenewalId)).ToListAsync(ct)).ToLookup(rp => rp.RenewalId);
         var ownerIds = renewals.Select(r => r.OwnerUserId).OfType<Guid>().Distinct().ToList();
         var userNames = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
@@ -39,8 +40,9 @@ public sealed partial class PostgresSamSyncRepository
             LicenseCount = r.LicenseCount,
             Expired = r.IsExpired,
             NoticeServed = r.IsNoticeServed,
+            NoticeServedAt = r.NoticeServedAt is { } served ? NoteTime(served) : string.Empty,
             Note = r.Note ?? string.Empty,
-            ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList(),
+            ApplicableProductIds = renewalProducts[r.Id].Select(rp => rp.AccountProductId.ToString()).ToList(),
             OwnerUserId = r.OwnerUserId?.ToString() ?? string.Empty,
             OwnerName = r.OwnerUserId is Guid o && userNames.TryGetValue(o, out var on) ? on : string.Empty,
             NextAction = r.NextAction ?? string.Empty,
@@ -51,7 +53,7 @@ public sealed partial class PostgresSamSyncRepository
             Answer = r.Answer ?? string.Empty,
             AnsweredOn = r.AnsweredOn?.ToString("yyyy-MM-dd") ?? string.Empty,
             DecideBy = r.ServiceId is Guid sid && services.TryGetValue(sid, out var bought) ? CalendarScheduleCalculator.DecideBy(r.EndDate, bought)?.ToString("yyyy-MM-dd") ?? string.Empty : string.Empty,
-            ProductAllocations = renewalProducts.Where(rp => rp.RenewalId == r.Id && rp.LicenseCount is not null)
+            ProductAllocations = renewalProducts[r.Id].Where(rp => rp.LicenseCount is not null)
                 .Select(rp => new RenewalProductAllocation { ProductId = rp.AccountProductId.ToString(), LicenseCount = rp.LicenseCount!.Value }).ToList()
         }).ToList();
     }

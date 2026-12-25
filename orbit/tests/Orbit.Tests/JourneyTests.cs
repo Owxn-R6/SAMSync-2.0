@@ -67,11 +67,11 @@ static class JourneyTests
         Check("nothing else a tampered page sends gets any further", !clean.Keys.Any(k => k.Contains("created") || k.Contains("archived")));
         Check("KEEP IN STEP: the kinds of meeting are ones the database takes, and the answers and units too", InDatabase(Journey.MeetingKinds, "ck_calendar_event_type") && InDatabase(Journey.Answers, "ck_account_renewals_answer") && InDatabase(Journey.IfSilent, "if_silent IN") && InDatabase(Journey.Teams, "team IN") && InDatabase(NoticeDays.Units, "notice_unit IN"));
     }
-    // Every word is inside the list that follows this in db/110
+    // Every word is inside the list that follows this in db/118
     static bool InDatabase(string[] words, string after)
     {
-        var d = new DirectoryInfo(AppContext.BaseDirectory); while (!File.Exists(Path.Combine(d.FullName, "db", "110_customer_journey.sql"))) d = d.Parent;
-        string sql = File.ReadAllText(Path.Combine(d.FullName, "db", "110_customer_journey.sql")); int at = sql.IndexOf("CONSTRAINT " + after, StringComparison.Ordinal); if (at < 0) at = sql.IndexOf(after, StringComparison.Ordinal);
+        var d = new DirectoryInfo(AppContext.BaseDirectory); while (!File.Exists(Path.Combine(d.FullName, "db", "118_customer_journey.sql"))) d = d.Parent;
+        string sql = File.ReadAllText(Path.Combine(d.FullName, "db", "118_customer_journey.sql")); int at = sql.IndexOf("CONSTRAINT " + after, StringComparison.Ordinal); if (at < 0) at = sql.IndexOf(after, StringComparison.Ordinal);
         string list = sql.Substring(sql.IndexOf(" IN (", sql.IndexOf(after.StartsWith("ck_") ? "ADD CONSTRAINT " + after : after, StringComparison.Ordinal) - 1, StringComparison.Ordinal)); list = list.Substring(0, list.IndexOf("))", StringComparison.Ordinal));
         return words.All(w => list.Contains("'" + w + "'"));
     }

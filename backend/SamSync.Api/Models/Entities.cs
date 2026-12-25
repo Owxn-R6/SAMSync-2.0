@@ -37,8 +37,8 @@ public sealed class Account
     public string IntelligenceAnalystUserId { get; set; } = string.Empty;
     public string L3Escalation { get; set; } = string.Empty;
     public string L3EscalationUserId { get; set; } = string.Empty;
+    /// <summary>Issue #535: a typed name, not a user, kept in step with the names in use (db/108).</summary>
     public string ItxmSpecialist { get; set; } = string.Empty;
-    public string ItxmSpecialistUserId { get; set; } = string.Empty;
     public string AccountManager { get; set; } = string.Empty;
     /// <summary>Read-only. When the account manager was last set by hand in SAMSync or ORBIT (ISO 8601); the ServiceNow sync then leaves it alone.</summary>
     public string? AccountManagerSetLocallyAt { get; set; }
@@ -102,6 +102,8 @@ public sealed class AccountContact
     public string Influence { get; set; } = string.Empty;
     /// <summary>Read-only: "Main", "Backup" or "" (see ContactRoles). Worked out when contacts are read; never saved.</summary>
     public string ContactRole { get; set; } = string.Empty;
+    /// <summary>Read-only: the latest activity logged with this contact (yyyy-MM-dd), or "" (issue #180).</summary>
+    public string LastSpokeTo { get; set; } = string.Empty;
 }
 
 /// <summary>One of our services, for picking what a customer bought. An admin sets them up in ORBIT.</summary>
@@ -119,6 +121,8 @@ public sealed class AccountRenewal
     public int LicenseCount { get; set; }
     public bool Expired { get; set; }
     public bool NoticeServed { get; set; }
+    /// <summary>When notice was served, as a UTC time, or empty when not served or served before this was recorded. Read-only.</summary>
+    public string NoticeServedAt { get; set; } = string.Empty;
     public string Note { get; set; } = string.Empty;
     /// <summary>Issue #136: the accountable SAMSync user (their id), or empty.</summary>
     public string OwnerUserId { get; set; } = string.Empty;
@@ -193,6 +197,8 @@ public sealed class ConsultancyProject
     public string DueDate { get; set; } = string.Empty;
     /// <summary>What it's stuck on, in the consultant's words. Empty when nothing is. Customer Journey reads it in ORBIT.</summary>
     public string WaitingOn { get; set; } = string.Empty;
+    /// <summary>When it was completed, as a UTC time, or empty when not completed or completed before this was recorded. Read-only.</summary>
+    public string CompletedAt { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
 }
 
@@ -668,10 +674,14 @@ public sealed class AccountActivity
     public string? FollowUpOwner { get; set; }
     public string? FollowUpOwnerUserId { get; set; }
     public bool FollowUpDone { get; set; }
+    /// <summary>The account's contacts it was with (issue #180). Others are dropped when it's saved.</summary>
+    public List<string> ContactIds { get; set; } = [];
     /// <summary>Read-only: who logged it.</summary>
     public string AuthorName { get; set; } = string.Empty;
     /// <summary>Read-only: whether the caller may edit or delete it.</summary>
     public bool CanEdit { get; set; }
+    /// <summary>Read-only: "samsync", or "orbit" for a summary ORBIT wrote when it made a document (issue #533).</summary>
+    public string SourceApp { get; set; } = "samsync";
     [System.Text.Json.Serialization.JsonIgnore]
     public string AuthorEmail { get; set; } = string.Empty;
 }

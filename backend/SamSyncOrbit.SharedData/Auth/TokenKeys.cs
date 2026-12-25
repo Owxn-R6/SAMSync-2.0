@@ -12,6 +12,8 @@ public static class TokenKeys
     public const string Session = "session";
     public const string ApiToken = "api-token";
     public const string Handoff = "impersonation-handoff";
+    /// <summary>Issue #138: mailing list unsubscribe links.</summary>
+    public const string Unsubscribe = "unsubscribe";
 
     /// <summary>
     /// Tokens signed with AUTH_SIGNING_KEY itself (made before this) are refused unless this setting is "true".

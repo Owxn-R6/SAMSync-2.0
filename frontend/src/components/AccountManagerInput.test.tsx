@@ -9,6 +9,7 @@ const fetchWithFallback = vi.fn(async () => ({ data: ['Jane Doe', 'John Smith', 
 vi.mock('../api/client', () => ({ fetchWithFallback }));
 
 const { AccountManagerInput } = await import('./AccountManagerInput');
+const { chooseOption, optionValues } = await import('./chooseOption');
 
 function Harness({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
@@ -29,15 +30,16 @@ describe('AccountManagerInput', () => {
     container.remove();
   });
 
-  const suggested = () => [...container.querySelectorAll('datalist option')].map((o) => o.getAttribute('value'));
+  const suggested = () => optionValues(container);
 
   it('suggests the names in use, close matches included, and keeps typed text', async () => {
     await act(async () => root.render(<Harness initial="Jon Smth" />));
     expect(fetchWithFallback).toHaveBeenCalledWith('/accounts/account-managers', 'Consultant', []);
     expect(suggested()).toEqual(['John Smith']);
+    act(() => chooseOption(container.querySelector('input')!, 'John Smith'));
+    expect(container.querySelector('input')!.value).toBe('John Smith');
 
-    const input = container.querySelector('input')!;
-    expect(input.getAttribute('list')).toBe(container.querySelector('datalist')!.id);
+    const input = container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       setter.call(input, 'A New Person');
@@ -45,5 +47,15 @@ describe('AccountManagerInput', () => {
     });
     expect(input.value).toBe('A New Person');
     expect(suggested()).toEqual([]);
+  });
+});
+
+describe('AccountManagerInput for ITXM Specialist', () => {
+  it('reads the names from the address it is given', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<AccountManagerInput value="" onChange={() => undefined} namesUrl="/accounts/itxm-specialists" />));
+    expect(fetchWithFallback).toHaveBeenLastCalledWith('/accounts/itxm-specialists', 'Consultant', []);
+    act(() => root.unmount());
   });
 });

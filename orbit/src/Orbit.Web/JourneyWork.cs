@@ -1,4 +1,4 @@
-// Saves Customer Journey's work in the tables ORBIT shares with Sync (db/110), so a call booked or written up here is the same one Sync shows.
+// Saves Customer Journey's work in the tables ORBIT shares with Sync (db/118), so a call booked or written up here is the same one Sync shows.
 // Journey.cs has already checked who may do it and what they sent. Each change is saved together with its log line, or not at all
 using System;
 using System.Collections.Generic;
@@ -50,8 +50,11 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
 
     static void Wrote(Save save, Dictionary<string, object> ask)
     {
-        string id = save.Need("INSERT INTO samsync.account_activities (account_id, activity_type, activity_date, attendees, summary, outcome, follow_up_date, follow_up_owner, follow_up_owner_user_id, created_by_user_id, updated_by_user_id)"
-            + " SELECT a.id, @kind, @day::date, @people, @summary, @outcome, NULLIF(@next, '')::date, NULLIF(@nextWho, ''), (SELECT min(u.id::text)::uuid FROM shared.users u WHERE u.archived_at IS NULL AND u.full_name = @nextWho HAVING count(*) = 1), @who, @who FROM shared.accounts a WHERE a.id = @account::uuid AND a.archived_at IS NULL RETURNING id::text", ask);
+        string id = save.Need("INSERT INTO samsync.account_activities (account_id, activity_type, activity_date, attendees, summary, outcome, follow_up_date, follow_up_owner, follow_up_owner_user_id, created_by_user_id, updated_by_user_id, source_app)"
+            + " SELECT a.id, @kind, @day::date, @people, @summary, @outcome, NULLIF(@next, '')::date, NULLIF(@nextWho, ''), (SELECT min(u.id::text)::uuid FROM shared.users u WHERE u.archived_at IS NULL AND u.full_name = @nextWho HAVING count(*) = 1), @who, @who, 'orbit' FROM shared.accounts a WHERE a.id = @account::uuid AND a.archived_at IS NULL RETURNING id::text", ask);
+        // The customer's own contacts who were on it, so "last spoke to" is right in Sync too (db/109)
+        save.Run("INSERT INTO samsync.activity_contacts (activity_id, contact_id) SELECT @activity::uuid, c.id FROM shared.contacts c WHERE c.account_id = @account::uuid AND c.archived_at IS NULL"
+            + " AND lower(btrim(c.full_name)) = ANY(regexp_split_to_array(lower(btrim(@people)), '\\s*[,;]\\s*')) ON CONFLICT DO NOTHING", new Dictionary<string, object>(ask) { ["activity"] = id });
         // The meeting it was about is done. If somebody has already marked it, that's fine
         if (Text(ask, "id") != "") save.Run("UPDATE samsync.calendar_events SET status = 'Completed', updated_at = now(), updated_by_user_id = @who WHERE id = @id::uuid AND account_id = @account::uuid AND archived_at IS NULL AND status IN ('Planned', 'Confirmed')", ask);
         save.Log("JourneyCallWritten", "samsync", "account_activities", id, ask);
@@ -109,7 +112,7 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
         + " round(avg(@to::date - opened) FILTER (WHERE opened <= @to::date AND (finished IS NULL OR finished > @to::date)), 1)::float8 FROM t";
     static readonly string[] Counted = { "opened", "closed", "openStart", "openEnd", "byOrbit", "byCustomer", "byTeam", "notKnown", "timed", "mean", "median", "age" };
     const string Spoke = "SELECT activity_type, to_char(activity_date, 'YYYY-MM-DD'), attendees, summary, outcome, COALESCE(to_char(follow_up_date, 'YYYY-MM-DD'), ''), COALESCE(follow_up_owner, ''), follow_up_done"
-        + " FROM samsync.account_activities WHERE account_id = @account::uuid AND archived_at IS NULL AND activity_date BETWEEN @from::date AND @to::date ORDER BY activity_date DESC LIMIT 60";
+        + " FROM samsync.account_activities WHERE account_id = @account::uuid AND archived_at IS NULL AND source_ref IS NULL AND activity_date BETWEEN @from::date AND @to::date ORDER BY activity_date DESC LIMIT 60";
 
     public Dictionary<string, object> Report(string account, string from, string to)
     {

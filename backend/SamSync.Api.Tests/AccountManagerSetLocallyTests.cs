@@ -47,6 +47,9 @@ public sealed class AccountManagerSetLocallyTests
         // A save that leaves the account manager alone doesn't take it from ServiceNow
         account.DeviceCount = 5;
         Assert.Null((await repo.UpdateAccountAsync(account.Id, account, Actor))!.AccountManagerSetLocallyAt);
+        // Nor does the same name in other letters or spacing (issue #489: db/099 stores it as the listed spelling)
+        account.AccountManager = "  BOB ";
+        Assert.Null((await repo.UpdateAccountAsync(account.Id, account, Actor))!.AccountManagerSetLocallyAt);
 
         account.AccountManager = "Carol";
         var saved = (await repo.UpdateAccountAsync(account.Id, account, Actor))!;
@@ -69,5 +72,22 @@ public sealed class AccountManagerSetLocallyTests
         store.Accounts.AddRange([new Account { AccountManager = "Jane Doe" }, new Account { AccountManager = " jane   DOE" },
             new Account { AccountManager = "" }, new Account { AccountManager = "Sam Lee" }]);
         Assert.Equal(["Jane Doe", "Sam Lee"], await new InMemorySamSyncRepository(store).GetAccountManagersAsync());
+    }
+
+    // Issue #535: ITXM Specialist works like the account manager in memory too: any name, the listed spelling for a new one
+    [Fact]
+    public async Task The_in_memory_itxm_specialist_takes_any_name_and_the_listed_spelling()
+    {
+        var store = new InMemoryStore();
+        store.Accounts.Clear();
+        store.Accounts.AddRange([new Account { Id = "a", Name = "A", ItxmSpecialist = "Dana Free" }, new Account { Id = "b", Name = "B" }]);
+        var repo = new InMemorySamSyncRepository(store);
+
+        var b = await repo.UpdateAccountAsync("b", new Account { Id = "b", Name = "B", ItxmSpecialist = "  dana   FREE " }, Actor);
+        Assert.Equal("Dana Free", b!.ItxmSpecialist);
+        var a = await repo.UpdateAccountAsync("a", new Account { Id = "a", Name = "A", ItxmSpecialist = "DANA FREE" }, Actor);
+        Assert.Equal("DANA FREE", a!.ItxmSpecialist);   // only the case of its own name changed, so it's kept
+        await repo.UpdateAccountAsync("b", new Account { Id = "b", Name = "B", ItxmSpecialist = "Not A User" }, Actor);
+        Assert.Equal(["DANA FREE", "Not A User"], await repo.GetItxmSpecialistsAsync());
     }
 }

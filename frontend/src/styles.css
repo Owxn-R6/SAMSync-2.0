@@ -583,7 +583,7 @@ abbr[title] {
   --shell-top: #472566;
   --side-text: #f7f1fc;
   --side-muted: rgba(240, 228, 250, 0.74);
-  --side-faint: rgba(240, 228, 250, 0.52);
+  --side-faint: rgba(240, 228, 250, 0.6);
   --side-hover: rgba(255, 255, 255, 0.08);
   --side-line: rgba(255, 255, 255, 0.13);
   --side-active: rgba(255, 255, 255, 0.14);
@@ -2571,6 +2571,8 @@ table.data-table tbody tr:focus-within {
 @keyframes score-ring-breathe { 50% { opacity: 0.3; } }
 .orbit-tile-note { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .orbit-trend { display: inline-flex; align-items: center; gap: 4px; }
+/* Pushes the trend and the score dot together to the row's right edge */
+.risk-trend { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .orbit-fix { color: var(--muted); }
 .orbit-date { color: var(--muted); font-size: 12px; }
 .orbit-empty { margin: 0; color: var(--muted); font-size: 13px; }

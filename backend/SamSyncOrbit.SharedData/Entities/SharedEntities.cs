@@ -269,6 +269,8 @@ public sealed class SharedAccountRenewal
     public int LicenseCount { get; set; }
     public bool IsExpired { get; set; }
     public bool IsNoticeServed { get; set; }
+    /// <summary>Set by a db/111 trigger, never by the apps.</summary>
+    public DateTimeOffset? NoticeServedAt { get; set; }
     public string? Note { get; set; }
     public string RenewalKeysJson { get; set; } = "[]";
     /// <summary>Issue #136 (db/035): who is accountable, the next follow-up, and the outcome.</summary>
@@ -277,7 +279,7 @@ public sealed class SharedAccountRenewal
     public DateOnly? NextActionDue { get; set; }
     public string Outcome { get; set; } = "Open";
     public DateTimeOffset? OutcomeAt { get; set; }
-    /// <summary>db/110: what they bought, when they were told it's ending, and their answer: Staying, Leaving or Not sure. Recorded in ORBIT or here.</summary>
+    /// <summary>db/118: what they bought, when they were told it's ending, and their answer: Staying, Leaving or Not sure. Recorded in ORBIT or here.</summary>
     public Guid? ServiceId { get; set; }
     public DateOnly? ToldOn { get; set; }
     public Guid? ToldByUserId { get; set; }
@@ -407,6 +409,15 @@ public sealed class SamAccountActivity
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>Issue #533 (db/117): "samsync", or "orbit" for the entry ORBIT leaves when it makes a document (one per document, by source_ref).</summary>
+    public string SourceApp { get; set; } = "samsync";
+}
+
+/// <summary>Issue #180: a contact an activity was with (db/109).</summary>
+public sealed class SamActivityContact
+{
+    public Guid ActivityId { get; set; }
+    public Guid ContactId { get; set; }
 }
 
 public sealed class SharedTimelineNote
@@ -529,6 +540,8 @@ public sealed class SamAccountProfile
     public Guid? IntelAnalystLookupId { get; set; }
     public Guid? L3EscalationLookupId { get; set; }
     public Guid? ItxmSpecialistLookupId { get; set; }
+    /// <summary>Issue #535: ITXM Specialist is a typed name (db/108), not a user. The two ItxmSpecialist ids above are the old way, cleared when it's set.</summary>
+    public string? ItxmSpecialist { get; set; }
     /// <summary>The Customer Journey (CJT) contact, set in ORBIT (db/056).</summary>
     public Guid? CjtContactUserId { get; set; }
     public string IntelFlagsJson { get; set; } = "{}";
@@ -560,6 +573,8 @@ public sealed class SamConsultancyProject
     public DateTimeOffset? BookedAt { get; set; }
     public DateOnly? DueOn { get; set; }
     public string WaitingOn { get; set; } = string.Empty;
+    /// <summary>Set by a db/111 trigger, never by the apps.</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
     public string? Description { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
@@ -749,6 +764,8 @@ public sealed class OrbitAccountMetricDaily
     public decimal? TechHealthScore { get; set; }
     public decimal? EngagementScore { get; set; }
     public string BreakdownJson { get; set; } = "{}";
+    /// <summary>ORBIT's scored reading for the day (band, fixes, Extender states), as ORBIT saved it (db/060). Read only from SAMSync.</summary>
+    public string? HealthJson { get; set; }
 }
 
 // =============================================================================
@@ -920,7 +937,7 @@ public sealed class SamCalendarRuleAccountSetting
     public Guid? UpdatedByUserId { get; set; }
 }
 
-/// <summary>db/110: what one of our services gives a customer. An admin types these in ORBIT; Sync only reads them.</summary>
+/// <summary>db/118: what one of our services gives a customer. An admin types these in ORBIT; Sync only reads them.</summary>
 public sealed class SamService
 {
     public Guid Id { get; set; }
@@ -948,7 +965,7 @@ public sealed class SamCalendarEvent
     public string Status { get; set; } = "Planned";
     public bool IsDateOverridden { get; set; }
     public string Notes { get; set; } = string.Empty;
-    /// <summary>db/110: the time, how long it lasts, who runs it, who's invited and the link to join. Empty until somebody books it.</summary>
+    /// <summary>db/118: the time, how long it lasts, who runs it, who's invited and the link to join. Empty until somebody books it.</summary>
     public DateTimeOffset? StartsAt { get; set; }
     public int? DurationMinutes { get; set; }
     public Guid? OrganiserUserId { get; set; }
@@ -1008,6 +1025,19 @@ public sealed class SharedPasswordLink
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? UsedAt { get; set; }
+}
+
+/// <summary>Issue #138: an address that unsubscribed from Sync mailing lists (lower case). It is left out of every later list.</summary>
+public sealed class SharedContactSuppression
+{
+    public string Email { get; set; } = string.Empty;
+    public Guid? ContactId { get; set; }
+    public string Source { get; set; } = "Unsubscribe link";
+    /// <summary>How the contact asked staff (db/115): Phone, Email, In person or Other. Set only when Source is Staff.</summary>
+    public string? Channel { get; set; }
+    public string? Note { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class PlatformConnectionSecret

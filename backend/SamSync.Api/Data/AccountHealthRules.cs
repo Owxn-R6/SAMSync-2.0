@@ -8,10 +8,10 @@ namespace SamSync.Api.Data;
 public sealed record HealthSignal(string Key, string Label, bool Fired, string Value);
 
 /// <summary>
-/// An account's health. Score, Rag and CheckedAt are ORBIT's, exactly as ORBIT saved them, and all null until ORBIT has scored
-/// the customer. Signals are SAMSync's warning signs beside it; they never change the score.
+/// An account's health. Score, Rag, CheckedAt and Trend (the change since last week) are ORBIT's, exactly as ORBIT saved them, and
+/// all null until ORBIT has scored the customer. Signals are SAMSync's warning signs beside it; they never change the score.
 /// </summary>
-public sealed record AccountHealth(string AccountId, int? Score, string? Rag, string? CheckedAt, IReadOnlyList<HealthSignal> Signals);
+public sealed record AccountHealth(string AccountId, int? Score, string? Rag, string? CheckedAt, IReadOnlyList<HealthSignal> Signals, int? Trend = null);
 
 /// <summary>
 /// There is one health score and it's ORBIT's (22 Dec 2026): SAMSync shows it everywhere and never works out its own.
@@ -75,9 +75,16 @@ public static class AccountHealthRules
 
         // Removed contacts aren't in the list, so a champion who was removed reads as none recorded.
         // No activity date means we can't tell, so it doesn't count as quiet.
-        var champions = contacts.Where(c => c.StakeholderRole == AccountItemValidation.Champion).ToList();
         int? QuietFor(AccountContact c) => Date(c.LastActivityDate) is { } d ? today.DayNumber - d.DayNumber : null;
-        var championAtRisk = champions.All(c => QuietFor(c) >= s.ChampionQuietDays);
+        HealthSignal AtRisk(string key, string role)
+        {
+            var people = contacts.Where(c => c.StakeholderRole == role).ToList();
+            var fired = people.All(c => QuietFor(c) >= s.ChampionQuietDays);
+            return Signal(key, $"{role} at risk", fired,
+                people.Count == 0 ? $"No {role.ToLowerInvariant()} recorded"
+                : fired ? string.Join(", ", people.Select(c => $"{c.FullName}: {QuietFor(c)} days"))
+                : $"{role} active");
+        }
 
         var cutoff = now.AddDays(-365);
         var hotSpells = hotPeriods.Count(p => HotCustomerRules.ParseSince(p.EndedAt) is not { } ended || ended >= cutoff);
@@ -98,17 +105,16 @@ public static class AccountHealthRules
                 orbit?.Trend is int change ? $"{change:+0;-0;0} since last week" : "No trend yet"),
             Signal("inactiveContact", "Main contact inactive", inactiveDays >= s.InactiveContactDays,
                 main is null ? "No main contact" : inactiveDays is null ? $"{main.FullName}: no activity date" : $"{main.FullName}: {inactiveDays} days"),
-            Signal("championAtRisk", "Champion at risk", championAtRisk,
-                champions.Count == 0 ? "No champion recorded"
-                : championAtRisk ? string.Join(", ", champions.Select(c => $"{c.FullName}: {QuietFor(c)} days"))
-                : "Champion active"),
+            AtRisk("championAtRisk", AccountItemValidation.Champion),
+            AtRisk("decisionMakerAtRisk", AccountItemValidation.DecisionMaker),
             Signal("currentlyHot", "Currently HOT", account.IsHotCustomer, account.IsHotCustomer ? account.HotEscalationLevel ?? "HOT" : "No"),
             Signal("repeatHot", "HOT repeatedly in 12 months", hotSpells >= s.RepeatHotCount, $"{hotSpells} times"),
         };
 
         // The score and its colour come together or not at all, so a number never shows without ORBIT's own band beside it
         var rag = orbit?.Score is null ? null : orbit.Band switch { "green" => Green, "amber" => Amber, "red" => Red, _ => null };
-        return new AccountHealth(account.Id, rag is null ? null : orbit!.Score, rag, rag is null ? null : orbit!.CheckedAt, signals);
+        return new AccountHealth(account.Id, rag is null ? null : orbit!.Score, rag, rag is null ? null : orbit!.CheckedAt, signals,
+            rag is null ? null : orbit!.Trend);
     }
 
     private static HealthSignal Signal(string key, string label, bool fired, string value) => new(key, label, fired, value);

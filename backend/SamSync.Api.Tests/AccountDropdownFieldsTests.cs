@@ -297,7 +297,7 @@ public sealed class ProductCatalogTests(WebApplicationFactory<Program> factory)
 }
 
 /// <summary>
-/// Issue #486: SAM Support, Analyst Aligned, L3 Escalation and ITXM Specialist are Sync users who can be assigned work,
+/// Issue #486: SAM Support, Analyst Aligned and L3 Escalation are Sync users who can be assigned work,
 /// picked by id. A name from the old people lists that matched nobody stays until someone picks a user.
 /// </summary>
 public sealed class AccountPeopleTests(WebApplicationFactory<Program> factory)
@@ -327,7 +327,7 @@ public sealed class AccountPeopleTests(WebApplicationFactory<Program> factory)
         var client = Client(isolated, "Consultant");
         Account Fresh() => client.GetFromJsonAsync<List<Account>>("/api/accounts").Result!.Single(a => a.Id == "acc-001");
 
-        var a = Fresh(); a.ItxmSpecialistUserId = "usr-999";
+        var a = Fresh(); a.SamSupportOwnerUserId = "usr-999";
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/accounts/acc-001", a)).StatusCode);
 
         // An old name with no user (Hannah Wright) goes back unchanged and stays; a user's name follows the user

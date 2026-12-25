@@ -106,12 +106,21 @@ public sealed partial class PostgresSamSyncRepository
         entity.FollowUpDone = src.FollowUpDone;
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actorId;
+
+        // Issue #180: only the account's own current contacts; the saved list replaces the old one
+        var wanted = src.ContactIds.Select(id => Guid.TryParse(id, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct().ToList();
+        var keep = await db.Contacts.Where(c => wanted.Contains(c.Id) && c.AccountId == entity.AccountId && c.ArchivedAt == null).Select(c => c.Id).ToListAsync(ct);
+        db.ActivityContacts.RemoveRange(await db.ActivityContacts.Where(l => l.ActivityId == entity.Id).ToListAsync(ct));
+        db.ActivityContacts.AddRange(keep.Select(id => new SamActivityContact { ActivityId = entity.Id, ContactId = id }));
     }
 
     private async Task<List<AccountActivity>> ToActivityDtosAsync(List<SamAccountActivity> rows, CancellationToken ct)
     {
         var ids = rows.SelectMany(r => new[] { r.CreatedByUserId, r.FollowUpOwnerUserId }).OfType<Guid>().Distinct().ToList();
-        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
+        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.Email }).ToDictionaryAsync(u => u.Id, ct);
+        var activityIds = rows.Select(r => r.Id).ToList();
+        var links = (await db.ActivityContacts.AsNoTracking().Where(l => activityIds.Contains(l.ActivityId)).ToListAsync(ct))
+            .ToLookup(l => l.ActivityId, l => l.ContactId.ToString());
         return rows.Select(r =>
         {
             var author = r.CreatedByUserId is Guid uid ? users.GetValueOrDefault(uid) : null;
@@ -128,8 +137,10 @@ public sealed partial class PostgresSamSyncRepository
                 FollowUpOwner = r.FollowUpOwnerUserId is Guid owner && users.TryGetValue(owner, out var o) ? o.FullName : r.FollowUpOwner,
                 FollowUpOwnerUserId = r.FollowUpOwnerUserId?.ToString(),
                 FollowUpDone = r.FollowUpDone,
+                ContactIds = links[r.Id].ToList(),
                 AuthorName = author?.FullName ?? "Sync User",
                 AuthorEmail = author?.Email ?? string.Empty,
+                SourceApp = r.SourceApp,
             };
         }).ToList();
     }

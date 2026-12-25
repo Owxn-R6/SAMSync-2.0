@@ -35,7 +35,8 @@ public class OwnChange { public string Store, Value, Health; }
 public interface IOwnedTables { Dictionary<string, object> ReadOwned(); }
 
 // A finished document to file next to SAMSync's (a review pack), saved with the log line it belongs to. Filed: set by Write once it's there, so the page can say so honestly
-public class Paper { public Guid Id; public int Version; public string Title, Html, Data; public bool Filed; }
+// Kind, Summary and Points: the short entry it leaves in the customer's Sync activity log (issue #533), one per document, updated by each new version
+public class Paper { public Guid Id; public int Version; public string Title, Html, Data, Kind, Summary, Points; public bool Filed; }
 
 // One save next to SAMSync, for its shared tables (issue #24). Add: make the customer if SAMSync has nobody of that name. Null leaves SAMSync's value as it is; "" clears Am or Cjt.
 // Plats: the customer's platforms, in ORBIT's words, as their products in shared.account_products

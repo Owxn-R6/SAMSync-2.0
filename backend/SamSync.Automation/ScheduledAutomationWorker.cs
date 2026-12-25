@@ -291,6 +291,103 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { open, added }, false);
     }
 
+    /// <summary>
+    /// Issue #180: one notification per champion or decision maker at risk, to the account's owner or, with none, the Leads (no Leads at
+    /// all: the Admins, as escalations do), with its record in the audit log. The first run only records what is already at risk.
+    /// </summary>
+    private static async Task<(object Summary, bool PublishedNotification)> RunStakeholderAlertsAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var alerts = await StakeholderAlerts.FindAsync(db, now, ct);
+        var baseline = !await db.AuditLogs.AnyAsync(a => a.Action == StakeholderAlerts.Baseline, ct);
+        var leads = await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && u.ArchivedAt == null && u.AppRole == "Lead")
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+        void Record(string action, Guid? contactId, object diff) => db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(), SourceApp = "samsync", Action = action, EntitySchema = "shared", EntityTable = "contacts",
+            EntityId = contactId, DiffJson = JsonSerializer.Serialize(diff, JsonOptions), OccurredAt = now
+        });
+        if (baseline) Record(StakeholderAlerts.Baseline, null, new { atRisk = alerts.Count });
+        // Issue #28: publishing saves, so the record of what was sent is written with its notification
+        foreach (var alert in alerts)
+        {
+            List<Guid> to = alert.OwnerUserId is { } owner ? [owner] : leads;
+            Record(StakeholderAlerts.Sent, alert.ContactId, new { alert.Reason, alert.Since, alert.AccountId, notified = to, baseline });
+            if (baseline) continue;
+            await bus.PublishAsync("samsync", "samsync.stakeholder.at_risk", new
+            {
+                recipientUserIds = to.Count > 0 ? to : null,
+                recipientRoles = to.Count > 0 ? null : new[] { "Lead", "Admin" },
+                title = alert.Title,
+                message = alert.Message,
+                deepLinkUrl = $"/accounts/{alert.AccountId}"
+            }, ct: ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return (new { alerted = baseline ? 0 : alerts.Count, baseline = baseline ? alerts.Count : 0 }, !baseline && alerts.Count > 0);
+    }
+
+    /// <summary>
+    /// Issue #179 (owner decision): a QBR or plan item review is reminded in the app <see cref="AccountPlans.ReminderDays"/> days
+    /// before it is due (or at once if that has passed), once per due date. It goes to the QBR or item owner, else the
+    /// account's SAM Support person (<see cref="Escalations.OwnerOf"/>), else all Leads.
+    /// </summary>
+    private static async Task<(object Summary, bool PublishedNotification)> RunAccountPlanRemindersAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var dueBy = today.AddDays(AccountPlans.ReminderDays);
+        var due = await AccountPlans.QbrsDueByAsync(db, dueBy, today, null, ct);
+        due.AddRange(await AccountPlans.ReviewsDueByAsync(db, dueBy, null, ct));
+
+        var accountIds = due.Select(o => o.AccountId).Distinct().ToList();
+        var plans = await db.AccountPlans.Where(p => accountIds.Contains(p.AccountId)).ToDictionaryAsync(p => p.AccountId, ct);
+        var itemIds = due.Select(o => o.ItemId).OfType<Guid>().ToList();
+        var items = await db.AccountPlanItems.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+        var users = await db.Users.AsNoTracking().Where(u => u.IsActive && u.ArchivedAt == null).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var lookups = await db.LookupCatalog.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
+        var samSupport = (await db.AccountProfiles.AsNoTracking().Where(p => accountIds.Contains(p.AccountId) && p.ArchivedAt == null).ToListAsync(ct))
+            .Select(p => (p.AccountId, Owner: Escalations.OwnerOf(p, lookups, users).Id))
+            .Where(x => x.Owner is Guid id && users.ContainsKey(id))
+            .ToDictionary(x => x.AccountId, x => x.Owner!.Value);
+
+        var sent = 0;
+        foreach (var d in due)
+        {
+            if (d.ItemId is Guid itemId)
+            {
+                if (items[itemId].RemindedDue == d.DueDate) continue;
+                items[itemId].RemindedDue = d.DueDate;
+            }
+            else
+            {
+                if (plans[d.AccountId].QbrRemindedDue == d.DueDate) continue;
+                plans[d.AccountId].QbrRemindedDue = d.DueDate;
+            }
+            Guid? person = d.OwnerUserId is Guid o && users.ContainsKey(o) ? o : samSupport.TryGetValue(d.AccountId, out var s) ? s : null;
+            var what = d.ItemId is null ? "QBR" : $"{d.Kind} review";
+            var state = d.DueDate < today ? "overdue" : "due";
+            // Issue #28: publishing saves, so the reminder and the note that it was sent are written together
+            await bus.PublishAsync("samsync", d.ItemId is null ? "samsync.account_plan.qbr_due" : "samsync.account_plan.review_due", new
+            {
+                recipientUserId = person,
+                // Nobody to name: all Leads (the notify engine also falls back to them if the person has gone by delivery)
+                recipientRoles = new[] { "Lead" },
+                channels = new[] { "in_app" },
+                accountId = d.AccountId,
+                title = $"{what} {state}: {d.AccountName}",
+                message = d.ItemId is null
+                    ? $"The QBR for {d.AccountName} is due on {d.DueDate:d MMM yyyy}."
+                    : $"\"{d.Title}\" on {d.AccountName}'s account plan is due for review on {d.DueDate:d MMM yyyy}.",
+                deepLinkUrl = $"/accounts/{d.AccountId}?tab=plan",
+            }, ct: ct);
+            sent++;
+        }
+        return (new { due = due.Count, sent }, sent > 0);
+    }
+
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(
         string jobKey,
         Guid runId,
@@ -308,6 +405,8 @@ public sealed partial class ScheduledAutomationWorker(
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
+            StakeholderAlerts.JobKey => await RunStakeholderAlertsAsync(db, bus, ct),
+            AccountPlans.JobKey => await RunAccountPlanRemindersAsync(db, bus, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }

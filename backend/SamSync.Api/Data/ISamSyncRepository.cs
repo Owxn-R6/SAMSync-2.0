@@ -88,6 +88,8 @@ public interface ISamSyncRepository
     Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default);
     /// <summary>The account manager names in use, sorted, for the type-ahead (db/099 keeps the list itself).</summary>
     Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default);
+    /// <summary>Issue #535: the ITXM Specialist names in use, sorted, for the type-ahead (db/108 keeps the list itself).</summary>
+    Task<IReadOnlyList<string>> GetItxmSpecialistsAsync(CancellationToken ct = default);
     /// <summary>Every spell a customer was HOT, newest first (db/028).</summary>
     Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default);
     /// <summary>Issue #488: the values each admin-edited dropdown list offers now, in order (OptionLists).</summary>
@@ -140,6 +142,7 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default);
     Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default);
     Task<ContactMutationResult> UpdateContactAsync(string id, AccountContact updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> RemoveContactAsync(string id, string? reason, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountProduct>> GetAccountProductsAsync(CancellationToken ct = default);
     Task<AccountProductMutationResult> CreateAccountProductAsync(AccountProduct product, string actorEmail, CancellationToken ct = default);

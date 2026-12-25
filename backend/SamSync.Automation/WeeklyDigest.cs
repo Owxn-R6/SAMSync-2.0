@@ -33,7 +33,7 @@ public sealed record DigestLine(string Text, string Link);
 public sealed record DigestSection(string Title, IReadOnlyList<DigestLine> Lines);
 public sealed record OwnerDigest(Guid UserId, IReadOnlyList<DigestSection> Sections);
 
-/// <summary>Issue #176: what each owner needs to act on this week. No score is worked out here.</summary>
+/// <summary>Issue #176: what each owner needs to act on this week. No score is worked out here; ORBIT's are only repeated.</summary>
 public static class WeeklyDigest
 {
     public const string JobKey = "digest.weekly";
@@ -135,6 +135,28 @@ public static class WeeklyDigest
                     $"{accounts[accountId]}: champion at risk ({string.Join(", ", list.Select(c => c.FullName))})", $"/accounts/{accountId}");
         }
 
+        // ORBIT's own band, connector findings and Extender states (issue #172), as ORBIT saved them each day. Nothing is scored here
+        var since = today.AddDays(-14);
+        var weekBefore = today.AddDays(-7);
+        await using var orbit = OrbitDbContext.On(db);
+        var readings = (await orbit.AccountMetricsDaily.AsNoTracking()
+                .Where(m => m.SourcePlatform == "SnowAtlas" && m.HealthJson != null && m.MetricDate >= since)
+                .Select(m => new { m.AccountId, m.MetricDate, m.HealthJson })
+                .ToListAsync(ct))
+            .ToLookup(m => m.AccountId);
+        foreach (var (accountId, owner) in owners.OrderBy(o => accounts[o.Key]))
+        {
+            var days = readings[accountId].OrderByDescending(m => m.MetricDate).ToList();
+            if (days.Count == 0) continue;
+            var latest = OrbitReading.Parse(days[0].HealthJson);
+            var before = days.FirstOrDefault(m => m.MetricDate <= weekBefore) is { } old ? OrbitReading.Parse(old.HealthJson) : null;
+            if (before?.Band is { } was && latest.Band is { } nowBand && was != nowBand)
+                Add(owner, "ORBIT health changed this week",
+                    $"{accounts[accountId]}: {was} to {nowBand}{(latest.Score is int sc ? $" (score {sc})" : "")}", $"/accounts/{accountId}");
+            foreach (var line in latest.Warnings)
+                Add(owner, "Warning signs", $"{accounts[accountId]}: {line}", $"/accounts/{accountId}");
+        }
+
         var tasks = await db.ConsultancyTasks.AsNoTracking()
             .Where(t => t.ArchivedAt == null && t.StatusCode != "Completed" && t.BookedAt != null)
             .ToListAsync(ct);
@@ -190,6 +212,48 @@ public static class WeeklyDigest
         text.Append(optOut).Append('\n');
         html.Append("<p>").Append(WebUtility.HtmlEncode(optOut)).Append("</p></body></html>");
         return (text.ToString(), html.ToString());
+    }
+
+    /// <summary>The parts of one ORBIT reading the digest repeats, copied and bounded, never worked out.</summary>
+    private sealed record OrbitReading(string? Band, int? Score, IReadOnlyList<string> Warnings)
+    {
+        private static readonly Dictionary<string, string> Bands = new() { ["green"] = "Green", ["amber"] = "Amber", ["red"] = "Red" };
+
+        public static OrbitReading Parse(string? json)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json ?? "{}");
+                var r = doc.RootElement;
+                if (r.ValueKind != JsonValueKind.Object) return new(null, null, []);
+                var band = Str(r, "band") is { } b && Bands.TryGetValue(b, out var word) ? word : null;
+                int? score = r.TryGetProperty("score", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var n) && n is >= 0 and <= 100 ? n : null;
+                var warnings = new List<string>();
+                // ORBIT's own finding for each Snow Atlas connector that isn't syncing (TechHealth, key "connector|name")
+                foreach (var f in Items(r, "fixes"))
+                    if (Str(f, "key")?.StartsWith("connector|", StringComparison.Ordinal) == true && Str(f, "title") is { } title)
+                        warnings.Add(title);
+                // Switched-off Extenders aren't counted by ORBIT's score either
+                foreach (var x in Items(r, "extenders"))
+                    if (!(x.TryGetProperty("disabled", out var d) && d.ValueKind == JsonValueKind.True) && Str(x, "state") is "red" or "amber")
+                        warnings.Add($"Snow Atlas host {Str(x, "name") ?? "Extender"} is {(Str(x, "state") == "red" ? "Red: not running" : "Amber: running with errors")}");
+                return new(band, band is null ? null : score, warnings);
+            }
+            catch (JsonException)
+            {
+                return new(null, null, []);
+            }
+        }
+
+        private static IEnumerable<JsonElement> Items(JsonElement o, string key) =>
+            o.TryGetProperty(key, out var a) && a.ValueKind == JsonValueKind.Array
+                ? a.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).Take(50)
+                : [];
+
+        private static string? Str(JsonElement o, string key) =>
+            o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString()?.Trim() is { Length: > 0 } t
+                ? t.Length <= 150 ? t : t[..150]
+                : null;
     }
 
     private static string Day(DateOnly d) => d.ToString("d MMM yyyy", CultureInfo.InvariantCulture);

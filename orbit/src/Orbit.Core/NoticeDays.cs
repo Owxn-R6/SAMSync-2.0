@@ -4,7 +4,7 @@ using System;
 
 public static class NoticeDays
 {
-    // KEEP IN STEP: the notice_unit check in db/110
+    // KEEP IN STEP: the notice_unit check in db/118
     public static readonly string[] Units = { "days", "working days", "months" };
 
     // Null when nobody has said how much notice their service needs

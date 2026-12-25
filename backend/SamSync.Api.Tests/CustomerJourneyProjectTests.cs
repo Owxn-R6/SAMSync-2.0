@@ -11,7 +11,7 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// What a consultant writes on a project, and Customer Journey reads in ORBIT: when it finishes, what it's waiting on, the
-/// day it was finished and its notes (db/110_customer_journey.sql).
+/// day it was finished and its notes (db/118_customer_journey.sql).
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class CustomerJourneyProjectTests
@@ -47,7 +47,7 @@ public sealed class CustomerJourneyProjectTests
                 .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !skipped.Contains(Path.GetFileName(f)))
                 .Order(StringComparer.Ordinal).ToList();
             // Customer Journey's script says it's safe to run twice
-            foreach (var script in scripts.Append(scripts.Single(f => f.EndsWith("110_customer_journey.sql", StringComparison.Ordinal))))
+            foreach (var script in scripts.Append(scripts.Single(f => f.EndsWith("118_customer_journey.sql", StringComparison.Ordinal))))
             {
                 await Execute(connection, await File.ReadAllTextAsync(script));
             }

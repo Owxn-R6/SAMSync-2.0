@@ -1,13 +1,12 @@
 -- =============================================================================
--- 110_customer_journey.sql
+-- 118_customer_journey.sql
 -- Customer Journey in ORBIT and Sync, on one copy of the data:
 --   samsync.services, service_promises   what each service gives a customer: how much notice, how often we review, who does what.
 --                                        An admin types these in ORBIT. None are filled in here, because they come from Softcat's own documents
 --   samsync.promise_log                  each time a promise was kept, for a customer
 --   shared.account_renewals              which service it is, when we told them it's ending, and what they answered
 --   samsync.calendar_events              the time, how long, who runs it, who's invited and the join link; and five more kinds of meeting
---   samsync.consultancy_projects         completed_at: the day it was finished, kept by a trigger whichever app changes the status.
---                                        due_on and waiting_on: when it should finish, and what it's stuck on, typed by the consultant
+--   samsync.consultancy_projects         due_on and waiting_on: when it should finish, and what it's stuck on, typed by the consultant
 --   samsync.project_notes                a view of the notes on a project, so ORBIT can read those and no others
 --   rights for ORBIT to book and write up calls, and to record the answers
 -- Safe to run more than once.
@@ -80,28 +79,9 @@ ALTER TABLE samsync.calendar_schedule_rules DROP CONSTRAINT IF EXISTS ck_calenda
 ALTER TABLE samsync.calendar_schedule_rules ADD CONSTRAINT ck_calendar_rule_event_type
     CHECK (event_type IN ('Healthcheck', 'QBR', 'Reminder', 'Consultancy', 'Custom', 'Call', 'Check-in', 'Kick-off', 'Sign-off', 'Session'));
 
--- The day a project was finished. A customer's first 90 days start here. The trigger means it's right whichever app or import changed the status
-ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS completed_at timestamptz;
-ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS due_on       date;
-ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS waiting_on   text NOT NULL DEFAULT '';
-CREATE OR REPLACE FUNCTION samsync.mark_project_completed() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    -- KEEP IN STEP: Closed in SamSyncCustomers.cs. A cancelled project was never finished
-    IF lower(NEW.status_code) IN ('completed', 'closed', 'signed off') THEN
-        IF TG_OP = 'INSERT' OR lower(OLD.status_code) NOT IN ('completed', 'closed', 'signed off') THEN
-            NEW.completed_at := COALESCE(NEW.completed_at, now());
-        END IF;
-    ELSE
-        NEW.completed_at := NULL;
-    END IF;
-    RETURN NEW;
-END $$;
--- Before the trigger is there: the ones already finished. When they were last changed is the closest there is
-UPDATE samsync.consultancy_projects SET completed_at = updated_at
- WHERE completed_at IS NULL AND lower(status_code) IN ('completed', 'closed', 'signed off');
-DROP TRIGGER IF EXISTS consultancy_projects_completed ON samsync.consultancy_projects;
-CREATE TRIGGER consultancy_projects_completed BEFORE INSERT OR UPDATE OF status_code ON samsync.consultancy_projects
-    FOR EACH ROW EXECUTE FUNCTION samsync.mark_project_completed();
+-- When it should finish and what it's stuck on. The day it was finished is completed_at (db/111)
+ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS due_on     date;
+ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS waiting_on text NOT NULL DEFAULT '';
 
 -- What consultants write on a project. ORBIT reads this, not shared.timeline_notes, which also holds notes on customers and cases
 CREATE OR REPLACE VIEW samsync.project_notes AS
@@ -116,7 +96,11 @@ DO $$ BEGIN
     -- ORBIT books and writes up calls, records the answers, and an admin types in the services. On a renewal it can change only the five new columns
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_orbit_api') THEN
         GRANT USAGE ON SCHEMA shared, samsync TO role_orbit_api;
-        GRANT SELECT, INSERT, UPDATE ON samsync.services, samsync.service_promises, samsync.calendar_events, samsync.account_activities TO role_orbit_api;
+        GRANT SELECT, INSERT, UPDATE ON samsync.services, samsync.service_promises, samsync.calendar_events TO role_orbit_api;
+        -- On top of db/117's: writing up a call, with what happens next, and who it was with
+        GRANT SELECT ON samsync.account_activities, samsync.activity_contacts TO role_orbit_api;
+        GRANT INSERT (attendees, follow_up_date, follow_up_owner, follow_up_owner_user_id), UPDATE (follow_up_done) ON samsync.account_activities TO role_orbit_api;
+        GRANT INSERT ON samsync.activity_contacts TO role_orbit_api;
         GRANT SELECT, INSERT, DELETE ON samsync.promise_log TO role_orbit_api;
         GRANT SELECT ON shared.account_renewals, samsync.consultancy_projects, samsync.consultancy_tasks, samsync.project_notes TO role_orbit_api;
         GRANT UPDATE (service_id, told_on, told_by_user_id, answer, answered_on, updated_at, updated_by_user_id) ON shared.account_renewals TO role_orbit_api;

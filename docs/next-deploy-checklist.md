@@ -12,7 +12,7 @@ Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#bef
 
 ## Database
 
-Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 070, 072, 073, 074, 078 and 083 must run before the new images**: without 063, every case, note, HOT or document save fails.
+Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 070, 072, 073, 074, 078, 080, 082, 083, 085, 087, 088, 092, 095, 096, 098, 099, 100 and 105 must run before the new images**: without 063, every case, note, HOT or document save fails.
 
 | Script | Does | Note |
 |---|---|---|
@@ -27,9 +27,23 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 | 073 | Snow Atlas licences as account products, where a device count came from, engine grants. **Clears device counts of exactly 1000 that nobody set**, on live and demo | Before images; step 3's restore point is the way back |
 | 074 | "Raised via" on cases, filled in for existing ones | Before images |
 | 078 | "Poll all now" runs and their progress | Before images |
+| 080 | Rules may put a ServiceNow case request on the not sent list | Needs 070; before images |
+| 082 | Most runs in an hour for each rule (60) | Before images |
 | 083 | `shared.password_links`: set-your-password and reset links ([account-emails.md](account-emails.md)) | Before images |
+| 085 | When a person last replied on a case | Before images |
+| 086 | Escalation rule: limits in working hours, checked every 15 minutes | Replaces the old day settings |
+| 087 | A database login per app, without passwords ([runbooks/app-db-logins.md](runbooks/app-db-logins.md)) | On dev an Entra admin grant is needed first (runbook step 1), or 087 stops |
+| 088 | Grants the apps were missing | Before images |
+| 092 | Admin-editable dropdown lists | Before images |
+| 095 | Vendor cases linked by hand to customer cases | Before images |
+| 096 | Problem records and suggestions | Before images |
+| 098 | People picked from users; moves existing names onto user ids where they match one user | **Changes existing rows** |
+| 099 | Account manager name list; tidies spacing and capitals on customers | **Changes existing rows** |
+| 100 | Notification engine may write to the audit log | Before images |
+| 105 | Connector rate limit shared between replicas | Before images |
+| 108 | ITXM Specialist becomes a typed name with a self-maintaining list (#535); copies each customer's ITXM user or old list name into it, old columns kept | **Changes existing rows** |
 
-- [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop.
+- [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop. Expected and harmless: "has changed since it was recorded" for 001, 011, 012, 013, 020 and 023 (#514 made their `CREATE ROLE` race-safe; they stay `Skip`, and the roles already exist).
 - [ ] 5. Apply: `infra\deploy.ps1` with `-ApplyDatabase` does live and demo in step 6, or run the two commands without `-DryRun`.
 
 ## Release
@@ -41,7 +55,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 .\infra\deploy.ps1 -Environment dev -ImageTag "sha-<commit>" -ApplyDatabase -Apply
 ```
 
-- [ ] 7. Optional, only if the owner wants the Bicep applied this time: add `-Infrastructure` and read the what-if. Since #399 it should only remove `VISUAL_WORKFLOW_URL` (n8n), `SAMSYNC_API_URL`, `ORBIT_API_URL` and `ORBIT_LOCK_KEY` with its secret, plus (since #443) the ORBIT API's unused `AZURE_CLIENT_ID`, `STORAGE_ACCOUNT_URL`, `PDF_RENDERER_URL`, `NOTIFY_ENGINE_URL` and `AUTO_ENGINE_URL`, so the first `-Apply` needs `-AllowRemove`. It also sets `AUTH_ACCEPT_LEGACY_SIGNATURES=false` (the code already refuses old signatures without it) and adds the alerts from `monitoring.bicep`.
+- [ ] 7. Optional, only if the owner wants the Bicep applied this time: add `-Infrastructure` and read the what-if. Since #399 it should only remove `VISUAL_WORKFLOW_URL` (n8n), `SAMSYNC_API_URL`, `ORBIT_API_URL` and `ORBIT_LOCK_KEY` with its secret, plus (since #443) the ORBIT API's unused `AZURE_CLIENT_ID`, `STORAGE_ACCOUNT_URL`, `PDF_RENDERER_URL`, `NOTIFY_ENGINE_URL` and `AUTO_ENGINE_URL`, so the first `-Apply` needs `-AllowRemove`. It also adds `SAMSYNC_SITE_URL` to the Sync API (without it no password link is made), the `/health/live` and `/health/ready` probes and the `pg-admin-password` secret. It sets `AUTH_ACCEPT_LEGACY_SIGNATURES=false` (the code already refuses old signatures without it) and adds the alerts from `monitoring.bicep`.
 
 ## Smoke checks
 
@@ -53,7 +67,9 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 - [ ] 13. Admin console, Connections: the List view, a new connection with default data sets, and Poll all now on one customer. ServiceNow page: Automatic raising shows as off.
 - [ ] 14. Admin console, Database: live tables are listed and a row preview works. A case shows Raised via.
 - [ ] 15. Start the poller and Flexera case jobs once; both succeed. Switch to demo mode and back.
-- [ ] 16. Record sha, scripts applied, time and who.
+- [ ] 16. Sync: the Problems page opens, a vendor case shows its customer case, and an account's people pickers list users. Admin console, Settings: Dropdown lists and Account managers list values. An account's ITXM Specialist suggests names already in use and takes a new one.
+- [ ] 17. Only if step 7 was done and an Email connection is on: Forgot password sends a link that works once.
+- [ ] 18. Record sha, scripts applied, time and who.
 
 ## Rollback
 
@@ -69,4 +85,8 @@ Put the images from step 3 back ([runbooks/rollback.md](runbooks/rollback.md)). 
 - Cases show Raised via, and health check advice has Create case (kept as not sent).
 - New accounts start with an empty device count; Snow Atlas fills it where nobody typed one.
 - Admins get a read-only Database page, and Poll all now shows live progress.
+- Sync has problem records and links between vendor and customer cases.
+- Forgot password and set-your-password emails (once an Email connection is on).
+- Escalations count working hours and go to the Leads of the owner's team, who acknowledge them.
+- People are picked from users, and dropdowns filter as you type.
 - ServiceNow: still nothing is sent. Automatic raising exists but is off.

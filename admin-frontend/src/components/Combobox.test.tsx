@@ -1,10 +1,22 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { configure } from '@testing-library/dom';
+import userEvent from '@testing-library/user-event';
 import { Combobox } from './Combobox';
 import { chooseOption } from './chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// user-event fires real key, input and pointer events; act() makes React apply each one before the next
+configure({
+  eventWrapper: (cb) => {
+    let result: unknown;
+    act(() => {
+      result = cb();
+    });
+    return result;
+  },
+});
 
 describe('Combobox (issue #490)', () => {
   let container: HTMLDivElement;
@@ -20,7 +32,7 @@ describe('Combobox (issue #490)', () => {
   const key = (k: string, init: KeyboardEventInit = {}) =>
     act(() => field().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...init })));
 
-  function Fruit({ free = false, required = false }: { free?: boolean; required?: boolean }) {
+  function Fruit({ free = false, required = false, filtered = false }: { free?: boolean; required?: boolean; filtered?: boolean }) {
     const [value, setValue] = useState('');
     return (
       <form>
@@ -28,6 +40,7 @@ describe('Combobox (issue #490)', () => {
           aria-label="Fruit"
           value={value}
           allowFreeText={free}
+          filtered={filtered}
           required={required}
           onChange={(e) => {
             changed(e.target.value);
@@ -111,5 +124,86 @@ describe('Combobox (issue #490)', () => {
     expect(container.querySelector('form')!.checkValidity()).toBe(false);
     act(() => chooseOption(field(), 'gr'));
     expect(container.querySelector('form')!.checkValidity()).toBe(true);
+  });
+
+  // Issue #534: clicking puts the caret after the shown label, so typing used to search for "Not setap" and find nothing
+  describe('typing by hand (issue #534)', () => {
+    it('opens the list and filters as you type, after a click', async () => {
+      const user = userEvent.setup();
+      act(() => root.render(<Fruit />));
+      await user.click(field());
+      await user.keyboard('ap');
+      expect(field().getAttribute('aria-expanded')).toBe('true');
+      expect(field().value).toBe('ap');
+      expect(shown()).toEqual(['Apple', 'Grape']);
+    });
+
+    it('opens the list when typing straight after tabbing in', async () => {
+      const user = userEvent.setup();
+      act(() => root.render(<Fruit />));
+      await user.tab();
+      await user.keyboard('ban');
+      expect(field().getAttribute('aria-expanded')).toBe('true');
+      expect(shown()).toEqual(['Banana']);
+    });
+
+    it('picks with the arrow keys and Enter, and Escape closes', async () => {
+      const user = userEvent.setup();
+      act(() => root.render(<Fruit />));
+      await user.type(field(), 'a');
+      expect(shown()).toEqual(['Apple', 'Banana', 'Grape']);
+      await user.keyboard('{ArrowDown}{Enter}');
+      expect(changed).toHaveBeenLastCalledWith('ba');
+      expect(field().value).toBe('Banana');
+      expect(field().getAttribute('aria-expanded')).toBe('false');
+      // Focus stays in the field after a pick, with the caret after "Banana": typing must search, not append
+      await user.keyboard('gr');
+      expect(field().value).toBe('gr');
+      expect(shown()).toEqual(['Grape']);
+      await user.keyboard('{Escape}');
+      expect(field().getAttribute('aria-expanded')).toBe('false');
+      expect(field().value).toBe('Banana');
+      expect(changed).toHaveBeenCalledTimes(1);
+    });
+
+    it('backspace starts a fresh search instead of editing the label', async () => {
+      const user = userEvent.setup();
+      act(() => root.render(<Fruit />));
+      await user.click(field());
+      await user.keyboard('{Backspace}');
+      expect(field().value).toBe('');
+      expect(shown()).toHaveLength(5);
+    });
+
+    it('replaces the label when typing after a second click moved the caret into it', async () => {
+      const user = userEvent.setup();
+      act(() => root.render(<Fruit />));
+      await user.click(field());
+      await user.pointer({ target: field(), offset: 3, keys: '[MouseLeft]' });
+      await user.keyboard('gra');
+      expect(field().value).toBe('gra');
+      expect(shown()).toEqual(['Grape']);
+      await user.keyboard('{Enter}');
+      expect(changed).toHaveBeenLastCalledWith('gr');
+    });
+
+    it('with filtered on, shows the options as given while typing', async () => {
+      const user = userEvent.setup();
+      act(() => root.render(<Fruit filtered />));
+      await user.type(field(), 'zz');
+      expect(field().getAttribute('aria-expanded')).toBe('true');
+      expect(shown()).toHaveLength(5);
+    });
+
+    it('keeps typed free text, and edits it where the caret is', async () => {
+      const user = userEvent.setup();
+      act(() => root.render(<Fruit free />));
+      await user.type(field(), 'Kiwi');
+      expect(changed).toHaveBeenLastCalledWith('Kiwi');
+      await user.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}s');
+      expect(changed).toHaveBeenLastCalledWith('sKiwi');
+      await user.tab();
+      expect(field().value).toBe('sKiwi');
+    });
   });
 });

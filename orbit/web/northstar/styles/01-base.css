@@ -2,6 +2,7 @@
 /* ORBIT's colours. Use these names, e.g. var(--pink), and never a colour code, so light and dark both work. Team colours aren't here: each is c: in that team's team.js */
 :root {
   --pink: #F06BC8; --purple: #A06BFF; --pink-rgb: 240,107,200; --purple-rgb: 160,107,255;
+  --pink-ink: var(--pink); --purple-ink: var(--purple);   /* the pink and purple for words and the main button: darker in light (owner, 24 Dec 2026, issue #143) */
   --red: #e5484d; --amber: #e8a33d; --green: #2fa36b;
   --ease: cubic-bezier(.2,.8,.2,1);
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -12,6 +13,7 @@
   --bg: #f6f5f9; --surface: #ffffff; --surface-2: #f2f0f7; --hover: rgba(30,10,60,.035);
   --line: rgba(30,10,60,.08); --line-2: rgba(30,10,60,.14);
   --text: #14111c; --text-2: #4b4559; --muted: #847e93; --accent-text: #b02f8a;
+  --pink-ink: #a64a8a; --purple-ink: #7d53c7; --red: #c03c41; --amber: #a34a07; --green: #237a50;   /* darker in light so they read as words on white (issue #143, tests/contrast.test.js) */
   --shadow: 0 1px 2px rgba(30,10,60,.04), 0 8px 24px rgba(30,10,60,.06);
   --shadow-lg: 0 30px 80px rgba(30,10,60,.18); color-scheme: light;
 }
@@ -19,6 +21,7 @@
   --bg: #0b0a10; --surface: #13111a; --surface-2: #1a1723; --hover: rgba(255,255,255,.035);
   --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.13);
   --text: #f4f2f9; --text-2: #bcb6ca; --muted: #8a849a; --accent-text: #f593d9;
+  --red: #e8555a;   /* a touch lighter so it reads on the dark panels (issue #143) */
   --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
   --shadow-lg: 0 30px 80px rgba(0,0,0,.6); color-scheme: dark;
 }
@@ -30,8 +33,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 input { font: inherit; color: inherit; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .display { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; }
-.grad-text { background: linear-gradient(90deg, var(--pink), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.btn { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--pink), var(--purple)); box-shadow: 0 4px 14px rgba(var(--pink-rgb), .28); transition: transform .15s var(--ease), box-shadow .15s; white-space: nowrap; }
+.grad-text { background: linear-gradient(90deg, var(--pink-ink), var(--purple-ink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.btn { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--pink-ink), var(--purple-ink)); box-shadow: 0 4px 14px rgba(var(--pink-rgb), .28); transition: transform .15s var(--ease), box-shadow .15s; white-space: nowrap; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(var(--pink-rgb), .35); }
 .btn.q { background: var(--surface); color: var(--text); border: 1px solid var(--line-2); box-shadow: none; }
 .btn.q:hover { border-color: rgba(var(--pink-rgb), .5); }
@@ -42,7 +45,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .src { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
 .src::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--c, var(--purple)); }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
-.pill.r { background: rgba(229,72,77,.1); color: var(--red); } .pill.a { background: rgba(232,163,61,.13); color: #b67812; } [data-theme="dark"] .pill.a { color: var(--amber); } .pill.g { background: rgba(47,163,107,.12); color: var(--green); }
+.pill.r { background: rgba(229,72,77,.1); color: var(--red); } .pill.a { background: rgba(232,163,61,.13); color: var(--amber); } .pill.g { background: rgba(47,163,107,.12); color: var(--green); }
 /* .reveal, the moves between pages and everything closing are in 22-motion.css */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }

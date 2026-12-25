@@ -53,7 +53,6 @@ export interface Account {
   l3Escalation: string;
   l3EscalationUserId?: string;
   itxmSpecialist: string;
-  itxmSpecialistUserId?: string;
   accountManager: string;
   /** Read-only. Set when the account manager was set by hand in SAMSync or ORBIT; ServiceNow then leaves it alone. */
   accountManagerSetLocallyAt?: string | null;
@@ -98,6 +97,8 @@ export interface AccountContact {
   influence?: string;
   /** Read-only, from the API: 'Main' (ServiceNow's primary contact, else the lead), 'Backup' (the most recently changed of the rest) or ''. */
   contactRole?: 'Main' | 'Backup' | '';
+  /** Read-only: the latest activity logged with this contact (yyyy-MM-dd), or ''. */
+  lastSpokeTo?: string;
 }
 
 export interface AccountProduct {
@@ -135,6 +136,8 @@ export interface AccountRenewal {
   licenseCount: number;
   expired: boolean;
   noticeServed: boolean;
+  /** Issue #178: when notice was served (UTC), or empty if not served or served before this was recorded. Read-only. */
+  noticeServedAt?: string;
   note: string;
   applicableProductIds: string[];
   productAllocations: RenewalProductAllocation[];
@@ -157,7 +160,7 @@ export interface AccountRenewal {
   decideBy?: string;
 }
 
-/** What a customer said when told their service is ending. KEEP IN STEP: ck_account_renewals_answer in db/110. */
+/** What a customer said when told their service is ending. KEEP IN STEP: ck_account_renewals_answer in db/118. */
 export const RENEWAL_ANSWERS = ['Staying', 'Not sure', 'Leaving'] as const;
 export type RenewalAnswer = (typeof RENEWAL_ANSWERS)[number];
 
@@ -176,7 +179,7 @@ export const renewalNeedsFollowUp = (r: AccountRenewal): boolean =>
   !!r.nextActionDue && (r.outcome ?? 'Open') !== 'Renewed' && r.outcome !== 'Lost';
 export interface DataQualityReport {
   total: number;
-  checks: { key: string; label: string; count: number; items: { id: string; name: string; link: string }[] }[];
+  checks: { key: string; label: string; fix: string; count: number; items: { id: string; name: string; link: string }[] }[];
 }
 
 export interface ConsultancyProject {
@@ -201,6 +204,8 @@ export interface ConsultancyProject {
   dueDate?: string;
   /** What it's stuck on. Customer Journey sees it in ORBIT */
   waitingOn?: string;
+  /** Issue #178: when it was completed (UTC), or empty if not completed or completed before this was recorded. Read-only. */
+  completedAt?: string;
   description: string;
 }
 
@@ -620,8 +625,12 @@ export interface AccountActivity {
   followUpOwner?: string | null;
   followUpOwnerUserId?: string | null;
   followUpDone: boolean;
+  /** The account's contacts it was with. */
+  contactIds: string[];
   authorName: string;
   canEdit: boolean;
+  /** 'orbit' for the summary ORBIT writes when it makes a document for the customer (issue #533). */
+  sourceApp?: string;
 }
 
 export interface TimelineNote {
@@ -717,7 +726,7 @@ export type CalendarEventType =
   | 'ConsultancyTask'
   | CalendarRuleEventType;
 
-/** What a meeting or a planning rule can be for. KEEP IN STEP: ck_calendar_event_type in db/110. */
+/** What a meeting or a planning rule can be for. KEEP IN STEP: ck_calendar_event_type in db/118. */
 export const RULE_EVENT_TYPES = [
   'Healthcheck',
   'QBR',
@@ -979,4 +988,6 @@ export interface AccountHealth {
   rag: HealthRag | null;
   checkedAt: string | null;
   signals: HealthSignal[];
+  /** ORBIT's change since last week's score, as ORBIT saved it (#172). */
+  trend?: number | null;
 }

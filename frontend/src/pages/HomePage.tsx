@@ -2,12 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Minus,
   RotateCcw,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { MyFollowUps } from '../components/MyFollowUps';
+import { MyPlanReviews } from '../components/MyPlanReviews';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
@@ -44,6 +48,19 @@ function greeting(hour: number): string {
   if (hour < 18) return 'Good afternoon';
   return 'Good evening';
 }
+
+/** ORBIT's saved change since last week (#172): Sync only shows it, never works it out. */
+const ScoreTrend: React.FC<{ change: number }> = ({ change }) => {
+  const Icon = change > 0 ? TrendingUp : change < 0 ? TrendingDown : Minus;
+  const text = change === 0 ? 'No change since last week' : `${change > 0 ? '+' : ''}${change} since last week`;
+  return (
+    <span className="orbit-trend risk-trend" title={`ORBIT score: ${text}`}>
+      <Icon size={12} aria-hidden="true" />
+      <span aria-hidden="true">{change > 0 ? `+${change}` : change}</span>
+      <span className="sr-only">ORBIT score: {text}</span>
+    </span>
+  );
+};
 
 /** A Home card: a title, a link to the full list, and its rows (or a line saying there are none). */
 const Panel: React.FC<{ title: string; to: string; linkText: string; empty: string; children: React.ReactNode }> = ({
@@ -233,6 +250,7 @@ export const HomePage: React.FC = () => {
                   <div className="triage-item-title">{account.name}</div>
                   <div className="triage-item-meta">{firedSignals(h).map((x) => x.label).join(' \u2022 ') || 'Low health score in ORBIT'}</div>
                 </div>
+                {h.rag && typeof h.trend === 'number' && <ScoreTrend change={h.trend} />}
                 {h.rag && <HealthDot health={h} />}
               </Link>
             ))}
@@ -358,6 +376,8 @@ export const HomePage: React.FC = () => {
       </div>
 
       <MyFollowUps />
+
+      <MyPlanReviews />
 
     </div>
   );

@@ -38,11 +38,12 @@ public sealed class AppLoginGrantsTests
         ("platform.automation_rules", "SIUD"), ("platform.automation_job_runs", "SIUD"), ("platform.sync_watermarks", "SIUD"),
         ("platform.app_events", "SIUD"), ("platform.outbox_events", "SIUD"), ("platform.outbound_sync_jobs", "SIUD"),
         ("platform.notifications", "SIUD"), ("platform.connection_secrets", "SIU"), ("platform.connector_test_logs", "SI"),
-        ("platform.automation_inbound_secrets", "SIU"), ("platform.generated_files", "SIUD"),
+        ("platform.automation_inbound_secrets", "SIU"), ("platform.generated_files", "SIUD"), ("platform.connector_rate_windows", "SIU"),
         ("samsync.account_profiles", "SIU"), ("samsync.hot_customer_periods", "SI"), ("samsync.consultancy_tasks", "SI"),
         ("samsync.consultancy_projects", "S"), ("samsync.documents", "S"), ("samsync.lookup_catalog", "S"),
         ("samsync.master_servers", "SIU"), ("samsync.account_activities", "S"),
         ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("samsync.problem_suggestions", "SIUD"),
+        ("samsync.account_plans", "S U(qbr_reminded_due)"), ("samsync.account_plan_items", "S U(reminded_due)"), ("shared.document_snapshots", "S"),
         ("orbit.platform_checks", "SIU"), ("orbit.signals", "SIU"), ("orbit.account_metrics_daily", "SIU"),
         ("platform.record_servicenow_case_request", "X"),
     ];
@@ -52,7 +53,7 @@ public sealed class AppLoginGrantsTests
         ["app_samsync_api"] =
         [
             ("shared.users", "SIUD"), ("shared.local_credentials", "SIUD"), ("shared.access_requests", "SIU"), ("shared.accounts", "SIUD"),
-            ("shared.account_managers", "S"),
+            ("shared.account_managers", "S"), ("samsync.itxm_specialists", "S"),
             ("shared.contacts", "SIUD"), ("shared.cases", "SIUD"), ("shared.timeline_notes", "SIU"), ("shared.audit_log", "SI"),
             ("shared.products", "SIUD"), ("shared.account_products", "SIU"), ("shared.account_renewals", "SIU"),
             ("shared.renewal_products", "SIUD"), ("shared.case_summaries", "SIU"), ("shared.vendor_case_links", "SID"), ("shared.vendor_release_notes", "SIU"),
@@ -60,12 +61,14 @@ public sealed class AppLoginGrantsTests
             ("shared.connector_records", "S"), ("shared.platform_connections", "S"), ("shared.document_templates", "S"),
             ("shared.document_themes", "S"), ("shared.document_assets", "S"), ("shared.document_section_blocks", "S"),
             ("shared.document_snapshots", "SI"), ("shared.impersonation_handoffs", "S U(consumed_at)"), ("shared.password_links", "SIUD"), ("shared.page_overrides", "S"),
+            ("shared.contact_suppressions", "SID"),
             ("shared.custom_pages", "S"), ("shared.api_clients", "S"),
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
             ("samsync.calendar_events", "SIU"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"), ("samsync.services", "S"),
-            ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"),
+            ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"), ("samsync.activity_contacts", "SID"),
+            ("samsync.account_plans", "SIU"), ("samsync.account_plan_items", "SIU"),
             ("platform.outbox_events", "SI"), ("platform.app_events", "I"), ("platform.notifications", "SIU"), ("platform.generated_files", "SI"),
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
             ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"),
@@ -75,20 +78,20 @@ public sealed class AppLoginGrantsTests
         ["app_admin_api"] =
         [
             ("shared.users", "SIUD"), ("shared.local_credentials", "SIUD"), ("shared.access_requests", "SIU"), ("shared.accounts", "SIU"),
-            ("shared.account_managers", "S"), ("shared.merge_account_managers", "X"),
+            ("shared.account_managers", "S"), ("shared.merge_account_managers", "X"), ("samsync.itxm_specialists", "S"),
             ("shared.contacts", "SIU"), ("shared.platform_connections", "SIUD"), ("shared.connection_datasets", "SIUD"),
             ("shared.connector_records", "S"), ("shared.document_assets", "SIUD"), ("shared.document_themes", "SIUD"),
             ("shared.document_section_blocks", "SIUD"), ("shared.document_templates", "SIUD"), ("shared.document_snapshots", "S"),
             ("shared.page_overrides", "SIUD"), ("shared.custom_pages", "SIUD"), ("shared.api_clients", "SIUD"),
             ("shared.impersonation_handoffs", "I"), ("shared.password_links", "SIUD"), ("shared.app_settings", "SIU"), ("shared.audit_log", "SI"), ("shared.cases", "S"),
-            ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "S"), ("shared.products", "S"),
+            ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "SIU"), ("shared.products", "S"),
             ("platform.connection_secrets", "SIUD"), ("platform.servicenow_code_mappings", "SIUD"), ("platform.servicenow_auto_raise", "SIU"),
             ("platform.dataset_poll_runs", "SIU"), ("platform.dataset_poll_run_items", "SIU"), ("platform.bulk_import_batches", "SIU"),
             ("platform.outbound_sync_jobs", "SIU"), ("platform.outbox_events", "SI"), ("platform.app_events", "I"),
             ("platform.automation_rules", "S"), ("platform.automation_job_runs", "S"), ("platform.sync_watermarks", "S"),
             ("platform.connector_test_logs", "S"), ("platform.generated_files", "S"),
-            ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "S"), ("samsync.lookup_catalog", "S"),
-            ("samsync.consultancy_tasks", "S"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"),
+            ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "SIU"), ("samsync.lookup_catalog", "SIU"),
+            ("samsync.consultancy_tasks", "SIU"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"),
             ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
         ],
@@ -112,8 +115,9 @@ public sealed class AppLoginGrantsTests
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
             ("samsync.lookup_catalog", "S"), ("samsync.hot_customer_periods", "S"),
             ("samsync.services", "SIU"), ("samsync.service_promises", "SIU"), ("samsync.promise_log", "SID"),
-            ("samsync.calendar_events", "SIU"), ("samsync.account_activities", "SIU"), ("samsync.consultancy_tasks", "S"), ("samsync.project_notes", "S"),
+            ("samsync.calendar_events", "SIU"), ("samsync.consultancy_tasks", "S"), ("samsync.project_notes", "S"),
             ("shared.account_renewals", "S U(service_id,told_on,told_by_user_id,answer,answered_on,updated_at,updated_by_user_id)"),
+            ("samsync.activity_contacts", "SI"), ("samsync.account_activities", "S I(account_id,activity_type,activity_date,attendees,summary,outcome,follow_up_date,follow_up_owner,follow_up_owner_user_id,created_by_user_id,updated_by_user_id,source_app,source_ref) U(activity_type,summary,outcome,follow_up_done,updated_at,updated_by_user_id)"),
             ("platform.outbound_sync_jobs", "S"), ("platform.servicenow_auto_raise", "S"), ("platform.record_orbit_servicenow_request", "X"),
         ],
     };
@@ -168,7 +172,7 @@ public sealed class AppLoginGrantsTests
             await using (var db = new NpgsqlConnection(live))
             {
                 await db.OpenAsync();
-                foreach (var (login, obj) in new[] { ("app_samsync_api", "shared.document_templates"), ("app_admin_api", "samsync.lookup_catalog") })
+                foreach (var (login, obj) in new[] { ("app_samsync_api", "shared.document_templates"), ("app_admin_api", "shared.products") })
                     Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('{login}', '{obj}', 'INSERT')"))![0]!, $"live: {login} may write {obj}");
             }
             Assert.Empty(missing);
@@ -233,13 +237,15 @@ public sealed class AppLoginGrantsTests
             {
                 await conn.OpenAsync();
                 await using var tx = await conn.BeginTransactionAsync();
-                foreach (var sql in new[]
-                {
+                foreach (var sql in (string[])
+                [
                     $"INSERT INTO samsync.account_profiles (account_id, created_by_user_id, updated_by_user_id) VALUES ('{accountId}', NULL, NULL) ON CONFLICT (account_id) DO NOTHING",
                     $"UPDATE samsync.account_profiles SET is_managed_service = true, intel_analyst_user_id = NULL, cjt_contact_user_id = NULL, updated_at = now(), updated_by_user_id = NULL WHERE account_id = '{accountId}'",
                     $"UPDATE shared.accounts SET account_manager = 'AM', account_manager_set_locally_at = now(), updated_at = now(), updated_by_user_id = NULL WHERE id = '{accountId}'",
                     $"UPDATE samsync.consultancy_projects SET consultant_user_id = NULL, updated_at = now(), updated_by_user_id = NULL WHERE id = (SELECT id FROM samsync.consultancy_projects WHERE account_id = '{accountId}' LIMIT 1)",
-                })
+                    // Issue #533: its review pack entry, twice so the second takes the update path. KEEP IN STEP with NotePaper (the account found by name there)
+                    .. Enumerable.Repeat($"INSERT INTO samsync.account_activities (account_id, activity_type, activity_date, summary, outcome, created_by_user_id, updated_by_user_id, source_app, source_ref) VALUES ('{accountId}', 'Review pack', current_date, 's', 'p', NULL, NULL, 'orbit', '{accountId}') ON CONFLICT (source_app, source_ref) DO UPDATE SET activity_type = 'Review pack', summary = 's', outcome = 'p', updated_at = now(), updated_by_user_id = NULL WHERE samsync.account_activities.archived_at IS NULL", 2),
+                ])
                 {
                     await using var cmd = new NpgsqlCommand(sql, conn, tx);
                     await cmd.ExecuteNonQueryAsync();

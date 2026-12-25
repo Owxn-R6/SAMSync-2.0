@@ -9,6 +9,10 @@ namespace SamSync.Api.Models;
 /// </summary>
 public static class AccountFieldOptions
 {
+    /// <summary>Issue #489: how db/099 tells two spellings of one account manager apart (trimmed, single spaces, any case). db/108 keys ITXM Specialist names the same way.</summary>
+    public static string AccountManagerKey(string? name)
+        => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
     public static readonly IReadOnlyList<string> Platforms = ["Snow Atlas", "SPE", "SLM", "Flexera One", "Xensam"];
 
     /// <summary>Only these platforms have a location. Every other platform must have none.</summary>
@@ -33,7 +37,7 @@ public static class AccountFieldOptions
     /// <summary>The old people list (samsync.lookup_catalog) for SAM Support, Analyst Aligned and L3 Escalation. Replaced by users (issue #486); old names still show.</summary>
     public const string IntelligenceAnalystCategory = "IntelligenceAnalyst";
 
-    /// <summary>The old people list for ITXM Specialist. Replaced by users (issue #486).</summary>
+    /// <summary>The old people list for ITXM Specialist. Replaced by a typed name (issue #535, db/108).</summary>
     public const string ItxmSpecialistCategory = "ItxmSpecialist";
 
     /// <summary>Issue #486: the ids of the people work can be given to: active users with "Can be assigned to".</summary>
@@ -81,7 +85,6 @@ public static class AccountFieldOptions
             CheckAssignee(errors, nameof(Account.SamSupportOwnerUserId), account.SamSupportOwnerUserId, existing?.SamSupportOwnerUserId, assignable);
             CheckAssignee(errors, nameof(Account.IntelligenceAnalystUserId), account.IntelligenceAnalystUserId, existing?.IntelligenceAnalystUserId, assignable);
             CheckAssignee(errors, nameof(Account.L3EscalationUserId), account.L3EscalationUserId, existing?.L3EscalationUserId, assignable);
-            CheckAssignee(errors, nameof(Account.ItxmSpecialistUserId), account.ItxmSpecialistUserId, existing?.ItxmSpecialistUserId, assignable);
         }
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
@@ -125,7 +128,7 @@ public static class AccountFieldOptions
 
     /// <summary>Issue #136: how a renewal ended up, or Open while it's being worked.</summary>
     public static readonly IReadOnlyList<string> RenewalOutcomes = ["Open", "Renewed", "At risk", "Lost", "Deferred"];
-    /// <summary>What a customer said when told it's ending. KEEP IN STEP: ck_account_renewals_answer in db/110, RENEWAL_ANSWERS in frontend/src/types.ts and orbit's Journey.cs.</summary>
+    /// <summary>What a customer said when told it's ending. KEEP IN STEP: ck_account_renewals_answer in db/118, RENEWAL_ANSWERS in frontend/src/types.ts and orbit's Journey.cs.</summary>
     public static readonly IReadOnlyList<string> RenewalAnswers = ["Staying", "Leaving", "Not sure"];
 
     /// <summary>

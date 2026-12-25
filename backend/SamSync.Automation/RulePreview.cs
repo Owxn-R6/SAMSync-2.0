@@ -43,6 +43,13 @@ public static class RulePreview
             return steps;
         }
 
+        if (rule.IsBuiltIn && rule.JobKey == StakeholderAlerts.JobKey)
+        {
+            var alerts = await StakeholderAlerts.FindAsync(db, DateTimeOffset.UtcNow, ct);
+            Add("stakeholders", $"Would alert owners about {alerts.Count} champion(s) or decision maker(s).", alerts.Select(a => a.Message));
+            return steps;
+        }
+
         var actionsJson = string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson;
         // An API call rule is tried against its pasted sample payload
         if (rule.TriggerType == InboundPayload.Trigger)

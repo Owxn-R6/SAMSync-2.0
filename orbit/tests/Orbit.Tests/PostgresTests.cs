@@ -121,7 +121,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
         using (var db = PostgresWork.Open(asOrbit))
         {
             var work = new PostgresWork(db); work.Read();
-            Func<string, int, Done> line = (customer, version) => new Done { Who = "samsync:nobody", Name = "Kim", Action = "PackSaved", What = "Saved a review pack", Customer = customer, Paper = new Paper { Id = new Guid("44444444-4444-4444-4444-444444444444"), Version = version, Title = "T", Html = "<p>hi</p>", Data = "{\"score\": 72}" } };
+            Func<string, int, Done> line = (customer, version) => new Done { Who = "samsync:nobody", Name = "Kim", Action = "PackSaved", What = "Saved a review pack", Customer = customer, Paper = new Paper { Id = new Guid("44444444-4444-4444-4444-444444444444"), Version = version, Title = "T", Html = "<p>hi</p>", Data = "{\"score\": 72}", Kind = "Review pack", Summary = "Pack v" + version, Points = "Technical health 72" } };
             var d = line("Northwind Ltd", 1); work.Write("{\"n\": 1}", new[] { d });
             Check("before there's anywhere to file it, everything else still saves", !d.Paper.Filed && work.Read()[0].Contains("1") && (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action = 'PackSaved'") == 1);
             Do(owner, @"CREATE TABLE shared.document_snapshots (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_app text NOT NULL DEFAULT 'samsync' CHECK (source_app IN ('samsync', 'orbit', 'admin')), document_id uuid, account_id uuid REFERENCES shared.accounts(id) ON DELETE SET NULL, version_number int NOT NULL DEFAULT 1,
@@ -132,6 +132,28 @@ GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
             var again = line("Northwind Ltd", 1); work.Write("{\"n\": 3}", new[] { again }); var two = line("Northwind Ltd", 2); work.Write("{\"n\": 4}", new[] { two });
             Check("a version is never written over, and the next one is added", !again.Paper.Filed && two.Paper.Filed && (long)One(owner, "SELECT count(*) FROM shared.document_snapshots") == 2);
             var gone = line("Gone Ltd", 5); work.Write("{\"n\": 5}", new[] { gone }); Check("an archived customer, or one SAMSync doesn't have, isn't filed", !gone.Paper.Filed && work.Read()[0].Contains("5"));
+
+            // Issue #533: the entry in the customer's Sync activity log. db/039's table (the parts ORBIT touches), then db/117 itself, so its grants are the real ones
+            var folder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder.FullName, "db", "117_orbit_activities.sql"))) folder = folder.Parent;
+            Do(owner, @"DO $$ BEGIN CREATE ROLE role_orbit_api; EXCEPTION WHEN duplicate_object THEN NULL; END $$; GRANT role_orbit_api TO " + login + @";
+CREATE SCHEMA IF NOT EXISTS samsync; GRANT USAGE ON SCHEMA samsync TO role_orbit_api;
+CREATE TABLE samsync.account_activities (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id) ON DELETE CASCADE, activity_type text NOT NULL, activity_date date NOT NULL,
+attendees text NOT NULL DEFAULT '', summary text NOT NULL, outcome text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), created_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(),
+updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz)");
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "117_orbit_activities.sql")));
+            Func<string> entries = () => (string)One(owner, "SELECT string_agg(activity_type || '|' || summary || '|' || outcome || '|' || source_app || '|' || (archived_at IS NOT NULL), ',' ORDER BY summary) FROM samsync.account_activities");
+            var noted = line("Northwind Ltd", 3); work.Write("{\"n\": 6}", new[] { noted });
+            Check("a pack leaves one entry in the customer's Sync activities, marked as ORBIT's", entries() == "Review pack|Pack v3|Technical health 72|orbit|false"
+                && (long)One(owner, "SELECT count(*) FROM samsync.account_activities a JOIN shared.accounts c ON c.id = a.account_id WHERE c.name = 'Northwind Ltd' AND a.activity_date = (now() AT TIME ZONE 'Europe/London')::date") == 1);
+            work.Write("{\"n\": 7}", new[] { line("Northwind Ltd", 4) }); Check("a new version updates it instead of adding another", entries() == "Review pack|Pack v4|Technical health 72|orbit|false");
+            Do(owner, "UPDATE samsync.account_activities SET archived_at = now()"); work.Write("{\"n\": 8}", new[] { line("Northwind Ltd", 5) });
+            Check("one deleted in Sync stays deleted, and isn't added again", entries() == "Review pack|Pack v4|Technical health 72|orbit|true");
+            var other = line("Northwind Ltd", 1); other.Paper.Id = Guid.NewGuid(); work.Write("{\"n\": 9}", new[] { other }); work.Write("{\"n\": 10}", new[] { line("Gone Ltd", 6) });
+            Check("another document gets its own entry, and a customer Sync doesn't have gets none", (long)One(owner, "SELECT count(*) FROM samsync.account_activities") == 2 && work.Read()[0].Contains("10"));
+            Do(owner, "REVOKE INSERT ON samsync.account_activities FROM role_orbit_api"); work.Write("{\"n\": 11}", new[] { line("Northwind Ltd", 7) });
+            Check("when ORBIT can't write it, everything else still saves", work.Read()[0].Contains("11"));
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "117_orbit_activities.sql")));   // safe to run again, and puts the grants back
         }
     }
 
@@ -256,7 +278,7 @@ INSERT INTO shared.connection_datasets (connection_id, dataset_key, filter_confi
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(folder.FullName, "db", "056_orbit_onto_shared_data.sql"))) folder = folder.Parent;
         string script = File.ReadAllText(Path.Combine(folder.FullName, "db", "056_orbit_onto_shared_data.sql"));
-        Do(owner, @"CREATE SCHEMA samsync; GRANT USAGE ON SCHEMA samsync TO role_orbit_api;
+        Do(owner, @"CREATE SCHEMA IF NOT EXISTS samsync; GRANT USAGE ON SCHEMA samsync TO role_orbit_api;
 ALTER TABLE shared.accounts ADD COLUMN account_manager text, ADD COLUMN created_by_user_id uuid REFERENCES shared.users(id), ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now(), ADD COLUMN updated_by_user_id uuid REFERENCES shared.users(id);
 CREATE TABLE samsync.lookup_catalog (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), category text NOT NULL, code text NOT NULL, display_name text NOT NULL, is_active boolean NOT NULL DEFAULT true, UNIQUE (category, code));
 CREATE TABLE samsync.account_profiles (account_id uuid PRIMARY KEY REFERENCES shared.accounts(id) ON DELETE CASCADE, is_managed_service boolean NOT NULL DEFAULT false, intel_analyst_user_id uuid REFERENCES shared.users(id), intel_analyst_lookup_id uuid REFERENCES samsync.lookup_catalog(id),
@@ -322,27 +344,27 @@ UPDATE orbit.configurations SET value_json = jsonb_set(value_json, '{work}', '{"
         }
     }
 
-    // Customer Journey (db/110): what ORBIT saves is what Sync shows, and what the pages read back. Runs last, when ORBIT's login is a member of role_orbit_api.
-    // Only the parts used. KEEP IN STEP with db/002, 010, 039 and 098
+    // Customer Journey (db/118): what ORBIT saves is what Sync shows, and what the pages read back. Runs last, when ORBIT's login is a member of role_orbit_api.
+    // Only the parts used. KEEP IN STEP with db/002, 010, 039 and 098. account_activities and its review packs are Papers' (db/117)
     static void Journeys(NpgsqlDataSource owner, string asOrbit)
     {
         Section("Customer Journey's work in the tables shared with Sync");
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(folder.FullName, "db", "110_customer_journey.sql"))) folder = folder.Parent;
-        string script = File.ReadAllText(Path.Combine(folder.FullName, "db", "110_customer_journey.sql"));
-        Do(owner, @"CREATE TABLE shared.account_renewals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), start_date date NOT NULL, end_date date NOT NULL, is_expired boolean NOT NULL DEFAULT false,
+        while (!File.Exists(Path.Combine(folder.FullName, "db", "118_customer_journey.sql"))) folder = folder.Parent;
+        string script = File.ReadAllText(Path.Combine(folder.FullName, "db", "118_customer_journey.sql"));
+        Do(owner, @"CREATE TABLE shared.account_renewals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), start_date date NOT NULL, end_date date NOT NULL, is_expired boolean NOT NULL DEFAULT false, is_notice_served boolean NOT NULL DEFAULT false,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
 CREATE TABLE shared.timeline_notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entity_type text NOT NULL, entity_id uuid NOT NULL, author_user_id uuid REFERENCES shared.users(id), body text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
 CREATE TABLE samsync.calendar_schedule_rules (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_type text NOT NULL);
 CREATE TABLE samsync.calendar_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), rule_id uuid REFERENCES samsync.calendar_schedule_rules(id), account_id uuid NOT NULL REFERENCES shared.accounts(id), title text NOT NULL, event_type text NOT NULL, scheduled_date date NOT NULL,
  status text NOT NULL DEFAULT 'Planned' CHECK (status IN ('Planned', 'Confirmed', 'Completed', 'Cancelled')), is_date_overridden boolean NOT NULL DEFAULT false, notes text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
  created_by_user_id uuid REFERENCES shared.users(id), updated_by_user_id uuid REFERENCES shared.users(id));
-CREATE TABLE samsync.account_activities (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), activity_type text NOT NULL, activity_date date NOT NULL, attendees text NOT NULL DEFAULT '', summary text NOT NULL, outcome text NOT NULL DEFAULT '',
- follow_up_date date, follow_up_owner text, follow_up_owner_user_id uuid REFERENCES shared.users(id), follow_up_done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), created_by_user_id uuid REFERENCES shared.users(id),
- updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
+ALTER TABLE samsync.account_activities ADD COLUMN follow_up_date date, ADD COLUMN follow_up_owner text, ADD COLUMN follow_up_owner_user_id uuid REFERENCES shared.users(id), ADD COLUMN follow_up_done boolean NOT NULL DEFAULT false;
+INSERT INTO shared.contacts (account_id, full_name) VALUES ('22222222-2222-2222-2222-222222222222', 'Sam Buyer'), ('22222222-2222-2222-2222-222222222222', 'Not There'), ('11111111-1111-1111-1111-111111111111', 'Sam Buyer');
 CREATE TABLE samsync.consultancy_tasks (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), project_id uuid REFERENCES samsync.consultancy_projects(id), assigned_user_id uuid REFERENCES shared.users(id), task_name text NOT NULL, status_code text NOT NULL DEFAULT 'New', booked_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
 ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS raised_via text NOT NULL DEFAULT 'Unknown', ADD COLUMN IF NOT EXISTS case_source text NOT NULL DEFAULT 'ServiceNow', ADD COLUMN IF NOT EXISTS is_vendor_case boolean NOT NULL DEFAULT false;
 INSERT INTO samsync.consultancy_projects (id, account_id, project_name, status_code, updated_at) VALUES ('77777777-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222', 'Setting up', 'InProgress', now()), ('88888888-8888-8888-8888-888888888888', '22222222-2222-2222-2222-222222222222', 'Long ago', 'Completed', '2026-05-05T12:00:00Z');");
+        foreach (string before in new[] { "109_activity_contacts.sql", "111_timeline_dates.sql" }) Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", before)));
         const string fab = "22222222-2222-2222-2222-222222222222";
         string kim = "samsync:" + One(owner, "SELECT id FROM shared.users WHERE full_name = 'Kim Test'");
         using (var orbit = NpgsqlDataSource.Create(asOrbit))
@@ -354,7 +376,7 @@ INSERT INTO samsync.consultancy_projects (id, account_id, project_name, status_c
             var book = new object[] { "account", fab, "kind", "QBR", "title", "Journey review", "day", (DateTime.UtcNow.Month < 7 ? DateTime.UtcNow.Year : DateTime.UtcNow.Year + 1) + "-07-14", "time", "10:00", "mins", 60, "people", "sarah@fabrikam.example" };
             Check("before the script has run, nothing is saved and the page is told why, and projects still show", save("book", book) == "notyet" && read(SamSyncCustomers.Projects).Any(p => p.Contains("Setting up")));
             Do(owner, script); Do(owner, script);
-            Check("a project that was already finished is dated from when it last changed, and running it twice is safe", read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.EndsWith("|2026-05-05")));
+            Check("running it twice is safe, and a project finished before anybody recorded the day isn't given a made-up one", read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.EndsWith("|")));
 
             Do(owner, @"UPDATE samsync.consultancy_projects SET due_on = '2027-01-20', waiting_on = 'Their firewall change' WHERE project_name = 'Setting up';
 INSERT INTO samsync.consultancy_tasks (project_id, task_name, status_code, booked_at) VALUES ('77777777-7777-7777-7777-777777777777', 'Connector', 'InProgress', '2026-12-10T09:00:00Z'), ('77777777-7777-7777-7777-777777777777', 'Kick-off', 'Completed', '2026-12-01T09:00:00Z'), ('88888888-8888-8888-8888-888888888888', 'Old step', 'Completed', NULL);
@@ -373,8 +395,10 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             Check("booking one the rules planned makes it the same meeting, not a second", save("book", move) == "" && (long)One(owner, "SELECT count(*) FROM samsync.calendar_events") == 2 && (string)One(owner, "SELECT status || is_date_overridden || scheduled_date FROM samsync.calendar_events WHERE id = '" + plan[1] + "'") == "Confirmedtrue" + soon);
             Check("and a page still holding the old one is told somebody got there first", save("book", move) == "again" && save("cancel", new object[] { "account", fab, "id", plan[1], "at", plan[12] }) == "again");
             Check("another customer's meeting can't be changed by naming it", save("cancel", new object[] { "account", "11111111-1111-1111-1111-111111111111", "id", plan[1], "at", read(SamSyncCustomers.Meetings).Select(m => m.Split('|')).First(m => m[1] == plan[1])[12] }) == "again");
-            Check("writing it up finishes the meeting, and the next step belongs to a person Sync knows", save("wrote", new object[] { "account", fab, "id", plan[1], "kind", "QBR", "day", DateTime.UtcNow.ToString("yyyy-MM-dd"), "summary", "Spoke about the move", "next", soon, "nextWho", "Kim Test" }) == ""
+            Check("writing it up finishes the meeting, and the next step belongs to a person Sync knows", save("wrote", new object[] { "account", fab, "id", plan[1], "kind", "QBR", "day", DateTime.UtcNow.ToString("yyyy-MM-dd"), "people", "sam buyer; Somebody New", "summary", "Spoke about the move", "next", soon, "nextWho", "Kim Test" }) == ""
                 && (string)One(owner, "SELECT e.status || u.full_name FROM samsync.calendar_events e, samsync.account_activities a JOIN shared.users u ON u.id = a.follow_up_owner_user_id WHERE e.id = '" + plan[1] + "'") == "CompletedKim Test");
+            Check("the contact who was on it is linked, so Sync's last spoke to is right, and nobody else is", (string)One(owner, "SELECT string_agg(c.full_name || (c.account_id = '" + fab + "') || a.source_app, ',') FROM samsync.activity_contacts l JOIN shared.contacts c ON c.id = l.contact_id JOIN samsync.account_activities a ON a.id = l.activity_id") == "Sam Buyertrueorbit");
+            Check("a review pack ORBIT made isn't a time we spoke to them", (long)One(owner, "SELECT count(*) FROM samsync.account_activities WHERE source_ref IS NOT NULL AND archived_at IS NULL") > 0 && read(SamSyncCustomers.Spoken).Count == 1);
             var spoke = read(SamSyncCustomers.Spoken).Single().Split('|'); Check("it reads back, and the next step can be ticked off", spoke[8] == "Kim Test" && spoke[9] == "False" && save("follow", new object[] { "account", fab, "id", spoke[1] }) == "" && read(SamSyncCustomers.Spoken).Single().Split('|')[9] == "True");
             var here = read(SamSyncCustomers.Meetings).Select(m => m.Split('|')).First(m => m[4] == "Confirmed");
             Check("a cancelled one goes from the pages", save("cancel", new object[] { "account", fab, "id", here[1], "at", here[12] }) == "" && !read(SamSyncCustomers.Meetings).Any(m => m.Contains(here[1])));
