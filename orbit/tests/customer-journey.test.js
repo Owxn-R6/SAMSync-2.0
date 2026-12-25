@@ -55,11 +55,12 @@ load([cust('Kept Promises', { deals: [deal(300, 270)], kept: { p2: day(-10) }, s
 assert.deepStrictEqual([...run("jnOwe(find('Kept Promises')).map((i) => i.st)")], ['ok', 'ok'], 'a tick or the right kind of call keeps a promise');
 
 /* ---------- every page draws, with nobody, somebody, and before Sync's database is updated ---------- */
+const raw = (html) => ['<img src', '<b>X', '<i>Y', '<script', '<u>a', '<em>w'].some((tag) => html.toLowerCase().includes(tag.toLowerCase()));   // anything a person typed that came out as a real tag
 const nasty = cust('Bad <img src=x>', { contacts: [['Eve <b>X</b>', 'Boss', true]], cjt: 'Al <i>Y</i>', deals: [deal(60, 30)], spoke: [spoke('s', -40, { outcome: '<script>1</script>', summary: '<u>a</u>' })], meets: [meet('m', 'QBR', 0, '09:00')], projects: [], hot: { level: 'Red', since: '', why: '<em>w</em>' } });
 const pages = () => ['cj', 'todo', 'ren', 'eng'].map((k) => run('TEAM_JOURNEY.pages[k0](TEAM_JOURNEY)', { k0: k })).join('');
 for (const [say, l] of [['nobody', []], ['somebody', [nasty, cust('Plain', { cjt: '' })]], ['no journey fields yet', [{ id: 'x', n: 'Old Feed', active: true, plats: ['Snow Atlas'], contacts: [] }]]]) {
-  load(l); for (const v of ['', 'q']) { run('S.jn = { who: "", q: "", v: v0, all: "", mon: "", more: {} }', { v0: v }); const html = pages(); assert(!/undefined|NaN|\[object|>null</.test(html), `the pages draw with ${say}`); assert(!/<img src|<b>X|<i>Y|<script>|<u>a|<em>w/.test(html), 'what people typed is made safe'); }
-  l.forEach((c) => { const html = run('jnCustPage(find(n0))', { n0: c.n }); assert(!/undefined|NaN|\[object|>null</.test(html) && !/<img src|<b>X|<i>Y|<script>|<u>a|<em>w/.test(html), `a customer's page draws safely with ${say}`); });
+  load(l); for (const v of ['', 'q']) { run('S.jn = { who: "", q: "", v: v0, all: "", mon: "", more: {} }', { v0: v }); const html = pages(); assert(!/undefined|NaN|\[object|>null</.test(html), `the pages draw with ${say}`); assert(!raw(html), 'what people typed is made safe'); }
+  l.forEach((c) => { const html = run('jnCustPage(find(n0))', { n0: c.n }); assert(!/undefined|NaN|\[object|>null</.test(html) && !raw(html), `a customer's page draws safely with ${say}`); });
 }
 
 /* ---------- who gets which buttons. The service checks it again (JourneyTests.cs) ---------- */

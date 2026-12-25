@@ -95,6 +95,7 @@ public sealed partial class PostgresSamSyncRepository
         await db.SaveChangesAsync(ct);
 
         project.Id = id.ToString();
+        project.WaitingOn = entity.WaitingOn;
         project.AccountId = accountId.ToString();
         project.ConsultantUserId = entity.ConsultantUserId?.ToString() ?? string.Empty;
         project.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
@@ -130,6 +131,7 @@ public sealed partial class PostgresSamSyncRepository
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.WaitingOn = entity.WaitingOn;
         updated.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
         return updated;
     }
