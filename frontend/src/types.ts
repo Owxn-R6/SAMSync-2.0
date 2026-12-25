@@ -29,6 +29,8 @@ export interface Account {
   platformLocation: string;
   isManagedService: boolean;
   managedServiceType?: string;
+  /** Issue #547: the managed service's SLA policy id, empty for the escalation rule's limits. */
+  slaPolicyId?: string;
   renewalDate?: string;
   /** Empty (null) until someone fills it in (issue #435). */
   deviceCount: number | null;

@@ -155,6 +155,37 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal(AdminDemoAuthHandler.DemoAdminId, (await live.AuditLogs.SingleAsync(a => a.Action == "HealthScoreSettingsChanged")).ActorUserId);
     }
 
+    // Issue #547: SLA policies and project templates are admin-only settings rows too
+    [Fact]
+    public async Task Only_admins_change_SLA_policies_and_project_templates_with_validation_and_audit()
+    {
+        var lead = Client(withDemo: false, role: "Lead");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lead.GetAsync("/api/sla-policies")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lead.PutAsJsonAsync("/api/project-templates", Array.Empty<object>())).StatusCode);
+
+        var client = Client(withDemo: false);
+        var empty = await client.GetFromJsonAsync<JsonObject>("/api/sla-policies");
+        Assert.Empty(empty!["items"]!.AsArray());
+        Assert.Equal(4, (double)empty["defaults"]!["p1Hours"]!);
+
+        var gold = new SlaPolicy(Guid.NewGuid(), "Gold", 2, 4, 8, 16);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/sla-policies", new[] { gold with { P1Hours = 0 } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/sla-policies", new[] { gold, gold with { Id = Guid.NewGuid(), Name = " gold " } })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/sla-policies", new[] { gold })).StatusCode);
+        Assert.Equal("Gold", (string?)(await client.GetFromJsonAsync<JsonObject>("/api/sla-policies"))!["items"]![0]!["name"]);
+
+        var template = new ProjectTemplate(Guid.NewGuid(), "Healthcheck", [new("Kick-off", 2, 0), new("Report", 8, 10)]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/project-templates", new[] { template with { Tasks = [] } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/project-templates", new[] { template with { Tasks = [new("Late", 1, 1000)] } })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/project-templates", new[] { template })).StatusCode);
+
+        await using var live = Db(_liveName);
+        Assert.Equal(gold, Assert.Single(SlaPolicy.Parse((await live.AppSettings.SingleAsync(s => s.Key == SlaPolicy.Key)).Value)));
+        Assert.Equal(10, Assert.Single(ProjectTemplate.Parse((await live.AppSettings.SingleAsync(s => s.Key == ProjectTemplate.Key)).Value)).Tasks[1].DueDays);
+        Assert.Equal(1, await live.AuditLogs.CountAsync(a => a.Action == "SlaPoliciesChanged" && a.ActorUserId == AdminDemoAuthHandler.DemoAdminId));
+        Assert.Equal(1, await live.AuditLogs.CountAsync(a => a.Action == "ProjectTemplatesChanged"));
+    }
+
     private sealed class RoleAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {

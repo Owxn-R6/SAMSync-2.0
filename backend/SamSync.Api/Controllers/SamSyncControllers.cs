@@ -82,11 +82,28 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var existing = (await repo.GetAccountsAsync(ct)).FirstOrDefault(a => a.Id == id);
         if (existing is null) return NotFound();
         var errors = AccountFieldOptions.Validate(updated, existing, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)), await repo.GetOptionListsAsync(ct));
+        // Issue #547: only a new value is checked, so a policy an Admin since removed still saves (and counts as none)
+        updated.SlaPolicyId = updated.SlaPolicyId?.Trim() ?? string.Empty;
+        if (updated.SlaPolicyId != existing.SlaPolicyId && updated.SlaPolicyId.Length > 0)
+        {
+            if (!updated.IsManagedService)
+                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service account can have an SLA policy. Tick Is Managed Service first."];
+            else if (!(await SlaPoliciesAsync(HttpContext.RequestServices, ct)).Any(p => p.Id.ToString() == updated.SlaPolicyId))
+                errors[nameof(Account.SlaPolicyId)] = ["Pick one of the SLA policies."];
+        }
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var res = await repo.UpdateAccountAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }
+
+    /// <summary>Issue #547: the SLA policies a managed service account can pick. Empty without a database.</summary>
+    [HttpGet("sla-policies")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<SlaPolicy>>> GetSlaPolicies(CancellationToken ct) => Ok(await SlaPoliciesAsync(HttpContext.RequestServices, ct));
+
+    internal static async Task<IReadOnlyList<SlaPolicy>> SlaPoliciesAsync(IServiceProvider services, CancellationToken ct)
+        => services.GetReferencePlatformDb() is { } db ? await SlaPolicy.ReadAsync(db, ct) : [];
 
     /// <summary>Issue #489: the account manager names already in use, for the type-ahead. A new name is still allowed.</summary>
     [HttpGet("account-managers")]
@@ -280,6 +297,12 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     public async Task<ActionResult<IEnumerable<ConsultancyProject>>> GetAll([FromServices] CachedLists lists, CancellationToken ct)
         // Cached before Shown, which hides finance per caller
         => Ok((await lists.GetAsync("consultancy", () => repo.GetProjectsAsync(ct), ct)).Select(Shown).ToList());
+
+    /// <summary>Issue #547: the task lists Admins keep for each offering; the page adds a picked one's tasks to a new project. Empty without a database.</summary>
+    [HttpGet("templates")]
+    [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
+    public async Task<ActionResult<IEnumerable<ProjectTemplate>>> GetTemplates(CancellationToken ct)
+        => Ok(HttpContext.RequestServices.GetReferencePlatformDb() is { } db ? await ProjectTemplate.ReadAsync(db, ct) : []);
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
@@ -718,7 +741,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         var db = services.GetService<PlatformDbContext>();
         if (db is null) return Ok(new { thresholds = new EscalationThresholds(), items = Array.Empty<EscalationItem>() });
         var thresholds = await EscalationThresholdsAsync(services, ct);
-        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct) });
+        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, await SlaPoliciesAsync(services, ct)) });
     }
 
     public sealed record AcknowledgeEscalationRequest(string? Note);
@@ -733,7 +756,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         var db = services.GetService<PlatformDbContext>();
         if (db is null) return NotFound();
         var now = DateTimeOffset.UtcNow;
-        var item = (await Escalations.ReadAsync(db, await EscalationThresholdsAsync(services, ct), now, ct)).FirstOrDefault(i => i.Id == caseId);
+        var item = (await Escalations.ReadAsync(db, await EscalationThresholdsAsync(services, ct), now, ct, await SlaPoliciesAsync(services, ct))).FirstOrDefault(i => i.Id == caseId);
         if (item is null) return NotFound(new { error = "This case is no longer escalated." });
         if (item.IsAcknowledged) return Conflict(new { error = $"Already acknowledged by {item.AcknowledgedBy}." });
         db.AuditLogs.Add(new SharedAuditLog
@@ -756,6 +779,10 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
     private static async Task<EscalationThresholds> EscalationThresholdsAsync(IServiceProvider services, CancellationToken ct)
         => EscalationThresholds.Parse(await services.GetReferencePlatformDb()!.AutomationRules.AsNoTracking()
             .Where(r => r.JobKey == Escalations.JobKey).Select(r => r.ConditionsJson).FirstOrDefaultAsync(ct));
+
+    // Settings too (#547): live's, whatever the data mode
+    private static Task<IReadOnlyList<SlaPolicy>> SlaPoliciesAsync(IServiceProvider services, CancellationToken ct)
+        => AccountsController.SlaPoliciesAsync(services, ct);
 
     [HttpGet("case-analytics")]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]

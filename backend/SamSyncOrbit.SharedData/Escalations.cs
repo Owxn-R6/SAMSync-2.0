@@ -58,7 +58,7 @@ public sealed record EscalationItem(
     Guid Id, Guid AccountId, string AccountName, string Title, string? Priority, bool IsHot, string Source,
     Guid? OwnerUserId, string OwnerName, string? OwnerTeam, DateTimeOffset LastResponse, bool JournalRead,
     double HoursQuiet, double LimitHours, int IdleDays, string Link,
-    DateTimeOffset? EscalatedAt, DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy, string? AcknowledgementNote)
+    DateTimeOffset? EscalatedAt, DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy, string? AcknowledgementNote, string? SlaPolicy = null)
 {
     /// <summary>Kept for rule filters saved when HOT customers were listed too.</summary>
     public string Kind => "Case";
@@ -83,9 +83,20 @@ public static class Escalations
     public const string LeadNotified = "EscalationLeadNotified";
     public const string Acknowledged = "EscalationAcknowledged";
 
+    /// <summary>
+    /// A managed service customer whose contract picked an SLA policy (issue #547) uses that policy's limits; every other case uses
+    /// <paramref name="thresholds"/>. <paramref name="policies"/> defaults to those saved in <paramref name="db"/>: pass live's in demo mode.
+    /// </summary>
     public static async Task<IReadOnlyList<EscalationItem>> ReadAsync(
-        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
+        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct, IReadOnlyList<SlaPolicy>? policies = null)
     {
+        policies ??= await SlaPolicy.ReadAsync(db, ct);
+        var byId = policies.ToDictionary(p => p.Id);
+        Dictionary<Guid, SlaPolicy> contract = byId.Count == 0 ? [] : (await db.AccountProfiles.AsNoTracking()
+                .Where(p => p.IsManagedService && p.SlaPolicyId != null && p.ArchivedAt == null)
+                .Select(p => new { p.AccountId, p.SlaPolicyId }).ToListAsync(ct))
+            .Where(p => byId.ContainsKey(p.SlaPolicyId!.Value))
+            .ToDictionary(p => p.AccountId, p => byId[p.SlaPolicyId!.Value]);
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.ArchivedAt == null && a.RetiredAt == null)
             .ToDictionaryAsync(a => a.Id, a => a.Name, ct);
@@ -113,13 +124,14 @@ public static class Escalations
             var response = journalRead ? c.LastHumanResponseAt : c.ServicenowUpdatedAt;
             var since = response is { } r && r > c.OpenedAt ? r : c.OpenedAt;
             var isHot = hot.Contains(c.AccountId!.Value);
-            var limit = thresholds.HoursFor(c.Priority, isHot);
+            var policy = contract.GetValueOrDefault(c.AccountId!.Value);
+            var limit = (policy?.Thresholds ?? thresholds).HoursFor(c.Priority, isHot);
             var quiet = WorkingTime.HoursBetween(since, now);
             if (quiet < limit) continue;
             var owner = c.AssignedUserId is { } o && users.TryGetValue(o, out var u) ? u : default;
             found.Add(new(c.Id, c.AccountId!.Value, accounts[c.AccountId!.Value], $"{c.CaseNumber} {c.ShortDescription}".Trim(), c.Priority, isHot,
                 c.CaseSource, owner.FullName is null ? null : c.AssignedUserId, owner.FullName ?? c.ServicenowAssignedToName ?? "Unassigned", owner.TeamName,
-                since, journalRead, Math.Round(quiet, 1), limit, (int)(now - since).TotalDays, $"/cases/{c.Id}", null, null, null, null));
+                since, journalRead, Math.Round(quiet, 1), limit, (int)(now - since).TotalDays, $"/cases/{c.Id}", null, null, null, null, policy?.Name));
         }
 
         var ids = found.Select(i => (Guid?)i.Id).ToList();

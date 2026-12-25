@@ -16,7 +16,7 @@ const data = {
   thresholds: { p1Hours: 4, p2Hours: 8.5, p3Hours: 25.5, p4Hours: 25.5 },
   items: [
     { ...row, id: 'c1', link: '/cases/c1', title: 'CS001 Agent down', source: 'ServiceNow', state: 'Escalated to Leads' },
-    { ...row, id: 'c2', link: '/cases/c2', title: 'CS002 Upload failing', source: 'SAMSync', isHot: true, limitHours: 2, state: 'Acknowledged',
+    { ...row, id: 'c2', link: '/cases/c2', title: 'CS002 Upload failing', source: 'SAMSync', isHot: true, limitHours: 2, slaPolicy: 'Gold', state: 'Acknowledged',
       acknowledgedBy: 'Alex Kim', acknowledgementNote: 'Chasing the engineer' },
   ],
 };
@@ -45,6 +45,8 @@ describe('EscalationsReport', () => {
     expect(container.querySelector('a[href="/cases/c1"]')?.textContent).toBe('CS001 Agent down');
     expect(container.textContent).toContain('P1 4, P2 8.5, P3 25.5, P4 25.5');
     expect(container.textContent).toContain('6.3 of 4');
+    // Issue #547: a contract's SLA policy is named beside the limit it set
+    expect(container.textContent).toContain('(Gold SLA)');
     expect(container.textContent).toContain('1 - Critical (HOT)');
     expect(container.textContent).toContain('Acknowledged by Alex Kim: Chasing the engineer');
     // Saved as SAMSync, shown as Sync

@@ -86,6 +86,44 @@ public sealed class EscalationTests
         Assert.Equal("Not yet notified", item.State);
     }
 
+    // Issue #547: a managed service contract's SLA policy replaces the rule's limits, HOT still halves, anything else changes nothing
+    [Fact]
+    public async Task A_managed_service_contracts_SLA_policy_sets_its_cases_limits()
+    {
+        await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        // Wednesday 2 Dec 2026, 15:00 UK; every case last heard from at 12:00, three working hours ago
+        var now = new DateTimeOffset(2026, 12, 2, 15, 0, 0, TimeSpan.Zero);
+        var gold = new SlaPolicy(Guid.NewGuid(), "Gold", 2, 3, 8, 8);
+        db.AppSettings.Add(new SharedAppSetting { Key = SlaPolicy.Key, Value = System.Text.Json.JsonSerializer.Serialize(new[] { gold }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) });
+        SharedAccount Account(string name, bool managed, Guid? policy, bool hot = false)
+        {
+            var a = new SharedAccount { Id = Guid.NewGuid(), Name = name };
+            db.Accounts.Add(a);
+            db.AccountProfiles.Add(new SamAccountProfile { AccountId = a.Id, IsManagedService = managed, SlaPolicyId = policy, IsHotCustomer = hot });
+            db.Cases.Add(new SharedCase
+            {
+                Id = Guid.NewGuid(), AccountId = a.Id, CaseNumber = $"CS-{name}", Priority = "2 - High", ServicenowCaseId = Guid.NewGuid().ToString("N"),
+                OpenedAt = now.AddDays(-5), LastHumanResponseAt = now.AddHours(-3), HumanResponseCheckedAt = now
+            });
+            return a;
+        }
+        Account("Contract", managed: true, gold.Id);
+        Account("HotContract", managed: true, gold.Id, hot: true);
+        Account("Lapsed", managed: false, gold.Id);           // no longer a managed service: the rule's limits
+        Account("Removed", managed: true, Guid.NewGuid());    // a policy an Admin removed: the rule's limits
+        Account("Default", managed: true, null);
+        await db.SaveChangesAsync();
+
+        var items = await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None);
+        Assert.Equal(["CS-HotContract", "CS-Contract"], items.Select(i => i.Title));
+        Assert.Equal((1.5, "Gold"), (items[0].LimitHours, items[0].SlaPolicy));
+        Assert.Equal((3.0, "Gold"), (items[1].LimitHours, items[1].SlaPolicy));
+        // Passed in (live's, in demo mode), the list wins over what this database holds
+        Assert.Empty(await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None, []));
+    }
+
     [Fact]
     public async Task Journal_reply_from_our_team_counts_syncs_and_customers_dont_and_the_team_Leads_hear_once()
     {

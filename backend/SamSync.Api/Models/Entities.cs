@@ -13,6 +13,8 @@ public sealed class Account
     public string PlatformLocation { get; set; } = string.Empty;
     public bool IsManagedService { get; set; }
     public string? ManagedServiceType { get; set; }
+    /// <summary>Issue #547: the id of the managed service's SLA policy (GET /api/accounts/sla-policies), empty for the escalation rule's limits.</summary>
+    public string SlaPolicyId { get; set; } = string.Empty;
     public string? RenewalDate { get; set; }
     /// <summary>Empty until someone fills it in (issue #435).</summary>
     public int? DeviceCount { get; set; }

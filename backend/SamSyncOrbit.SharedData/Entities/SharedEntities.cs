@@ -516,6 +516,8 @@ public sealed class SamAccountProfile
     public string CustomerType { get; set; } = "Platform";
     public bool IsManagedService { get; set; }
     public string? ManagedServiceType { get; set; }
+    /// <summary>Issue #547: the managed service's SLA policy (<see cref="SlaPolicy"/>, db/124). Null means the escalation rule's limits.</summary>
+    public Guid? SlaPolicyId { get; set; }
     public bool IsHotCustomer { get; set; }
     public string? HotLevelCode { get; set; }
     public int? DeviceCount { get; set; }
