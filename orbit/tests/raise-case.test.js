@@ -30,6 +30,7 @@ const HEALTH = /health|score|\bband\b|\bpoints?\b|\b(?:red|amber|green)\b|\d ?\/
 const right = (d, say, c) => {
   for (const [part, text] of [['subject', d.short], ['message', d.msg], ['notes', d.desc]]) assert(!HEALTH.test(text), `${say}: their health is in the ${part}: ${HEALTH.exec(text)}`);
   for (const [part, text] of [['subject', d.short], ['message', d.msg]]) { assert(!OURS.test(text), `${say}: our target is in the ${part}`); assert(!EMPTY.test(text), `${say}: the ${part} says something ORBIT doesn't know: ${EMPTY.exec(text)}`); }
+  ['tech health', 'healthscore', 'health_score', 'scoring 45', '45 out of 100', '45/100', 'Technical Health'].forEach((t) => assert(run('HUSH').test(t), `${t} gives their score away`)); assert(!run('HUSH').test('A 100/100 mb link'), 'a network speed is fine');
   assert(!run('HUSH').test(d.short + d.msg + d.desc), `${say}: the check when somebody presses Raise would stop ORBIT's own words`);
   assert(/^(Hi \S+|Hello),\n\n/.test(d.msg) && d.msg.includes("\n\nWhat we'll do\n") && d.msg.includes('\n\nWhat we need from you\n') && d.msg.endsWith('\n\nRaised from ORBIT by Alex Reed, SAM Technical, Softcat.'), `${say}: laid out like all the others`);
   assert(d.short.endsWith(` – ${c.n}`) && d.short.length <= 160 && d.msg.length <= 4000 && d.kind !== 'Snow Atlas', `${say}: a subject of its own, and short enough for ServiceNow`);

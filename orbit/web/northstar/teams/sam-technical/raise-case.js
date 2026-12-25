@@ -43,7 +43,8 @@ const KIND = { extender: 'Snow Atlas · Extender', 'extender-release': 'Snow Atl
    no score, points, band or target (Rob, 23 Dec 2026). The score isn't in our own notes either, in case those are ever shared. tests/raise-case.test.js checks every kind of problem
    KEEP IN STEP: KIND above, and everything down to caseDraft, with CaseWords.cs, which writes the same case when ORBIT raises one by itself. tests/case-words.json has the exact words both must give */
 // What must never be in a case. Checked again when somebody presses Raise, because they can type anything
-const HUSH = /technical health|health (?:score|check)|\b\d{1,3} ?\/ ?100\b(?! ?(?:\/|mb))/i;
+// KEEP IN STEP: HealthScore in CaseRaising.cs, which has the last word
+const HUSH = /\btech(?:nical)?[\s_-]*health\b|\bhealth[\s_.-]*(?:score|rating|check)|\bscor(?:e[sd]?|ing)\b[^\d\n]{0,15}\d|\b\d{1,3}\s*(?:\/|out\s+of)\s*100\b(?! ?(?:\/|mb))/i;
 // A time from a reading. One with no zone is UTC, as in ago() in shared/helpers.js. Null when there isn't one
 const caseTime = (s) => { if (!s) return null; const t = String(s).replace(' ', 'T'), d = new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(t) ? t : t + 'Z'); return isNaN(d) ? null : d; };
 // Written as a date, never "3 days ago", because the customer may read it next week
