@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Pencil, Trash2 } from 'lucide-react';
-import { apiJson } from '../api/client';
+import { apiJson, getBlob } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -143,6 +143,27 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
     }
   };
 
+  // Issue #554: made fresh for whoever downloads it, so money shows only to finance roles
+  const downloadPack = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const { blob, filename } = await getBlob(`/account-plans/${encodeURIComponent(accountId)}/qbr-pack`, role);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || `QBR pack ${accountName}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The QBR pack wasn't made.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const qbrChanged = plan !== null && (cadence !== (plan.qbrCadenceMonths ? String(plan.qbrCadenceMonths) : '') || qbrOwner !== (plan.qbrOwnerUserId ?? ''));
   const patch = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p } : d));
 
@@ -156,6 +177,9 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
       <div className="card">
         <div className="card-header">
           <h3>QBRs</h3>
+          <button type="button" className="btn" style={{ padding: '4px 9px', fontSize: 12 }} disabled={saving} onClick={() => void downloadPack()}>
+            QBR pack (PDF)
+          </button>
         </div>
         <div className="card-body">
           {plan && (
