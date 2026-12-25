@@ -29,6 +29,8 @@ public sealed class DemoFeed(
     public const string ConnectionName = "Demo feed (made up)";
     public static readonly TimeSpan Every = TimeSpan.FromHours(24);   // a real Snow Atlas dataset reads once a day too
     private const string LatestExtender = "26.2.0";
+    /// <summary>Saved on each feed connection. Raise it when the generator changes what it makes (2: issue #566).</summary>
+    public const string Generator = "{\"demoFeed\":2}";
 
     public async Task<int> RunDueAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -46,7 +48,9 @@ public sealed class DemoFeed(
         var lastRead = await db.ConnectorRecords.AsNoTracking().Where(r => feedIds.Contains(r.ConnectionId))
             .GroupBy(r => r.ConnectionId).Select(g => new { g.Key, At = g.Max(r => r.SyncedAt) }).ToDictionaryAsync(x => x.Key, x => x.At, ct);
 
-        var due = accounts.Where(id => !feeds.TryGetValue(id, out var c) || !lastRead.TryGetValue(c.Id, out var at) || at + Every <= now).ToList();
+        // A connection made by an older generator is read again straight away, so a fix reaches the demo without waiting a day
+        var due = accounts.Where(id => !feeds.TryGetValue(id, out var c) || c.MetadataJson.Replace(" ", "", StringComparison.Ordinal) != Generator   // jsonb reads back with spaces
+            || !lastRead.TryGetValue(c.Id, out var at) || at + Every <= now).ToList();
         if (due.Count == 0) return 0;
 
         foreach (var id in due.Where(id => !feeds.ContainsKey(id)))
@@ -62,6 +66,7 @@ public sealed class DemoFeed(
             db.PlatformConnections.Add(conn);
             feeds[id] = conn;
         }
+        foreach (var id in due) feeds[id].MetadataJson = Generator;
         await db.SaveChangesAsync(ct);
 
         var day = DateOnly.FromDateTime(now.UtcDateTime);
@@ -120,7 +125,7 @@ public sealed class DemoFeed(
 #pragma warning disable CA5394 // these random numbers only make sample data. They protect nothing
     public static object Tenant(Guid accountId, DateOnly day)
     {
-        var seed = BitConverter.ToInt32(accountId.ToByteArray(), 0);
+        var seed = Seed(accountId);
         var fixedPart = new Random(seed);
         var drift = new Random(seed ^ day.DayNumber);
         var band = fixedPart.Next(10) switch { < 5 => "healthy", < 8 => "at-risk", _ => "critical" };
@@ -183,6 +188,15 @@ public sealed class DemoFeed(
         };
     }
 #pragma warning restore CA5394
+
+    /// <summary>FNV-1a over all 16 bytes. Issue #566: the first 4 bytes alone were the same for every seeded demo account
+    /// (11111111-1111-..., 22222222-2222-...), so they all got one band.</summary>
+    public static int Seed(Guid accountId)
+    {
+        var hash = 2166136261u;
+        foreach (var b in accountId.ToByteArray()) hash = (hash ^ b) * 16777619u;
+        return (int)(hash & int.MaxValue);
+    }
 
     private static Dictionary<string, object> Extender(string name, string status, string release, double heartbeatHours) => new()
     {
