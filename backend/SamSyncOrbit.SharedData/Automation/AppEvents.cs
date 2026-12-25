@@ -18,7 +18,8 @@ public static class AppEvents
 
     public const string CaseCreated = "case.created", CaseUpdated = "case.updated", CaseClosed = "case.closed",
         RenewalDue = "renewal.due", RenewalExpired = "renewal.expired", CustomerHot = "customer.hot",
-        DocumentSigned = "document.signed", TaskOverdue = "task.overdue", NoteAdded = "note.added";
+        DocumentSigned = "document.signed", TaskOverdue = "task.overdue", NoteAdded = "note.added",
+        OrbitHealthChanged = "orbit.health_changed";
 
     private static readonly (string, Kind)[] CaseFields =
     [
@@ -40,7 +41,9 @@ public static class AppEvents
             [CustomerHot] = Of([("customer", Kind.Text), ("hotLevel", Kind.Text), ("customerType", Kind.Text)]),
             [DocumentSigned] = Of([("customer", Kind.Text), ("documentName", Kind.Text), ("documentFormat", Kind.Text), ("owner", Kind.Text)]),
             [TaskOverdue] = Of([("customer", Kind.Text), ("taskName", Kind.Text), ("status", Kind.Text), ("owner", Kind.Text), ("daysOverdue", Kind.Number)]),
-            [NoteAdded] = Of([("customer", Kind.Text), ("about", Kind.Text), ("author", Kind.Text), ("text", Kind.Text)])
+            [NoteAdded] = Of([("customer", Kind.Text), ("about", Kind.Text), ("author", Kind.Text), ("text", Kind.Text)]),
+            [OrbitHealthChanged] = Of([("customer", Kind.Text), ("oldBand", Kind.Text), ("newBand", Kind.Text), ("bandChanged", Kind.Bool),
+                ("oldScore", Kind.Number), ("newScore", Kind.Number), ("scoreChange", Kind.Number), ("trend", Kind.Number)])
         };
 
     private static IReadOnlyDictionary<string, Kind> Of((string, Kind)[] fields)
@@ -83,6 +86,43 @@ public static class AppEvents
         ["accountId"] = accountId, ["ownerUserId"] = t.AssignedUserId, ["taskName"] = t.TaskName, ["status"] = t.StatusCode,
         ["daysOverdue"] = t.BookedAt is { } booked ? today.DayNumber - DateOnly.FromDateTime(booked.UtcDateTime).DayNumber : 0
     };
+
+    /// <summary>Issue #545: ORBIT's latest reading for an account against the one before it, copied from what ORBIT saved
+    /// (orbit.account_metrics_daily.health_json). Sync scores nothing: band, score and trend are ORBIT's, scoreChange is new minus old.</summary>
+    public static Dictionary<string, object?> Snapshot(Guid accountId, string? previousJson, string? latestJson)
+    {
+        var (oldBand, oldScore, _) = OrbitReading(previousJson);
+        var (newBand, newScore, trend) = OrbitReading(latestJson);
+        return new()
+        {
+            ["accountId"] = accountId, ["oldBand"] = oldBand, ["newBand"] = newBand, ["bandChanged"] = oldBand is not null && newBand is not null && oldBand != newBand,
+            ["oldScore"] = oldScore, ["newScore"] = newScore, ["scoreChange"] = newScore - oldScore, ["trend"] = trend
+        };
+    }
+
+    /// <summary>The band changed, or the score fell, between two of ORBIT's readings: what raises <see cref="OrbitHealthChanged"/>.</summary>
+    public static bool IsOrbitHealthChange(Dictionary<string, object?> values)
+        => values["bandChanged"] is true || values["scoreChange"] is int change && change < 0;
+
+    // KEEP IN STEP with OrbitIndicatorReader.Map: only ORBIT's own bands, scores 0-100 and trends -100 to 100 are copied
+    private static (string? Band, int? Score, int? Trend) OrbitReading(string? json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json ?? "{}");
+            var r = doc.RootElement;
+            if (r.ValueKind != System.Text.Json.JsonValueKind.Object) return (null, null, null);
+            var band = r.TryGetProperty("band", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.String && b.GetString() is "green" or "amber" or "red" ? b.GetString() : null;
+            return (band, Int(r, "score") is int s and >= 0 and <= 100 ? s : null, Int(r, "trend") is int t and >= -100 and <= 100 ? t : null);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (null, null, null);
+        }
+
+        static int? Int(System.Text.Json.JsonElement o, string key)
+            => o.TryGetProperty(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
+    }
 
     public static Dictionary<string, object?> Snapshot(SharedTimelineNote n) => new()
     {
@@ -156,7 +196,7 @@ public static class AppEventCapture
 public sealed record RuleRecord(string EventType, Guid EntityId, Guid? AccountId, IReadOnlyDictionary<string, object?> Values)
 {
     /// <summary>case, renewal, account, document, task or note.</summary>
-    public string Entity => EventType == AppEvents.CustomerHot ? "account" : EventType[..EventType.IndexOf('.')];
+    public string Entity => EventType is AppEvents.CustomerHot or AppEvents.OrbitHealthChanged ? "account" : EventType[..EventType.IndexOf('.')];
 
     /// <summary>What the record actions change: the case itself, else the record's customer. Null when the record has no customer.</summary>
     public RuleSubject? Subject => Entity == "case"

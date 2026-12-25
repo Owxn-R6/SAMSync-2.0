@@ -11,6 +11,8 @@ public sealed partial class ScheduledAutomationWorker
 {
     private const int EventBatch = 100;
     private static readonly TimeSpan KeepEvents = TimeSpan.FromDays(30);
+    // ORBIT saves a reading a few times a day at most, so its readings are compared every 10 minutes, not every 15 seconds
+    private DateTimeOffset _nextOrbitScan;
 
     public async Task DispatchAppEventsAsync(CancellationToken ct)
     {
@@ -26,7 +28,10 @@ public sealed partial class ScheduledAutomationWorker
             .GroupBy(r => r.TriggerEventType!)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        await AppEventRecords.RaiseTimeEventsAsync(db, rules.Keys.ToHashSet(), DateOnly.FromDateTime(now.UtcDateTime), ct);
+        var listened = rules.Keys.ToHashSet();
+        if (now < _nextOrbitScan) listened.Remove(AppEvents.OrbitHealthChanged);
+        else if (listened.Contains(AppEvents.OrbitHealthChanged)) _nextOrbitScan = now.AddMinutes(10);
+        await AppEventRecords.RaiseTimeEventsAsync(db, listened, DateOnly.FromDateTime(now.UtcDateTime), ct);
 
         var pending = await db.AppEvents.Where(e => e.ProcessedAt == null).OrderBy(e => e.CreatedAt).Take(EventBatch).ToListAsync(ct);
         var work = new List<(PlatformAppEvent Event, List<PlatformAutomationRule> Rules)>();
