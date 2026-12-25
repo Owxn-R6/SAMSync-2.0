@@ -120,7 +120,8 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
       <svg
         viewBox="0 0 980 656"
         className="diagram-svg"
-        role="img"
+        // A group, not an image: an image hides the clickable boxes inside it from screen readers (issue #143)
+        role="group"
         aria-label="Platform container architecture and network boundaries diagram"
       >
         <defs>
@@ -270,7 +271,7 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
       <svg
         viewBox="0 0 880 315"
         className="diagram-svg"
-        role="img"
+        role="group"
         aria-label="Four-schema PostgreSQL isolation and foreign key boundary diagram"
       >
         <defs>
