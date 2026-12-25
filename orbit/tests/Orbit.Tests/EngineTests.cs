@@ -58,6 +58,8 @@ static class EngineTests
         Check("every device on an older agent is counted", Json.Str(old, "text").StartsWith("200 devices ") && Json.Str(old, "title").StartsWith("Upgrade 200 devices "));
         Check("one version behind still loses only half the points", Convert.ToDouble(part["got"]) == 9.4);
 
+        Systems();
+
         // Issue #422: each Extender carries its RAG for the pages; a switched-off one is red but still left out of the score
         var ago = DateTime.UtcNow.AddHours(-1).ToString("O");
         var ex = TechHealth.Score(With("total", 10, "reporting", 10, "extenders", new object[] { With("name", "A", "status", "Running", "lastHeartbeat", ago), With("name", "B", "status", "Running with warning", "lastHeartbeat", ago), With("name", "C", "disabled", true) }),
@@ -73,6 +75,27 @@ static class EngineTests
         var alone = TechHealth.Score(reading, 70, TechHealth.Judge(new[] { Json.Dict(reading, "agents") }), new string[0], ReadLife(), now);
         Check("a stored reading is scored against the real readings only, never the sample fleet", File.Exists(Path.Combine(AppContext.BaseDirectory, "tech-health.json"))
             && Json.Write(stored) == Json.Write(alone) && Json.Int(stored, "target") == 70 && Convert.ToDouble(Json.List(stored, "parts").First(p => Json.Str(p, "key") == "agents")["got"]) == 15);
+    }
+
+    // Which operating system each device is on, and that nobody is asked to install an agent it can't run
+    static void Systems()
+    {
+        var names = new[] { "Microsoft Windows Server 2012 R2 Standard", "Microsoft Windows 11 Enterprise", "macOS 15.2", "Mac OS X 10.15.7", "Red Hat Enterprise Linux 9.4", "Ubuntu 22.04.3 LTS", "SUSE Linux Enterprise Server 15 SP2", "IBM AIX 7.1", "Oracle Solaris 11", "Something else", "" };
+        Check("each operating system gets its short name", string.Join("|", names.Select(AgentSystems.Name)) == "Windows Server 2012 R2|Windows 11|macOS 15|macOS 10.15|Red Hat 9|Ubuntu 22.04|SUSE 15.2|AIX 7.1|Solaris 11|Other|Not known");
+        var life = ReadLife();
+        Check("and the newest agent it can run, or none when that isn't known", string.Join("|", new[] { "Windows 11", "Windows Server 2012 R2", "Windows Server 2008", "macOS 10.15", "Red Hat 6", "Ubuntu 22.04", "Ubuntu 22.10", "SUSE 15.2", "AIX 7.1", "Windows Server", "Not known" }.Select(n => AgentSystems.Best(n, life) ?? "?")) == "26.2|7.5||7.3|7.4|26.2|7.4|7.4|8.3|?|?");
+
+        // 60 on Windows 11 are fine, and 20 can go to 26.2. The old server can only have 7.5: 10 are there already, and 10 aren't
+        var agents = With("26.2", 60, "7.5", 10, "7.2", 30); var systems = With("Windows 11", With("26.2", 60, "7.2", 20), "Windows Server 2012 R2", With("7.5", 10, "7.2", 10)); var now = new DateTime(2026, 12, 12, 0, 0, 0, DateTimeKind.Utc);
+        var credit = TechHealth.Judge(new[] { With("26.2", 60, "26.1", 40) }); var snap = With("total", 100, "reporting", 100, "agents", agents, "agentSystems", systems);
+        var h = TechHealth.Score(snap, 70, credit, new string[0], life, now); var old = Json.List(h, "fixes").First(f => Json.Str(f, "key") == "agents|older"); var lines = Json.List(h, "agentSystems");
+        Check("devices already on the newest agent they can run aren't a job, and each of the others goes to one it can run", Json.Str(old, "text") == "30 devices are on an older (still supported) Snow agent: roll out the newest each can run: 26.2 on 20, 7.5 on 10." && Json.Str(old, "title") == "Upgrade 30 devices to a newer Snow agent");
+        Check("each system says where its devices are and where they can get to", string.Join(";", lines.Select(l => Json.Str(l, "name") + " " + Json.Str(l, "best") + " " + l["move"] + " " + string.Join(",", Json.List(l, "versions").Select(v => Json.Str(v, "version") + "=" + Json.Str(v, "at"))))) == "Windows 11 26.2 20 26.2=newest,7.2=behind;Windows Server 2012 R2 7.5 10 7.5=limit,7.2=behind");
+        snap.Remove("agentSystems"); Check("the operating systems never change the score", Json.Int(h, "score") == Json.Int(TechHealth.Score(snap, 70, credit, new string[0], life, now), "score"));
+
+        // Flexera's own list of releases: 2.7 is three behind 26.2, whatever anybody else is on
+        var ext = TechHealth.Score(With("total", 10, "reporting", 10, "latestExtender", "26.2.0", "extenders", new object[] { With("name", "A", "status", "Running", "release", "2.7.0", "lastHeartbeat", now.AddHours(-1).ToString("O")) }), 70, credit, new string[0], life, now);
+        Check("an Extender's gap counts every release Flexera made, not only the ones customers are on", Json.Str(Json.List(ext, "fixes").First(f => Json.Str(f, "key") == "extender-release|A"), "text").Contains("3 releases behind 26.2.0"));
     }
 
     static System.Collections.Generic.Dictionary<string, object> ReadLife()

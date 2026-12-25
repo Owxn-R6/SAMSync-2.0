@@ -381,6 +381,7 @@ public class SnowAtlas : IDisposable
     {
         var devices = ActiveDevices();
         var versions = new Dictionary<string, object>(); int found = 0, missing = 0;
+        var systems = new Dictionary<string, object>();   // the same devices again, by operating system (AgentSystems.cs)
         Action<Dictionary<string, object>, string> add = (device, version) =>
         {
             var m = Regex.Match(version, @"^\s*(\d+)\.(\d+)");
@@ -388,6 +389,9 @@ public class SnowAtlas : IDisposable
             // Unix agents have their own support dates, so they're counted apart (key "unix 7.3")
             string key = (Regex.IsMatch(Json.Str(device, "operatingSystem"), @"\b(aix|solaris|hp-?ux|unix)\b", RegexOptions.IgnoreCase) ? "unix " : "") + m.Groups[1].Value + "." + m.Groups[2].Value;
             versions[key] = (versions.ContainsKey(key) ? (int)versions[key] : 0) + 1; found++;
+            string system = AgentSystems.Name(Json.Str(device, "operatingSystem")); object had;
+            var on = systems.TryGetValue(system, out had) ? (Dictionary<string, object>)had : new Dictionary<string, object>(); systems[system] = on;
+            on[key] = (on.ContainsKey(key) ? (int)on[key] : 0) + 1;
         };
 
         if (devices.Any(x => VersionOf(x) != "")) foreach (var x in devices) add(x, VersionOf(x));
@@ -418,7 +422,7 @@ public class SnowAtlas : IDisposable
             if (sampled) note.Add("Agent versions come from a sample of " + Words.Number(looked) + " of " + Words.Number(total) + " active devices.");
             if (missing > 0) note.Add(Words.Number(missing) + " of the devices checked had no agent version.");
         }
-        s["agents"] = versions; s["agentsChecked"] = found; s["agentsSampled"] = sampled;
+        s["agents"] = versions; s["agentSystems"] = systems; s["agentsChecked"] = found; s["agentsSampled"] = sampled;
         s["agentsNote"] = note.Count == 0 ? null : string.Join(" ", note);
     }
 

@@ -522,6 +522,9 @@ public sealed class SnowAtlasHealthTests
             Assert.Equal((int)snap["agentsChecked"]!, snap["agents"]!.AsObject().Sum(a => (int)a.Value!));
             Assert.Equal(67, (int)snap["agentsChecked"]!);
             Assert.Equal(["7.3", "unix 7.0"], snap["agents"]!.AsObject().Select(a => a.Key).Order());
+            // The same devices again by operating system, so a case never asks for an agent one can't run
+            Assert.Equal(["Solaris 11", "Windows 11"], snap["agentSystems"]!.AsObject().Select(a => a.Key).Order());
+            Assert.Equal(67, snap["agentSystems"]!.AsObject().Sum(a => a.Value!.AsObject().Sum(v => (int)v.Value!)));
             Assert.Contains("sample of 84 of ", note);
             Assert.Contains("17 of the devices checked had no agent version.", note);
         }

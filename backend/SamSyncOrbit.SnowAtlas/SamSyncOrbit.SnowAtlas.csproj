@@ -17,6 +17,8 @@
     <Compile Include="..\..\orbit\src\Orbit.Core\SnowAtlas.cs" Link="Orbit\SnowAtlas.cs" />
     <!-- Only for Words (number formatting in the test steps); the score itself is ORBIT's job -->
     <Compile Include="..\..\orbit\src\Orbit.Core\TechHealth.cs" Link="Orbit\TechHealth.cs" />
+    <!-- Which operating system each device is on: SnowAtlas.cs counts with it, and TechHealth.cs reads the counts -->
+    <Compile Include="..\..\orbit\src\Orbit.Core\AgentSystems.cs" Link="Orbit\AgentSystems.cs" />
     <Compile Include="..\..\orbit\src\Orbit.Core\MadeUpAtlas.cs" Link="Orbit\MadeUpAtlas.cs" />
     <!-- Flexera's agent support dates, and the made-up Snow Atlas's fictional customers (for the "demo" region) -->
     <None Include="..\..\orbit\demo\fake-atlas\scenarios.json" Link="snow-atlas\scenarios.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

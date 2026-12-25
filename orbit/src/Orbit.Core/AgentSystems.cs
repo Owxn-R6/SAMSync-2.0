@@ -53,6 +53,45 @@ public static class AgentSystems
             .OrderByDescending(x => Json.Str(x, "name").Length).FirstOrDefault();
     }
 
+    // The newest agent a system can run. "" when Flexera makes none for it, and null when the name doesn't say enough to tell ("Windows Server" with no year), so nobody is told to install a guess
+    public static string Best(string name, Dictionary<string, object> life)
+    {
+        var old = Older(name, life); if (old != null) return Json.Str(old, "agent");
+        string newest = Json.Str(life, "latestAgent");
+        return newest == "" || !name.Any(char.IsDigit) ? null : newest;
+    }
+
+    // One line for each system, biggest first, for the pages and the cases: how many devices are on each agent, and where they can get to.
+    // counts: system, then agent, then devices, as SnowAtlas.ReadAgents counted them. state gives [current, support] for one agent.
+    // at: newest | limit (as new as that system can go) | ending (support has ended or is about to) | current (fine for now) | behind. move: how many should be upgraded
+    public static List<Dictionary<string, object>> Lines(Dictionary<string, object> counts, Dictionary<string, object> life, Func<string, string[]> state)
+    {
+        string newest = Json.Str(life, "latestAgent"); var all = new List<Dictionary<string, object>>();
+        foreach (string name in counts.Keys)
+        {
+            var on = Json.Dict(counts, name); if (on == null) continue;
+            string best = Best(name, life); int devices = 0, move = 0; var versions = new List<Dictionary<string, object>>();
+            foreach (string key in on.Keys.OrderByDescending(k => Num(Bare(k))))
+            {
+                int n = Json.Int(on, key) ?? 0; var s = state(key); bool top = best == "" || (best != null && Num(Bare(key)) >= Num(best));
+                string at = top ? (best == newest ? "newest" : "limit") : s[1] != "supported" ? "ending" : s[0] == "current" ? "current" : "behind";
+                devices += n; if (at == "ending" || at == "behind") move += n;
+                versions.Add(new Dictionary<string, object> { { "version", Bare(key) + (Unix(key) ? " (Unix)" : "") }, { "devices", n }, { "at", at }, { "support", s[1] } });
+            }
+            all.Add(new Dictionary<string, object> { { "name", name }, { "family", Family(name) }, { "devices", devices }, { "best", best }, { "move", move }, { "versions", versions } });
+        }
+        return all.OrderByDescending(x => (int)x["devices"]).ThenBy(x => (string)x["name"], StringComparer.Ordinal).ToList();
+    }
+    static bool Unix(string key) { return key.StartsWith("unix ", StringComparison.Ordinal); }
+    static string Bare(string key) { return Unix(key) ? key.Substring(5) : key; }
+    // As a number, so 7.10 comes after 7.9
+    static int Num(string v)
+    {
+        var p = v.Split('.'); int a, b = 0; int.TryParse(p[0], NumberStyles.None, CultureInfo.InvariantCulture, out a);
+        if (p.Length > 1) int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out b);
+        return a * 1000 + b;
+    }
+
     static Match Find(string s, string pattern) { return Regex.Match(s, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
     static string After(Match m) { var g = m.Groups.Cast<Group>().Skip(1).FirstOrDefault(x => x.Success); return g == null ? "" : " " + g.Value.ToString(CultureInfo.InvariantCulture); }
 }

@@ -123,7 +123,7 @@ public static class TechHealth
         return v == "" ? (DateTime?)null : DateTime.ParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    // Releases behind Flexera's latest Extender, counting the releases actually seen (plus the latest) in order
+    // Releases behind Flexera's latest Extender, counting Flexera's own list of releases (agent-lifecycle.json) and any other one seen, in order
     static int? ReleaseGap(string release, string latest, IEnumerable<string> seen)
     {
         if (string.IsNullOrEmpty(release) || string.IsNullOrEmpty(latest)) return null;
@@ -180,7 +180,7 @@ public static class TechHealth
             foreach (var e in inUse)
             {
                 string name = Json.Str(e, "name"), status = Json.Str(e, "status"), release = Json.Str(e, "release"), says = status == "" ? "not reporting" : status.ToLowerInvariant();
-                double? beat = HoursSince(Json.Str(e, "lastHeartbeat"), now); int? gap = ReleaseGap(release, latest, releasesSeen);
+                double? beat = HoursSince(Json.Str(e, "lastHeartbeat"), now); int? gap = ReleaseGap(release, latest, releasesSeen.Concat(Json.List(life, "extenderReleases").Select(x => Json.Str(x, "release"))));
                 // Running is worth 70% of an Extender's points, and its release the other 30%. One release behind is still fine
                 string state = ExtenderState(status, Json.Str(e, "lastHeartbeat"), false, now);
                 double running = state == "red" ? 0 : state == "amber" ? 0.5 : 1;
@@ -224,7 +224,7 @@ public static class TechHealth
         }
 
         // 5. Agent versions (15): share of devices on a current agent. A version Flexera has ended (or is ending) support for earns nothing, and is called out with its dates
-        var agents = Json.Dict(snap, "agents"); var versions = new List<Dictionary<string, object>>();
+        var agents = Json.Dict(snap, "agents"); var versions = new List<Dictionary<string, object>>(); var systems = new List<Dictionary<string, object>>();
         var support = new Dictionary<string, object> { { "supported", 0 }, { "ending", 0 }, { "unsupported", 0 } };
         // How complete the versions are, when Snow Atlas couldn't give them all (SnowAtlas.ReadAgents)
         string agentsNote = Json.Str(snap, "agentsNote"), devs = Json.Bool(snap, "agentsSampled") ? " sampled devices" : " devices";
@@ -247,13 +247,36 @@ public static class TechHealth
                 versions.Add(new Dictionary<string, object> { { "version", AgentVer(k) + (IsUnix(k) ? " (Unix)" : "") }, { "devices", count }, { "pct", Math.Round(100.0 * count / Math.Max(1, n), 1) },
                     { "current", worth >= 1 ? "current" : worth > 0 ? "one behind" : supported ? "old" : null }, { "support", sup.State }, { "supportLabel", sup.Label } });
             }
+            // Not every operating system can run the newest agent. Devices already on the newest theirs can run aren't something to fix, so they're left out of the jobs. The score doesn't change
+            var counts = Json.Dict(snap, "agentSystems");
+            if (counts != null) systems = AgentSystems.Lines(counts, life, k => { string state = SupportOf(k, life, now).State; return new[] { state == "supported" && credit.Of(k) >= 1 ? "current" : "", state }; });
+            foreach (var v in systems.SelectMany(x => Json.List(x, "versions")).Where(v => Json.Str(v, "at") == "limit" && Json.Str(v, "support") == "supported"))
+            {
+                string label = Json.Str(v, "version"); double worth = credit.Of(label.EndsWith(" (Unix)", StringComparison.Ordinal) ? "unix " + label.Substring(0, label.Length - 7) : label); int stuck = Json.Int(v, "devices") ?? 0;
+                if (worth < 1) { behind -= stuck; older -= stuck * (1 - worth); }
+            }
+            // Where one job's devices should go: "26.2", or how many go to each when they can't all run the same one.
+            // The case itself is worked out from the same lines: agentsTo in raise-case.js and AgentsTo in CaseWords.cs
+            Func<int, Func<Dictionary<string, object>, bool>, string> to = (all, mine) =>
+            {
+                if (systems.Count == 0) return newest;
+                var go = systems.Where(x => Json.Str(x, "best") != "").GroupBy(x => Json.Str(x, "best")).Select(g => Tuple.Create(g.Key, g.SelectMany(x => Json.List(x, "versions")).Where(mine).Sum(v => Json.Int(v, "devices") ?? 0))).Where(x => x.Item2 > 0).OrderByDescending(x => x.Item2).ToList();
+                int check = all - go.Sum(x => x.Item2);
+                if (go.Count == 1 && check <= 0) return go[0].Item1;
+                return "the newest each can run" + (go.Count == 0 ? "" : ": " + string.Join(", ", go.Select(x => x.Item1 + " on " + Words.Number(x.Item2))) + (check > 0 ? ", and check the other " + Words.Number(check) : ""));
+            };
             share = earned / Math.Max(1, n); int unsupported = (int)support["ending"] + (int)support["unsupported"];
             part("agents", "Agent versions", AgentsMax, AgentsMax * share, (int)Math.Floor(100 * share) + "% on a current agent (" + string.Join(" or ", credit.Current) + ")" + (unsupported > 0 ? "; " + Words.Number(unsupported) + " on an end-of-support agent" : "") + (agentsNote == "" ? "" : ". " + agentsNote));
             foreach (var g in ending)
-                fix(Words.Number(g.Item2) + devs + " (" + Words.Short(Math.Round(100.0 * g.Item2 / n, 1)) + "%) are on agent " + g.Item1.Line + ": " + char.ToLowerInvariant(g.Item1.Label[0]) + g.Item1.Label.Substring(1) + ". Upgrade them to " + newest + ".",
+            {
+                bool unix = g.Item1.Line.EndsWith("(Unix)", StringComparison.Ordinal); int major = Ver(g.Item1.Line).Major;
+                string go = to(g.Item2, v => { string label = Json.Str(v, "version"); int m = Ver(label).Major; return Json.Str(v, "at") == "ending" && label.EndsWith("(Unix)", StringComparison.Ordinal) == unix && (major == 5 ? m <= 5 : m == major); });
+                fix(Words.Number(g.Item2) + devs + " (" + Words.Short(Math.Round(100.0 * g.Item2 / n, 1)) + "%) are on agent " + g.Item1.Line + ": " + char.ToLowerInvariant(g.Item1.Label[0]) + g.Item1.Label.Substring(1) + ". Upgrade them to " + go + ".",
                     Math.Max(0.1, AgentsMax * g.Item2 / n), "red", "agents|" + g.Item1.Line, "Upgrade " + Words.Number(g.Item2) + devs + " from Snow agent " + g.Item1.Line + " (end of support)");
+            }
+            string next = to(behind, v => Json.Str(v, "at") == "behind"); bool several = next.StartsWith("the newest", StringComparison.Ordinal);
             // behind is how many devices, for people to read. older is for the points: a device one version behind loses half, so it counts as half
-            if (older >= 1) fix(Words.Number(behind) + devs + " are on an older (still supported) Snow agent: roll out " + newest + ".", AgentsMax * older / n, share < 0.6 ? "amber" : "info", "agents|older", "Upgrade " + Words.Number(behind) + devs + " to Snow agent " + newest);
+            if (older >= 1) fix(Words.Number(behind) + devs + " are on an older (still supported) Snow agent: roll out " + next + ".", AgentsMax * older / n, share < 0.6 ? "amber" : "info", "agents|older", "Upgrade " + Words.Number(behind) + devs + " to " + (several ? "a newer Snow agent" : "Snow agent " + next));
         }
         else part("agents", "Agent versions", AgentsMax, null, Or(Json.Str(errors, "agents"), Or(agentsNote, "Read once a week: not read yet")));
 
@@ -272,7 +295,7 @@ public static class TechHealth
             { "target", target }, { "reportingPct", pct == null ? (object)null : Math.Round(pct.Value, 1) }, { "devices", total }, { "reporting", reporting }, { "days", days }, { "seen", Json.Dict(snap, "seen") }, { "old90", old90 },
             { "measured", (int)possible }, { "parts", parts },
             { "fixes", fixes.OrderByDescending(f => f.Points).Select(f => new Dictionary<string, object> { { "text", f.Text }, { "level", f.Level }, { "points", (int)Math.Round(f.Points * scale) }, { "key", f.Key }, { "title", f.Title } }).ToList() },
-            { "extenders", extenders.Select(x => new Dictionary<string, object>(x) { ["state"] = ExtenderState(Json.Str(x, "status"), Json.Str(x, "lastHeartbeat"), Json.Bool(x, "disabled"), now) }).ToList() }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "latestExtender", latest }
+            { "extenders", extenders.Select(x => new Dictionary<string, object>(x) { ["state"] = ExtenderState(Json.Str(x, "status"), Json.Str(x, "lastHeartbeat"), Json.Bool(x, "disabled"), now) }).ToList() }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "agentSystems", systems }, { "latestAgent", Json.Str(life, "latestAgent") }, { "extenderReleases", Json.List(life, "extenderReleases") }, { "latestExtender", latest }
         };
     }
 
