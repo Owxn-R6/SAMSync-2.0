@@ -27,7 +27,6 @@ function techTeam(T) {
     ${dujStrip()}
     <div class="hp-g reveal" style="--i:1" id="ttiles" role="group" aria-label="Show who needs help with">${techTiles()}</div>
     ${bookHealth()}
-    ${readyCard()}
     <div class="tbar reveal" style="--i:2">${techPlats()}<span class="sp"></span>
       <input class="filter" id="tq" placeholder="Find a customer…" aria-label="Find a customer" value="${E(S.tq || '')}">
       <span class="seg mini"><button data-tv="list" class="${S.tv !== 'table' ? 'on' : ''}">Cards</button><button data-tv="table" class="${S.tv === 'table' ? 'on' : ''}">Table</button></span></div>
@@ -67,10 +66,11 @@ function peekBody(c) {
 function openPeek(name) {
   const c = find(name); if (c && c.th) showPeek(name, peekBody(c), 'tech');
 }
-// Slides a panel in. kind says which one it is: 'tech' is the one above, 'eng' is Engagement's (every-team/engagement.js)
+// Slides a panel in. kind says which one it is: 'tech' is the one above, 'eng' is Engagement's (every-team/engagement.js), 'case' and 'list' are Team actions' (technical-actions.js)
 function showPeek(name, body, kind) {
   closePeek(true);
   const el = document.createElement('div'); el.id = 'peek'; el.dataset.c = name; el.dataset.kind = kind;
+  el.back = document.activeElement;   // where the keyboard goes when it shuts, for a panel that wasn't opened from a customer's row
   el.innerHTML = `<div class="pscrim" data-act="peekclose"></div><aside role="dialog" aria-modal="true" aria-label="${E(name)}">${body}</aside>`;
   document.body.appendChild(el); el.querySelector('.px').focus({ preventScroll: true });
 }
@@ -78,7 +78,7 @@ function showPeek(name, body, kind) {
 // now: straight away, when the page behind it is changing too
 function closePeek(now) {
   const el = document.getElementById('peek'); if (!el) return; const n = el.dataset.c; shut('peek', now); if (now) return;
-  [...document.querySelectorAll('button[data-peek], button[data-eng]')].find((b) => (b.dataset.peek || b.dataset.eng) === n)?.focus({ preventScroll: true });
+  ([...document.querySelectorAll('button[data-peek], button[data-eng]')].find((b) => (b.dataset.peek || b.dataset.eng) === n) || (el.back && el.back.isConnected && el.back !== document.body ? el.back : null))?.focus({ preventScroll: true });
 }
 function redrawPeek() { const el = document.getElementById('peek'); if (el && el.dataset.kind === 'tech') el.querySelector('aside').innerHTML = peekBody(find(el.dataset.c)); }
 document.addEventListener('input', (e) => { if (e.target.id === 'tq') { S.tq = e.target.value; S.tall = S.tnone = false; redrawTech(); } });

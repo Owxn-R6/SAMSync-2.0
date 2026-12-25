@@ -134,6 +134,14 @@ static class SamSyncTests
         var rc = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Fabrikam Ltd")["cases"]; var rv = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Alpine Ski House")["vcases"];
         Check("a case ORBIT raised carries the problem it was raised for, and the rest an empty one", (string)rc[0]["issue"] == "agents|stale" && (string)rv[0]["issue"] == "" && (string)fsn[0]["issue"] == "");
         Check("and whether ORBIT raised it by itself", (bool)rc[0]["auto"] && !(bool)rv[0]["auto"] && !(bool)fsn[0]["auto"]);
+        // Who raised it and whose it is, for Team actions, and what came in lately
+        Func<object[], string, string, object[]> whose = (r, via, group) => r.Concat(new object[] { null, via, group }).ToArray();
+        var came = SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now, null, Rows(whose(cases[0], "ServiceNowCustomer", "Asset Intelligence: SAM Technical")),
+            recent: Rows(new object[] { "Fabrikam Ltd", "CS0010001", "Agents not reporting", "2026-12-14", "", "ServiceNowCustomer", null, null }, new object[] { "Fabrikam Ltd", "CS0010007", "Done one", "2026-12-08", "2026-12-10", "ORBIT", "Sue Support", null }));
+        var cameCase = ((List<Dictionary<string, object>>)Customers(came).First(c => Json.Str(c, "n") == "Fabrikam Ltd")["cases"])[0]; var lately = Json.List(came, "recent");
+        Check("a case says who raised it and which team has it, and nothing when that isn't known", (string)cameCase["via"] == "ServiceNowCustomer" && (string)cameCase["group"] == "Asset Intelligence: SAM Technical" && (string)fsn[0]["via"] == "" && (string)fsn[0]["group"] == "");
+        Check("what came in lately comes with who raised it, who has it and the day it was finished", lately.Count == 2 && Json.Str(lately[0], "c") == "Fabrikam Ltd" && Json.Str(lately[0], "who") == "" && Json.Str(lately[0], "done") == "" && Json.Str(lately[1], "via") == "ORBIT" && Json.Str(lately[1], "done") == "2026-12-10" && Json.Str(lately[1], "day") == "2026-12-08");
+        Check("and it's empty-handed, not empty, when ORBIT can't read it", only["recent"] == null);
         Func<string, string> waits = n => string.Join("|", Json.List(raised.First(c => Json.Str(c, "n") == n), "asked").Select(a => Json.Str(a, "issue") + " " + Json.Str(a, "at") + " " + Json.Bool(a, "auto")));
         Check("each customer has the problems a case was asked for, and when", waits("Fabrikam Ltd") == "connector|CRM 2026-12-14T10:00:00Z True|coverage|inventory 2026-12-14T10:00:00Z False" && waits("Alpine Ski House") == "");
         Check("and access says when ORBIT can't read those", !(bool)((Dictionary<string, object>)only["access"])["asked"] && !fab.ContainsKey("asked"));

@@ -214,6 +214,14 @@ INSERT INTO shared.cases (case_number, servicenow_case_id) VALUES ('CS1', 'sys1'
             Do(owner, "UPDATE platform.outbound_sync_jobs SET external_id = 'sys2' WHERE external_id IS NULL AND payload_json->>'account' = 'abc123'; UPDATE shared.cases SET is_active = true, closed_at = NULL WHERE case_number = 'CS2'");
             Check("one that was sent still counts while its case is open, and the case says it was automatic", Waiting().EndsWith("Northwind Ltd=connector|CRM=true") && (string)One(orbit, "SELECT string_agg(c.case_number || '=' || x.issue || '=' || x.auto, ',') FROM (" + SamSyncCustomers.CaseIssues + ") x(id, issue, auto) JOIN shared.cases c ON c.id::text = x.id") == "CS2=connector|CRM=true");
             Do(owner, "UPDATE shared.cases SET is_active = false, closed_at = now() WHERE case_number = 'CS2'"); Check("and stops when it closes", Waiting() == "Fabrikam Ltd=connector|CRM=true");
+            // What came in lately, for Team actions. KEEP IN STEP with db/002, 027 and 074 (only the parts read)
+            Do(owner, @"ALTER TABLE shared.cases ADD short_description text, ADD raised_via text NOT NULL DEFAULT 'Unknown', ADD servicenow_assigned_to_name text, ADD assigned_user_id uuid, ADD is_vendor_case boolean NOT NULL DEFAULT false, ADD case_source text NOT NULL DEFAULT 'ServiceNow', ADD assignment_group text DEFAULT 'Asset Intelligence: SAM Technical';
+DELETE FROM shared.cases;
+INSERT INTO shared.cases (case_number, opened_at, is_active, closed_at, raised_via, servicenow_assigned_to_name, assignment_group, account_id) SELECT v.*, (SELECT id FROM shared.accounts WHERE name = 'Northwind Ltd' LIMIT 1) FROM (VALUES
+ ('NEW', now(), true, NULL::timestamptz, 'ServiceNowCustomer', NULL, 'Asset Intelligence: SAM Technical'), ('OLD', now() - interval '60 days', true, NULL, 'ORBIT', 'Lee', 'Asset Intelligence: SAM Technical'),
+ ('DONE', now() - interval '60 days', false, now(), 'ORBIT', 'Lee', 'Asset Intelligence: SAM Technical'), ('THEIRS', now(), true, NULL, 'ServiceNowCustomer', NULL, 'SAM Support')) v");
+            Check("what came in lately, or was finished this month, and only SAM Technical's", (string)One(orbit, "SELECT string_agg(x.name || '=' || x.no || '=' || x.via || '=' || COALESCE(x.who, '') || '=' || (x.done <> ''), ',' ORDER BY x.no) FROM (" + SamSyncCustomers.Recent + ") x(name, no, title, opened, done, via, who, id)")
+                == "Northwind Ltd=DONE=ORBIT=Lee=true,Northwind Ltd=NEW=ServiceNowCustomer==false");
             Settings(owner, orbit);
         }
     }
