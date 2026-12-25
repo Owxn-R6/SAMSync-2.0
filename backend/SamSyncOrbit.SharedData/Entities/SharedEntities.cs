@@ -24,6 +24,8 @@ public sealed class SharedUser
     public DateTimeOffset? ArchivedAt { get; set; }
     /// <summary>Carried in the session cookie. Add one to sign the person out everywhere (db/040).</summary>
     public int SessionVersion { get; set; }
+    /// <summary>Issue #580: personal details removed; the row stays as "Former staff member" (db/140).</summary>
+    public DateTimeOffset? AnonymisedAt { get; set; }
 }
 
 public sealed class SharedLocalCredential
@@ -89,6 +91,8 @@ public sealed class SharedAccount
     public string? RetiredReason { get; set; }
     /// <summary>Issue #556: the parent account, for a group of related customers (db/136). Set by hand in Sync only.</summary>
     public Guid? ParentAccountId { get; set; }
+    /// <summary>Issue #580: while on, retention and the anonymise actions leave this account's data alone (db/140).</summary>
+    public bool LegalHold { get; set; }
 }
 
 public sealed class SharedAccountIdentifier
@@ -134,6 +138,8 @@ public sealed class SharedContact
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>Issue #580: personal details removed (db/140). The connector never writes them back.</summary>
+    public DateTimeOffset? AnonymisedAt { get; set; }
 }
 
 public sealed class SharedPlatformConnection
@@ -382,6 +388,8 @@ public sealed class SharedCase
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>Issue #580: free text removed under retention (db/140). The connector never writes it back.</summary>
+    public DateTimeOffset? AnonymisedAt { get; set; }
 }
 
 /// <summary>Issue #439: where a case was raised ("Raised via"). Never a guess: Unknown when the data can't tell. db/074 backfills with the same rule.</summary>
@@ -1084,7 +1092,9 @@ public sealed class SharedContactSurveyResponse
     };
 
     public Guid Id { get; set; }
-    public Guid ContactId { get; set; }
+    /// <summary>Empty once the answer is anonymised (issue #580, db/140); AccountId then says whose it was.</summary>
+    public Guid? ContactId { get; set; }
+    public Guid? AccountId { get; set; }
     public string SurveyType { get; set; } = "NPS";
     public int Score { get; set; }
     public string? Comment { get; set; }

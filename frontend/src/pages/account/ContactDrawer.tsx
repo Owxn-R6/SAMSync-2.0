@@ -6,6 +6,7 @@ import { reportsToChoices } from '../../data/accountHierarchy';
 import { AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
 import { MailingOptOut } from './MailingOptOut';
+import { ContactPersonalData } from './PersonalData';
 
 interface Props {
   contact: AccountContact;
@@ -149,6 +150,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
               )}
             </div>
             {saved && <MailingOptOut contactId={editingContact.id} canWrite={canWrite} />}
+            {saved && <ContactPersonalData contactId={editingContact.id} />}
           </div>
           <div className="modal-footer">
             {canWrite && saved && onRemove && (

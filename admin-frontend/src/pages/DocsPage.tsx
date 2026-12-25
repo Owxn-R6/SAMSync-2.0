@@ -503,6 +503,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                       <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
                         <li>Zero cross-schema foreign keys between <code>samsync.*</code> and <code>orbit.*</code> — correlate exclusively via <code>shared.accounts</code> / <code>shared.account_identifiers</code>.</li>
                         <li>Never persist live Microsoft Graph email or Teams chat payloads in PostgreSQL (GDPR compliance).</li>
+                        <li>Retention (issue #580): the nightly Data Retention rule anonymises or deletes personal data past each switched-on period (Settings, Retention; all off to start with; Preview changes nothing). Anonymising keeps account, dates, scores, counts and values. Accounts under legal hold are skipped. The schedule and how to switch it on: <code>docs/data-retention.md</code>.</li>
                         <li><code>PlatformDbContext</code> uses <code>UseSnakeCaseNamingConvention()</code>: every EF property with digits MUST declare explicit <code>.HasColumnName(...)</code> (<code>L3EscalationUserId</code> -&gt; <code>l3_escalation_user_id</code>, <code>SupportCases12m</code> -&gt; <code>support_cases_12m</code>, <code>PayloadSha256</code> -&gt; <code>payload_sha256</code>).</li>
                       </ul>
                     </div>

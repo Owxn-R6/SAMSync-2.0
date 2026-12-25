@@ -107,6 +107,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [InlineData("/api/pages?app=samsync")]
     [InlineData("/api/connections")]
     [InlineData("/api/audit")]
+    [InlineData("/api/retention")]
     public async Task NonAdmin_role_receives_403_across_admin_endpoints(string path)
     {
         var client = factory.CreateBrowserClient();

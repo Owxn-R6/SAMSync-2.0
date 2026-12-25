@@ -87,7 +87,7 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
     {
         if (Db is not { } db) return Conflict(new { error = "Survey answers need the database." });
         var item = await db.ContactSurveyResponses.FirstOrDefaultAsync(r => r.Id == id && r.ArchivedAt == null
-            && db.Contacts.Any(c => c.Id == r.ContactId && c.AccountId == accountId), ct);
+            && (db.Contacts.Any(c => c.Id == r.ContactId && c.AccountId == accountId) || (r.ContactId == null && r.AccountId == accountId)), ct);
         if (item is null) return NotFound();
         var (actorId, now) = (await ActorIdAsync(db, ct), DateTimeOffset.UtcNow);
         item.ArchivedAt = item.UpdatedAt = now;
@@ -121,10 +121,10 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
     {
         var contacts = await db.Contacts.AsNoTracking().Where(c => c.AccountId == accountId && c.ArchivedAt == null)
             .OrderBy(c => c.FullName).Select(c => new { c.Id, c.FullName, c.Email }).ToListAsync(ct);
-        var ids = contacts.Select(c => c.Id).ToList();
-        var answers = await db.ContactSurveyResponses.AsNoTracking().Where(r => ids.Contains(r.ContactId) && r.ArchivedAt == null).ToListAsync(ct);
+        var ids = contacts.Select(c => (Guid?)c.Id).ToList();
+        var answers = await db.ContactSurveyResponses.AsNoTracking().Where(r => (ids.Contains(r.ContactId) || (r.ContactId == null && r.AccountId == accountId)) && r.ArchivedAt == null).ToListAsync(ct);
         var emails = contacts.Select(c => c.Email?.Trim().ToLowerInvariant()).OfType<string>().Where(e => e.Length > 0).Distinct().ToList();
-        var suppressed = (await db.ContactSuppressions.AsNoTracking().Where(s => emails.Contains(s.Email)).Select(s => s.Email).ToListAsync(ct)).ToHashSet();
+        var suppressed = await MailingListController.SuppressedAsync(db, emails, ct);
         var names = contacts.ToDictionary(c => c.Id, c => c.FullName);
         object? Latest(Guid contactId, string type) => answers.Where(a => a.ContactId == contactId && a.SurveyType == type)
             .OrderByDescending(a => a.RespondedOn).ThenByDescending(a => a.CreatedAt).Select(a => new { score = a.Score, respondedOn = a.RespondedOn }).FirstOrDefault();
@@ -145,7 +145,8 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
             {
                 id = a.Id,
                 contactId = a.ContactId,
-                contactName = names.GetValueOrDefault(a.ContactId) ?? "",
+                // Issue #580: an anonymised answer has no contact any more (db/140); KEEP IN STEP with account_survey_summary
+                contactName = a.ContactId is { } who ? names.GetValueOrDefault(who) ?? "" : Retention.RemovedContact,
                 surveyType = a.SurveyType,
                 score = a.Score,
                 comment = a.Comment,

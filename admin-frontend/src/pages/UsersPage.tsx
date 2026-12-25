@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { copyText } from '../utils/copyText';
 import { LinkResult, linkMessage } from './userLinks';
-import { Copy, ExternalLink, KeyRound, Mail, Pencil, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
+import { Copy, Download, ExternalLink, KeyRound, Mail, Pencil, Trash2, UserCheck, UserPlus, UserX, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
@@ -192,6 +192,36 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
       await loadAll();
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Archive failed.', 'error');
+    }
+  };
+
+  // Issue #580: export what we hold about a staff user, or remove their personal details for good. Each needs a reason, audited
+  const handleExport = async (u: AdminUser) => {
+    const reason = window.prompt(`Why export the data held about ${u.fullName}? (required, audited)`)?.trim();
+    if (!reason) return;
+    try {
+      const url = URL.createObjectURL(await adminApi.postBlob(`/api/users/${u.id}/export`, { reason }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `staff-user-${u.id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Export failed.', 'error');
+    }
+  };
+
+  const handleAnonymise = async (u: AdminUser) => {
+    const reason = window.prompt(
+      `Anonymise ${u.fullName}? Their name becomes "Former staff member", their email is replaced and their sign-in, links and sessions are removed. History keeps their id. This cannot be undone.\n\nReason (required, audited):`
+    )?.trim();
+    if (!reason) return;
+    try {
+      await adminApi.post(`/api/users/${u.id}/anonymise`, { reason });
+      onToast('Anonymised the user.');
+      await loadAll();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Anonymise failed.', 'error');
     }
   };
 
@@ -461,6 +491,19 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                             title="Archive user"
                           >
                             <Trash2 size={13} />
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => void handleExport(u)} title="Export their data" aria-label={`Export the data held about ${u.fullName}`}>
+                            <Download size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            disabled={isSelf}
+                            onClick={() => void handleAnonymise(u)}
+                            title="Anonymise user"
+                            aria-label={`Anonymise ${u.fullName}`}
+                          >
+                            <UserX size={13} />
                           </button>
                         </div>
                       </td>
