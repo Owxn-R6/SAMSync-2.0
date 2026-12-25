@@ -43,6 +43,8 @@ const TD_KINDS = { connector: ['Connectors that stopped', 'Connector back'], ext
 
 // Fewer than this and it's too few to be fair, so the slide is left out. TD_DAYS: the same, for how many days of scores there are
 const TD_FEW = 5, TD_DAYS = 28;
+// Slides from files of their own. Each is (d, sums) => [its look, its name along the bottom, what it's called when it's left out, why it's left out ('' when it's in), (step) => the slide, how many steps]
+const TD_MORE = [];
 
 // m the period in months · d the numbers (tdRead), null until they're here · miss why they couldn't be read · n goes up each time it's opened, so a late answer is ignored
 // k the slide being drawn
@@ -238,9 +240,9 @@ const tdNotes = (l) => { const t = l.filter(Boolean); return t.length ? `<div cl
 const tdSlide = (title, tint, left, right) => `${tdHead(title)}<div class="td-two"><section class="td-panel td-hero ${tint}">${left}</section><section class="td-panel td-show">${right}</section></div>`;
 const tdSince = (r) => (r.late ? `ORBIT has scores from ${dayWords(r.from)}, so this starts there.` : ''), tdJoined = (r) => (r.joined ? `${plural(r.joined, 'customer')} joined since then, so they aren't counted here.` : '');
 
-// The opening, with the period drawn under it. The only slide that shows while the numbers are being read. step 1: ORBIT's and SAMSync's logos join together
+// The opening, with the period drawn under it. The only slide that shows while the numbers are being read. step 1: ORBIT's and SAMSync's logos join together. step 2: they pop open into the eye
 function tdOpen(step) {
-  if (step) return tdJoin(tdOpen(0));
+  if (step) return step === 1 ? tdJoin(tdOpen(0)) : tdEyeOpens(tdJoin('', true));
   const d = TD.d, day = (x, y) => dayWords(x, { day: 'numeric', month: 'long', ...(y ? { year: 'numeric' } : {}) }), from = d && tdPeriodOf(TD.m, d.today)[0], out = d ? tdOut(d) : [], n = out.reduce((t, x) => t + x.names.length, 0);
   return `<div class="td-open"><div class="eyebrow tc">Asset Intelligence Team Day${tdMade()}</div><h2 class="display">${E(TD_OPENING)}</h2><p>${TD.miss ? `ORBIT couldn't read the numbers. ${E(TD.miss)}` : d ? `SAM Technical, ${day(from, from.slice(0, 4) !== d.today.slice(0, 4))} to ${day(d.today, true)}` : 'Getting the numbers…'}</p>
     ${TD.miss ? '<button class="btn" data-tdagain="1">Try again</button>' : ''}${d ? tdAxis(d) : ''}${n ? `<div class="td-out"><button data-tdwhy="1" aria-expanded="false">${plural(n, 'slide')} left out for now</button><small hidden>${out.map((x) => `${x.names.length > 1 ? `${x.names.slice(0, -1).join(', ')} and ${x.names[x.names.length - 1]}` : x.names[0]}, because ${x.why}`).map((x) => x[0].toUpperCase() + x.slice(1) + '.').join(' ')}</small></div>` : ''}</div>`;
@@ -351,14 +353,15 @@ function tdPlan(d) {
     ['td-built', "What we've built", '', '', () => tdMadeIt(s.built)],
     // Only true once ORBIT really does the checks, so it waits for enough customers to have a score
     ['td-back', 'Time back', 'the time we get back every morning', d.health.length >= TD_FEW ? '' : d.health.length ? `ORBIT only checks ${plural(d.health.length, 'customer')} so far` : "ORBIT isn't checking any customers yet", () => tdMornings(d.health.length)], ['td-next', "What's next", '', '', () => (TD_NEXT.length ? tdPlans("What's coming next", TD_NEXT) : '')]];
-  const l = TD_STORY.map((k) => all.find((x) => x[0] === k)).filter((x) => x[0] !== 'td-next' || TD_NEXT.length);
+  all.push(...TD_MORE.map((f) => f(d, s)));
+  const l = TD_STORY.map((k) => all.find((x) => x[0] === k)).filter((x) => x).filter((x) => x[0] !== 'td-next' || TD_NEXT.length);
   if (TD_TEAM.length) l.splice(l.length - (TD_NEXT.length ? 1 : 0), 0, ['td-team', 'The team', '', '', () => tdPlans("What else we've been doing", TD_TEAM)]); return l;
 }
 // What was left out, together when it's for the same reason: [{ why, names }]
 function tdOut(d) { const by = new Map(); tdPlan(d).filter((x) => x[3]).forEach(([, , name, why]) => by.set(why, (by.get(why) || []).concat(name))); return [...by].map(([why, names]) => ({ why, names })); }
 function tdDeck() {
-  const slide = (k, t, html, steps = 1) => ({ k, t, steps, html: (step) => { TD.k = k; return html(step); } }), open = slide('td-open', 'Start', tdOpen, TD.d ? 2 : 1); if (!TD.d) return [open];
-  const deck = [open, ...tdPlan(TD.d).filter((x) => !x[3]).map(([k, t, , , html]) => slide(k, t, () => html()))], end = deck.some((x) => ['td-found', 'td-tide', 'td-orbit', 'td-health', 'td-cust', 'td-first', 'td-built', 'td-back'].includes(x.k));
+  const slide = (k, t, html, steps = 1) => ({ k, t, steps, html: (step) => { TD.k = k; return html(step); } }), open = slide('td-open', 'Start', tdOpen, TD.d ? 3 : 1); if (!TD.d) return [open];
+  const deck = [open, ...tdPlan(TD.d).filter((x) => !x[3]).map(([k, t, , , html, steps]) => slide(k, t, (step) => html(step), steps || 1))], end = deck.some((x) => ['td-found', 'td-tide', 'td-orbit', 'td-health', 'td-cust', 'td-first', 'td-built', 'td-back'].includes(x.k));
   if (end) deck.push(slide('td-all', 'The finish', () => tdAll(tdSums(TD.d), deck))); return deck;
 }
 // Another period: the same slide, or the nearest one before it when that one has too little in the new period

@@ -492,7 +492,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div>
                       <strong>Live and demo:</strong> two databases on one server, both built by the same <code>db/*.sql</code> scripts (<code>apply-db.ps1</code>, then <code>-Demo</code>). The admin console Settings switch (<code>shared.app_settings</code> <code>data_mode</code>) picks which one Sync and ORBIT show. Only customer data is split: in demo mode, release notes, products, lookups, document templates, Page Studio, calendar rules and ServiceNow codes are still read from and saved to live. The engines, connectors and jobs only ever use live, and so do the admin console's Connections and Import pages.
                       <br />
-                      <strong>Database logins:</strong> every app currently connects with the server admin login, so the role grants below describe the intended split; they take effect once each app has its own login (production plan, #37).
+                      <strong>Database logins:</strong> every app currently connects with the server admin login, so the role grants below describe the intended split; they take effect once each app has its own login. db/087, db/088 and <code>deploy.ps1 -AppDbLogins</code> are ready for that (<code>docs/runbooks/app-db-logins.md</code>, #37); it is not switched on.
                     </div>
                   </div>
 
@@ -654,6 +654,11 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                             <td><code>Admin.Api</code> Import page; <code>SamSync.Api</code> <code>/api/bulk-update</code></td>
                           </tr>
                           <tr>
+                            <td><strong>Password Links</strong></td>
+                            <td>32 random bytes, only the SHA-256 stored (<code>shared.password_links</code>), single use, 1 hour (reset) or 72 hours (set), rate limited, and built from <code>SAMSYNC_SITE_URL</code>, never the request&apos;s Host header</td>
+                            <td><code>SamSync.Api</code> &amp; <code>Admin.Api</code>; sent by <code>ca-notify-engine</code></td>
+                          </tr>
+                          <tr>
                             <td><strong>Database Explorer</strong></td>
                             <td><code>AdminOnly</code>; read-only transaction with a 10 s timeout, no free-text SQL, secret-looking columns never selected, row previews audited</td>
                             <td><code>Admin.Api</code> <code>/api/database</code></td>
@@ -694,13 +699,13 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card">
                       <h3 className="card-title" style={{ marginBottom: 8 }}>Rate Limiter &amp; Circuit Breaker</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Sliding-window rate limits enforce per-connection <code>rate_limit_rpm</code> (1..6000) and honor <code>Retry-After</code>. At 5 consecutive failures, the circuit transitions to <code>Open</code>, wakes <code>ca-notify-engine</code>, and waits for cooldown or an admin pressing <strong>Try again</strong>.
+                        Per-connection <code>rate_limit_rpm</code> (1..6000) is counted per minute in <code>platform.connector_rate_windows</code>, shared by every engine replica, and <code>Retry-After</code> is honoured. At 5 consecutive failures, the circuit transitions to <code>Open</code>, wakes <code>ca-notify-engine</code>, and waits for cooldown or an admin pressing <strong>Try again</strong>.
                       </p>
                     </div>
                     <div className="card">
                       <h3 className="card-title" style={{ marginBottom: 8 }}>ServiceNow changes are not sent</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Sync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21): the outbound processor marks every job <code>NotSent</code>. Automatic raising (pending release) only adds to that list and is off until an admin switches it on. Automation rules never record ServiceNow requests, and the builder refuses ServiceNow actions. The loop guard (correlation ID and origin tag) only applies once sending is switched on.
+                        Sync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21): the outbound processor marks every job <code>NotSent</code>. Automatic raising (pending release) only adds to that list and is off until an admin switches it on. An automation rule&apos;s ServiceNow case request (pending release) also only goes on that list; a rule&apos;s case changes and notes record no ServiceNow request. The loop guard (correlation ID and origin tag) only applies once sending is switched on.
                       </p>
                     </div>
                   </div>
@@ -708,7 +713,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                   <div className="doc-callout info">
                     <Cable size={16} />
                     <div>
-                      <strong>Connections and data sets:</strong> every outside system is set up under Connections in the admin console, shown by category or as one list. Polled platforms have data sets (a new connection can create its defaults; the Data sets tab can show every customer and Poll all now, which runs in the background with live progress, one data set at a time under each connection&apos;s rate limit). <code>FlexeraCCO</code> and <code>Xensam</code> are sign-in only for now. <code>Smtp</code>, <code>NotificationWebhook</code>, <code>OutgoingWebhook</code> and <code>AzureOpenAI</code> are only sent to. ORBIT and Sync have no connection forms.
+                      <strong>Connections and data sets:</strong> every outside system is set up under Connections in the admin console, shown by category or as one list. Polled platforms have data sets (a new connection can create its defaults; the Data sets tab can show every customer and Poll all now, which runs in the background with live progress, one data set at a time under each connection&apos;s rate limit, leaving out the sets sent in by their own jobs). <code>FlexeraCCO</code> and <code>Xensam</code> are sign-in only for now. <code>Smtp</code>, <code>NotificationWebhook</code>, <code>OutgoingWebhook</code> and <code>AzureOpenAI</code> are only sent to. ORBIT and Sync have no connection forms.
                     </div>
                   </div>
 
