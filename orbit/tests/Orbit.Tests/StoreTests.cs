@@ -382,6 +382,8 @@ static class StoreTests
         s.TakeStored(new List<StoredReading> { read("r2", monday.AddDays(1), 300) }, engine.ScoreStored, monday.AddDays(1));
         var history = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "history"), "Northwind Ltd");
         Check("the next reading is scored with it too, but the history isn't, so it never looks like the customer changed", kept("score") == own && kept("target") == "95" && history.Count == 2 && history.All(d => Json.Str(d, "s") == standard));
+        Check("a target is only a share of devices and a window: anything else, or a value no page offers, is refused and changes nothing",
+            new object[] { With("target", 95, "days", 7, "extra", "x"), With("target", 0), With("target", 101), With("target", "95"), With("days", 10), With("note", "x") }.All(v => rule(v).Code == "bad") && kept("target") == "95");
         Check("taking it off puts the standard score back", rule(null).Ok && kept("score") == standard && kept("target") == "70" && kept("base") == "");
     }
 
