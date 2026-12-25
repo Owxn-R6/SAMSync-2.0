@@ -10,7 +10,7 @@ const TEAM_DELIVERY = { k: 'deliv', n: 'Delivery', c: '#5fc36b', c2: '#0fa3a3',
   how: { line: 'Licence positions (ELP) for customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'snow'], does: ['Create the ELP', 'and send the licence position'] },
   // An ELP is due when they renew within 60 days, and can be started when report readiness is 70 or more. Both numbers are used several times below: change them everywhere, and in customer-page.js
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
+  menu: ['todo', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
   kpis: () => { const due = renewing(60), days = (l) => counts(l, renewsIn, 'days'), rd = (l) => counts(l, (c) => c.rd), [all, soon, ready, wait] = [days(due), days(renewing(30)), rd(due.filter((c) => c.rd >= 70)), rd(due.filter((c) => c.rd < 70))]; return [['ELPs due', total(all), '', 'renewing in 60 days', '', all], ['Due in 30 days', total(soon), '', 'start these first', 'up', soon], ['Ready to create', total(ready), '', 'licence data is good enough', 'good', ready], ['Waiting on data', total(wait), '', 'readiness under 70', '', wait]]; },
   // Real customers renew on SAMSync's date (renewsIn). Report readiness (rd) is only on the made-up ones until licence data is read, so real ones are in neither of the last two lists
   areas: () => { const due = renewing(60); return [
@@ -21,8 +21,6 @@ const TEAM_DELIVERY = { k: 'deliv', n: 'Delivery', c: '#5fc36b', c2: '#0fa3a3',
   cols: [['Renews in', renPill], ['Report readiness', (c) => bar(c.rd)], ['Account manager', (c) => E(c.am)]], sort: lowFirst(renewsIn),
   // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
   sees: (c) => { const d = renewsIn(c); return d == null ? ['', 'No renewal date yet'] : d < 0 ? ['', 'Renewal date has passed'] : [plural(d, 'day'), d <= 60 ? 'To renewal, ELP due' : 'To renewal', CUST.includes(c)]; },
-  // Its line on the Briefing: [number, words, sample data?]
-  door: () => { const n = renewing(60).length; return [n, `${n === 1 ? 'ELP' : 'ELPs'} due in the next 60 days`]; },
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {

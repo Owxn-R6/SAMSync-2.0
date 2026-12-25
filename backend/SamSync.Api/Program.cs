@@ -69,6 +69,8 @@ if (usePostgres)
     builder.Services.AddScoped<IVendorReleaseStore, PostgresVendorReleaseStore>();
     builder.Services.AddScoped<ICalendarService, PostgresCalendarService>();
     builder.Services.AddHostedService<CredentialBootstrapService>();
+    builder.Services.AddSingleton<IJobLock>(new PostgresJobLock(pgConnection!));
+    builder.Services.AddHostedService<CalendarPlanningService>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
 }

@@ -4,13 +4,13 @@
 // A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red), who makes it up (every-team/open-numbers.js)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
 // Uses: the service score from service-score.js, snCases and caseRow from pages/team-actions.js, isManaged from pages/customer/services-and-people.js
-const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', c: '#A06BFF', c2: '#e04fd0',
+const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', short: 'Intelligence', c: '#A06BFF', c2: '#e04fd0',
   job: 'Is each managed customer getting what they pay for? One score each, out of 100.',
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Reporting and licence use, for managed customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'aternity'], does: ['Send estate reports', 'to managed customers'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
   // It has no Customer health choice: its own page lists every managed customer, and the only health score is technical health
-  menu: ['eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
+  menu: ['todo', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
   page: (T) => svTeam(T),
   // The numbers in the card at the top of its page, in the order svTeam uses them: the average, falling behind, nearly there, on track, on hold
   kpis: () => { const all = svAll(), score = (r) => r.score, of = (l, f) => l.map((r) => [r.c.n, f(r)]), avg = { kind: 'averages', rows: of(all, score) }, hold = { kind: 'counts', fmt: 'pct', rows: of(all.filter((r) => r.hold), (r) => r.pct) };
@@ -23,8 +23,6 @@ const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', c: '#A06BFF', c2:
     ]; },
   // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
   sees: (c) => { if (svHas(c)) { const r = svRead(c); return [r.score, `Service score, ${SV_WORDS[r.band].toLowerCase()}`, true]; } const who = (CSET[c.n] || {}).intelName; return ['', isManaged(c) ? `Managed service${who ? `, with ${who}` : ''}` : 'No managed service']; },
-  // Its line on the Briefing: [number, words, sample data?]
-  door: () => { const n = svAll().filter((r) => r.band === 'r').length; return [n, `${n === 1 ? 'customer' : 'customers'} falling behind`, true]; },
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {

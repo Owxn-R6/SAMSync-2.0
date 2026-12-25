@@ -183,6 +183,60 @@ public sealed class AppEventTests
         Assert.Equal(1, await AppEventRecords.RaiseTimeEventsAsync(db, listened, today.AddDays(7), CancellationToken.None));
     }
 
+    internal static OrbitAccountMetricDaily OrbitReading(Guid account, DateOnly day, string band, int score, int? trend = null) => new()
+    {
+        Id = Guid.NewGuid(), AccountId = account, MetricDate = day, SourcePlatform = "SnowAtlas",
+        HealthJson = $$"""{"band":"{{band}}","score":{{score}}{{(trend is int t ? $",\"trend\":{t}" : "")}}}"""
+    };
+
+    // Issue #545
+    [Fact]
+    public async Task An_ORBIT_band_change_or_score_fall_raises_one_event_per_reading_and_a_rule_can_act_on_big_falls_only()
+    {
+        await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);   // the worker below scans from the real date
+        var fell = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+        var steady = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" };
+        var old = new SharedAccount { Id = Guid.NewGuid(), Name = "Northwind" };
+        var rule = EventRule(AppEvents.OrbitHealthChanged, """{"filter":{"field":"scoreChange","operator":"lte","value":-10}}""",
+            """[{"type":"notify","title":"{{customer}} went {{oldBand}} to {{newBand}}","message":"Score {{newScore}}, trend {{trend}}"}]""");
+        Assert.Null(RuleValidation.Validate(rule.Name, rule.ConditionsJson, rule.ActionsJson, null, eventType: AppEvents.OrbitHealthChanged));
+        db.AddRange(fell, steady, old, rule);
+        await db.SaveChangesAsync();
+        await using var orbit = OrbitDbContext.On(db);
+        orbit.AccountMetricsDaily.AddRange(
+            OrbitReading(fell.Id, today.AddDays(-3), "green", 82), OrbitReading(fell.Id, today, "amber", 68, trend: -14),
+            OrbitReading(steady.Id, today.AddDays(-1), "green", 80), OrbitReading(steady.Id, today, "green", 81),
+            // A change ORBIT saved days ago is not raised by a first scan
+            OrbitReading(old.Id, today.AddDays(-9), "green", 90), OrbitReading(old.Id, today.AddDays(-5), "red", 30));
+        await orbit.SaveChangesAsync();
+
+        var listened = new HashSet<string> { AppEvents.OrbitHealthChanged };
+        Assert.Equal(0, await AppEventRecords.RaiseTimeEventsAsync(db, new HashSet<string> { AppEvents.RenewalDue }, today, CancellationToken.None));
+        Assert.Equal(1, await AppEventRecords.RaiseTimeEventsAsync(db, listened, today, CancellationToken.None));
+        Assert.Equal(0, await AppEventRecords.RaiseTimeEventsAsync(db, listened, today.AddDays(1), CancellationToken.None));
+        var evt = await db.AppEvents.AsNoTracking().SingleAsync();
+        Assert.Equal((fell.Id, (Guid?)fell.Id, $"{today:yyyy-MM-dd}/amber/68"), (evt.EntityId, evt.AccountId, evt.DedupeKey));
+        Assert.Contains("\"bandChanged\":true", evt.PayloadJson);
+        Assert.Contains("\"scoreChange\":-14", evt.PayloadJson);
+
+        // A small fall in the same band is raised too; the rule's own condition leaves it
+        orbit.AccountMetricsDaily.Add(OrbitReading(steady.Id, today.AddDays(1), "green", 79));
+        await orbit.SaveChangesAsync();
+        Assert.Equal(1, await AppEventRecords.RaiseTimeEventsAsync(db, listened, today.AddDays(1), CancellationToken.None));
+
+        await ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider).DispatchAppEventsAsync(CancellationToken.None);
+        var sent = Assert.Single(await db.OutboxEvents.AsNoTracking().ToListAsync());
+        Assert.Contains("Contoso went green to amber", sent.PayloadJson);
+        Assert.Contains("Score 68, trend -14", sent.PayloadJson);
+
+        var record = await AppEventRecords.ForRecordAsync(db, AppEvents.OrbitHealthChanged, steady.Id.ToString(), CancellationToken.None);
+        Assert.Equal(("account", (string?)"Fabrikam", (double?)-2.0), (record!.Entity, record.Values["customer"] as string, record.Values["scoreChange"] as double?));
+        Assert.Null(await AppEventRecords.ForRecordAsync(db, AppEvents.OrbitHealthChanged, Guid.NewGuid().ToString(), CancellationToken.None));
+    }
+
     [Fact]
     public async Task A_rule_can_be_tried_and_run_for_one_record()
     {

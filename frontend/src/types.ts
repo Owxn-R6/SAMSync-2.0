@@ -149,6 +149,25 @@ export interface AccountRenewal {
   /** yyyy-MM-dd, or empty. */
   nextActionDue?: string;
   outcome?: RenewalOutcome;
+  /** The service they bought (GET /renewals/services), or empty. ORBIT records these three too. */
+  serviceId?: string;
+  /** When we told them it's ending: yyyy-MM-dd, or empty. */
+  toldOn?: string;
+  answer?: RenewalAnswer | '';
+  /** The day the answer was recorded. Read-only. */
+  answeredOn?: string;
+  /** The last day they can decide, from their service's notice, or empty. Read-only. */
+  decideBy?: string;
+}
+
+/** What a customer said when told their service is ending. KEEP IN STEP: ck_account_renewals_answer in db/118. */
+export const RENEWAL_ANSWERS = ['Staying', 'Not sure', 'Leaving'] as const;
+export type RenewalAnswer = (typeof RENEWAL_ANSWERS)[number];
+
+/** One of our services. An admin sets them up in ORBIT. */
+export interface ServiceOption {
+  id: string;
+  name: string;
 }
 
 /** Issue #136: how a renewal ended up, or Open while it's being worked. */
@@ -181,6 +200,10 @@ export interface ConsultancyProject {
   purchaseOrderReference: string;
   statementOfWorkName: string;
   bookedDate: string;
+  /** The day it should finish, yyyy-MM-dd */
+  dueDate?: string;
+  /** What it's stuck on. Customer Journey sees it in ORBIT */
+  waitingOn?: string;
   /** Issue #178: when it was completed (UTC), or empty if not completed or completed before this was recorded. Read-only. */
   completedAt?: string;
   description: string;
@@ -700,14 +723,23 @@ export interface AdminSendNotificationResponse {
 export type CalendarEventType =
   | 'LicenseEnd'
   | 'Renewal'
-  | 'Consultancy'
   | 'ConsultancyTask'
-  | 'Healthcheck'
-  | 'QBR'
-  | 'Reminder'
-  | 'Custom';
+  | CalendarRuleEventType;
 
-export type CalendarRuleEventType = 'Healthcheck' | 'QBR' | 'Reminder' | 'Consultancy' | 'Custom';
+/** What a meeting or a planning rule can be for. KEEP IN STEP: ck_calendar_event_type in db/118. */
+export const RULE_EVENT_TYPES = [
+  'Healthcheck',
+  'QBR',
+  'Call',
+  'Check-in',
+  'Kick-off',
+  'Sign-off',
+  'Session',
+  'Reminder',
+  'Consultancy',
+  'Custom',
+] as const;
+export type CalendarRuleEventType = (typeof RULE_EVENT_TYPES)[number];
 export type CalendarCadenceType = 'Quarterly' | 'SemiAnnual' | 'Annual' | 'CustomDays';
 export type CalendarAnchorSource = 'RenewalDate' | 'LicenseEndDate' | 'Manual';
 export type CalendarEventStatus = 'Planned' | 'Confirmed' | 'Completed' | 'Cancelled';
@@ -735,6 +767,12 @@ export interface CalendarEventItem {
   licenseCount?: number | null;
   billingSchedule?: string | null;
   workType?: string | null;
+  /** UK time, HH:mm. Empty until somebody books it. */
+  startTime?: string | null;
+  durationMinutes?: number | null;
+  attendees?: string | null;
+  /** The link to join the online meeting. */
+  joinUrl?: string | null;
 }
 
 export interface CreateCalendarEventPayload {
@@ -744,6 +782,7 @@ export interface CreateCalendarEventPayload {
   scheduledDate: string;
   status?: CalendarEventStatus;
   notes?: string;
+  startTime?: string;
 }
 
 export interface UpdateCalendarEventPayload {
@@ -751,6 +790,8 @@ export interface UpdateCalendarEventPayload {
   scheduledDate?: string;
   status?: CalendarEventStatus;
   notes?: string;
+  /** Empty takes the time off. */
+  startTime?: string;
   cascadeFuture: boolean;
 }
 

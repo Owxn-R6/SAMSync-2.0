@@ -75,7 +75,7 @@ public static class OrbitWeb
             Func<ISavedWork, Npgsql.NpgsqlDataSource, OrbitStore> make = (saving, from) =>
             {
                 var made = new OrbitStore(saving, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
-                if (from != null) { var feed = new SamSyncCustomers(from); feeds.Add(feed); made.SamSync = feed; }   // SAMSync's customers, read every 5 minutes. Only reads
+                if (from != null) { var feed = new SamSyncCustomers(from); feeds.Add(feed); made.SamSync = feed; made.Calls = new JourneyWork(from); }   // SAMSync's customers, read every 5 minutes. Only reads. JourneyWork saves Customer Journey's calls and renewals there
                 // CAREFUL: practice cases are never raised next to SAMSync's real customers. There a case is only saved for review, never sent (issue #21)
                 if (from != null) { made.NotSent = new NotSentList(from).Add; made.Automatic = () => AutoRaiseRules.Read(from, why => log?.LogWarning("Automatic raising is off, because ORBIT couldn't read its settings: {Why}", why)); }   // by itself only when an admin has switched it on (db/069)
                 else made.Cases = MadeUpServiceNow.Practice(engineFolder);

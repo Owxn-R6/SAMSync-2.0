@@ -14,7 +14,7 @@ COPY backend/SamSyncOrbit.Auth/ backend/SamSyncOrbit.Auth/
 COPY backend/SamSyncOrbit.Documents/ backend/SamSyncOrbit.Documents/
 COPY backend/SamSync.Api/ backend/SamSync.Api/
 # Health check advice raising (#434) compiles ORBIT's shared rules in (see SamSync.Api.csproj).
-COPY orbit/src/Orbit.Core/CaseRaising.cs orbit/src/Orbit.Core/
+COPY orbit/src/Orbit.Core/CaseRaising.cs orbit/src/Orbit.Core/NoticeDays.cs orbit/src/Orbit.Core/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
     dotnet publish backend/SamSync.Api/SamSync.Api.csproj -c Release -r "$RID" --no-self-contained -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true
 

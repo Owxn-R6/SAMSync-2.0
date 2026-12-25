@@ -37,7 +37,7 @@ function bookHealth() {
     </div>
     <div class="bh-side">
       <div class="bh-moves">${move(b.up, true)}${move(b.down, false) || (b.up.length ? '' : `<span>${b.week == null ? 'Band changes show once a week of scores is saved' : 'Nobody changed band this week'}</span>`)}</div>
-      <div class="bh-go"><button class="btn q" data-present="day" title="How the team has done over the last 3 to 12 months, for Asset Intelligence Team Days">Team Day</button><button class="btn" data-present="1">${ic('play')}Present</button></div>
+      <div class="bh-go"><button class="btn" data-present="1">${ic('play')}Present</button></div>
     </div>
   </section>`;
 }

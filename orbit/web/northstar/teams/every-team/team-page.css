@@ -3,7 +3,6 @@
 .side { overflow-y: auto; scrollbar-width: none; }
 .tdot { flex: none; width: 9px; height: 9px; margin: 0 4.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); transition: box-shadow .2s, transform .2s; }
 .nav:hover .tdot, .nav.on .tdot { transform: scale(1.15); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent), 0 0 12px var(--c); }
-.nav em.home { margin-left: auto; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); }
 .teampage { position: relative; }
 .teampage .eyebrow.tc { color: var(--tc); }
 .teampage h1 { width: fit-content; }

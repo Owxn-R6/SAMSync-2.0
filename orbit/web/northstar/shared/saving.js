@@ -87,8 +87,8 @@ function hydrate(d) {
 }
 
 // Every 10 seconds: has anybody changed anything? Never redraws under somebody who is typing: it waits until they've finished
-// Is the person in the middle of something? Open settings, a case being written, a number or Quick Look open, Team colours open, or anything with typing in it. The Customers search (#cq) and the boxes on What to fix don't count
-const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || document.querySelector('.openup, .look, #paint') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq, [data-fixtick])')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
+// Is the person in the middle of something? Open settings, a case being written, a number or Quick Look open, Team colours open, or anything with typing in it. The search on Home (#askin), Customers (#cq) and Customer Journey (#jq), and the boxes on What to fix don't count
+const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || document.querySelector('.openup, .look, #paint') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq, #askin, #jq, [data-fixtick])')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
 // Draws again without the animations and without moving the page, so someone else's change just appears
 function quietDraw() { const m = document.querySelector('.main'), top = m ? m.scrollTop : 0; draw(true); const n = document.querySelector('.main'); if (n) n.scrollTop = top; if (document.getElementById('peek')) redrawPeek(); }
 async function sync() {

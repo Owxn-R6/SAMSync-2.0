@@ -143,6 +143,32 @@ public sealed class OrbitContextPostgresTests
         });
     }
 
+    // Issue #545: the ORBIT reading comparison runs against real Postgres (two queries, the second by id list)
+    [Fact]
+    public async Task Orbit_health_change_events_are_raised_on_Postgres()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            await using var db = Open(connection);
+            var account = (await SeedAsync(db)).AccountId!.Value;
+            var today = new DateOnly(2027, 1, 10);
+            await using (var orbit = OrbitDbContext.On(db))
+            {
+                orbit.AccountMetricsDaily.AddRange(
+                    AppEventTests.OrbitReading(account, today.AddDays(-1), "amber", 60), AppEventTests.OrbitReading(account, today, "red", 40, trend: -25));
+                await orbit.SaveChangesAsync();
+            }
+
+            HashSet<string> listened = [SamSyncOrbit.SharedData.Automation.AppEvents.OrbitHealthChanged];
+            Assert.Equal(1, await AppEventRecords.RaiseTimeEventsAsync(db, listened, today, default));
+            await using var fresh = Open(connection);
+            Assert.Equal(0, await AppEventRecords.RaiseTimeEventsAsync(fresh, listened, today, default));
+            var evt = await fresh.AppEvents.SingleAsync();
+            Assert.Equal((account, $"{today:yyyy-MM-dd}/red/40"), (evt.AccountId!.Value, evt.DedupeKey));
+            Assert.Contains("\"oldBand\": \"amber\"", evt.PayloadJson);
+        });
+    }
+
     internal static PlatformDbContext Open(string connection)
         => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
 

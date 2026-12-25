@@ -24,6 +24,12 @@ public sealed class CalendarEventDto
     public int? LicenseCount { get; set; }
     public string? BillingSchedule { get; set; }
     public string? WorkType { get; set; }
+    /// <summary>UK time, HH:mm. Null until somebody books it.</summary>
+    public string? StartTime { get; set; }
+    public int? DurationMinutes { get; set; }
+    public string? Attendees { get; set; }
+    /// <summary>The link to join the online meeting.</summary>
+    public string? JoinUrl { get; set; }
 }
 
 public sealed class CreateCalendarEventRequest
@@ -34,6 +40,8 @@ public sealed class CreateCalendarEventRequest
     public string ScheduledDate { get; set; } = string.Empty;
     public string Status { get; set; } = "Planned";
     public string Notes { get; set; } = string.Empty;
+    /// <summary>UK time, HH:mm. Leave empty for no time.</summary>
+    public string? StartTime { get; set; }
 }
 
 public sealed class UpdateCalendarEventRequest
@@ -42,6 +50,8 @@ public sealed class UpdateCalendarEventRequest
     public string? ScheduledDate { get; set; }
     public string? Status { get; set; }
     public string? Notes { get; set; }
+    /// <summary>UK time, HH:mm. Null leaves it as it is; empty takes it off.</summary>
+    public string? StartTime { get; set; }
     public bool CascadeFuture { get; set; } = true;
 }
 

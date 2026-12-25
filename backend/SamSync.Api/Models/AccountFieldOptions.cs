@@ -128,13 +128,15 @@ public static class AccountFieldOptions
 
     /// <summary>Issue #136: how a renewal ended up, or Open while it's being worked.</summary>
     public static readonly IReadOnlyList<string> RenewalOutcomes = ["Open", "Renewed", "At risk", "Lost", "Deferred"];
+    /// <summary>What a customer said when told it's ending. KEEP IN STEP: ck_account_renewals_answer in db/118, RENEWAL_ANSWERS in frontend/src/types.ts and orbit's Journey.cs.</summary>
+    public static readonly IReadOnlyList<string> RenewalAnswers = ["Staying", "Leaving", "Not sure"];
 
     /// <summary>
     /// Checks a renewal. <paramref name="existing"/> is the saved renewal, or null for a new one; a new one must name
     /// one of <paramref name="accountIds"/> (issue #410: never fall back to another account).
     /// </summary>
     public static Dictionary<string, string[]> ValidateRenewal(AccountRenewal renewal, AccountRenewal? existing, IReadOnlyCollection<string>? accountIds = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null, IReadOnlyCollection<string>? services = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (existing is null) CheckAccount(errors, nameof(AccountRenewal.AccountId), renewal.AccountId, accountIds);
@@ -144,6 +146,11 @@ public static class AccountFieldOptions
             errors[nameof(AccountRenewal.NextActionDue)] = ["NextActionDue must be a date (yyyy-MM-dd)."];
         if (renewal.NextAction?.Length > 500)
             errors[nameof(AccountRenewal.NextAction)] = ["NextAction must be 500 characters or fewer."];
+        if (!string.IsNullOrEmpty(renewal.ToldOn) && !DateOnly.TryParseExact(renewal.ToldOn, "yyyy-MM-dd", out _))
+            errors[nameof(AccountRenewal.ToldOn)] = ["ToldOn must be a date (yyyy-MM-dd)."];
+        if (!string.IsNullOrEmpty(renewal.Answer)) Check(errors, nameof(AccountRenewal.Answer), renewal.Answer, null, RenewalAnswers);
+        if (!string.IsNullOrEmpty(renewal.ServiceId) && renewal.ServiceId != existing?.ServiceId && services?.Contains(renewal.ServiceId) != true)
+            errors[nameof(AccountRenewal.ServiceId)] = ["ServiceId must be one of the services set up in ORBIT."];
         return errors;
     }
 
@@ -169,6 +176,8 @@ public static class AccountFieldOptions
         }
         Check(errors, nameof(ConsultancyProject.Status), project.Status, existing?.Status, ConsultancyStatuses);
         Check(errors, nameof(ConsultancyProject.WorkType), project.WorkType, existing?.WorkType, ConsultancyWorkTypes);
+        if (!string.IsNullOrEmpty(project.DueDate) && !DateOnly.TryParseExact(project.DueDate, "yyyy-MM-dd", out _)) errors[nameof(ConsultancyProject.DueDate)] = ["Pick a day."];
+        if (project.WaitingOn is { Length: > 200 }) errors[nameof(ConsultancyProject.WaitingOn)] = ["Use 200 letters at most."];
         return errors;
     }
 
