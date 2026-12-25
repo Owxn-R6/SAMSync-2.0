@@ -1,4 +1,4 @@
-// Checks Team Day's sums and slides (team-day.js and team-day-samsync.js in web/northstar/teams/sam-technical) with a stand-in for the page. build.ps1 runs it: node tests/team-day.test.js
+// Checks Team Day's sums and slides (the four team-day files in web/northstar/teams/sam-technical) with a stand-in for the page. build.ps1 runs it: node tests/team-day.test.js
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 
 const web = path.join(__dirname, '..', 'web', 'northstar'), E = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), lvl = (s) => (s >= 75 ? 'g' : s >= 50 ? 'a' : 'r');
@@ -12,7 +12,8 @@ const page = {
   wm: () => '<span class="wm">ORBIT</span>', P_SRC: SRC, psHead: (a, b, more = '') => `<header>${a}<h2>${b}</h2>${more}</header>`, arc: (mid, r, k, v) => `<g class="${k}" data-v="${v}"></g>`, window: { addEventListener() {} }, prWho: (n) => (page.PR.anon ? 'Customer A' : E(n)), prEngPlat: () => 'Snow Atlas', engOf: () => ({ score: 71 }), engPast: () => ({ week: 70, month: 66 }),
 };
 vm.createContext(page);
-for (const f of ['pages/customer/trail.js', 'teams/sam-technical/team-day.js', 'teams/sam-technical/team-day-samsync.js']) vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), page, { filename: f });
+const DAY_FILES = ['team-day.js', 'team-day-samsync.js', 'team-day-cases.js', 'team-day-then-now.js'], DAY_STYLES = ['team-day.css', 'team-day-samsync.css', 'team-day-cases.css', 'team-day-then-now.css'];
+for (const f of ['pages/customer/trail.js', ...DAY_FILES.map((x) => `teams/sam-technical/${x}`)]) vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), page, { filename: f });
 const run = (code, more) => { Object.assign(page, more); return JSON.parse(JSON.stringify(vm.runInContext(code, page) ?? null)); }, today = '2026-12-22', eq = assert.deepStrictEqual;
 const sums = (list, m, t = today) => run('tdScores(l0, m0, t0)', { l0: list, m0: m, t0: t }), cases = (rows, m, t = today) => run('tdCases(l0, m0, t0)', { l0: rows, m0: m, t0: t }), who = (n, ...days) => ({ n, days: days.map(([d, s]) => ({ d, s })) });
 
@@ -89,25 +90,37 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
   eq(run('PR.deck = tdDeck(), PR.i = 8, tdPick(3), [TD.m, PR.deck[PR.i].k]'), [3, 'td-story']); run('tdPick(6), 1');
   run('TD.d.first = TD.d.first.filter((x) => x.on < dayOn(dayNo(TD.d.today) - 200)), TD.m = 12, PR.deck = tdDeck(), PR.i = PR.deck.findIndex((x) => x.k === "td-first"), 1'); eq(run('tdPick(3), PR.deck[PR.i].k'), 'td-story'); run('TD.m = 6, 1');
 }
-{ // The story as it's told: one customer's journey. No longer than the 14 slides there were before SAMSync went in, and every slide says whose it is
-  tell(STORY); read(empty); eq(run('tdDeck().map((s) => s.k)'), ['td-open', 'td-path', 'td-first', 'td-built', 'td-found', 'td-kinds', 'td-cust', 'td-health', 'td-story', 'td-back', 'td-next', 'td-all']); eq(out(), []);
+{ // The story as it's told: one customer's journey, with where we were before ORBIT and every case in it since 24 December 2026. Every slide says whose it is, but the one about before ORBIT, which says so in its own words
+  tell(STORY); read(empty); eq(run('tdDeck().map((s) => s.k)'), ['td-open', 'td-before', 'td-path', 'td-first', 'td-built', 'td-made', 'td-found', 'td-kinds', 'td-year', 'td-speed', 'td-queue', 'td-cust', 'td-health', 'td-story', 'td-back', 'td-next', 'td-all']); eq(out(), []);
   // Whose each step is came from Rob: setting them up and being there for them are both of theirs. A slide about a step is whoever's the step is
   eq(run('TD_PATH.map((x) => [x[1], x[0]])'), [['They join us', 's'], ['We set them up', 'b'], ['We watch over them', 'o'], ['We spot it first', 'o'], ["We're there for them", 'b'], ['They renew', 's']]);
   const path = html('td-path'), step = (t) => path.split('<li ').find((x) => x.includes(`>${t}</b>`)); assert(step('We set them up').includes('td-mk b') && step('We set them up').includes('<small>ORBIT and Sync</small>') && step('They renew').includes('<small>Sync</small>') && step('We spot it first').includes('<small>ORBIT</small>'));
   run('Object.entries(TD_AT).filter(([k]) => TD_WHOSE[k]).map(([k, n]) => [k, TD_WHOSE[k], TD_PATH[n - 1][0]])').forEach(([k, slide, its]) => assert.strictEqual(slide, its, `${k}: the slide and its step are the same one's`));
-  const real = ['td-path', 'td-built', 'td-next'];
-  for (const m of [3, 6, 9, 12]) for (const anon of [false, true]) { page.PR.anon = anon; run('TD.m = m0, 1', { m0: m }); // both halves of the first slide
+  const real = ['td-path', 'td-built', 'td-made', 'td-next'], noNumber = (k, i) => k === 'td-open' && i === 2;   // the eye has no number in it, made up or not
+  for (const m of [3, 6, 9, 12]) for (const anon of [false, true]) { page.PR.anon = anon; run('TD.m = m0, 1', { m0: m }); // every part of every slide
     run('tdDeck().flatMap((s) => Array.from({ length: s.steps }, (_, i) => [s.k, i, s.html(i)]))').forEach(([k, i, h]) => { const at = `${k} ${i}, ${m} months`; assert(!/undefined|NaN|\bnull\b|\[object|Invalid Date|Infinity/.test(h), `${at}: nothing is missing`); if (anon) assert(!names.some((n) => h.includes(n)), `${at}: names are hidden`);
-      assert.strictEqual(h.includes('Sample data'), !real.includes(k), `${at}: a slide with a made-up number says so, and only those`); if (!real.includes(k) && !['td-open', 'td-all'].includes(k)) assert(h.includes('class="td-by"'), `${at}: it says whose it is`); }); }
+      assert.strictEqual(h.includes('Sample data'), !real.includes(k) && !noNumber(k, i), `${at}: a slide with a made-up number says so, and only those`); if (!real.includes(k) && !['td-open', 'td-all', 'td-before'].includes(k)) assert(h.includes('class="td-by"'), `${at}: it says whose it is`); }); }
   page.PR.anon = false; run('TD.m = 6, 1'); const end = html('td-all'); assert(end.includes("customers' cases closed, all in Sync") && end.includes('td-mk s') && end.includes('td-mk o'), 'the finish has both of them in it'); assert.strictEqual((end.match(/<b class="display by"/g) || []).length, 1, 'only the change in health has a sign in front of it'); assert(/<b class="display by"[^>]*>[+−]</.test(end)); assert.strictEqual((end.match(/data-prgo/g) || []).length, 4);
-  assert(run('tdDeck()[0].steps') === 2 && run('tdDeck()[0].html(1)').includes('class="tdj"') && run('tdDeck()[0].html(1)').includes('ORBIT <i>and</i> Sync'), 'the second half of the first slide is the two logos'); tell(every); read(empty);
+  assert(run('tdDeck()[0].steps') === 3 && run('tdDeck()[0].html(1)').includes('class="tdj "') && run('tdDeck()[0].html(1)').includes('ORBIT <i>and</i> Sync'), 'the second part of the first slide is the two logos'); assert(run('tdDeck()[0].html(2)').includes('class="td-eye"') && run('tdDeck()[0].html(2)').includes('We see everything.'), 'and the last part is the eye they open into'); tell(every); read(empty);
 }
 { // It's Sync on every slide (Rob, 23 Dec 2026), whatever there is to show and whatever is left out. Only the notes in the code still say SAMSync, because the code itself does
-  for (const f of ['team-day.js', 'team-day-samsync.js']) { const src = fs.readFileSync(path.join(web, 'teams/sam-technical', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/ ?.*$/gm, ''); assert(!src.includes('SAMSync'), `${f}: ${(src.match(/.{40}SAMSync.{20}/) || [])[0]}`); }
+  for (const f of DAY_FILES) { const src = fs.readFileSync(path.join(web, 'teams/sam-technical', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/ ?.*$/gm, ''); assert(!src.includes('SAMSync'), `${f}: ${(src.match(/.{40}SAMSync.{20}/) || [])[0]}`); }
 }
 { // SAMSync's logo here is SAMSync's own. KEEP IN STEP: frontend/src/components/SamSyncLogo.tsx
   const logo = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend/src/components/SamSyncLogo.tsx'), 'utf8'); ['M 7 17.5 V 11 A 4 4 0 0 1 11 7 H 17.5', 'M 33 22.5 V 29 A 4 4 0 0 1 29 33 H 22.5', 'x="21.5" y="6" width="12.5" height="12.5" rx="6.25"', 'x="6" y="21.5" width="12.5" height="12.5" rx="3.2"'].forEach((p) => assert(logo.includes(p) && run('tdSync40').includes(p), p));
-  const css = fs.readFileSync(path.join(web, 'teams/sam-technical/styles/team-day-samsync.css'), 'utf8'); assert(!/backdrop-filter|blur\(/.test(css), 'nothing that made an ordinary laptop lag'); for (const [, frames] of css.matchAll(/@keyframes [\w-]+ \{((?:[^{}]|\{[^{}]*\})*)\}/g)) assert(!/[{;]\s*(?!transform|opacity|animation-timing-function)[a-z-]+:/.test(frames), 'only moves and fades: ' + frames.slice(0, 80));
+  for (const f of DAY_STYLES.slice(1)) { const css = fs.readFileSync(path.join(web, 'teams/sam-technical/styles', f), 'utf8'); assert(!/backdrop-filter|blur\(/.test(css), 'nothing that made an ordinary laptop lag'); for (const [, frames] of css.matchAll(/@keyframes [\w-]+ \{((?:[^{}]|\{[^{}]*\})*)\}/g)) assert(!/[{;]\s*(?!transform|opacity|animation-timing-function)[a-z-]+:/.test(frames), 'only moves and fades: ' + frames.slice(0, 80)); }
+}
+{ // Every case as a dot: the sums behind the three slides, on made-up rows small enough to count by hand
+  const day = (n) => run('dayOn(dayNo(t0) - n0)', { t0: today, n0: n }), rows = [[200, 190], [100, 95], [100, 60], [50, 45], [40, 0], [10, 8], [5, 0]].map(([o, e]) => ({ o: day(o), e: e ? day(e) : '' })), sum = (f, m) => run(f + '(l0, m0, t0)', { l0: rows, m0: m, t0: today });
+  const y = sum('tdcYear', 6); eq([y.all, y.done, y.open], [6, 4, 2], 'only the cases opened in the period, and every one is finished or open'); assert.strictEqual(y.months.reduce((n, x) => n + x.list.length, 0), y.all, 'and each is in one month');
+  const s = run('tdcSpeed(l0, 12, t0)', { l0: Array.from({ length: 30 }, (_, i) => ({ o: day(40 + i), e: i % 2 ? day(35 + i) : '' })).concat({ o: today, e: '' }), t0: today }); eq([s.old, s.marks.map((x) => [x.k, x.share])], [30, [[14, 50], [30, 50]]], 'one opened today is too new to count as slow, and a mark with too few old enough cases is left out');
+  const q = run('tdcQueue(l0, t0)', { l0: Array.from({ length: 400 }, (_, i) => ({ o: day(400 - i), e: 400 - i > 30 ? day(400 - i - 30) : '' })), t0: today }); assert(q.ends.length > 3 && q.ends.slice(0, -1).every((x) => x.n === 30) && q.now === 30 && q.by === 0, 'one a day that each take 30 days means 30 open, at every month end'); assert(run('dayNo(a0) - dayNo(b0)', { a0: q.ends[0].d, b0: q.first }) >= run('TDC_BACK'), "and it starts once the cases it can't see have stopped mattering");
+}
+{ // Before ORBIT, and now: ORBIT's own numbers, never typed in, and only once there are enough of them. Nothing here comes from our service descriptions, because this code is public
+  const now = (health, problems = [], why = {}) => run('tdtNow(d0)', { d0: { health: health.map((s, i) => ({ n: 'Customer ' + i, days: [{ d: today, s: 1 }, { d: today, s }] })), problems, why } });
+  eq(now([50, 90, 70, 80, 60], [{ e: '' }, { e: today }, { e: '' }]), { scores: [90, 80, 70, 60, 50], toFix: 2 }, "today's score for each, best first, and only the problems that are still there"); assert.strictEqual(now([50, 90, 70, 80]), null, 'four customers is too few'); assert.strictEqual(now([50, 90, 70, 80, 60], [], { problems: 'nobody is counting' }), null, 'and it never says how many problems there are when nobody is counting');
+  assert(run('tdtBefore({ scores: [90, 80, 70, 60, 50], toFix: 0 }, 1)').includes('Nothing to fix')); assert(run('TDT_NOW === null && !TDT_PROMISES.length') && !run('tdPlan(TD.d).map((x) => x[0])').includes('td-promise'), 'no real numbers or promises in the code');
+  const b = run('TDT_BUILD'); assert(b.days.length > 0 && b.days.every((x) => Number.isInteger(x) && x >= 0) && b.days[b.days.length - 1] > 0, 'the calendar ends on a day we worked');
 }
 { // Next to SAMSync: only what's real, and it says what was left out and why
   const team = [1, 2, 3, 4, 5, 6].map((i) => ({ name: `Real ${i} Ltd`, score: 60 + i })), feed = { SAMFEED: { customers: [] }, TH: { base: demo, customers: team.concat(demo[2]) } }, scoresOf = { 'Contoso Ltd': [{ d: ago(200), s: 1 }] }; team.forEach((x, i) => { scoresOf[x.name] = [{ d: ago(200), s: 30 + i }, { d: ago(90), s: 50 }]; });
@@ -160,7 +173,7 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
   assert(run('tdPlans("Next", TD_NEXT)').includes('Cases that raise themselves') && run('TD_NEXT.length') <= 5);
 }
 { // A slide is only ever for the room: no note to ourselves on one, whatever it's about. On 23 Dec 2026 "Draft, for Rob to confirm" was still on What's coming next when it went live
-  const src = fs.readFileSync(path.join(web, 'teams/sam-technical/team-day.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); assert(!/\bto confirm\b|\bfor Rob\b|\bdraft,|\bTBC\b|\bTODO\b/i.test(src));
+  const src = DAY_FILES.map((f) => fs.readFileSync(path.join(web, 'teams/sam-technical', f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); assert(!/\bto confirm\b|\bfor Rob\b|\bdraft,|\bTBC\b|\bTODO\b/i.test(src));
 }
 /* ---------- the pictures ---------- */
 { // A tube twice as tall means twice as many, whatever the tallest is. The first version squashed only the tallest one
@@ -189,6 +202,6 @@ eq([[0, 0], [0, 9], [9, 9], [499, 500], [1, 500], [48, 53]].map(([a, b]) => run(
   eq(lit(75, 19, 0), [75, 19, 0, 'Each light is one case']); eq(lit(5, 0, 2), [5, 0, 2, 'Each light is one case']); eq(lit(400, 200, 0), [200, 100, 0, 'Each light is 2 cases']);
 }
 // Nothing but its own buttons and the keys changes the slide
-const present = fs.readFileSync(path.join(web, 'teams/sam-technical/present.js'), 'utf8'), day = fs.readFileSync(path.join(web, 'teams/sam-technical/team-day.js'), 'utf8');
-assert(present.includes("if (t.closest('#prstage') && !PR.day) prNext();") && !/setInterval|setTimeout/.test(day + fs.readFileSync(path.join(web, 'teams/sam-technical/team-day-samsync.js'), 'utf8')), 'clicking the slide does nothing, and nothing moves by itself');
+const present = fs.readFileSync(path.join(web, 'teams/sam-technical/present.js'), 'utf8'), day = DAY_FILES.map((f) => fs.readFileSync(path.join(web, 'teams/sam-technical', f), 'utf8')).join('\n');
+assert(present.includes("if (t.closest('#prstage') && !PR.day) prNext();") && !/setInterval|setTimeout/.test(day), 'clicking the slide does nothing, and nothing moves by itself');
 console.log('Team Day checks passed');

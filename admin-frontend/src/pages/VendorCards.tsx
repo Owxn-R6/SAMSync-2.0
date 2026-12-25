@@ -55,7 +55,7 @@ export const VendorDoors: React.FC<{ connections: PlatformConnection[]; state: L
         name={v.name}
         colour={v.colour}
         main={i === 0}
-        note={i === 0 ? 'Atlas, SLM / SPE, CCO and One' : undefined}
+        note={i === 0 ? 'Atlas, SLM / SPE, CCO, One and ITV' : undefined}
       >
         <Summary count={tally(connections, v.platforms)} state={state} />
       </Door>
