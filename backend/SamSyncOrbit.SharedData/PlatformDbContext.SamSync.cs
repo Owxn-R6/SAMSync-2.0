@@ -15,6 +15,8 @@ public sealed partial class PlatformDbContext
     public DbSet<SamAccountPlanItem> AccountPlanItems => Set<SamAccountPlanItem>();
     public DbSet<SamAccountPlaybook> AccountPlaybooks => Set<SamAccountPlaybook>();
     public DbSet<SamAccountSaving> AccountSavings => Set<SamAccountSaving>();
+    public DbSet<SamContractHours> ContractHours => Set<SamContractHours>();
+    public DbSet<SamTimeEntry> TimeEntries => Set<SamTimeEntry>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -62,6 +64,18 @@ public sealed partial class PlatformDbContext
             e.ToTable("account_playbooks", "samsync");
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.AccountId, x.PlaybookId }).IsUnique().HasFilter("closed_at IS NULL").HasDatabaseName("ux_account_playbooks_open");
+        });
+
+        modelBuilder.Entity<SamContractHours>(e =>
+        {
+            e.ToTable("contract_hours", "samsync");
+            e.HasKey(x => x.AccountId);
+        });
+
+        modelBuilder.Entity<SamTimeEntry>(e =>
+        {
+            e.ToTable("time_entries", "samsync");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SamProblem>(e =>

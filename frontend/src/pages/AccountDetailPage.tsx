@@ -36,6 +36,7 @@ import { AccountPlaybooksCard } from '../components/AccountPlaybooksCard';
 import { AccountRenewalsTab } from './account/AccountRenewalsTab';
 import { AccountProductsTab } from './account/AccountProductsTab';
 import { AccountConsultancyTab } from './account/AccountConsultancyTab';
+import { ContractHoursCard } from '../components/ContractHoursCard';
 import { AccountIntelligenceTab } from './account/AccountIntelligenceTab';
 import { AccountDocumentsTab } from './account/AccountDocumentsTab';
 import { AccountCasesTab } from './account/AccountCasesTab';
@@ -499,7 +500,12 @@ export const AccountDetailPage: React.FC = () => {
         <AccountProductsTab table={productTable} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} />
       )}
 
-      {tab === 'consultancy' && <AccountConsultancyTab table={projectTable} />}
+      {tab === 'consultancy' && (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <ContractHoursCard key={`hours-${sourceAccount.id}`} accountId={sourceAccount.id} />
+          <AccountConsultancyTab table={projectTable} />
+        </div>
+      )}
 
       {tab === 'intelligence' && (
         <AccountIntelligenceTab
