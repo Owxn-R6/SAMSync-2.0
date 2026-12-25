@@ -23,7 +23,9 @@ export type PermissionAction =
   | 'automation:manage'
   | 'calendar:write'
   | 'calendar:manage'
-  | 'releases:write';
+  | 'releases:write'
+  /** Issue #138: build and copy a customer mailing list. Admins only; the API enforces it (MailingListsExport policy). */
+  | 'mailing:export';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'local_demo' | 'unreachable';
 

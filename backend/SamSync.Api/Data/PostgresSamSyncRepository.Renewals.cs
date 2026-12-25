@@ -35,6 +35,7 @@ public sealed partial class PostgresSamSyncRepository
             LicenseCount = r.LicenseCount,
             Expired = r.IsExpired,
             NoticeServed = r.IsNoticeServed,
+            NoticeServedAt = r.NoticeServedAt is { } served ? NoteTime(served) : string.Empty,
             Note = r.Note ?? string.Empty,
             ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList(),
             OwnerUserId = r.OwnerUserId?.ToString() ?? string.Empty,

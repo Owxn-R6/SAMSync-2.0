@@ -27,7 +27,7 @@
 .equation .term { text-align: center; } .equation .term b { display: block; font-size: 16px; } .equation .term small { color: var(--muted); }
 .equation .op { font-size: 22px; color: var(--muted); }
 .tick { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-2); font-size: 11px; }
-.tick.on { background: linear-gradient(135deg, var(--pink), var(--purple)); border-color: transparent; color: #fff; }
+.tick.on { background: linear-gradient(135deg, var(--pink-ink), var(--purple-ink)); border-color: transparent; color: #fff; }
 /* How ORBIT works: lighter rows */
 .col h5 small { margin-left: 8px; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .flow .node { padding: 9px 13px; margin-bottom: 7px; box-shadow: none; } .flow .node b { font-size: 13.5px; } .flow .node.soon:not(.hot) { border-color: color-mix(in srgb, var(--text) 24%, transparent); } .flow .node.soon b { color: var(--text-2); }

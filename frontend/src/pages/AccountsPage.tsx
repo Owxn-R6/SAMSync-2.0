@@ -23,6 +23,7 @@ import { useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
 import { openCaseCounts } from '../data/openCaseCounts';
 import { Combobox } from '../components/Combobox';
+import { OverduePlanEntry, overdueQbrAccounts } from '../data/accountPlans';
 
 const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
@@ -60,6 +61,14 @@ export const AccountsPage: React.FC = () => {
     apiJson<Record<string, string>>('/activities/last-touch', role)
       .then(setLastTouch)
       .catch(() => setLastTouch(null));
+  }, [role, reconnects]);
+  // Issue #179: accounts whose QBR is overdue. Null until loaded, so the filter is off rather than empty
+  const [qbrOverdue, setQbrOverdue] = useState<Set<string> | null>(null);
+  const [overdueQbrOnly, setOverdueQbrOnly] = useState(false);
+  useEffect(() => {
+    apiJson<OverduePlanEntry[]>('/account-plans/overdue', role)
+      .then((rows) => setQbrOverdue(overdueQbrAccounts(rows)))
+      .catch(() => setQbrOverdue(null));
   }, [role, reconnects]);
   // Health is ORBIT's score. It sorts by number, so ascending puts Red first; the filter matches the words, e.g. "red" or "not scored"
   const columns = useMemo<TableColumn<Account>[]>(
@@ -104,7 +113,7 @@ export const AccountsPage: React.FC = () => {
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 
   const hasFilters =
-    search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || noTouchDays !== 0 || mineOnly;
+    search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || noTouchDays !== 0 || mineOnly || overdueQbrOnly;
   const activeAccounts = accounts.filter((a) => !a.isRetired);
   const retiredCount = accounts.length - activeAccounts.length;
   const clearFilters = () => {
@@ -113,6 +122,7 @@ export const AccountsPage: React.FC = () => {
     setStatusFilter('active');
     setNoTouchDays(0);
     setMineOnly(false);
+    setOverdueQbrOnly(false);
   };
 
   const filtered = accounts
@@ -123,7 +133,8 @@ export const AccountsPage: React.FC = () => {
       const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
       const matchesTouch = !noTouchDays || !lastTouch || noTouchSince(lastTouch[a.id], noTouchDays);
       const matchesMine = !mineOnly || isMyAccount(me, a);
-      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch && matchesMine;
+      const matchesQbr = !overdueQbrOnly || !qbrOverdue || qbrOverdue.has(a.id);
+      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch && matchesMine && matchesQbr;
     });
 
   const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' }, 'accounts');
@@ -279,15 +290,17 @@ export const AccountsPage: React.FC = () => {
               </Combobox>
               <FiltersToggle table={table} />
               <MineToggle id="my-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
+              {qbrOverdue && <MineToggle id="overdue-qbr" label="Overdue QBR" checked={overdueQbrOnly} onChange={setOverdueQbrOnly} />}
               <SavedViews
                 page="accounts"
-                current={{ search, platformFilter, statusFilter, noTouchDays, mineOnly, columns: table.filters, sort: table.sort }}
+                current={{ search, platformFilter, statusFilter, noTouchDays, mineOnly, overdueQbrOnly, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setPlatformFilter(v.platformFilter);
                   setStatusFilter(v.statusFilter);
                   setNoTouchDays(v.noTouchDays ?? 0);
                   setMineOnly(v.mineOnly ?? false);
+                  setOverdueQbrOnly(v.overdueQbrOnly ?? false);
                   table.restore(v.columns, v.sort);
                 }}
               />
