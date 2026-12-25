@@ -3,6 +3,7 @@ import { adminApi } from '../api/adminApi';
 import { AdminUser, PlatformConnection } from '../types';
 import { Action, CASE_FIELDS } from '../utils/ruleBuilder';
 import { Combobox } from './Combobox';
+import type { Playbook } from './PlaybooksCard';
 
 interface Props {
   action: Action;
@@ -14,10 +15,26 @@ let users: Promise<AdminUser[]> | null = null;
 // One request per page load, shared by every action that picks a person
 const loadUsers = () => (users ??= adminApi.get<AdminUser[]>('/api/users').catch(() => { users = null; return []; }));
 
+let playbooks: Promise<Playbook[]> | null = null;
+const loadPlaybooks = () => (playbooks ??= adminApi.get<{ items: Playbook[] }>('/api/playbooks')
+  .then((res) => res.items ?? [])
+  .catch(() => { playbooks = null; return []; }));
+
 let hooks: Promise<PlatformConnection[]> | null = null;
 const loadHooks = () => (hooks ??= adminApi.get<{ connections: PlatformConnection[] }>('/api/connections')
   .then((res) => (res.connections ?? []).filter((c) => c.platformType === 'OutgoingWebhook'))
   .catch(() => { hooks = null; return []; }));
+
+const usePlaybooks = (needed: boolean) => {
+  const [list, setList] = useState<Playbook[]>([]);
+  useEffect(() => {
+    if (!needed) return;
+    let live = true;
+    void loadPlaybooks().then((found) => live && setList(found));
+    return () => { live = false; };
+  }, [needed]);
+  return list;
+};
 
 const useHooks = (needed: boolean) => {
   const [list, setList] = useState<PlatformConnection[]>([]);
@@ -54,6 +71,7 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
   const field = CASE_FIELDS[text('field')];
   const people = usePeople(a.type === 'create_task' || (a.type === 'set_field' && !!field && !field.options));
   const webhooks = useHooks(a.type === 'call_webhook');
+  const playbookList = usePlaybooks(a.type === 'start_playbook');
 
   switch (a.type) {
     case 'create_task':
@@ -131,6 +149,17 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
             <label htmlFor={`rb-sn-details-${i}`}>Details</label>
             <textarea id={`rb-sn-details-${i}`} rows={3} maxLength={4000} value={text('message')} onChange={(e) => onChange({ message: e.target.value })} />
           </div>
+        </div>
+      );
+    case 'start_playbook':
+      return (
+        <div className="field">
+          <label htmlFor={`rb-playbook-${i}`}>Playbook</label>
+          <Combobox id={`rb-playbook-${i}`} required value={text('playbookId')} onChange={(e) => onChange({ playbookId: e.target.value })}>
+            <option value="">{playbookList.length ? 'Pick a playbook...' : 'Add a playbook under Settings first'}</option>
+            {playbookList.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.tasks.length} tasks)</option>)}
+          </Combobox>
+          <p style={{ color: 'var(--muted)', margin: '4px 0 0' }}>Skipped while the same playbook is still open on the customer.</p>
         </div>
       );
     case 'add_note':

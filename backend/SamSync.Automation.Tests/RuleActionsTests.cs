@@ -133,6 +133,8 @@ public sealed class RuleActionsTests
     [InlineData("""[{"type":"create_task","title":"x","assignTo":"bob"}]""", true)]
     [InlineData("""[{"type":"add_note","body":""}]""", true)]
     [InlineData("""[{"type":"notify","audience":"user"}]""", true)]
+    [InlineData("""[{"type":"start_playbook","playbookId":"00000000-0000-0000-0000-000000000001"}]""", false)]
+    [InlineData("""[{"type":"start_playbook","playbookId":"at-risk"}]""", true)]
     public void Validation_refuses_record_actions_without_a_record_and_values_off_the_list(string actions, bool hasRecord)
         => Assert.NotNull(RuleValidation.Validate("Rule", "{}", actions, null, hasRecord: hasRecord));
 
@@ -141,6 +143,44 @@ public sealed class RuleActionsTests
         => Assert.Null(RuleValidation.Validate("Rule", "{}", $$"""
             [{"type":"set_field","field":"assignedUserId","value":"{{Guid.NewGuid()}}"},{"type":"set_field","field":"state","value":"Awaiting Customer"},
              {"type":"create_task","title":"x","assignTo":"owner"},{"type":"add_note","body":"x"},{"type":"escalate"},{"type":"flag_hot","reason":"x"},
-             {"type":"notify","audience":"owner"},{"type":"notify","audience":"user","userId":"{{Guid.NewGuid()}}"}]
+             {"type":"notify","audience":"owner"},{"type":"notify","audience":"user","userId":"{{Guid.NewGuid()}}"},
+             {"type":"start_playbook","playbookId":"{{Guid.NewGuid()}}"}]
             """, null, hasRecord: true));
+
+    // Issue #551: a rule (say on orbit.health_changed) starts an At-risk playbook on the record's customer, once while it's open
+    [Fact]
+    public async Task Start_playbook_adds_the_tasks_once_while_open_and_skips_a_removed_playbook()
+    {
+        await using var factory = await SeededAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        var atRisk = new Playbook(Guid.NewGuid(), "At-risk", [new("Call the customer", 0, "SamSupport"), new("Plan a review", 7, "L3Escalation")]);
+        db.AppSettings.Add(new SharedAppSetting { Key = Playbook.Key, Value = JsonSerializer.Serialize(new[] { atRisk }, JsonSerializerOptions.Web) });
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = AccountId, SamSupportUserId = OwnerId });
+        await db.SaveChangesAsync();
+        var rule = Rule($$"""[{"type":"start_playbook","playbookId":"{{atRisk.Id}}"}]""");
+        var action = JsonDocument.Parse(rule.ActionsJson).RootElement[0];
+        var subject = new RuleSubject("Account", AccountId, AccountId);
+
+        var (preview, _) = await RuleActions.RunAsync(db, bus, rule, action, subject, true, CancellationToken.None);
+        Assert.Equal("Would start the playbook \"At-risk\" for Contoso: Call the customer; Plan a review.", preview);
+        Assert.Equal(0, await db.ConsultancyTasks.CountAsync());
+
+        var (first, _) = await RuleActions.RunAsync(db, bus, rule, action, subject, false, CancellationToken.None);
+        Assert.Equal("Started the playbook \"At-risk\" for Contoso with 2 tasks.", first);
+        var (second, _) = await RuleActions.RunAsync(db, bus, rule, action, subject, false, CancellationToken.None);
+        Assert.StartsWith("Nothing to do:", second);
+
+        var run = await db.AccountPlaybooks.SingleAsync();
+        Assert.Equal((rule.Id, (Guid?)null), (run.StartedByRuleId!.Value, run.StartedByUserId));
+        // No L3 Escalation person: the account's SAM Support owner gets it
+        Assert.All(await db.ConsultancyTasks.ToListAsync(), t => Assert.Equal((run.Id, OwnerId), (t.PlaybookRunId!.Value, t.AssignedUserId!.Value)));
+        var audit = await db.AuditLogs.SingleAsync();
+        Assert.Equal(("PlaybookStarted", RuleActions.Source, rule.Id), (audit.Action, audit.SourceApp, JsonDocument.Parse(audit.DiffJson).RootElement.GetProperty("ruleId").GetGuid()));
+
+        var gone = Rule($$"""[{"type":"start_playbook","playbookId":"{{Guid.NewGuid()}}"}]""");
+        var (skipped, _) = await RuleActions.RunAsync(db, bus, gone, JsonDocument.Parse(gone.ActionsJson).RootElement[0], subject, false, CancellationToken.None);
+        Assert.Equal("Skipped: that playbook no longer exists.", skipped);
+    }
 }

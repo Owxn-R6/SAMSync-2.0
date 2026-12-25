@@ -34,3 +34,17 @@ public sealed class SamAccountPlanItem
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
 }
+
+/// <summary>Issue #551 (db/131): a playbook started on an account. Its tasks are consultancy tasks pointing back here
+/// (consultancy_tasks.playbook_run_id). Open while ClosedAt is null; one open run per account and playbook.</summary>
+public sealed class SamAccountPlaybook
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public Guid PlaybookId { get; set; }
+    public string PlaybookName { get; set; } = string.Empty;
+    public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? StartedByUserId { get; set; }
+    public Guid? StartedByRuleId { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
+}

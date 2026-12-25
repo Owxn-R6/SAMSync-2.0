@@ -59,6 +59,15 @@ public static class RuleActions
                 await db.SaveChangesAsync(ct);
                 return (summary, false);
             }
+            case "start_playbook":
+            {
+                // The playbooks are one app setting; a rule naming one since removed does nothing
+                var playbook = Guid.TryParse(Text(action, "playbookId"), out var playbookId)
+                    ? (await Playbook.ReadAsync(db, ct)).FirstOrDefault(p => p.Id == playbookId) : null;
+                if (playbook is null) return ("Skipped: that playbook no longer exists.", false);
+                var (summary, started) = await Playbooks.StartAsync(db, target.Account, playbook, null, rule.Id, Source, dryRun, ct);
+                return (started || dryRun ? summary : $"Nothing to do: {summary}", false);
+            }
             case "set_field":
             {
                 if (target.Case is not { } c) return ("Skipped: only a case's fields can be set.", false);
@@ -236,6 +245,7 @@ public static class RuleActions
         "add_note" => $"Would add a note to the record that starts the rule: {Text(action, "body")}",
         "escalate" => "Would escalate the record that starts the rule to the Leads.",
         "flag_hot" => "Would make the record's customer HOT (if not already).",
+        "start_playbook" => "Would start the chosen playbook for the record's customer, unless it is already running there.",
         "servicenow_case" => $"Would put a ServiceNow case request '{Text(action, "title")}' for the record that starts the rule on the not sent list. Nothing is sent to ServiceNow.",
         _ => $"Would skip the unknown action '{type}'."
     };

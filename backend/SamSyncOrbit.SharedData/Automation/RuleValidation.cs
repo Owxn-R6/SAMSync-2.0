@@ -8,7 +8,7 @@ public static class RuleValidation
     private static readonly string[] Roles = ["Admin", "Lead", "Consultant", "Support", "CJT", "ReadOnly"];
 
     /// <summary>Actions that change the record the rule fired for, so they need a trigger that has one (an app event).</summary>
-    public static readonly string[] RecordActions = ["create_task", "set_field", "add_note", "escalate", "flag_hot", "servicenow_case"];
+    public static readonly string[] RecordActions = ["create_task", "set_field", "add_note", "escalate", "flag_hot", "servicenow_case", "start_playbook"];
 
     /// <summary>The case fields a rule may set, with the values each takes (null: an active user's id). KEEP IN STEP: CASE_FIELDS in admin-frontend/src/utils/ruleBuilder.ts.</summary>
     public static readonly IReadOnlyDictionary<string, string[]?> CaseFields = new Dictionary<string, string[]?>
@@ -79,6 +79,10 @@ public static class RuleValidation
                 case "create_task":
                     if (Text(action, "title") is not { Length: > 0 and <= 200 }) return "The task needs a title of 200 characters or fewer.";
                     if (Text(action, "assignTo") is { } who && who != "owner" && !Guid.TryParse(who, out _)) return "Assign the task to the owner or a person.";
+                    break;
+                case "start_playbook":
+                    // Checked again when it runs: the Admin may remove the playbook after saving the rule
+                    if (!Guid.TryParse(Text(action, "playbookId"), out _)) return "Pick the playbook to start.";
                     break;
                 case "set_field":
                     if (Text(action, "field") is not { } field || !CaseFields.TryGetValue(field, out var allowed))
