@@ -16,6 +16,7 @@ import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { RenewalForecastCard } from '../components/RenewalForecast';
 import { SavingsSummaryCard } from '../components/SavingsLedger';
+import { VendorAuditsPortfolioCard } from '../components/VendorAudits';
 
 interface ReportRow {
   accountId: string;
@@ -164,6 +165,7 @@ export const ReportingPage: React.FC = () => {
 
       {tab === 'renewals' && <RenewalForecastCard />}
       {tab === 'renewals' && <SavingsSummaryCard />}
+      {tab === 'renewals' && <VendorAuditsPortfolioCard />}
 
       {tab === 'escalations' ? <EscalationsReport /> : tab === 'cases' ? <CaseAnalyticsReport /> : <div className="card">
         <div className="card-body">

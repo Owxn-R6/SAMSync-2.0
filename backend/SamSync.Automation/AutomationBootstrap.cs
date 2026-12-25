@@ -275,6 +275,29 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Vendor Audit Milestone Reminders",
+                Description = "Reminds in the app when a vendor audit's key date has passed and isn't marked done: the account's SAM Support person, else all Leads. Once per due date; skips closed audits. Off until an admin turns it on.",
+                TargetApp = "samsync",
+                JobKey = VendorAuditReminders.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Remind the account's SAM Support person, else the Leads", deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                // Issue #555: off by default, like #549's
+                IsEnabled = false,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 

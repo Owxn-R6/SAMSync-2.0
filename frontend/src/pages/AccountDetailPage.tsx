@@ -32,6 +32,7 @@ import { newRenewal } from './account/renewalEditing';
 import { AccountSummaryTab } from './account/AccountSummaryTab';
 import { AccountPlanCard } from '../components/AccountPlanCard';
 import { SavingsLedgerCard } from '../components/SavingsLedger';
+import { VendorAuditsCard } from '../components/VendorAudits';
 import { AccountPlaybooksCard } from '../components/AccountPlaybooksCard';
 import { AccountRenewalsTab } from './account/AccountRenewalsTab';
 import { AccountProductsTab } from './account/AccountProductsTab';
@@ -468,6 +469,7 @@ export const AccountDetailPage: React.FC = () => {
           <AccountPlanCard key={sourceAccount.id} accountId={sourceAccount.id} accountName={sourceAccount.name} />
           <SavingsLedgerCard key={`savings-${sourceAccount.id}`} accountId={sourceAccount.id} />
           <AccountPlaybooksCard key={`playbooks-${sourceAccount.id}`} accountId={sourceAccount.id} />
+          <VendorAuditsCard key={`audits-${sourceAccount.id}`} accountId={sourceAccount.id} />
         </div>
       )}
 

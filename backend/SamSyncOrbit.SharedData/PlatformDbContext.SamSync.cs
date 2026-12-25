@@ -17,6 +17,8 @@ public sealed partial class PlatformDbContext
     public DbSet<SamAccountSaving> AccountSavings => Set<SamAccountSaving>();
     public DbSet<SamContractHours> ContractHours => Set<SamContractHours>();
     public DbSet<SamTimeEntry> TimeEntries => Set<SamTimeEntry>();
+    public DbSet<SamVendorAudit> VendorAudits => Set<SamVendorAudit>();
+    public DbSet<SamVendorAuditMilestone> VendorAuditMilestones => Set<SamVendorAuditMilestone>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -57,6 +59,22 @@ public sealed partial class PlatformDbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.PotentialValue).HasPrecision(12, 2);
             e.Property(x => x.RealisedValue).HasPrecision(12, 2);
+        });
+
+        modelBuilder.Entity<SamVendorAudit>(e =>
+        {
+            e.ToTable("vendor_audits", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ExposureValue).HasPrecision(12, 2);
+            e.Property(x => x.SettledValue).HasPrecision(12, 2);
+        });
+
+        modelBuilder.Entity<SamVendorAuditMilestone>(e =>
+        {
+            e.ToTable("vendor_audit_milestones", "samsync");
+            e.HasKey(x => x.Id);
+            // So a new audit is saved before its key dates (db/137's foreign key)
+            e.HasOne<SamVendorAudit>().WithMany().HasForeignKey(x => x.AuditId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<SamAccountPlaybook>(e =>
