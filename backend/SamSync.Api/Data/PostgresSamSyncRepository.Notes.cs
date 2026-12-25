@@ -21,11 +21,11 @@ public sealed partial class PostgresSamSyncRepository
 
         var notes = await query.OrderByDescending(n => n.CreatedAt).ToListAsync(ct);
         var authorIds = notes.Where(n => n.AuthorUserId != null).Select(n => n.AuthorUserId!.Value).Distinct().ToList();
-        var users = await db.Users.AsNoTracking().Where(u => authorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
+        var users = await db.Users.AsNoTracking().Where(u => authorIds.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.AppRole }).ToDictionaryAsync(u => u.Id, ct);
 
         return notes.Select(n =>
         {
-            SharedUser? author = n.AuthorUserId is Guid uid && users.TryGetValue(uid, out var u) ? u : null;
+            var author = n.AuthorUserId is Guid uid && users.TryGetValue(uid, out var u) ? u : null;
             return new TimelineNote
             {
                 Id = n.Id.ToString(),
