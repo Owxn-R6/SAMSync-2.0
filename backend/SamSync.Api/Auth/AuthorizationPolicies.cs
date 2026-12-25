@@ -78,6 +78,8 @@ public static class AuthorizationPolicies
     public const string ContactsOptOut = "ContactsOptOut";
     /// <summary>Issue #138: remove a staff opt-out recorded by mistake. Admins only, people only.</summary>
     public const string ContactsOptOutRemove = "ContactsOptOutRemove";
+    /// <summary>Issue #580: export and anonymise people's data, and the legal hold. Admins only, never an API client.</summary>
+    public const string PersonalDataManage = "PersonalDataManage";
 
     public const string ReleasesRead = "ReleasesRead";
     public const string ReleasesWrite = "ReleasesWrite";
@@ -129,6 +131,10 @@ public static class AuthorizationPolicies
             && new[] { Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt }.Any(ctx.User.IsInRole)));
 
         options.AddPolicy(ContactsOptOutRemove, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && ctx.User.IsInRole(Roles.Admin)));
+
+        options.AddPolicy(PersonalDataManage, p => p.RequireAssertion(ctx =>
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
             && ctx.User.IsInRole(Roles.Admin)));
 

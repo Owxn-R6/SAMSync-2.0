@@ -38,7 +38,7 @@ PostgreSQL unless stated. Retention figures are **suggestions to discuss**, not 
 
 Snow Atlas readings are designed to keep counts, Extender and connector names and agent versions only, not device names or users. Microsoft 365 data is planned as live read only; no connector for it is built.
 
-**No scheduled deletion or purge job for this data was found in the code.** Archiving hides records but keeps them. Retention periods therefore need both a decision and development work.
+**Retention (issue #580):** a nightly job anonymises or deletes data past the proposed schedule, with Admin actions to export or anonymise one person or a whole account and a legal hold per account. Every data set is switched off until legal confirms the periods. See [docs/data-retention.md](../data-retention.md).
 
 ## Where data is processed
 
@@ -61,10 +61,10 @@ Data residency intent in the repository is North Europe. It is not yet confirmed
 | Unauthorised access | Role-based permissions enforced by the APIs; audit log | SSO, network restrictions and private database access are deferred to the production phase |
 | Free-text fields holding sensitive data | None specific | User guidance; decide what may be recorded |
 | Over-collection from connectors | Field selection per dataset | Where no selected field matches, some adapters keep the whole record; review staged data |
-| Keeping data too long | None | Agree periods; build deletion |
+| Keeping data too long | Retention job and anonymise actions, all off ([data-retention.md](../data-retention.md)) | Legal to confirm the periods; switch them on |
 | AI output wrong or over-shared | Off unless enabled; daily limit; advisory only | Sign-off, evaluation, user guidance |
 | Credential exposure | Encrypted or Key Vault, never read back | Rotation owners and schedule |
-| Access and erasure requests | Records can be edited or archived | No export-by-person or erasure procedure |
+| Access and erasure requests | Admin export (JSON) and anonymise per contact, staff user or account, audited | Write the request procedure (who asks, who approves, response time) |
 
 ## Open questions
 
