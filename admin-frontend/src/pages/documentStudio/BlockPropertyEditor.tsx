@@ -139,7 +139,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                 })
               }
             />
-            <button
+            <button aria-label="Remove this pair"
               type="button"
               className="btn btn-sm btn-danger"
               onClick={() =>
@@ -288,7 +288,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                   })
                 }
               />
-              <button
+              <button aria-label="Remove this row"
                 type="button"
                 className="btn btn-sm btn-danger"
                 onClick={() => onChange({ ...block, rows: rows.filter((_, i) => i !== idx) })}
@@ -458,7 +458,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                   <span>RAG</span>
                   {isRag && <span className="rag-dot rag-dot-green" />}
                 </label>
-                <button
+                <button aria-label="Remove this column"
                   type="button"
                   className="btn btn-sm btn-danger"
                   onClick={() => onChange({ ...block, columns: columns.filter((_, i) => i !== idx) })}
@@ -546,7 +546,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                 })
               }
             />
-            <button
+            <button aria-label="Remove this item"
               type="button"
               className="btn btn-sm btn-danger"
               onClick={() => onChange({ ...block, items: items.filter((_, i) => i !== idx) })}

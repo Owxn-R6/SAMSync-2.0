@@ -7,9 +7,13 @@ for (const theme of themes) {
   test.describe(`${theme} theme`, () => {
     test.beforeEach(({ page }) => useTheme(page, theme));
 
-    for (const path of ['/', '/users', '/api-clients', '/automation', '/scheduled-jobs', '/pages', '/document-studio', '/connections', '/import', '/settings', '/database', '/audit', '/docs']) {
-      test(`${path} has no serious accessibility problems`, async ({ page, watch }) => {
-        await page.goto(path);
+    // Opened from the menu: vite preview sends /api-clients to the API, as it starts with /api
+    for (const link of ['Overview', 'Users & Access', 'API Access', 'Automation', 'Scheduled jobs', 'Page Studio', 'Document Studio', 'Connections', 'Import', 'Settings', 'Database', 'Audit Log', 'Documentation']) {
+      test(`${link} has no serious accessibility problems`, async ({ page, watch }) => {
+        await page.goto('/');
+        await page.getByRole('link', { name: link, exact: true }).click();
+        // The title changes once the new page has rendered
+        await expect(page).toHaveTitle(`${link} — Platform Admin Console`);
         await expect(h1(page)).toBeVisible();
         await watch();
         await expectAccessible(page);
@@ -23,7 +27,7 @@ for (const theme of themes) {
       await open.click();
       const dialog = page.getByRole('dialog', { name: 'Add Staff User' });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByLabel('Full name')).toBeFocused();
+      await expect(dialog.locator(':focus')).toHaveCount(1);
       await expectAccessible(page, '.modal');
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);

@@ -337,7 +337,7 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
                               </strong>
                             </div>
                             <div style={{ display: 'flex', gap: 4 }}>
-                              <button
+                              <button aria-label="Move block up"
                                 type="button"
                                 className="btn btn-sm"
                                 disabled={bIdx === 0}
@@ -348,7 +348,7 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
                               >
                                 <ArrowUp size={11} />
                               </button>
-                              <button
+                              <button aria-label="Move block down"
                                 type="button"
                                 className="btn btn-sm"
                                 disabled={bIdx === sec.blocks.length - 1}
@@ -359,7 +359,7 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
                               >
                                 <ArrowDown size={11} />
                               </button>
-                              <button
+                              <button aria-label="Remove block"
                                 type="button"
                                 className="btn btn-sm btn-danger"
                                 onClick={(e) => {

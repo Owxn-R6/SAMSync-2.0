@@ -6,13 +6,23 @@ export const themes = ['dark', 'light'];
 // Before the app runs, so the theme script paints the theme under test. Reduced motion so nothing is mid-fade when axe measures colour.
 export async function useTheme(page, theme) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript((t) => localStorage.setItem('samsync_theme_v2', t), theme);
+  await page.addInitScript((t) => {
+    // Also runs in sandboxed frames (Document Studio's preview), which have no storage
+    try {
+      localStorage.setItem('samsync_theme_v2', t);
+    } catch {
+      // nothing to theme there
+    }
+  }, theme);
 }
 
 // WCAG 2.1 A and AA rules in a real browser, so colour contrast is measured too. Fails on serious or critical problems.
 export async function expectAccessible(page, include) {
   await expect(page.locator('html')).toHaveAttribute('data-theme', /dark|light/);
-  let axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
+  let axe = new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    // No preload: it fetches the font stylesheet, which the Content Security Policy blocks and logs as an error
+    .options({ preload: false });
   if (include) axe = axe.include(include);
   const { violations } = await axe.analyze();
   const bad = violations

@@ -118,7 +118,7 @@ export const SectionLibraryTab: React.FC<SectionLibraryTabProps> = ({ library, s
                     <button type="button" className="btn btn-sm" onClick={() => openSectionModal(sec)}>
                       Edit
                     </button>
-                    <button
+                    <button aria-label={`Delete ${sec.title}`}
                       type="button"
                       className="btn btn-sm btn-danger"
                       onClick={() => void handleDeleteLibrarySection(sec)}

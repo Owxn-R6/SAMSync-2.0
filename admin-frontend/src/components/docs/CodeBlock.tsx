@@ -56,7 +56,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
           <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
-      <pre className="code-block-pre mono">
+      <pre className="code-block-pre mono" tabIndex={0}>
         <code>{code}</code>
       </pre>
     </div>

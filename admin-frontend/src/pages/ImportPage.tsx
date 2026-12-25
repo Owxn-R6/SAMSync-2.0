@@ -136,7 +136,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Import records</h2>
+            <h1 className="card-title">Import records</h1>
             <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
               CSV or Excel (.xlsx), up to {info ? `${info.maxFileBytes / 1_000_000} MB and ${info.maxRows.toLocaleString()} rows` : '...'}. Writes to
               the live data. Rows are matched to existing records (customers by ServiceNow ID, then exact name); a blank cell leaves
