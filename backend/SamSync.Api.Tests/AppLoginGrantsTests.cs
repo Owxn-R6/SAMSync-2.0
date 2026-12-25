@@ -66,7 +66,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
-            ("samsync.calendar_events", "SIU"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"),
+            ("samsync.calendar_events", "SIUD"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"),
             ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"), ("samsync.activity_contacts", "SID"),
             ("samsync.account_plans", "SIU"), ("samsync.account_plan_items", "SIU"),
             ("platform.outbox_events", "SI"), ("platform.app_events", "I"), ("platform.notifications", "SIU"), ("platform.generated_files", "SI"),
