@@ -128,7 +128,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         var contactId = await db.Contacts.AsNoTracking()
             .Where(c => contactIds.Contains(c.Id) && c.Email != null && c.Email.Trim().ToLower() == email)
             .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
-        if (contactId is null || await db.ContactSuppressions.AnyAsync(s => s.Email == email, ct)) return Ok(new { message = UnsubscribeAnswer });
+        if (contactId is null || await db.ContactSuppressions.AnyAsync(s => s.Email == email || s.Email == Retention.HashEmail(email), ct)) return Ok(new { message = UnsubscribeAnswer });
 
         var now = DateTimeOffset.UtcNow;
         db.ContactSuppressions.Add(new SharedContactSuppression { Email = email, ContactId = contactId, CreatedAt = now });
@@ -174,7 +174,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         var actorId = await ActorIdAsync(db, ct);
         if (actorId is null) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Your Sync user wasn't found." });
 
-        if (!await db.ContactSuppressions.AnyAsync(s => s.Email == email, ct))
+        if (!await db.ContactSuppressions.AnyAsync(s => s.Email == email || s.Email == Retention.HashEmail(email), ct))
         {
             var now = DateTimeOffset.UtcNow;
             db.ContactSuppressions.Add(new SharedContactSuppression
@@ -205,7 +205,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         if (reason.Length is 0 or > 500) return BadRequest(new { error = "Give a reason (up to 500 characters)." });
         var email = await ContactEmailAsync(db, contactId, ct);
         if (email is null) return NotFound();
-        var row = email.Length == 0 ? null : await db.ContactSuppressions.FirstOrDefaultAsync(s => s.Email == email, ct);
+        var row = email.Length == 0 ? null : await db.ContactSuppressions.FirstOrDefaultAsync(s => s.Email == email || s.Email == Retention.HashEmail(email), ct);
         if (row is null) return NotFound(new { error = "This contact isn't opted out." });
         if (row.Source != Staff) return Conflict(new { error = "They unsubscribed with the link in an email, so they can't be put back on mailing lists." });
         var actorId = await ActorIdAsync(db, ct);
@@ -229,7 +229,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
 
     private static async Task<object> StatusAsync(PlatformDbContext db, string email, CancellationToken ct)
     {
-        var row = email.Length == 0 ? null : await db.ContactSuppressions.AsNoTracking().FirstOrDefaultAsync(s => s.Email == email, ct);
+        var row = email.Length == 0 ? null : await db.ContactSuppressions.AsNoTracking().FirstOrDefaultAsync(s => s.Email == email || s.Email == Retention.HashEmail(email), ct);
         if (row is null) return new { optedOut = false, hasEmail = email.Length > 0 };
         var by = row.CreatedBy is { } id ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.FullName).FirstOrDefaultAsync(ct) : null;
         return new { optedOut = true, hasEmail = true, source = row.Source, channel = row.Channel, note = row.Note, createdAt = row.CreatedAt, by };
@@ -261,7 +261,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
             .Select(x => new Row(x.c.Id, x.c.FullName, x.c.Email, x.a.Name)).ToListAsync(ct);
 
         var addresses = rows.Where(r => r.Email != null).Select(r => r.Email!.Trim().ToLower()).Distinct().ToList();
-        var suppressed = (await db.ContactSuppressions.AsNoTracking().Where(s => addresses.Contains(s.Email)).Select(s => s.Email).ToListAsync(ct)).ToHashSet();
+        var suppressed = await SuppressedAsync(db, addresses, ct);
 
         var recipients = new List<Row>();
         var excluded = new List<(Row, string)>();
@@ -278,6 +278,18 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
             else excluded.Add((row, reason));
         }
         return (recipients, excluded);
+    }
+
+    /// <summary>
+    /// Which of these (trimmed, lower-case) addresses are opted out, also when the opt-out is kept only as a hash because the
+    /// contact was anonymised (issue #580, <see cref="Retention.HashEmail"/>).
+    /// </summary>
+    public static async Task<HashSet<string>> SuppressedAsync(PlatformDbContext db, IReadOnlyCollection<string> addresses, CancellationToken ct)
+    {
+        var hashes = addresses.ToDictionary(Retention.HashEmail, a => a);
+        var keys = addresses.Concat(hashes.Keys).ToList();
+        var found = await db.ContactSuppressions.AsNoTracking().Where(s => keys.Contains(s.Email)).Select(s => s.Email).ToListAsync(ct);
+        return found.Select(f => hashes.GetValueOrDefault(f, f)).ToHashSet();
     }
 
     // No expiry: a link in a sent email has to keep working for as long as someone might open it

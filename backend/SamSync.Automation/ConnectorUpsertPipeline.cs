@@ -439,8 +439,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         entity.VendorName = "Flexera";
         entity.IsVendorCase = true;
         entity.RaisedVia = CaseOrigin.Vendor;
-        entity.ShortDescription = Clip(GetString(root, "subject"), 1000) ?? entity.ShortDescription;
-        entity.Description = GetString(root, "description") ?? entity.Description;
+        if (entity.AnonymisedAt is null)   // issue #580: never written back once removed under retention
+        {
+            entity.ShortDescription = Clip(GetString(root, "subject"), 1000) ?? entity.ShortDescription;
+            entity.Description = GetString(root, "description") ?? entity.Description;
+        }
         entity.State = Clip(status, 200) ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
         entity.Priority = Clip(GetString(root, "priority", "severity"), 200) ?? entity.Priority;
         entity.IsActive = SharedCase.ActiveFor(entity.State, !isClosed ?? entity.IsActive);
@@ -654,6 +657,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                     ct);
         }
 
+        // Issue #580: an anonymised contact never gets ServiceNow's copy of their details back
+        if (contact?.AnonymisedAt is not null) return (contact.AccountId, "shared.contacts", contact.Id, false, false);
+
         var isNew = contact is null;
         if (contact is null)
         {
@@ -760,7 +766,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         };
 
         if (resolvedAccountId.HasValue) entity.AccountId = resolvedAccountId.Value;
-        if (contactId.HasValue) entity.ContactId = contactId.Value;
+        // Issue #580: a case anonymised under retention keeps its free text and contact removed
+        var anonymised = entity.AnonymisedAt is not null;
+        if (contactId.HasValue && !anonymised) entity.ContactId = contactId.Value;
         // ServiceNow owns who a case is assigned to. Keep its user even when they have no SAMSync user yet, and clear a
         // stale link when ServiceNow reassigns the case to someone we can't resolve (LinkCaseAssigneesAsync links them later).
         if (TryGetPropertyIgnoreCase(root, "assigned_to", out _))
@@ -780,10 +788,13 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
         entity.IsActive = SharedCase.ActiveFor(entity.State, GetBool(root, "active") ?? entity.IsActive);
         entity.AssignmentGroup = GetDisplayString(root, "assignment_group") ?? entity.AssignmentGroup;
-        entity.ShortDescription = GetString(root, "short_description") ?? entity.ShortDescription;
-        entity.Description = GetString(root, "description") ?? entity.Description;
-        entity.CloseNotes = GetString(root, "close_notes") ?? entity.CloseNotes;
-        entity.CustomerReference = GetString(root, "u_customer_ref") ?? entity.CustomerReference;
+        if (!anonymised)
+        {
+            entity.ShortDescription = GetString(root, "short_description") ?? entity.ShortDescription;
+            entity.Description = GetString(root, "description") ?? entity.Description;
+            entity.CloseNotes = GetString(root, "close_notes") ?? entity.CloseNotes;
+            entity.CustomerReference = GetString(root, "u_customer_ref") ?? entity.CustomerReference;
+        }
         entity.OpenedAt = GetDateTimeOffset(root, "opened_at") ?? entity.OpenedAt;
         entity.ResolvedAt = GetDateTimeOffset(root, "resolved_at") ?? entity.ResolvedAt;
         entity.ClosedAt = GetDateTimeOffset(root, "closed_at") ?? entity.ClosedAt;

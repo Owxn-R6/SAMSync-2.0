@@ -9,8 +9,9 @@ const saved = {
   id: 'c1', accountId: 'a1', fullName: 'Chris Champion', email: '', applicationUsername: '', applicationRole: '', accountPermission: 'User',
   inviteDate: '', lastActivityDate: '', flagOnHealthcheck: false, isLeadContact: false, stakeholderRole: 'Champion', lastSpokeTo: '2026-12-01',
 } satisfies AccountContact;
-// The opt-out panel has its own tests (MailingOptOut.test.tsx) and needs the role context
+// The opt-out and personal data panels have their own tests (MailingOptOut, PersonalData) and need the role context
 vi.mock('./MailingOptOut', () => ({ MailingOptOut: () => null }));
+vi.mock('./PersonalData', () => ({ ContactPersonalData: () => null }));
 vi.mock('../../context/SamSyncDataContext', () => ({ useSamSyncData: () => ({ contacts: [saved] }) }));
 
 const { ContactDrawer } = await import('./ContactDrawer');
