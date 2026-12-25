@@ -71,7 +71,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.account_plans", "SIU"), ("samsync.account_plan_items", "SIU"),
             ("platform.outbox_events", "SI"), ("platform.app_events", "I"), ("platform.notifications", "SIU"), ("platform.generated_files", "SI"),
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
-            ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"),
+            ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"), ("platform.scheduled_job_state", "SIU"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
             ("orbit.account_indicators", "S"), ("orbit.account_score_history", "S"),
         ],
@@ -86,7 +86,7 @@ public sealed class AppLoginGrantsTests
             ("shared.impersonation_handoffs", "I"), ("shared.password_links", "SIUD"), ("shared.app_settings", "SIU"), ("shared.audit_log", "SI"), ("shared.cases", "S"),
             ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "SIU"), ("shared.products", "S"),
             ("platform.connection_secrets", "SIUD"), ("platform.servicenow_code_mappings", "SIUD"), ("platform.servicenow_auto_raise", "SIU"),
-            ("platform.dataset_poll_runs", "SIU"), ("platform.dataset_poll_run_items", "SIU"), ("platform.bulk_import_batches", "SIU"),
+            ("platform.dataset_poll_runs", "SIU"), ("platform.dataset_poll_run_items", "SIU"), ("platform.bulk_import_batches", "SIU"), ("platform.scheduled_job_state", "SIU"),
             ("platform.outbound_sync_jobs", "SIU"), ("platform.outbox_events", "SI"), ("platform.app_events", "I"),
             ("platform.automation_rules", "S"), ("platform.automation_job_runs", "S"), ("platform.sync_watermarks", "S"),
             ("platform.connector_test_logs", "S"), ("platform.generated_files", "S"),
@@ -118,7 +118,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.calendar_events", "SIU"), ("samsync.consultancy_tasks", "S"), ("samsync.project_notes", "S"),
             ("shared.account_renewals", "S U(service_id,told_on,told_by_user_id,answer,answered_on,updated_at,updated_by_user_id)"),
             ("samsync.activity_contacts", "SI"), ("samsync.account_activities", "S I(account_id,activity_type,activity_date,attendees,summary,outcome,follow_up_date,follow_up_owner,follow_up_owner_user_id,created_by_user_id,updated_by_user_id,source_app,source_ref) U(activity_type,summary,outcome,follow_up_done,updated_at,updated_by_user_id)"),
-            ("platform.outbound_sync_jobs", "S"), ("platform.servicenow_auto_raise", "S"), ("platform.record_orbit_servicenow_request", "X"),
+            ("platform.outbound_sync_jobs", "S"), ("platform.servicenow_auto_raise", "S"), ("platform.record_orbit_servicenow_request", "X"), ("platform.scheduled_job_state", "SIU"),
         ],
     };
 

@@ -17,6 +17,7 @@ import { ImportPage } from './pages/ImportPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PageStudioPage } from './pages/PageStudioPage';
+import { ScheduledJobsPage } from './pages/ScheduledJobsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
 import { AuthMeResponse, HealthResponse } from './types';
@@ -199,6 +200,7 @@ export const App: React.FC = () => {
           />
           <Route path="/api-clients" element={<ApiClientsPage onToast={pushToast} />} />
           <Route path="/automation" element={<AutomationPage onToast={pushToast} />} />
+          <Route path="/scheduled-jobs" element={<ScheduledJobsPage onToast={pushToast} />} />
           <Route path="/pages" element={<PageStudioPage onToast={pushToast} />} />
           <Route path="/document-studio" element={<DocumentStudioPage onToast={pushToast} />} />
           <Route path="/connections/:vendor?/:platform?" element={<ConnectionsPage onToast={pushToast} currentUserId={me.id} />} />

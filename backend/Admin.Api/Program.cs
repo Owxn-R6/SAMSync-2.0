@@ -25,6 +25,9 @@ builder.Services.AddHttpClient(AdminAutoEngineClient.HttpClientName, client =>
     o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(300);
 });
 builder.Services.AddSingleton<AdminAutoEngineClient>();
+// Issue #565: Run now for the scheduled Container Apps jobs. No retries: a repeated start would run a job twice
+builder.Services.AddHttpClient(ArmContainerAppJobs.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IContainerAppJobs, ArmContainerAppJobs>();
 builder.Services.AddSingleton<AdminInMemoryStore>();
 builder.Services.AddSingleton<Admin.Api.Controllers.InboundCallerLimiter>();
 builder.Services.AddConnectorSecretStore(builder.Configuration);
