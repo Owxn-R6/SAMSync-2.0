@@ -1,10 +1,6 @@
 // SAM Technical: its own team page, with the customer list and the panel that slides in
-/* ============================================================ SAM TECHNICAL: one calm list, one row per customer, worst first.
-   Rows only say WHICH areas need work. The actual fixes are shown for one customer at a time, in the panel that slides in. */
-// The areas a problem can belong to: [key, words, how its problem keys start]. The keys come from TechHealth.cs ("connector|Microsoft 365"), so a new kind of problem there needs a line here
-const TAREAS = [['target', 'Below target', /^coverage\|inventory/], ['links', 'Extenders & connectors', /^(extender|connector)/], ['agents', 'Agents', /^agents/], ['data', 'No new data', /^arriving/]];
-// The areas this customer needs work in. Problems marked info are only for noting, so they don't count
-const tAreas = (x) => TAREAS.filter(([, , re]) => (x.fixes || []).some((f) => f.level !== 'info' && re.test(f.key || '')));
+/* ============================================================ SAM TECHNICAL: the four parts of technical health across everybody, then a card for each customer, worst first.
+   Pressing one of the four, a band or a platform shows only those. A card opens the customer, at the part that was picked. The pictures are in health-parts.js */
 // [band, words, colour]. Bands come with the score: 75 and over green, 50 and over amber, under that red
 const TBANDS = [['red', 'Critical', 'r'], ['amber', 'Need attention', 'a'], ['green', 'Healthy', 'g']];
 /* EVERY FLEXERA CUSTOMER IS ON THIS PAGE, with a score or without, the way the old ORBIT had them (Rob, 23 Dec 2026): one that isn't here looks like one nobody looks after.
@@ -21,47 +17,42 @@ function techPlats() {
   const btn = (k, l, n, col) => `<button data-tp="${E(k)}" class="${now === k ? 'on' : ''}" aria-pressed="${now === k}" style="--pc:${col}"><span class="cdot"></span>${E(l)}<small>${n}</small></button>`;
   return `<div class="engp reveal" style="--i:2" role="group" aria-label="Platform">${btn('all', 'All Flexera', all.length, 'var(--tc)')}${on.map((p) => btn(p, p, all.filter((c) => c.plats.includes(p)).length, PLAT[p])).join('')}</div>`;
 }
-// The areas with something wrong in them, counted for the platform picked
-function techChips() {
-  const f = S.tf || 'all', a = (k) => TH.customers.filter((x) => onTp(find(x.name)) && tAreas(x).some((t) => t[0] === k)).length;
-  return `<button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${E(l)}<small>${a(k)}</small></button>`).join('')}`;
-}
-// The page. TH is the health data, S.tf is the filter (all, a band, or an area) and S.tp the platform
+// The four at the top, counted for the platform picked. Each is a filter too
+const techTiles = () => hpTiles(TH.customers.filter((x) => onTp(find(x.name))), S.tf || 'all');
+// The page. TH is the health data, S.tf is the filter (all, a band, or one of the four parts) and S.tp the platform
 function techTeam(T) {
   const at = new Date(TH.generatedAt), when = isNaN(at) ? 'no readings yet' : 'last reading ' + at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const all = flexCust().length, read = TH.customers.filter((x) => x.score != null).length;
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${plural(all, 'Flexera customer')}${read < all ? ` · ${read} with a score` : ''} · ${when}${TH.demo ? smp('demo data') : ''}`)}
+  return `<div class="teampage hp" style="--tc:${T.c}">${menuHead(T, 'health', `${plural(all, 'Flexera customer')}${read < all ? ` · ${read} with a score` : ''} · ${when}${TH.demo ? smp('demo data') : ''}`)}
     ${dujStrip()}
+    <div class="hp-g reveal" style="--i:1" id="ttiles" role="group" aria-label="Show who needs help with">${techTiles()}</div>
     ${bookHealth()}
     ${readyCard()}
-    ${techPlats()}
-    <div class="tbar reveal" style="--i:2"><div class="chips" id="tchips">${techChips()}</div>
+    <div class="tbar reveal" style="--i:2">${techPlats()}<span class="sp"></span>
       <input class="filter" id="tq" placeholder="Find a customer…" aria-label="Find a customer" value="${E(S.tq || '')}">
-      <span class="seg mini"><button data-tv="list" class="${S.tv !== 'table' ? 'on' : ''}">List</button><button data-tv="table" class="${S.tv === 'table' ? 'on' : ''}">Table</button></span></div>
-    <section class="card tcard reveal" style="--i:3" id="tlist">${techList()}</section>${dujSection()}</div>`;
+      <span class="seg mini"><button data-tv="list" class="${S.tv !== 'table' ? 'on' : ''}">Cards</button><button data-tv="table" class="${S.tv === 'table' ? 'on' : ''}">Table</button></span></div>
+    <div class="reveal" style="--i:3" id="tlist">${techList()}</div>${dujSection()}</div>`;
 }
-// The list or the table, whichever is chosen. Changing a filter or searching only redraws this
+// How many cards show before "Show all"
+const TCARDS = 12;
+// The cards or the table, whichever is chosen. Changing a filter or searching only redraws this
 function techList() {
   const f = S.tf || 'all', q = (S.tq || '').trim().toLowerCase();
   const here = (c) => onTp(c) && (!q || c.n.toLowerCase().includes(q));
-  const hit = TH.customers.filter((x) => here(find(x.name)) && (f === 'all' || x.band === f || tAreas(x).some((t) => t[0] === f)));
+  const hit = TH.customers.filter((x) => here(find(x.name)) && (f === 'all' || x.band === f || (HP_PARTS.some((p) => p[0] === f) && hpNeeds(hpParts(x)[f]))));
   // Everybody else on Flexera. A filter is about a score or a problem, so they're left out of those
   const none = f === 'all' ? flexCust().filter((c) => !c.th && here(c)).sort((a, b) => a.n.localeCompare(b.n)) : [];
-  if (!hit.length && !none.length) return '<p class="tnone">No customers match. Clear the search or choose “All customers”.</p>';
-  if (S.tv === 'table') return `<div class="tscroll"><table class="tbl"><tr><th>Customer</th><th>Platforms</th>${thCols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${hit.map((x) => `<tr class="go" data-peek="${E(x.name)}"><td><b>${E(x.name)}</b></td><td>${platPills(find(x.name))}</td>${thCols.map((k) => `<td>${k[1](x)}</td>`).join('')}</tr>`).join('')}${none.map((c) => `<tr class="go" data-c="${E(c.n)}" data-open="1"><td><b>${E(c.n)}</b></td><td>${platPills(c)}</td><td><span class="pill">${whyNone(c)}</span></td>${'<td>—</td>'.repeat(thCols.length - 1)}</tr>`).join('')}</table></div>`;
-  const row = (x) => `<button class="trow" data-peek="${E(x.name)}">${thScore(x)}<b>${E(x.name)}</b><span class="tags">${tAreas(x).map((t) => `<i>${E(t[1])}</i>`).join('')}</span><span class="tpct">${x.reportingPct == null ? '' : `<b class="${x.reportingPct < x.target ? 'low' : ''}">${Math.floor(x.reportingPct)}%</b> checking in`}</span><span class="chev">›</span></button>`;
-  // The first few, worst first, then a button for the rest (few in pages/customer/fixes.js). It's cut short again when the filter or the search changes
-  const some = (l, who) => { const a = S.tall ? l : few(l); return a.map(row).join('') + (a.length < l.length ? `<button class="cl-more" data-tmore="1">Show all ${l.length}${who}</button>` : ''); };
-  // Those with no score come after the ones who need somebody: their platforms, why there's no score, and a click opens their page
-  const bare = (c) => `<button class="trow" data-c="${E(c.n)}" data-open="1"><span class="pill sc" title="No score yet">–</span><b>${E(c.n)}</b><span class="tags">${platPills(c)}</span><span class="tpct">${whyNone(c)}</span><span class="chev">›</span></button>`;
-  const rest = () => { const a = S.tnone ? none : few(none); return none.length ? `<h4 class="tgroup">No score yet <small>Scores come from a customer's Snow Atlas readings</small></h4>${a.map(bare).join('')}${a.length < none.length ? `<button class="cl-more" data-tmore="none">Show all ${none.length} with no score yet</button>` : ''}` : ''; };
-  // Healthy customers are folded away unless you searched or picked a filter
-  if (f !== 'all' || q) return some(hit, '') + rest();
-  const ok = hit.filter((x) => x.band === 'green'), todo = hit.filter((x) => x.band !== 'green');
-  return some(todo, ' who need attention') + rest() + (ok.length ? `<button class="tfold" data-tfold="1" aria-expanded="${!!S.tok}"><span class="dot g"></span>${ok.length} healthy customer${ok.length === 1 ? '' : 's'}<small>${ok.filter((x) => tAreas(x).length).length ? `${ok.filter((x) => tAreas(x).length).length} with something to fix` : ''}</small><span class="chev ${S.tok ? 'open' : ''}">›</span></button>${S.tok ? ok.map(row).join('') : ''}` : '');
+  if (!hit.length && !none.length) return `<section class="card tcard"><p class="tnone">${f === 'all' ? 'No customers match. Clear the search, or pick another platform.' : q ? 'No customers match. Clear the search.' : 'Nobody here needs help with this.'}</p>${f === 'all' ? '' : '<button class="cl-more" data-tf="all">Show everyone</button>'}</section>`;
+  if (S.tv === 'table') return `<section class="card tcard"><div class="tscroll"><table class="tbl"><tr><th>Customer</th><th>Platforms</th>${thCols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${hit.map((x) => `<tr class="go" data-peek="${E(x.name)}"><td><b>${E(x.name)}</b></td><td>${platPills(find(x.name))}</td>${thCols.map((k) => `<td>${k[1](x)}</td>`).join('')}</tr>`).join('')}${none.map((c) => `<tr class="go" data-c="${E(c.n)}" data-open="1"><td><b>${E(c.n)}</b></td><td>${platPills(c)}</td><td><span class="pill">${whyNone(c)}</span></td>${'<td>—</td>'.repeat(thCols.length - 1)}</tr>`).join('')}</table></div></section>`;
+  // The first few, worst first, then a button for the rest. It's cut short again when the filter or the search changes
+  const all = S.tall || hit.length <= TCARDS + 3 ? hit : hit.slice(0, TCARDS), part = HP_PARTS.some((p) => p[0] === f) ? f : '';
+  const cards = hit.length ? `<div class="hp-cs">${all.map((x) => hpCard(find(x.name), part)).join('')}</div>${all.length < hit.length ? `<button class="hp-more" data-tmore="1">Show all ${hit.length} customers</button>` : ''}` : '';
+  // Those with no score come after: their platforms, why there's no score, and a click opens their page
+  const bare = (c) => `<button class="trow" data-c="${E(c.n)}" data-open="1"><span class="pill sc" title="No score yet">–</span><b>${E(c.n)}</b><span class="tags">${platPills(c)}</span><span class="tpct">${whyNone(c)}</span><span class="chev">›</span></button>`, a = S.tnone ? none : few(none);
+  return cards + (none.length ? `<section class="card tcard ${hit.length ? 'hp-rest' : ''}"><h4 class="tgroup">No score yet <small>Scores come from a customer's Snow Atlas readings</small></h4>${a.map(bare).join('')}${a.length < none.length ? `<button class="cl-more" data-tmore="none">Show all ${none.length} with no score yet</button>` : ''}</section>` : '');
 }
 function redrawTech() {
-  const el = document.getElementById('tlist'); if (!el) return; el.innerHTML = techList(); const f = S.tf || 'all', p = S.tp || 'all', chips = document.getElementById('tchips'); if (chips) chips.innerHTML = techChips();
+  const el = document.getElementById('tlist'); if (!el) return; el.innerHTML = techList(); const f = S.tf || 'all', p = S.tp || 'all', tiles = document.getElementById('ttiles'); if (tiles) tiles.innerHTML = techTiles();
   document.querySelectorAll('[data-tp]').forEach((b) => { b.classList.toggle('on', b.dataset.tp === p); b.setAttribute('aria-pressed', b.dataset.tp === p); });
   document.querySelectorAll('[data-tf]').forEach((b) => { b.classList.toggle('on', b.dataset.tf === f); b.setAttribute('aria-pressed', b.dataset.tf === f); });
   document.querySelectorAll('[data-tv]').forEach((b) => b.classList.toggle('on', b.dataset.tv === (S.tv || 'list')));

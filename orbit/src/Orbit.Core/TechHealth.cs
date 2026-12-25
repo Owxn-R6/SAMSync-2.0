@@ -169,7 +169,7 @@ public static class TechHealth
         else part("arriving", "Data arriving", ArrivingMax, null, "Not known yet");
 
         // 3. Extenders (20): status 14 (running = full, warning/started = half, error/stopped/silent 24 h = none) + release 6
-        string latest = Json.Str(snap, "latestExtender");
+        string latest = Json.Str(snap, "latestExtender"); var releases = releasesSeen.Concat(Json.List(life, "extenderReleases").Select(x => Json.Str(x, "release"))).ToList();
         var extenders = Json.List(snap, "extenders"); var inUse = extenders.Where(x => !Json.Bool(x, "disabled")).ToList();
         if (errors.ContainsKey("extenders")) part("extenders", "Extenders", ExtendersMax, null, Json.Str(errors, "extenders"));
         else if (inUse.Count == 0) part("extenders", "Extenders", ExtendersMax, null, "No Extenders: not counted");
@@ -180,7 +180,7 @@ public static class TechHealth
             foreach (var e in inUse)
             {
                 string name = Json.Str(e, "name"), status = Json.Str(e, "status"), release = Json.Str(e, "release"), says = status == "" ? "not reporting" : status.ToLowerInvariant();
-                double? beat = HoursSince(Json.Str(e, "lastHeartbeat"), now); int? gap = ReleaseGap(release, latest, releasesSeen.Concat(Json.List(life, "extenderReleases").Select(x => Json.Str(x, "release"))));
+                double? beat = HoursSince(Json.Str(e, "lastHeartbeat"), now); int? gap = ReleaseGap(release, latest, releases);
                 // Running is worth 70% of an Extender's points, and its release the other 30%. One release behind is still fine
                 string state = ExtenderState(status, Json.Str(e, "lastHeartbeat"), false, now);
                 double running = state == "red" ? 0 : state == "amber" ? 0.5 : 1;
@@ -295,7 +295,7 @@ public static class TechHealth
             { "target", target }, { "reportingPct", pct == null ? (object)null : Math.Round(pct.Value, 1) }, { "devices", total }, { "reporting", reporting }, { "days", days }, { "seen", Json.Dict(snap, "seen") }, { "old90", old90 },
             { "measured", (int)possible }, { "parts", parts },
             { "fixes", fixes.OrderByDescending(f => f.Points).Select(f => new Dictionary<string, object> { { "text", f.Text }, { "level", f.Level }, { "points", (int)Math.Round(f.Points * scale) }, { "key", f.Key }, { "title", f.Title } }).ToList() },
-            { "extenders", extenders.Select(x => new Dictionary<string, object>(x) { ["state"] = ExtenderState(Json.Str(x, "status"), Json.Str(x, "lastHeartbeat"), Json.Bool(x, "disabled"), now) }).ToList() }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "agentSystems", systems }, { "latestAgent", Json.Str(life, "latestAgent") }, { "extenderReleases", Json.List(life, "extenderReleases") }, { "latestExtender", latest }
+            { "extenders", extenders.Select(x => new Dictionary<string, object>(x) { ["state"] = ExtenderState(Json.Str(x, "status"), Json.Str(x, "lastHeartbeat"), Json.Bool(x, "disabled"), now), ["behind"] = ReleaseGap(Json.Str(x, "release"), latest, releases) }).ToList() }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "agentSystems", systems }, { "latestAgent", Json.Str(life, "latestAgent") }, { "extenderReleases", Json.List(life, "extenderReleases") }, { "latestExtender", latest }
         };
     }
 

@@ -96,6 +96,7 @@ static class EngineTests
         // Flexera's own list of releases: 2.7 is three behind 26.2, whatever anybody else is on
         var ext = TechHealth.Score(With("total", 10, "reporting", 10, "latestExtender", "26.2.0", "extenders", new object[] { With("name", "A", "status", "Running", "release", "2.7.0", "lastHeartbeat", now.AddHours(-1).ToString("O")) }), 70, credit, new string[0], life, now);
         Check("an Extender's gap counts every release Flexera made, not only the ones customers are on", Json.Str(Json.List(ext, "fixes").First(f => Json.Str(f, "key") == "extender-release|A"), "text").Contains("3 releases behind 26.2.0"));
+        Check("and the Extender carries that gap, so every page counts it the same way", Json.Int(Json.List(ext, "extenders").First(e => Json.Str(e, "name") == "A"), "behind") == 3);
     }
 
     static System.Collections.Generic.Dictionary<string, object> ReadLife()
