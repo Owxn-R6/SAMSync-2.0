@@ -21,6 +21,17 @@ public sealed class AutomationController(
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    // The reason goes to the log; the page gets a fixed message, so engine addresses and internals stay on the server
+    private const string EngineUnreachable = "The automation engine couldn't be reached. The admin console's log has the reason.";
+
+    private string EngineFailedText(Exception ex)
+    {
+        serviceProvider.GetRequiredService<ILogger<AutomationController>>().LogWarning(ex, "An automation engine call failed.");
+        return EngineUnreachable;
+    }
+
+    private ObjectResult EngineFailed(Exception ex) => StatusCode(StatusCodes.Status502BadGateway, new { error = EngineFailedText(ex) });
+
     public sealed record SaveAutomationRulePayload(
         string Name,
         string? Description,
@@ -73,7 +84,7 @@ public sealed class AutomationController(
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                engineError = ex.Message;
+                engineError = EngineFailedText(ex);
             }
         }
 
@@ -189,7 +200,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -255,7 +266,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -292,7 +303,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -326,7 +337,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -377,7 +388,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -411,7 +422,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -436,7 +447,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -472,7 +483,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
@@ -517,7 +528,7 @@ public sealed class AutomationController(
         }
         catch (Exception ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+            return EngineFailed(ex);
         }
     }
 
