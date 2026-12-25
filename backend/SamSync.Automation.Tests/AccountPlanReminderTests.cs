@@ -11,7 +11,7 @@ namespace SamSync.Automation.Tests;
 public sealed class AccountPlanReminderTests
 {
     [Fact]
-    public async Task QBRs_remind_14_days_ahead_falling_back_to_SAM_Support_then_Leads_and_reviews_remind_their_owner_once()
+    public async Task QBRs_and_reviews_remind_14_days_ahead_once_to_the_owner_else_SAM_Support_else_Leads()
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
@@ -43,8 +43,10 @@ public sealed class AccountPlanReminderTests
         db.AccountActivities.Add(new SamAccountActivity { Id = Guid.NewGuid(), AccountId = contoso.Id, ActivityType = "QBR", ActivityDate = today.AddMonths(-4), Summary = "Q3 review" });
         var risk = new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Risk", Title = "Renewal at risk", OwnerUserId = owner.Id, ReviewDate = today.AddDays(-1) };
         db.AccountPlanItems.AddRange(risk,
-            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Not due yet", OwnerUserId = owner.Id, ReviewDate = today },
-            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Nobody owns it", ReviewDate = today.AddDays(-3) });
+            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Due today", OwnerUserId = owner.Id, ReviewDate = today },
+            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Nobody owns it", ReviewDate = today.AddDays(-3) },
+            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = northwind.Id, Kind = "Objective", Title = "Owner has left", OwnerUserId = gone.Id, ReviewDate = today.AddDays(14) },
+            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Not yet", OwnerUserId = owner.Id, ReviewDate = today.AddDays(15) });
         await db.SaveChangesAsync();
 
         await worker.RunJobAsync(AccountPlans.JobKey, "Manual", CancellationToken.None);
@@ -55,18 +57,21 @@ public sealed class AccountPlanReminderTests
         Assert.Contains(qbrs, p => p.Contains("QBR overdue: Contoso") && p.Contains($"\"recipientUserId\":\"{owner.Id}\""));
         Assert.Contains(qbrs, p => p.Contains("Fabrikam") && p.Contains($"\"recipientUserId\":\"{support.Id}\""));
         Assert.Contains(qbrs, p => p.Contains("QBR due: Northwind") && p.Contains("\"recipientUserId\":null") && p.Contains("\"recipientRoles\":[\"Lead\"]"));
-        var reviews = await Sent("samsync.account_plan.overdue");
-        var review = Assert.Single(reviews);
-        Assert.Contains("Risk review overdue: Fabrikam", review);
-        Assert.Contains($"\"recipientUserId\":\"{owner.Id}\"", review);
-        Assert.DoesNotContain("recipientRoles", review);
+        var reviews = await Sent("samsync.account_plan.review_due");
+        Assert.Equal(4, reviews.Count);
+        Assert.All(reviews, p => Assert.Contains("\"channels\":[\"in_app\"]", p));
+        Assert.Contains(reviews, p => p.Contains("Risk review overdue: Fabrikam") && p.Contains($"\"recipientUserId\":\"{owner.Id}\""));
+        Assert.Contains(reviews, p => p.Contains("Goal review due: Fabrikam") && p.Contains("Due today") && p.Contains($"\"recipientUserId\":\"{owner.Id}\""));
+        Assert.Contains(reviews, p => p.Contains("Nobody owns it") && p.Contains($"\"recipientUserId\":\"{support.Id}\""));
+        Assert.Contains(reviews, p => p.Contains("Owner has left") && p.Contains("\"recipientUserId\":null") && p.Contains("\"recipientRoles\":[\"Lead\"]"));
+        Assert.DoesNotContain(reviews, p => p.Contains("Not yet"));
 
         // Already reminded about these due dates: nothing more, until a new review date passes
         await worker.RunJobAsync(AccountPlans.JobKey, "Manual", CancellationToken.None);
-        Assert.Equal(4, await db.OutboxEvents.CountAsync(e => e.EventType.StartsWith("samsync.account_plan.")));
+        Assert.Equal(7, await db.OutboxEvents.CountAsync(e => e.EventType.StartsWith("samsync.account_plan.")));
         (await db.AccountPlanItems.SingleAsync(i => i.Id == risk.Id)).ReviewDate = today.AddDays(-2);
         await db.SaveChangesAsync();
         await worker.RunJobAsync(AccountPlans.JobKey, "Manual", CancellationToken.None);
-        Assert.Equal(5, await db.OutboxEvents.CountAsync(e => e.EventType.StartsWith("samsync.account_plan.")));
+        Assert.Equal(8, await db.OutboxEvents.CountAsync(e => e.EventType.StartsWith("samsync.account_plan.")));
     }
 }

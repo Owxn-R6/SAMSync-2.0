@@ -172,7 +172,7 @@ public static class AutomationBootstrap
             {
                 Id = Guid.NewGuid(),
                 Name = "Account Plan Reminders",
-                Description = "Reminds in the app 14 days before an account's QBR is due (the QBR owner, else SAM Support, else all Leads), and tells a plan item's owner once its review date has passed.",
+                Description = "Reminds in the app 14 days before an account's QBR or a plan item's review is due: the owner, else the account's SAM Support person, else all Leads. Once per due date.",
                 TargetApp = "samsync",
                 JobKey = AccountPlans.JobKey,
                 TriggerType = "Schedule",

@@ -13,8 +13,8 @@ public static class AccountPlans
     public const string JobKey = "account_plans.reminders";
     public const string Qbr = "QBR";
 
-    /// <summary>Owner decision: the QBR reminder goes this many days before the due date.</summary>
-    public const int QbrReminderDays = 14;
+    /// <summary>Owner decision: QBR and plan review reminders go this many days before the due date.</summary>
+    public const int ReminderDays = 14;
 
     /// <summary>How ORBIT titles the review packs it files in shared.document_snapshots (the customer name then this, OrbitStore.cs).</summary>
     public const string ReviewPackTitleEnd = ": technical health review";
@@ -63,17 +63,19 @@ public static class AccountPlans
             .ToList();
     }
 
+    /// <summary>Plan item reviews on active accounts due on or before <paramref name="dueBy"/> (overdue ones included); one owner's when given.</summary>
+    public static Task<List<Overdue>> ReviewsDueByAsync(PlatformDbContext db, DateOnly dueBy, Guid? ownerUserId, CancellationToken ct)
+        => (from i in db.AccountPlanItems.AsNoTracking()
+            join a in db.Accounts on i.AccountId equals a.Id
+            where a.ArchivedAt == null && a.RetiredAt == null
+                && i.ArchivedAt == null && i.ReviewDate != null && i.ReviewDate <= dueBy && (ownerUserId == null || i.OwnerUserId == ownerUserId)
+            select new Overdue(i.AccountId, a.Name, i.Kind, i.Id, i.Title, i.OwnerUserId, i.ReviewDate!.Value)).ToListAsync(ct);
+
     /// <summary>Overdue QBRs and plan reviews on active accounts, oldest first; only one person's when <paramref name="ownerUserId"/> is given.</summary>
     public static async Task<List<Overdue>> OverdueAsync(PlatformDbContext db, DateOnly today, Guid? ownerUserId, CancellationToken ct)
     {
-        var active = db.Accounts.Where(a => a.ArchivedAt == null && a.RetiredAt == null);
         var result = await QbrsDueByAsync(db, today.AddDays(-1), today, ownerUserId, ct);
-
-        var items = await (from i in db.AccountPlanItems.AsNoTracking()
-                           join a in active on i.AccountId equals a.Id
-                           where i.ArchivedAt == null && i.ReviewDate != null && i.ReviewDate < today && (ownerUserId == null || i.OwnerUserId == ownerUserId)
-                           select new Overdue(i.AccountId, a.Name, i.Kind, i.Id, i.Title, i.OwnerUserId, i.ReviewDate!.Value)).ToListAsync(ct);
-        result.AddRange(items);
+        result.AddRange(await ReviewsDueByAsync(db, today.AddDays(-1), ownerUserId, ct));
         return result.OrderBy(o => o.DueDate).ThenBy(o => o.AccountName).ToList();
     }
 }
