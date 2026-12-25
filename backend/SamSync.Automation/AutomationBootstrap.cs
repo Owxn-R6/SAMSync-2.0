@@ -171,6 +171,26 @@ public static class AutomationBootstrap
             new PlatformAutomationRule
             {
                 Id = Guid.NewGuid(),
+                Name = "Champion and Decision Maker Alerts",
+                Description = "Tells the account's owner (the Leads when it has none) when a champion or decision maker is removed, is inactive in ServiceNow, or hasn't used the application for the health score's \"inactive after\" days. Once each time; the first run only records what is already at risk.",
+                TargetApp = "samsync",
+                JobKey = StakeholderAlerts.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Notify the account's owner, else the Leads", deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
                 Name = "Account Plan Reminders",
                 Description = "Reminds in the app 14 days before an account's QBR or a plan item's review is due: the owner, else the account's SAM Support person, else all Leads. Once per due date.",
                 TargetApp = "samsync",

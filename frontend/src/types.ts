@@ -98,6 +98,8 @@ export interface AccountContact {
   influence?: string;
   /** Read-only, from the API: 'Main' (ServiceNow's primary contact, else the lead), 'Backup' (the most recently changed of the rest) or ''. */
   contactRole?: 'Main' | 'Backup' | '';
+  /** Read-only: the latest activity logged with this contact (yyyy-MM-dd), or ''. */
+  lastSpokeTo?: string;
 }
 
 export interface AccountProduct {
@@ -601,6 +603,8 @@ export interface AccountActivity {
   followUpOwner?: string | null;
   followUpOwnerUserId?: string | null;
   followUpDone: boolean;
+  /** The account's contacts it was with. */
+  contactIds: string[];
   authorName: string;
   canEdit: boolean;
 }

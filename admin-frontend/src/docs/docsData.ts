@@ -306,7 +306,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Released', title: 'Connections in one place', detail: 'Every platform, including email, chat alerts, Azure OpenAI and the Flexera Community sign-in, is set up and tested under Connections. ORBIT and Sync have no connection forms of their own.' },
   { status: 'Released', title: 'Rule builder', detail: 'Scheduled and "API call comes in" automation rules are built from When, If and Then fields, with a test run and a history per rule.' },
   { status: 'Released', title: 'Weekly owner digest', detail: 'Account owners get a summary on Mondays at 07:30 (UK).' },
-  { status: 'Released', title: 'Stakeholders and escalations', detail: 'Contact role and influence with a champion-at-risk warning, and escalation of quiet cases and HOT customers to owners, then Leads.' },
+  { status: 'Released', title: 'Stakeholders and escalations', detail: 'Contact role and influence with champion and decision maker at-risk warnings, alerts to the account\'s owner (or the Leads) when one is removed, inactive in ServiceNow or quiet, each contact\'s last spoke to from the activity log, and escalation of quiet cases and HOT customers to owners, then Leads.' },
   { status: 'Released', title: 'ServiceNow is not sent', detail: 'Changes and new cases for ServiceNow are listed as not sent. Nothing is written to ServiceNow.' },
   { status: 'Released', title: 'One deploy path', detail: 'infra/deploy.ps1 releases dev, test or prod.' },
   { status: 'Released', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. Sync lists its own warning signs beside it; admins set when those show on the Admin console Settings page.' },
