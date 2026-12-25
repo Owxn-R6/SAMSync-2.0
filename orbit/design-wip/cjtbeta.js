@@ -1,5 +1,0 @@
-// BETA on everything Engagement (Rob, 25 Dec 2026: "none of that is mapped out correctly yet")
-// One place for all of it: menus, page titles, tabs, columns, cards and packs. Take BT_ON away when Engagement is worked out properly, and every tag goes
-const BT_ON = /^(Open )?Engagement( score| pack| is (down|up) .*)?$/, BT_SAY = "Engagement is still being worked out, so don't rely on it yet";
-const btTag = (at) => { const w = document.createTreeWalker(at, NodeFilter.SHOW_TEXT), l = []; while (w.nextNode()) if (BT_ON.test(w.currentNode.data.trim())) l.push(w.currentNode); l.forEach((t) => { const p = t.parentElement; if (!p || p.closest('script,style,svg,option,.vh,.bt') || p.querySelector(':scope > .bt')) return; const b = document.createElement('span'); b.className = 'bt'; b.textContent = 'BETA'; b.title = BT_SAY; t.after(' ', b); }); };
-new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1) btTag(n); else if (n.nodeType === 3 && n.parentElement) btTag(n.parentElement); }).observe(document.body, { childList: true, subtree: true }); btTag(document.body);
