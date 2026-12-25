@@ -116,6 +116,8 @@ public sealed class AccountRenewal
     public int LicenseCount { get; set; }
     public bool Expired { get; set; }
     public bool NoticeServed { get; set; }
+    /// <summary>When notice was served, as a UTC time, or empty when not served or served before this was recorded. Read-only.</summary>
+    public string NoticeServedAt { get; set; } = string.Empty;
     public string Note { get; set; } = string.Empty;
     /// <summary>Issue #136: the accountable SAMSync user (their id), or empty.</summary>
     public string OwnerUserId { get; set; } = string.Empty;
@@ -171,6 +173,8 @@ public sealed class ConsultancyProject
     public string PurchaseOrderReference { get; set; } = string.Empty;
     public string StatementOfWorkName { get; set; } = string.Empty;
     public string BookedDate { get; set; } = string.Empty;
+    /// <summary>When it was completed, as a UTC time, or empty when not completed or completed before this was recorded. Read-only.</summary>
+    public string CompletedAt { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
 }
 
