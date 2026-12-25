@@ -31,6 +31,7 @@ import { useAccountCases, useHotHistory, useProductCatalog, useSaveShortcut } fr
 import { newRenewal } from './account/renewalEditing';
 import { AccountSummaryTab } from './account/AccountSummaryTab';
 import { AccountPlanCard } from '../components/AccountPlanCard';
+import { SavingsLedgerCard } from '../components/SavingsLedger';
 import { AccountPlaybooksCard } from '../components/AccountPlaybooksCard';
 import { AccountRenewalsTab } from './account/AccountRenewalsTab';
 import { AccountProductsTab } from './account/AccountProductsTab';
@@ -464,6 +465,7 @@ export const AccountDetailPage: React.FC = () => {
       {tab === 'plan' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <AccountPlanCard key={sourceAccount.id} accountId={sourceAccount.id} accountName={sourceAccount.name} />
+          <SavingsLedgerCard key={`savings-${sourceAccount.id}`} accountId={sourceAccount.id} />
           <AccountPlaybooksCard key={`playbooks-${sourceAccount.id}`} accountId={sourceAccount.id} />
         </div>
       )}

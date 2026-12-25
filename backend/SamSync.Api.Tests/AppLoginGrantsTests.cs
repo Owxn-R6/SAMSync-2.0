@@ -71,7 +71,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
             ("samsync.calendar_events", "SIUD"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"), ("samsync.services", "S"),
             ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"), ("samsync.activity_contacts", "SID"),
-            ("samsync.account_plans", "SIU"), ("samsync.account_plan_items", "SIU"), ("samsync.account_playbooks", "SIU"),
+            ("samsync.account_plans", "SIU"), ("samsync.account_plan_items", "SIU"), ("samsync.account_playbooks", "SIU"), ("samsync.account_savings", "SIU"),
             ("platform.outbox_events", "SI"), ("platform.app_events", "I"), ("platform.notifications", "SIU"), ("platform.generated_files", "SI"),
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
             ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"), ("platform.scheduled_job_state", "SIU"),
@@ -108,7 +108,7 @@ public sealed class AppLoginGrantsTests
         ["app_orbit_api"] =
         [
             ("orbit.configurations", "SIUD"), ("orbit.account_settings", "SIU"), ("orbit.intel_service", "SIUD"),
-            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"),
+            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"), ("samsync.account_savings_totals", "S"),
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
             ("shared.document_snapshots", "SI"), ("shared.platform_connections", "SIU"), ("shared.account_products", "SIU"),
@@ -177,6 +177,8 @@ public sealed class AppLoginGrantsTests
                 await db.OpenAsync();
                 foreach (var (login, obj) in new[] { ("app_samsync_api", "shared.document_templates"), ("app_admin_api", "shared.products") })
                     Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('{login}', '{obj}', 'INSERT')"))![0]!, $"live: {login} may write {obj}");
+                // Issue #550: ORBIT gets the savings totals, never the ledger rows
+                Assert.False((bool)(await RowAsync(db, "SELECT has_table_privilege('app_orbit_api', 'samsync.account_savings', 'SELECT')"))![0]!, "live: ORBIT may read the savings rows");
             }
             Assert.Empty(missing);
         });

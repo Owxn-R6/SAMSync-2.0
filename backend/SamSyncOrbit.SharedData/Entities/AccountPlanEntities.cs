@@ -48,3 +48,28 @@ public sealed class SamAccountPlaybook
     public Guid? StartedByRuleId { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }
 }
+
+/// <summary>Issue #550 (db/133): a saving found on an account, potential against realised. Values are finance data.</summary>
+public sealed class SamAccountSaving
+{
+    public static readonly string[] Kinds = ["HardSaving", "CostAvoidance"];
+    public static readonly string[] Statuses = ["Identified", "InProgress", "Realised", "Dropped"];
+
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Publisher { get; set; }
+    public string? Product { get; set; }
+    public string Kind { get; set; } = "HardSaving";
+    public string Status { get; set; } = "Identified";
+    public decimal? PotentialValue { get; set; }
+    public decimal? RealisedValue { get; set; }
+    public DateOnly? RealisedOn { get; set; }
+    public Guid? OwnerUserId { get; set; }
+    public string SourceNote { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
