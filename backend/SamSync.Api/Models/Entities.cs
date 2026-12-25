@@ -102,6 +102,8 @@ public sealed class AccountContact
     public string Influence { get; set; } = string.Empty;
     /// <summary>Read-only: "Main", "Backup" or "" (see ContactRoles). Worked out when contacts are read; never saved.</summary>
     public string ContactRole { get; set; } = string.Empty;
+    /// <summary>Read-only: the latest activity logged with this contact (yyyy-MM-dd), or "" (issue #180).</summary>
+    public string LastSpokeTo { get; set; } = string.Empty;
 }
 
 public sealed class AccountRenewal
@@ -650,6 +652,8 @@ public sealed class AccountActivity
     public string? FollowUpOwner { get; set; }
     public string? FollowUpOwnerUserId { get; set; }
     public bool FollowUpDone { get; set; }
+    /// <summary>The account's contacts it was with (issue #180). Others are dropped when it's saved.</summary>
+    public List<string> ContactIds { get; set; } = [];
     /// <summary>Read-only: who logged it.</summary>
     public string AuthorName { get; set; } = string.Empty;
     /// <summary>Read-only: whether the caller may edit or delete it.</summary>

@@ -29,6 +29,7 @@ export interface SamSyncDataContextValue extends DataState {
   /** Delete an account and its contacts, products and renewals. Admins only. */
   deleteAccount: (accountId: string) => Promise<void>;
   upsertContact: (contact: AccountContact) => Promise<AccountContact>;
+  removeContact: (contactId: string, reason: string) => Promise<void>;
   addAccountProduct: (product: AccountProduct) => Promise<AccountProduct>;
   upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
   addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;

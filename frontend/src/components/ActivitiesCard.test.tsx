@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const row = { id: 'x1', accountId: 'a1', type: 'QBR', date: '2026-05-01', attendees: 'Jo', summary: 'Quarterly review', outcome: '', followUpDone: false, authorName: 'Sam', canEdit: false };
 vi.mock('../api/client', () => ({
-  apiJson: vi.fn(async () => [row, { ...row, id: 'x2', type: 'Call', canEdit: true }]),
+  apiJson: vi.fn(async () => [row, { ...row, id: 'x2', type: 'Call', canEdit: true, contactIds: ['c1'] }]),
   // Issue #488: the admin-edited list, where Call is retired
   fetchWithFallback: vi.fn(async () => ({ data: { ActivityType: ['Lunch', 'Meeting'] }, fromApi: true })),
 }));
@@ -14,10 +14,14 @@ let role = 'Consultant';
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam', role }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('../context/SamSyncDataContext', () => ({
-  useSamSyncData: () => ({ users: [{ id: 'u-sam', fullName: 'Sam', isActive: true }, { id: 'u-jo', fullName: 'Jo', isActive: true }] }),
+  useSamSyncData: () => ({
+    users: [{ id: 'u-sam', fullName: 'Sam', isActive: true }, { id: 'u-jo', fullName: 'Jo', isActive: true }],
+    contacts: [{ id: 'c1', accountId: 'a1', fullName: 'Chris Champion' }, { id: 'c2', accountId: 'a2', fullName: 'Other Customer' }],
+  }),
 }));
 
 const { ActivitiesCard } = await import('./ActivitiesCard');
+const { apiJson } = await import('../api/client');
 const { chosenValue, optionValues } = await import('./chooseOption');
 
 describe('ActivitiesCard', () => {
@@ -69,6 +73,29 @@ describe('ActivitiesCard', () => {
     const owner = container.querySelector('#act-owner')!;
     expect(chosenValue(owner)).toBe('u-sam');
     expect([...owner.closest('.combobox')!.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Nobody', 'Jo', 'Sam']);
+    act(() => root.unmount());
+  });
+
+  // Issue #180: who it was with sets each contact's last spoke to; only this account's contacts are offered
+  it('saves the contacts it was with and shows them on the activity', async () => {
+    role = 'Consultant';
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<ActivitiesCard accountId="a1" canWrite />));
+    expect(container.textContent).toContain('Spoke to: Chris Champion');
+
+    await act(async () => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Log activity'))!.click());
+    const boxes = [...container.querySelectorAll('fieldset label')];
+    expect(boxes.map((l) => l.textContent)).toEqual(['Chris Champion']);
+    await act(async () => boxes[0].querySelector('input')!.click());
+    const summary = container.querySelector('#act-summary') as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(summary, 'Call');
+      summary.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const post = vi.mocked(apiJson).mock.calls.find(([path, , init]) => path === '/activities' && (init as { method?: string })?.method === 'POST');
+    expect((post![2] as { body: { contactIds: string[] } }).body.contactIds).toEqual(['c1']);
     act(() => root.unmount());
   });
 });

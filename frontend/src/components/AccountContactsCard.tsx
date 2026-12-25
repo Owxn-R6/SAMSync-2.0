@@ -99,6 +99,7 @@ export function AccountContactsCard({ table, canWrite, canBulkEdit = false, onAd
                     )}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{c.email}</div>
+                  {c.lastSpokeTo && <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>Last spoke to {c.lastSpokeTo}</div>}
                 </td>
                 <td>{c.accountPermission}</td>
                 <td>
