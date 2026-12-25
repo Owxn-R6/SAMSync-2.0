@@ -4,6 +4,7 @@ import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../../data/stakeholders';
 import { AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
+import { MailingOptOut } from './MailingOptOut';
 
 interface Props {
   contact: AccountContact;
@@ -134,6 +135,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                 </div>
               )}
             </div>
+            {saved && <MailingOptOut contactId={editingContact.id} canWrite={canWrite} />}
           </div>
           <div className="modal-footer">
             {canWrite && saved && onRemove && (

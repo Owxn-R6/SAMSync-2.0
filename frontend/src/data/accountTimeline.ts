@@ -50,17 +50,19 @@ export function buildAccountTimeline(accountId: string, src: TimelineSources, to
     add(`hot-off-${h.id}`, 'HOT', h.endedAt, 'Taken off HOT', h.resolution || 'No resolution given', { tab: 'hot' });
   }
   for (const r of mine(src.renewals)) {
-    // Notice served has no date of its own, so it is noted on the start and end entries.
+    // Notice served before its date was recorded has no entry of its own, so it is also noted on the start and end entries.
     const detail = `${r.dealLength}, ${r.billingSchedule}${r.noticeServed ? '. Notice served' : ''}`;
     // Start and end dates still to come have not happened yet.
     if (r.startDate <= today) add(`renewal-start-${r.id}`, 'Renewals', r.startDate, 'Renewal started', detail, { tab: 'renewals' });
     if (r.endDate <= today) add(`renewal-end-${r.id}`, 'Renewals', r.endDate, 'Renewal ended', detail, { tab: 'renewals' });
+    if (r.noticeServedAt) {
+      add(`renewal-notice-${r.id}`, 'Renewals', formatNoteTime(r.noticeServedAt), 'Renewal notice served', detail, { tab: 'renewals' });
+    }
   }
-  // Projects store no completion date, so only the booked date appears.
   for (const p of mine(src.projects)) {
-    add(`project-${p.id}`, 'Projects', p.bookedDate, `Project booked: ${p.projectName}`, `${p.workType}, ${p.status}`, {
-      to: `/consultancy/${p.id}`,
-    });
+    const link = { to: `/consultancy/${p.id}` };
+    add(`project-${p.id}`, 'Projects', p.bookedDate, `Project booked: ${p.projectName}`, `${p.workType}, ${p.status}`, link);
+    if (p.completedAt) add(`project-done-${p.id}`, 'Projects', formatNoteTime(p.completedAt), `Project completed: ${p.projectName}`, p.workType, link);
   }
   for (const d of mine(src.documents)) {
     if (d.status === 'Final') {

@@ -269,6 +269,8 @@ public sealed class SharedAccountRenewal
     public int LicenseCount { get; set; }
     public bool IsExpired { get; set; }
     public bool IsNoticeServed { get; set; }
+    /// <summary>Set by a db/111 trigger, never by the apps.</summary>
+    public DateTimeOffset? NoticeServedAt { get; set; }
     public string? Note { get; set; }
     public string RenewalKeysJson { get; set; } = "[]";
     /// <summary>Issue #136 (db/035): who is accountable, the next follow-up, and the outcome.</summary>
@@ -559,6 +561,8 @@ public sealed class SamConsultancyProject
     public string? PoRef { get; set; }
     public string? SowName { get; set; }
     public DateTimeOffset? BookedAt { get; set; }
+    /// <summary>Set by a db/111 trigger, never by the apps.</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
     public string? Description { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
@@ -985,6 +989,19 @@ public sealed class SharedPasswordLink
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? UsedAt { get; set; }
+}
+
+/// <summary>Issue #138: an address that unsubscribed from Sync mailing lists (lower case). It is left out of every later list.</summary>
+public sealed class SharedContactSuppression
+{
+    public string Email { get; set; } = string.Empty;
+    public Guid? ContactId { get; set; }
+    public string Source { get; set; } = "Unsubscribe link";
+    /// <summary>How the contact asked staff (db/115): Phone, Email, In person or Other. Set only when Source is Staff.</summary>
+    public string? Channel { get; set; }
+    public string? Note { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class PlatformConnectionSecret

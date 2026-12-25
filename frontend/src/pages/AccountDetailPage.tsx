@@ -30,6 +30,7 @@ import {
 import { useAccountCases, useHotHistory, useProductCatalog, useSaveShortcut } from './account/accountHooks';
 import { newRenewal } from './account/renewalEditing';
 import { AccountSummaryTab } from './account/AccountSummaryTab';
+import { AccountPlanCard } from '../components/AccountPlanCard';
 import { AccountRenewalsTab } from './account/AccountRenewalsTab';
 import { AccountProductsTab } from './account/AccountProductsTab';
 import { AccountConsultancyTab } from './account/AccountConsultancyTab';
@@ -76,9 +77,12 @@ export const AccountDetailPage: React.FC = () => {
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(sourceAccount);
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
-  // ?tab=renewals is how the data quality page links straight to a renewal
+  // ?tab=renewals is how the data quality page links straight to a renewal; ?tab=plan is how plan reminders link here
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<AccountTab>(searchParams.get('tab') === 'renewals' ? 'renewals' : 'summary');
+  const [tab, setTab] = useState<AccountTab>(() => {
+    const asked = searchParams.get('tab');
+    return asked === 'renewals' || asked === 'plan' ? asked : 'summary';
+  });
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
 
@@ -389,6 +393,12 @@ export const AccountDetailPage: React.FC = () => {
           Summary
         </button>
         <button
+          className={`tab-btn ${tab === 'plan' ? 'active' : ''}`}
+          onClick={() => setTab('plan')}
+        >
+          Plan
+        </button>
+        <button
           className={`tab-btn ${tab === 'renewals' ? 'active' : ''}`}
           onClick={() => setTab('renewals')}
         >
@@ -449,6 +459,8 @@ export const AccountDetailPage: React.FC = () => {
       {tab === 'timeline' && (
         <AccountTimeline key={sourceAccount.id} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
       )}
+
+      {tab === 'plan' && <AccountPlanCard key={sourceAccount.id} accountId={sourceAccount.id} accountName={sourceAccount.name} />}
 
       {tab === 'summary' && (
         <AccountSummaryTab

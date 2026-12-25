@@ -40,8 +40,8 @@ public sealed class JobLockTests
 
         using var check = provider.CreateScope();
         var db = check.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        // All but the weekly digest, which waits for its day and time
-        Assert.Equal(await db.AutomationRules.CountAsync(r => r.JobKey != WeeklyDigest.JobKey), await Runs());
+        // All but the ones on a cron (the weekly digest, the account plan reminders), which wait for their day and time
+        Assert.Equal(await db.AutomationRules.CountAsync(r => r.ScheduleCron == null), await Runs());
     }
 
     [Fact]
