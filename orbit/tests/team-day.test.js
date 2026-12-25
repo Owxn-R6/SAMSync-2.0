@@ -37,6 +37,20 @@ eq([['2027-03-31', 1], ['2028-03-31', 1], ['2027-08-31', 6], ['2027-01-31', 12],
   eq([sums([who('Old', ['2025-12-01', 50]), ...['B', 'C', 'D', 'E'].map((n) => who(n, ['2026-11-01', 60]))], 12)].map((x) => [x.from, x.same.length]), [['2026-11-01', 5]]);
 }
 
+/* ---------- what moved a customer's score (#546, trailWhy and trailMoves in trail.js) ---------- */
+{
+  const parts = [{ key: 'coverage', name: 'Inventory coverage', max: 40 }, { key: 'arriving', name: 'Data arriving', max: 10 }];
+  const l = [{ d: '2026-12-20', s: 80, p: { coverage: 30, arriving: 10 }, n: { coverage: '80% reporting', arriving: 'Newest scan 2 hours ago' } }, { d: '2026-12-21', s: 74, p: { coverage: 30, arriving: 5 }, n: { arriving: 'Newest scan 2 days ago' } },
+    { d: '2026-12-22', s: 60, p: { coverage: 22, arriving: null }, n: { coverage: '64% reporting', arriving: 'Not known yet' } }];
+  const why = (a, b) => run('trailWhy(l0, a0, b0, p0)', { l0: l, a0: a, b0: b, p0: parts });
+  eq(why(0, 1), 'Data arriving 10 → 5 of 10 points: Newest scan 2 days ago', 'the part that moved, from what to what, and why');
+  eq(why(1, 2), 'Inventory coverage 30 → 22 of 40 points: 64% reporting; Data arriving 5 → not measured of 10 points: Not known yet', 'biggest first, and a part that could not be measured says so');
+  eq(why(0, 2), 'Data arriving 10 → not measured of 10 points: Not known yet; Inventory coverage 30 → 22 of 40 points: 64% reporting', 'over several days, from the first to the last');
+  eq(run('trailWhy(l0, 0, 1)', { l0: [{ d: '2026-12-20', s: 80 }, l[1]] }), '', 'a day saved before points were kept says nothing');
+  const moves = run('trailMoves(l0, p0)', { l0: l, p0: parts, BAND_WORD: { g: 'Healthy', a: 'Needs attention', r: 'Critical' } });
+  eq(moves.map((m) => m.s), ['Now needs attention. Data arriving 10 → 5 of 10 points: Newest scan 2 days ago', 'Inventory coverage 30 → 22 of 40 points: 64% reporting; Data arriving 5 → not measured of 10 points: Not known yet'], 'What happened says what moved each change');
+}
+
 /* ---------- cases ---------- */
 {
   const rows = [{ o: '2026-06-22', e: '2026-06-23', ok: true }, { o: '2026-06-23', e: '2026-06-23', ok: true }, { o: '2026-07-22', e: '2026-07-26', ok: true }, { o: '2026-07-23', e: '', ok: false }, { o: today, e: '', ok: false }, { o: '2026-10-01', e: '2026-10-11', ok: true }, { o: '2026-11-01', e: '2026-11-02', ok: false, check: 'still' }], c = cases(rows, 6);
