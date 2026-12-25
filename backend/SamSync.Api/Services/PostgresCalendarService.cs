@@ -74,6 +74,7 @@ public sealed class PostgresCalendarService(
             Status = status,
             IsDateOverridden = false,
             Notes = request.Notes?.Trim() ?? string.Empty,
+            StartsAt = CalendarScheduleCalculator.StartFrom(request.StartTime, scheduledDate),
             CreatedAt = now,
             UpdatedAt = now,
             CreatedByUserId = actor?.Id,
@@ -94,7 +95,7 @@ public sealed class PostgresCalendarService(
         string actorEmail,
         CancellationToken ct = default)
     {
-        var entity = await db.CalendarEvents.FirstOrDefaultAsync(e => e.Id == id, ct);
+        var entity = await db.CalendarEvents.FirstOrDefaultAsync(e => e.Id == id && e.ArchivedAt == null, ct);
         if (entity is null) return null;
 
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == entity.AccountId, ct);
@@ -138,6 +139,7 @@ public sealed class PostgresCalendarService(
                 deltaDays = newDate.DayNumber - oldDate.DayNumber;
                 entity.ScheduledDate = newDate;
                 entity.IsDateOverridden = true;
+                entity.StartsAt = CalendarScheduleCalculator.StartFrom(UkTime.Clock(entity.StartsAt), newDate);
 
                 if (request.CascadeFuture && entity.RuleId is Guid ruleId)
                 {
@@ -146,12 +148,14 @@ public sealed class PostgresCalendarService(
                                     && e.AccountId == entity.AccountId
                                     && e.Id != entity.Id
                                     && e.ScheduledDate > oldDate
+                                    && e.ArchivedAt == null
                                     && (e.Status == "Planned" || e.Status == "Confirmed"))
                         .ToListAsync(ct);
 
                     foreach (var fe in futureEvents)
                     {
                         fe.ScheduledDate = fe.ScheduledDate.AddDays(deltaDays);
+                        fe.StartsAt = CalendarScheduleCalculator.StartFrom(UkTime.Clock(fe.StartsAt), fe.ScheduledDate);
                         fe.IsDateOverridden = true;
                         fe.UpdatedAt = now;
                         fe.UpdatedByUserId = actor?.Id;
@@ -186,6 +190,7 @@ public sealed class PostgresCalendarService(
             }
         }
 
+        if (request.StartTime is not null) entity.StartsAt = CalendarScheduleCalculator.StartFrom(request.StartTime, entity.ScheduledDate);
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 
@@ -211,11 +216,13 @@ public sealed class PostgresCalendarService(
 
     public async Task<bool> DeleteEventAsync(Guid id, string actorEmail, CancellationToken ct = default)
     {
-        var entity = await db.CalendarEvents.FirstOrDefaultAsync(e => e.Id == id, ct);
+        var entity = await db.CalendarEvents.FirstOrDefaultAsync(e => e.Id == id && e.ArchivedAt == null, ct);
         if (entity is null) return false;
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
-        db.CalendarEvents.Remove(entity);
+        // A rule plans its meetings again every hour, so one it made is put away instead of removed, or it would come straight back
+        if (entity.RuleId is null) db.CalendarEvents.Remove(entity);
+        else (entity.ArchivedAt, entity.UpdatedAt, entity.UpdatedByUserId) = (DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, actor?.Id);
         CalendarAudit.Add(db, actor, "CalendarEventDeleted", "calendar_events", entity.Id, new { entity.AccountId, entity.Title }, DateTimeOffset.UtcNow);
 
         await db.SaveChangesAsync(ct);
@@ -417,6 +424,10 @@ public sealed class PostgresCalendarService(
         CascadeSupported = e.RuleId.HasValue,
         LinkUrl = $"/accounts/{e.AccountId}",
         Notes = e.Notes,
-        OwnerName = ownerName
+        OwnerName = ownerName,
+        StartTime = UkTime.Clock(e.StartsAt),
+        DurationMinutes = e.DurationMinutes,
+        Attendees = e.Attendees,
+        JoinUrl = e.JoinUrl
     };
 }

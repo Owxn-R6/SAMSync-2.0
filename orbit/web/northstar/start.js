@@ -2,9 +2,11 @@
 /* ============================================================ after render: animations + listeners */
 // Runs after every draw(): starts the moving parts, such as numbers counting up, the rings and the charts
 function after(quiet) {
-  paintFollow(); setLight(); runway(); countUp(quiet); trailLoad(); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
+  paintFollow(); setLight(); countUp(quiet); trailLoad(); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
   document.querySelectorAll('.cl-ring .fg').forEach((c) => (quiet ? (c.style.strokeDashoffset = c.dataset.off) : requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60))));
   document.getElementById('cq')?.focus({ preventScroll: true });
+  // Home: the clock starts, and the search bar is ready to type in
+  homeTick(); if (document.getElementById('askin') && (!quiet || document.activeElement === document.body)) { focusAsk(); if (S.askt && S.askt !== S.ask) askDraw(askGuess(S.askt)); }
 }
 // Moving between pages is go(), in shared/motion.js
 // Cases are raised one per problem, only from SAM Technical's customer panel or page (opened from its team page, Team actions, Customers or the search), and only by SAM Technical people
@@ -21,8 +23,7 @@ document.addEventListener('click', (e) => {
   const th = t.closest('[data-theme-set]'); if (th) { const set = () => { themePref = th.dataset.themeSet; localStorage.setItem('orbit-ns-theme', themePref); applyTheme(); document.querySelectorAll('[data-theme-set]').forEach((b) => b.classList.toggle('on', b === th)); }; document.startViewTransition && !calm() ? shift(() => { set(); return 'theme'; }) : set(); return; }
   const wb = t.closest('[data-win]'); if (wb) { win(wb.dataset.win); return; }
   const ask = t.closest('[data-ask]'); if (ask) { openAsk(ask.dataset.ask); return; }
-  let act = t.closest('[data-act]');
-  if (act && act.dataset.act === 'closeask' && t.closest('[data-stop]')) act = null; // clicks inside the Ask box fall through to rows
+  const act = t.closest('[data-act]');
   // data-c on a button is the customer it's about, and data-k is the problem
   if (act) {
     const a = act.dataset.act;
@@ -59,19 +60,18 @@ document.addEventListener('click', (e) => {
   // A team in the menu, or one of the choices under it (data-tt). Its filters and search start again
   const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.', 'hint'); return; } if (tg) { go(() => { S.home = S.view === 'brief' && !S.cust && !!tg.closest('.canvas'); S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
   // Moving to another page clears the searches and filters, so a page never opens already filtered
-  const v = t.closest('[data-view]'); if (v) { go(() => { S.view = v.dataset.view; S.home = false; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.call = false; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
-  const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.ask = null; S.cust = o.dataset.c; });
+  const v = t.closest('[data-view]'); if (v) { go(() => { S.view = v.dataset.view; S.home = false; S.ask = null; S.askt = ''; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.call = false; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
+  const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.cust = o.dataset.c; });
 });
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F11') { e.preventDefault(); win('fs'); return; }
   if (e.key === 'Escape' && document.getElementById('raisewrap')) { closeRaise(); return; }
-  if (e.key === 'Escape' && document.getElementById('peek') && !document.getElementById('askwrap')) { closePeek(); return; }
-  if (e.key === 'Escape' && isFS() && !document.getElementById('askwrap')) { win('fs-off'); return; }
+  if (e.key === 'Escape' && document.getElementById('peek')) { closePeek(); return; }
+  if (e.key === 'Escape' && isFS()) { win('fs-off'); return; }
   if (!S.in) return;
-  if (e.key === 'Escape' && document.getElementById('askwrap')) { closeAsk(); return; }
   // Nothing open on top: one step back, unless they're typing or something else is using the key
-  const a = document.activeElement, on = '#pmodal, #packview, #present, details.plat-switch[open]';
+  const a = document.activeElement, on = '#pmodal, #packview, #present, .side details[open]';
   if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(on) && !(a && a.matches('input:not([type="checkbox"]), textarea, select') && a.value)) stepBack();
 });
 // The customers' health data

@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login); Journeys(owner, asOrbit);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -283,7 +283,7 @@ ALTER TABLE shared.accounts ADD COLUMN account_manager text, ADD COLUMN created_
 CREATE TABLE samsync.lookup_catalog (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), category text NOT NULL, code text NOT NULL, display_name text NOT NULL, is_active boolean NOT NULL DEFAULT true, UNIQUE (category, code));
 CREATE TABLE samsync.account_profiles (account_id uuid PRIMARY KEY REFERENCES shared.accounts(id) ON DELETE CASCADE, is_managed_service boolean NOT NULL DEFAULT false, intel_analyst_user_id uuid REFERENCES shared.users(id), intel_analyst_lookup_id uuid REFERENCES samsync.lookup_catalog(id),
  created_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
-CREATE TABLE samsync.consultancy_projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), consultant_user_id uuid REFERENCES shared.users(id), project_name text NOT NULL, status_code text NOT NULL DEFAULT 'New', work_type_code text,
+CREATE TABLE samsync.consultancy_projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), consultant_user_id uuid REFERENCES shared.users(id), project_name text NOT NULL, status_code text NOT NULL DEFAULT 'New', work_type_code text, booked_at timestamptz,
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
 INSERT INTO shared.accounts (name) VALUES ('Twin Ltd'), ('Twin Ltd');
 INSERT INTO samsync.lookup_catalog (category, code, display_name) VALUES ('IntelligenceAnalyst', 'ian', 'Ian Analyst'), ('IntelligenceAnalyst', 'kim', 'Kim Test');
@@ -341,6 +341,88 @@ UPDATE orbit.configurations SET value_json = jsonb_set(value_json, '{work}', '{"
             Do(owner, drop); Check("running it again changes nothing", (string)One(owner, Kept) == after);
             bool stale = false; try { work.Write("{}"); } catch (SavedElsewhere) { stale = true; }
             Check("an ORBIT still holding the old copy can't save it back", stale);
+        }
+    }
+
+    // Customer Journey (db/118): what ORBIT saves is what Sync shows, and what the pages read back. Runs last, when ORBIT's login is a member of role_orbit_api.
+    // Only the parts used. KEEP IN STEP with db/002, 010, 039 and 098. account_activities and its review packs are Papers' (db/117)
+    static void Journeys(NpgsqlDataSource owner, string asOrbit)
+    {
+        Section("Customer Journey's work in the tables shared with Sync");
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "db", "118_customer_journey.sql"))) folder = folder.Parent;
+        string script = File.ReadAllText(Path.Combine(folder.FullName, "db", "118_customer_journey.sql"));
+        Do(owner, @"CREATE TABLE shared.account_renewals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), start_date date NOT NULL, end_date date NOT NULL, is_expired boolean NOT NULL DEFAULT false, is_notice_served boolean NOT NULL DEFAULT false,
+ updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
+CREATE TABLE shared.timeline_notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entity_type text NOT NULL, entity_id uuid NOT NULL, author_user_id uuid REFERENCES shared.users(id), body text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
+CREATE TABLE samsync.calendar_schedule_rules (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_type text NOT NULL);
+CREATE TABLE samsync.calendar_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), rule_id uuid REFERENCES samsync.calendar_schedule_rules(id), account_id uuid NOT NULL REFERENCES shared.accounts(id), title text NOT NULL, event_type text NOT NULL, scheduled_date date NOT NULL,
+ status text NOT NULL DEFAULT 'Planned' CHECK (status IN ('Planned', 'Confirmed', 'Completed', 'Cancelled')), is_date_overridden boolean NOT NULL DEFAULT false, notes text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+ created_by_user_id uuid REFERENCES shared.users(id), updated_by_user_id uuid REFERENCES shared.users(id));
+ALTER TABLE samsync.account_activities ADD COLUMN follow_up_date date, ADD COLUMN follow_up_owner text, ADD COLUMN follow_up_owner_user_id uuid REFERENCES shared.users(id), ADD COLUMN follow_up_done boolean NOT NULL DEFAULT false;
+GRANT SELECT ON shared.contacts TO role_orbit_api;
+INSERT INTO shared.contacts (account_id, full_name) VALUES ('22222222-2222-2222-2222-222222222222', 'Sam Buyer'), ('22222222-2222-2222-2222-222222222222', 'Not There'), ('11111111-1111-1111-1111-111111111111', 'Sam Buyer');
+CREATE TABLE samsync.consultancy_tasks (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), project_id uuid REFERENCES samsync.consultancy_projects(id), assigned_user_id uuid REFERENCES shared.users(id), task_name text NOT NULL, status_code text NOT NULL DEFAULT 'New', booked_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
+ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS raised_via text NOT NULL DEFAULT 'Unknown', ADD COLUMN IF NOT EXISTS case_source text NOT NULL DEFAULT 'ServiceNow', ADD COLUMN IF NOT EXISTS is_vendor_case boolean NOT NULL DEFAULT false;
+INSERT INTO samsync.consultancy_projects (id, account_id, project_name, status_code, updated_at) VALUES ('77777777-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222', 'Setting up', 'InProgress', now()), ('88888888-8888-8888-8888-888888888888', '22222222-2222-2222-2222-222222222222', 'Long ago', 'Completed', '2026-05-05T12:00:00Z');");
+        foreach (string before in new[] { "109_activity_contacts.sql", "111_timeline_dates.sql" }) Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", before)));
+        const string fab = "22222222-2222-2222-2222-222222222222";
+        string kim = "samsync:" + One(owner, "SELECT id FROM shared.users WHERE full_name = 'Kim Test'");
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            var work = new JourneyWork(orbit);
+            Func<string, object[], string> save = (what, q) => { try { work.Do(what, Journey.Check(what, With(q), "cjt", true), kim); return ""; } catch (JourneyRefused e) { return e.Code; } };
+            Func<string, List<string>> read = sql => { var l = new List<string>(); using (var c = orbit.CreateCommand(sql)) using (var r = c.ExecuteReader()) while (r.Read()) l.Add(string.Join("|", Enumerable.Range(0, r.FieldCount).Select(i => r.IsDBNull(i) ? "" : r.GetValue(i) is DateOnly d ? d.ToString("yyyy-MM-dd") : r.GetValue(i).ToString()))); return l; };
+            Func<string, string, bool> cannot = (sql, code) => { try { Do(orbit, sql); return false; } catch (PostgresException e) { return e.SqlState == code; } };
+            var book = new object[] { "account", fab, "kind", "QBR", "title", "Journey review", "day", (DateTime.UtcNow.Month < 7 ? DateTime.UtcNow.Year : DateTime.UtcNow.Year + 1) + "-07-14", "time", "10:00", "mins", 60, "people", "sarah@fabrikam.example" };
+            Check("before the script has run, nothing is saved and the page is told why, and projects still show", save("book", book) == "notyet" && read(SamSyncCustomers.Projects).Any(p => p.Contains("Setting up")));
+            Do(owner, script); Do(owner, script);
+            Check("running it twice is safe, and a project finished before anybody recorded the day isn't given a made-up one", read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.EndsWith("|")));
+
+            Do(owner, @"UPDATE samsync.consultancy_projects SET due_on = '2027-01-20', waiting_on = 'Their firewall change' WHERE project_name = 'Setting up';
+INSERT INTO samsync.consultancy_tasks (project_id, task_name, status_code, booked_at) VALUES ('77777777-7777-7777-7777-777777777777', 'Connector', 'InProgress', '2026-12-10T09:00:00Z'), ('77777777-7777-7777-7777-777777777777', 'Kick-off', 'Completed', '2026-12-01T09:00:00Z'), ('88888888-8888-8888-8888-888888888888', 'Old step', 'Completed', NULL);
+INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VALUES ('Project', '77777777-7777-7777-7777-777777777777', 'First note', now() - interval '2 days'), ('Project', '77777777-7777-7777-7777-777777777777', 'Latest note', now()), ('Account', '" + fab + "', 'About the customer', now())");
+            Check("ORBIT reads what the consultant is doing: when it finishes, what it's waiting on, the steps in order and the last note", read(SamSyncCustomers.Projects).Any(p => p.Contains("|2027-01-20|Their firewall change|"))
+                && string.Join(",", read(SamSyncCustomers.Steps).Select(x => x.Split('|')[1])) == "Kick-off,Connector" && read(SamSyncCustomers.Notes).Single().Contains("Latest note"));
+            Check("but no other notes, which stay Sync's", cannot("SELECT body FROM shared.timeline_notes", "42501") && read("SELECT body FROM samsync.project_notes").Count == 2);
+            Do(owner, "UPDATE samsync.consultancy_projects SET status_code = 'Completed' WHERE project_name = 'Setting up'");
+            Check("finishing one dates it today, whichever app did it", (bool)One(owner, "SELECT completed_at > now() - interval '1 hour' FROM samsync.consultancy_projects WHERE project_name = 'Setting up'"));
+
+            Check("a call booked in ORBIT is a confirmed one in Sync, at that UK time, run by whoever booked it", save("book", book) == ""
+                && (string)One(owner, "SELECT status || to_char(starts_at AT TIME ZONE 'UTC', ' HH24:MI ') || duration_minutes || ' ' || u.full_name FROM samsync.calendar_events e JOIN shared.users u ON u.id = e.organiser_user_id") == "Confirmed 09:00 60 Kim Test");
+            Do(owner, "INSERT INTO samsync.calendar_events (account_id, title, event_type, scheduled_date) VALUES ('" + fab + "', 'Planned by a rule', 'QBR', (now() AT TIME ZONE 'Europe/London')::date + 30)");
+            var plan = read(SamSyncCustomers.Meetings).Select(m => m.Split('|')).First(m => m[2] == "Planned by a rule"); string soon = DateTime.UtcNow.AddDays(35).ToString("yyyy-MM-dd");
+            var move = new object[] { "account", fab, "id", plan[1], "at", plan[12], "kind", "QBR", "title", "Journey review", "day", soon, "time", "14:30", "mins", 60 };
+            Check("booking one the rules planned makes it the same meeting, not a second", save("book", move) == "" && (long)One(owner, "SELECT count(*) FROM samsync.calendar_events") == 2 && (string)One(owner, "SELECT status || is_date_overridden || scheduled_date FROM samsync.calendar_events WHERE id = '" + plan[1] + "'") == "Confirmedtrue" + soon);
+            Check("and a page still holding the old one is told somebody got there first", save("book", move) == "again" && save("cancel", new object[] { "account", fab, "id", plan[1], "at", plan[12] }) == "again");
+            Check("another customer's meeting can't be changed by naming it", save("cancel", new object[] { "account", "11111111-1111-1111-1111-111111111111", "id", plan[1], "at", read(SamSyncCustomers.Meetings).Select(m => m.Split('|')).First(m => m[1] == plan[1])[12] }) == "again");
+            Check("writing it up finishes the meeting, and the next step belongs to a person Sync knows", save("wrote", new object[] { "account", fab, "id", plan[1], "kind", "QBR", "day", DateTime.UtcNow.ToString("yyyy-MM-dd"), "people", "sam buyer; Somebody New", "summary", "Spoke about the move", "next", soon, "nextWho", "Kim Test" }) == ""
+                && (string)One(owner, "SELECT e.status || u.full_name FROM samsync.calendar_events e, samsync.account_activities a JOIN shared.users u ON u.id = a.follow_up_owner_user_id WHERE e.id = '" + plan[1] + "'") == "CompletedKim Test");
+            Check("the contact who was on it is linked, so Sync's last spoke to is right, and nobody else is", (string)One(owner, "SELECT string_agg(c.full_name || (c.account_id = '" + fab + "') || a.source_app, ',') FROM samsync.activity_contacts l JOIN shared.contacts c ON c.id = l.contact_id JOIN samsync.account_activities a ON a.id = l.activity_id") == "Sam Buyertrueorbit");
+            Check("a review pack ORBIT made isn't a time we spoke to them", (long)One(owner, "SELECT count(*) FROM samsync.account_activities WHERE source_ref IS NOT NULL AND archived_at IS NULL") > 0 && read(SamSyncCustomers.Spoken).Count == 1);
+            var spoke = read(SamSyncCustomers.Spoken).Single().Split('|'); Check("it reads back, and the next step can be ticked off", spoke[8] == "Kim Test" && spoke[9] == "False" && save("follow", new object[] { "account", fab, "id", spoke[1] }) == "" && read(SamSyncCustomers.Spoken).Single().Split('|')[9] == "True");
+            var here = read(SamSyncCustomers.Meetings).Select(m => m.Split('|')).First(m => m[4] == "Confirmed");
+            Check("a cancelled one goes from the pages", save("cancel", new object[] { "account", fab, "id", here[1], "at", here[12] }) == "" && !read(SamSyncCustomers.Meetings).Any(m => m.Contains(here[1])));
+
+            var promises = new[] { With("what", "A review every three months", "team", "cjt", "every", 3, "counts", "QBR"), With("what", "A kick-off", "team", "cjt", "every", 0, "counts", "") };
+            Check("an admin types in a service with what it promises", save("services", new object[] { "name", "Everyday service", "plat", "", "silent", "Stops", "amount", 12, "unit", "working days", "reviews", 3, "calls", 30, "promises", promises }) == "" && read(SamSyncCustomers.Services).Count == 1 && read(SamSyncCustomers.Promises).Count == 2);
+            string svc = read(SamSyncCustomers.Services)[0].Split('|')[0], promise = read(SamSyncCustomers.Promises)[0].Split('|')[1];
+            Check("two can't have the same name", save("services", new object[] { "name", "everyday SERVICE", "silent", "Ask", "unit", "days", "reviews", 0, "calls", 0 }) == "bad" && read(SamSyncCustomers.Services).Count == 1);
+            Check("taking a line out puts it away, and the one kept keeps its place", save("services", new object[] { "id", svc, "name", "Everyday service", "silent", "Stops", "amount", 12, "unit", "working days", "reviews", 3, "calls", 30, "promises", new[] { With("id", promise, "what", "A review every three months", "team", "cjt", "every", 3, "counts", "QBR") } }) == ""
+                && read(SamSyncCustomers.Promises).Single().Split('|')[1] == promise && (long)One(owner, "SELECT count(*) FROM samsync.service_promises") == 2);
+            Do(owner, "INSERT INTO shared.account_renewals (account_id, start_date, end_date) VALUES ('" + fab + "', '2026-04-01', '2099-03-31')");
+            var deal = read(SamSyncCustomers.Deals).Single().Split('|'); var told = new object[] { "account", fab, "id", deal[1], "at", deal[9], "service", svc, "told", "2026-12-01", "answer", "Staying" };
+            Check("which service they're on, when they were told and what they said are on the renewal Sync shows, and by whom", save("renewal", told) == "" && read(SamSyncCustomers.Deals).Single().Contains("|" + svc + "|2026-12-01|Kim Test|Staying|") && save("renewal", told) == "again");
+            Check("ORBIT can't change anything else about a renewal, or delete a call", cannot("UPDATE shared.account_renewals SET end_date = '2030-01-01'", "42501") && cannot("DELETE FROM samsync.calendar_events", "42501") && cannot("DELETE FROM samsync.account_activities", "42501"));
+            var keep = new object[] { "account", fab, "promise", promise, "day", "2026-12-20" }; Check("a promise is ticked once a day however often it's pressed, and can be unticked", save("kept", keep) == "" && save("kept", keep) == "" && read(SamSyncCustomers.KeptOnes).Single().EndsWith("|2026-12-20")
+                && save("kept", keep.Concat(new object[] { "done", false }).ToArray()) == "" && read(SamSyncCustomers.KeptOnes).Count == 0);
+
+            Do(owner, @"INSERT INTO shared.cases (account_id, is_active, opened_at, resolved_at, raised_via) VALUES ('" + fab + "', false, '2026-11-20T10:00:00Z', '2026-12-04T10:00:00Z', 'ServiceNowCustomer'), ('" + fab + "', false, '2026-12-05T10:00:00Z', '2026-12-07T10:00:00Z', 'ORBIT'), ('" + fab + "', true, '2026-12-10T10:00:00Z', NULL, 'ServiceNowTeam'), ('" + fab + "', false, '2026-11-02T10:00:00Z', '2026-11-03T10:00:00Z', 'ServiceNowCustomer')");
+            var report = work.Report(fab, "2026-12-01", "2026-12-24"); var now = Json.Dict(report, "tickets"); var was = Json.Dict(report, "before");
+            Check("a report's numbers add up: open at the start, plus opened, less closed, is open at the end", Json.Int(now, "openStart") == 1 && Json.Int(now, "opened") == 2 && Json.Int(now, "closed") == 2 && Json.Int(now, "openEnd") == 1 && Json.Int(now, "byOrbit") == 1 && Json.Int(now, "byTeam") == 1);
+            Check("the average and the middle time to fix, how long the open one has been open, and the same number of days before to compare", (double)now["mean"] == 8 && (double)now["median"] == 8 && (double)now["age"] == 14 && Json.Int(was, "opened") == 1 && Json.Int(was, "openStart") == 0);
+            Check("how busy their tickets are, in days that count back from now", read(SamSyncCustomers.Tickets).All(x => x.Split('|').Length == 3));
+            Check("every change is in the log with who did it, and never what was said", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action LIKE 'Journey%' AND actor_user_id IS NOT NULL") >= 7 && (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE diff_json::text LIKE '%about the move%'") == 0);
         }
     }
 

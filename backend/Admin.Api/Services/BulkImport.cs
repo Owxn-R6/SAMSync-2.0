@@ -140,6 +140,8 @@ public static class BulkImport
             F("poRef", "PO reference", nameof(SamConsultancyProject.PoRef), "po", "po ref", "purchase order", "po number"),
             F("sowName", "SOW name", nameof(SamConsultancyProject.SowName), "sow", "statement of work"),
             F("bookedDate", "Booked date", nameof(SamConsultancyProject.BookedAt), "booked"),
+            F("dueDate", "Finishes", nameof(SamConsultancyProject.DueOn), "due", "due date", "finish date"),
+            F("waitingOn", "Waiting on", nameof(SamConsultancyProject.WaitingOn), "blocked by"),
             F("description", "Description", nameof(SamConsultancyProject.Description)),
         ], ["projectName"]),
         new("tasks", "Consultancy tasks", typeof(SamConsultancyTask), "samsync", "consultancy_tasks",

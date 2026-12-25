@@ -10,7 +10,7 @@ const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', c2: '#2b7bff', not
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Monitors device health, apps and DEX score', feeds: ['aternity', 'snow'], does: ['Take customer issues', 'to Nuavis and follow up'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['health', 'eng'], eng: ['Aternity'],
+  menu: ['todo', 'health', 'eng'], eng: ['Aternity'],
   // What Customer health means to this team. Each setting is explained in every-team/customer-health.js. Devices in poor health are worked out the same way as the number at the top of the main page
   health: { line: 'Device experience (DEX) score out of 100, lowest first', words: ['Poor experience', 'Need attention', 'Good experience'], score: dx, band: (c) => lvl(dx(c)),
     tags: (c) => areaRows('dex', 2).filter((r) => r[0] === c.n).map((r) => r[1]), side: (c) => `<b>${poorDev(c).toLocaleString('en-GB')}</b> devices in poor health` },
@@ -24,8 +24,6 @@ const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', c2: '#2b7bff', not
   cols: [['DEX score', (c) => bar(dx(c))], ['Devices', (c) => (c.dev ? c.dev.toLocaleString('en-GB') : '')], ['Technical health', (c) => bar(c.t, healthLvl)]], sort: lowFirst(dx),
   // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
   sees: (c) => (!c.plats.includes('Aternity') ? ['', 'Not on Aternity'] : CUST.includes(c) ? [dx(c), 'Device experience score', true] : ['', "Aternity isn't connected yet"]),
-  // Its line on the Briefing: [number, words, sample data?]. A null number means Aternity isn't connected (next to SAMSync), like the note above
-  door: () => { if (BESIDE_SAMSYNC) return [null]; const n = CUST.filter((c) => dx(c) < 55).length; return [n, `${n === 1 ? 'customer' : 'customers'} with a low DEX score`, true]; },
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {

@@ -22,6 +22,7 @@ import {
   CalendarEventItem,
   CalendarEventStatus,
   CalendarEventType,
+  RULE_EVENT_TYPES,
   CalendarRuleEventType,
   CreateCalendarEventPayload,
   RescheduleCalendarEventResult,
@@ -50,6 +51,11 @@ const ALL_EVENT_TYPES: { key: CalendarEventType; label: string; colorClass: stri
   { key: 'ConsultancyTask', label: 'Tasks', colorClass: 'cal-tone-indigo' },
   { key: 'Healthcheck', label: 'Healthcheck', colorClass: 'cal-tone-green' },
   { key: 'QBR', label: 'QBR', colorClass: 'cal-tone-blue' },
+  { key: 'Call', label: 'Call', colorClass: 'cal-tone-blue' },
+  { key: 'Check-in', label: 'Check-in', colorClass: 'cal-tone-blue' },
+  { key: 'Kick-off', label: 'Kick-off', colorClass: 'cal-tone-accent' },
+  { key: 'Sign-off', label: 'Sign-off', colorClass: 'cal-tone-accent' },
+  { key: 'Session', label: 'Session', colorClass: 'cal-tone-green' },
   { key: 'Reminder', label: 'Reminder', colorClass: 'cal-tone-pink' },
   { key: 'Custom', label: 'Custom', colorClass: 'cal-tone-gray' },
 ];
@@ -202,6 +208,7 @@ export const CalendarPage: React.FC = () => {
   const [editTitle, setEditTitle] = useState('');
   const [editStatus, setEditStatus] = useState<CalendarEventStatus>('Planned');
   const [editNotes, setEditNotes] = useState('');
+  const [editTime, setEditTime] = useState('');
   const [cascadeFuture, setCascadeFuture] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -212,6 +219,7 @@ export const CalendarPage: React.FC = () => {
   const [newEventType, setNewEventType] = useState<CalendarRuleEventType>('Healthcheck');
   const [newDate, setNewDate] = useState(() => localDate(new Date()));
   const [newNotes, setNewNotes] = useState('');
+  const [newTime, setNewTime] = useState('');
   const [creating, setCreating] = useState(false);
 
   const range = useMemo(() => getRangeWindow(anchorDate, scale), [anchorDate, scale]);
@@ -374,6 +382,7 @@ export const CalendarPage: React.FC = () => {
       st === 'Planned' || st === 'Confirmed' || st === 'Completed' || st === 'Cancelled' ? st : 'Planned'
     );
     setEditNotes(selectedEvent.notes ?? '');
+    setEditTime(selectedEvent.startTime ?? '');
     setCascadeFuture(selectedEvent.cascadeSupported);
   });
 
@@ -498,6 +507,7 @@ export const CalendarPage: React.FC = () => {
         scheduledDate: editDate,
         status: editStatus,
         notes: editNotes,
+        startTime: editTime,
         cascadeFuture,
       };
 
@@ -512,6 +522,7 @@ export const CalendarPage: React.FC = () => {
                 scheduledDate: payload.scheduledDate || item.scheduledDate,
                 status: payload.status || item.status,
                 notes: payload.notes ?? item.notes,
+                startTime: payload.startTime || null,
                 isDateOverridden: item.scheduledDate !== payload.scheduledDate || item.isDateOverridden,
               }
             : item
@@ -582,6 +593,7 @@ export const CalendarPage: React.FC = () => {
         scheduledDate: newDate,
         status: 'Planned',
         notes: newNotes.trim(),
+        startTime: newTime || undefined,
       };
 
       if (usingLocalFallback) {
@@ -603,6 +615,7 @@ export const CalendarPage: React.FC = () => {
           cascadeSupported: false,
           linkUrl: `/accounts/${newAccountId}`,
           notes: payload.notes ?? '',
+          startTime: payload.startTime,
           ownerName: acc?.accountManager,
         });
         localStorage.setItem(LOCAL_FALLBACK_EVENTS_KEY, JSON.stringify(stored));
@@ -617,6 +630,7 @@ export const CalendarPage: React.FC = () => {
       setShowCreate(false);
       setNewTitle('');
       setNewNotes('');
+      setNewTime('');
       await loadEvents();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to create event.', 'error');
@@ -972,12 +986,22 @@ export const CalendarPage: React.FC = () => {
                 </div>
                 <div>
                   <span className="detail-label">Scheduled Date</span>
-                  <div className="detail-value mono-id">{selectedEvent.scheduledDate}</div>
+                  <div className="detail-value mono-id">
+                    {selectedEvent.scheduledDate}
+                    {selectedEvent.startTime && ` at ${selectedEvent.startTime}`}
+                    {selectedEvent.startTime && selectedEvent.durationMinutes ? ` (${selectedEvent.durationMinutes} min)` : ''}
+                  </div>
                 </div>
                 <div>
                   <span className="detail-label">Owner</span>
                   <div className="detail-value">{selectedEvent.ownerName || '—'}</div>
                 </div>
+                {selectedEvent.attendees && (
+                  <div className="full">
+                    <span className="detail-label">Who's invited</span>
+                    <div className="detail-value">{selectedEvent.attendees}</div>
+                  </div>
+                )}
                 {selectedEvent.ruleName && (
                   <div className="full">
                     <span className="detail-label">Preplanning Rule</span>
@@ -993,11 +1017,17 @@ export const CalendarPage: React.FC = () => {
               </div>
 
               {selectedEvent.linkUrl && (
-                <div style={{ marginBottom: 18 }}>
+                <div style={{ marginBottom: 18, display: 'flex', gap: 8 }}>
                   <Link to={selectedEvent.linkUrl} className="btn btn-ghost btn-sm">
                     <ExternalLink size={14} />
                     Open Linked Record
                   </Link>
+                  {selectedEvent.joinUrl?.startsWith('https://') && (
+                    <a href={selectedEvent.joinUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                      <ExternalLink size={14} />
+                      Join Meeting
+                    </a>
+                  )}
                 </div>
               )}
 
@@ -1024,6 +1054,16 @@ export const CalendarPage: React.FC = () => {
                         value={editDate}
                         onChange={(e) => setEditDate(e.target.value)}
                         required
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor="cal-edit-time">Start Time (UK)</label>
+                      <input
+                        id="cal-edit-time"
+                        type="time"
+                        className="input"
+                        value={editTime}
+                        onChange={(e) => setEditTime(e.target.value)}
                       />
                     </div>
                     <div className="form-group">
@@ -1160,11 +1200,11 @@ export const CalendarPage: React.FC = () => {
                       value={newEventType}
                       onChange={(e) => setNewEventType(e.target.value as CalendarRuleEventType)}
                     >
-                      <option value="Healthcheck">Healthcheck</option>
-                      <option value="QBR">QBR</option>
-                      <option value="Reminder">Reminder</option>
-                      <option value="Consultancy">Consultancy</option>
-                      <option value="Custom">Custom</option>
+                      {RULE_EVENT_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
                     </Combobox>
                   </div>
                   <div className="form-group">
@@ -1176,6 +1216,16 @@ export const CalendarPage: React.FC = () => {
                       value={newDate}
                       onChange={(e) => setNewDate(e.target.value)}
                       required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="new-ev-time">Start Time (UK)</label>
+                    <input
+                      id="new-ev-time"
+                      type="time"
+                      className="input"
+                      value={newTime}
+                      onChange={(e) => setNewTime(e.target.value)}
                     />
                   </div>
                   <div className="form-group full">

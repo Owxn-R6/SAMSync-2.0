@@ -20,6 +20,7 @@ import {
   CalendarAnchorSource,
   CalendarCadenceType,
   CalendarRuleAccountSetting,
+  RULE_EVENT_TYPES,
   CalendarRuleEventType,
   CalendarRuleWithAccounts,
   CalendarSyncResult,
@@ -606,11 +607,11 @@ export const CalendarAdminPage: React.FC = () => {
                       value={formEventType}
                       onChange={(e) => setFormEventType(e.target.value as CalendarRuleEventType)}
                     >
-                      <option value="Healthcheck">Healthcheck</option>
-                      <option value="QBR">QBR</option>
-                      <option value="Reminder">Reminder</option>
-                      <option value="Consultancy">Consultancy</option>
-                      <option value="Custom">Custom</option>
+                      {RULE_EVENT_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
                     </Combobox>
                   </div>
                   <div className="form-group">

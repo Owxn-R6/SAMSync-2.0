@@ -56,9 +56,9 @@ function joinSamSync() {
     if ((s.projects || []).some((x) => x.open && x.who)) delete ALIGN[c.n]; });   // the same project as ssProject (services-and-people.js)
   // Every SAMSync customer arrives by itself, so the made-up ones to pick from in Sources are no longer needed
   if (SAMFEED) SYNCC.splice(0, SYNCC.length);
-  // Each SAMSync customer's open project (one each, as projOf expects), without tasks: those are in samsync.consultancy_tasks, which ORBIT doesn't read.
+  // Each SAMSync customer's open projects, the one setting them up first (projOf takes the first). Every team reads these, so they all see the same steps.
   // No platform (p), so linkTH never holds back a real health reading because of one
-  const open = allCust().flatMap((c) => { const p = c.ss && (c.ss.projects || []).find((x) => x.open); return p ? [{ c: c.n, scope: p.name || p.work || 'Consultancy project', who: p.who || '', status: p.status || '', ss: true }] : []; });
+  const open = allCust().flatMap((c) => ((c.ss && c.ss.projects) || []).filter((x) => x.open).sort((a, b) => NOT_SETUP.test(a.work || '') - NOT_SETUP.test(b.work || '')).map((p) => ({ ...p, c: c.n, scope: p.name || p.work || 'Consultancy project', who: p.who || '', status: p.status || '', ss: true })));
   PROJ.splice(0, PROJ.length, ...PROJ.filter((p) => !p.ss), ...open);
 }
 const fromSamSync = (c) => !!(c && c.ss);
@@ -95,7 +95,7 @@ function wanted() {
 // 'none' for something SAMSync doesn't hold yet
 const DCOLS = [['ServiceNow ID', (r) => r.sn, ''], ['Account manager', (r) => r.am, ''], ['Main contact', (r) => ((r.contacts || []).find((p) => p[2]) || (r.contacts || [])[0] || [])[0], ''],
   ['Platforms', (r) => (r.plats || []).join(', '), ''], ['Renews', (r) => r.renews, ''], ['Customer type', (r) => r.type, 'profiles'], ['Intelligence', (r) => r.intel, 'profiles'],
-  ['Consultant', (r) => ((r.projects || []).find((p) => p.open && p.who) || {}).who, 'projects'], ['Customer Journey', () => '', 'none'], ['Delivery', () => '', 'none']];
+  ['Consultant', (r) => ((r.projects || []).find((p) => p.open && p.who) || {}).who, 'projects'], ['Customer Journey', (r) => r.cjt, 'profiles'], ['Delivery', () => '', 'none']];
 function dataCheck() {
   const head = `<div class="crumb"><button data-srcv="">Sources</button> / Data check</div><div class="ph reveal"><div><h1 class="display">Data check</h1><p>What ORBIT has read from Sync for each customer, and what's missing</p></div></div>`;
   if (!SAMFEED) return `<div class="wpage cpage">${head}<section class="card reveal" style="--i:1"><p class="hint">This copy of ORBIT isn't next to Sync, so it has no Sync customers to check. In Azure, ORBIT reads them every 5 minutes.</p></section></div>`;
@@ -105,7 +105,7 @@ function dataCheck() {
   const missing = (d) => on.filter((r) => got(r, d) === 'miss').length;
   const notes = [!f.ok && `The last read didn't work (${f.error === 'offline' ? "the database couldn't be reached" : 'something went wrong'}). These are from the read before.`,
     (!acc.profiles || !acc.projects) && "ORBIT isn't allowed to read Sync's customer profiles and projects yet, so their type, Intelligence analyst and consultant can't come across. That needs a read permission added on Sync's side.",
-    'Sync has nowhere to record each customer\'s Customer Journey or Delivery person yet.'].filter(Boolean);
+    'Sync has nowhere to record each customer\'s Delivery person yet.'].filter(Boolean);
   return `<div class="wpage cpage">${head}
     <div class="dsum reveal" style="--i:1"><div><b class="display">${on.length}</b><small>active customers</small></div><div><b class="display">${all.length - on.length}</b><small>lapsed, not shown</small></div><div><b class="display">${when ? when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}</b><small>last read · every 5 minutes</small></div>
       <div><b class="display">${DCOLS.filter((d) => d[2] !== 'none' && can(d[2])).reduce((n, d) => n + missing(d), 0)}</b><small>gaps to fill in Sync</small></div></div>

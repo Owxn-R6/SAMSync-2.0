@@ -23,7 +23,7 @@ html[data-go]:not([data-go="theme"]) .page .reveal { animation-duration: .22s; a
 .iscrim, #raisewrap .scrim, #pmodal .scrim { animation: fade .2s; } .rmodal { animation: pop .28s var(--ease); }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 .closing { pointer-events: none; } .closing .scrim, .closing .pscrim, .closing .iscrim { animation: gone .18s ease-out both !important; }
-.closing .rmodal, .closing .askbox { animation: drop .18s ease-in both !important; } .closing aside { animation: peek-out .18s ease-in both !important; }
+.closing .rmodal { animation: drop .18s ease-in both !important; } .closing aside { animation: peek-out .18s ease-in both !important; }
 @keyframes drop { to { opacity: 0; transform: translateY(8px) scale(.98); } }
 
 /* Everything you can click answers straight away */
