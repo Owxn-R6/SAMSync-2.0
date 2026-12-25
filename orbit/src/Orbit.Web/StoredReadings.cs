@@ -16,6 +16,9 @@ public static class StoredReadings
     // Issue #548: each publisher whose licence shortfall has grown in about four weeks (db/128). Fixed text, nothing from outside in it
     const string Drift = "SELECT account_id::text, publisher, shortfall, was_shortfall, since_date::text FROM shared.licence_position_drift ORDER BY account_id, shortfall - was_shortfall DESC, publisher";
 
+    // Issue #553: each customer's NPS and CSAT from their contacts' answers (db/138). Fixed text, nothing from outside in it
+    const string Survey = "SELECT account_id::text, nps_responses, nps, csat_responses, csat_average::float8, last_response_on::text FROM shared.account_survey_summary";
+
     // Empty, not a failure, when the table can't be read yet (SamSyncCustomers.NotYet)
     public static List<StoredReading> Read(NpgsqlDataSource data)
     {
@@ -34,7 +37,25 @@ public static class StoredReadings
         catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return new List<StoredReading>(); }
         var drift = ReadDrift(data);
         foreach (var one in all) { List<Dictionary<string, object>> mine; one.LicenceDrift = drift.TryGetValue(one.AccountId, out mine) ? mine : new List<Dictionary<string, object>>(); }
+        var surveys = ReadSurveys(data);
+        foreach (var one in all) { Dictionary<string, object> mine; one.Surveys = surveys.TryGetValue(one.AccountId, out mine) ? mine : null; }
         return all;
+    }
+
+    // By account. Empty until db/138 has run, so the scores still come in without it
+    public static Dictionary<string, Dictionary<string, object>> ReadSurveys(NpgsqlDataSource data)
+    {
+        var by = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);
+        try
+        {
+            using (var ask = data.CreateCommand(Survey))
+            using (var r = ask.ExecuteReader())
+                while (r.Read())
+                    by[r.GetString(0)] = new Dictionary<string, object> { { "npsAnswers", r.GetInt32(1) }, { "nps", r.IsDBNull(2) ? null : (object)r.GetInt32(2) },
+                        { "csatAnswers", r.GetInt32(3) }, { "csat", r.IsDBNull(4) ? null : (object)r.GetDouble(4) }, { "last", r.GetString(5) } };
+        }
+        catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { }
+        return by;
     }
 
     // By account. Empty until db/128 has run, so the scores still come in without it

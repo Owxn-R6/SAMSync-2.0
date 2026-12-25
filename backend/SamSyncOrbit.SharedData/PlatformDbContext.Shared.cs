@@ -39,6 +39,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SharedImpersonationHandoff> ImpersonationHandoffs => Set<SharedImpersonationHandoff>();
     public DbSet<SharedPasswordLink> PasswordLinks => Set<SharedPasswordLink>();
     public DbSet<SharedContactSuppression> ContactSuppressions => Set<SharedContactSuppression>();
+    public DbSet<SharedContactSurveyResponse> ContactSurveyResponses => Set<SharedContactSurveyResponse>();
 
     private static void ConfigureShared(ModelBuilder modelBuilder)
     {
@@ -230,6 +231,12 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("contact_suppressions", "shared");
             e.HasKey(x => x.Email);
+        });
+
+        modelBuilder.Entity<SharedContactSurveyResponse>(e =>
+        {
+            e.ToTable("contact_survey_responses", "shared");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<DocumentAsset>(e =>

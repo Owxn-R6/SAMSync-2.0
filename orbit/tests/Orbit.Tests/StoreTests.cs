@@ -227,6 +227,12 @@ static class StoreTests
         var drifted = Json.Dict(health(), "Drift Ltd"); var steady = Json.Dict(health(), "Steady Ltd");
         Check("licence drift is kept next to the score, which it doesn't change", Json.List(drifted, "licenceDrift").Count == 1 && Json.Int(Json.List(drifted, "licenceDrift")[0], "shortfall") == 30
             && Json.Int(drifted, "score") == Json.Int(steady, "score") && Json.List(steady, "licenceDrift").Count == 0);
+        // Issue #553: so does the customer's feedback
+        var said = With("npsAnswers", 4, "nps", -50, "csatAnswers", 0, "csat", null, "last", "2026-12-01");
+        s.TakeStored(new List<StoredReading> { new StoredReading { CheckId = "f4", Name = "Drift Ltd", CheckedAt = tuesday.AddHours(2), Reading = reading(400, 300), Surveys = said }, one("f2", "Steady Ltd", tuesday, reading(400, 300)) }, engine.ScoreStored, tuesday);
+        var felt = Json.Dict(health(), "Drift Ltd");
+        Check("customer feedback is kept next to the score, which it doesn't change", Json.Int(Json.Dict(felt, "surveys"), "nps") == -50
+            && Json.Int(felt, "score") == Json.Int(Json.Dict(health(), "Steady Ltd"), "score") && Json.Dict(Json.Dict(health(), "Steady Ltd"), "surveys") == null);
         Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
     }
 

@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Drift(owner, asOrbit); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login); Journeys(owner, asOrbit); Jobs(owner, asOrbit);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Drift(owner, asOrbit); Surveys(owner, asOrbit); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login); Journeys(owner, asOrbit); Jobs(owner, asOrbit);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -499,6 +499,30 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("not one with no shortfall, one gone from the newest reading, or one getting better", !StoredReadings.ReadDrift(orbit).ContainsKey("22222222-2222-2222-2222-222222222222"));
             bool refused = false; try { Do(orbit, "SELECT * FROM shared.licence_positions"); } catch (PostgresException e) { refused = e.SqlState == "42501"; }
             Check("ORBIT can read the drift but not the positions themselves", refused);
+        }
+    }
+
+    // Issue #553: NPS and CSAT from db/138 itself, so the view and its grant are the real ones. Runs after Drift (Unsent makes shared.contacts, Papers role_orbit_api)
+    static void Surveys(NpgsqlDataSource owner, string asOrbit)
+    {
+        Section("Customer feedback next to the score");
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            Check("before db/138 the readings still come, with no feedback", StoredReadings.Read(orbit).Single().Surveys == null);
+            var folder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder.FullName, "db", "138_contact_surveys.sql"))) folder = folder.Parent;
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "138_contact_surveys.sql")));
+            Do(owner, @"INSERT INTO shared.contacts (id, account_id, full_name) VALUES ('33333333-3333-3333-3333-333333333331', '11111111-1111-1111-1111-111111111111', 'Pat Promoter'),
+ ('33333333-3333-3333-3333-333333333332', '11111111-1111-1111-1111-111111111111', 'Dee Detractor');
+INSERT INTO shared.contact_survey_responses (contact_id, survey_type, score, responded_on) VALUES
+ ('33333333-3333-3333-3333-333333333331', 'NPS', 10, current_date - 3), ('33333333-3333-3333-3333-333333333331', 'NPS', 9, current_date - 30),
+ ('33333333-3333-3333-3333-333333333332', 'NPS', 2, current_date - 10), ('33333333-3333-3333-3333-333333333332', 'NPS', 0, current_date - 400),
+ ('33333333-3333-3333-3333-333333333332', 'CSAT', 4, current_date - 10), ('33333333-3333-3333-3333-333333333331', 'CSAT', 5, current_date - 3)");
+            var s = StoredReadings.Read(orbit).Single().Surveys;
+            Check("the customer's NPS over 12 months and CSAT come with the reading", s != null && Json.Int(s, "npsAnswers") == 3 && Json.Int(s, "nps") == 33
+                && Json.Int(s, "csatAnswers") == 2 && Math.Abs(Convert.ToDouble(s["csat"]) - 4.5) < 0.001);
+            bool refused = false; try { Do(orbit, "SELECT * FROM shared.contact_survey_responses"); } catch (PostgresException e) { refused = e.SqlState == "42501"; }
+            Check("ORBIT can read the summary but not the answers themselves", refused);
         }
     }
 
