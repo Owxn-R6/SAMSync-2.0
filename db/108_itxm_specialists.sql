@@ -62,10 +62,10 @@ BEGIN
         GRANT SELECT (itxm_specialist) ON samsync.account_profiles TO role_orbit_api;
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_admin_api') THEN
-        -- The customers import (#487) reads and writes the name, clearing the old columns with it
+        -- The customers import (#487) reads the name. Its profile writes need a wider grant than this script's (reported
+        -- separately), and 107 keeps the old lookup columns read-only for the admin console on live
         GRANT SELECT ON samsync.itxm_specialists TO role_admin_api;
-        GRANT SELECT (itxm_specialist), INSERT (itxm_specialist),
-              UPDATE (itxm_specialist, itxm_specialist_user_id, itxm_specialist_lookup_id) ON samsync.account_profiles TO role_admin_api;
+        GRANT SELECT (itxm_specialist) ON samsync.account_profiles TO role_admin_api;
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_auto_engine') THEN
         GRANT SELECT (itxm_specialist) ON samsync.account_profiles TO role_auto_engine;

@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const account = { id: 'a1', name: 'First Co', customerType: 'Direct', platform: 'SAM', platformLocation: 'Cloud', accountManager: '' };
+const account = { id: 'a1', name: 'First Co', customerType: 'Direct', platform: 'SAM', platformLocation: 'Cloud', accountManager: '', itxmSpecialist: '' };
 const caseRecord = {
   id: 'c1', accountId: 'a1', accountName: 'First Co', caseNumber: 'CS1', contactName: '', assignedUser: '', priority: 'P2',
   state: 'Open', isActive: true, isVendorCase: false, shortDescription: 'Broken', description: '', closeNotes: '',
