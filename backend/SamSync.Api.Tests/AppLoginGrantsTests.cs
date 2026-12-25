@@ -72,7 +72,7 @@ public sealed class AppLoginGrantsTests
             ("shared.document_snapshots", "SI"), ("shared.impersonation_handoffs", "S U(consumed_at)"), ("shared.password_links", "SIUD"), ("shared.page_overrides", "S"),
             ("shared.contact_suppressions", "SID"), ("shared.contact_survey_responses", "SIU"),
             ("shared.custom_pages", "S"), ("shared.api_clients", "S"),
-            ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"),
+            ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"), ("samsync.sow_lines", "SI"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
             ("samsync.calendar_events", "SIUD"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"), ("samsync.services", "S"),
@@ -131,7 +131,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
             ("samsync.lookup_catalog", "S"), ("samsync.hot_customer_periods", "S"),
             ("samsync.services", "SIU"), ("samsync.service_promises", "SIU"), ("samsync.promise_log", "SID"),
-            ("samsync.calendar_events", "SIU"), ("samsync.consultancy_tasks", "S"), ("samsync.project_notes", "S"),
+            ("samsync.calendar_events", "SIU"), ("samsync.consultancy_tasks", "S"), ("samsync.project_notes", "S"), ("samsync.sow_lines", "S"),
             ("shared.account_renewals", "S U(service_id,told_on,told_by_user_id,answer,answered_on,updated_at,updated_by_user_id)"),
             ("samsync.activity_contacts", "SI"), ("samsync.account_activities", "S I(account_id,activity_type,activity_date,attendees,summary,outcome,follow_up_date,follow_up_owner,follow_up_owner_user_id,created_by_user_id,updated_by_user_id,source_app,source_ref) U(activity_type,summary,outcome,follow_up_done,updated_at,updated_by_user_id)"),
             ("platform.outbound_sync_jobs", "S"), ("platform.servicenow_auto_raise", "S"), ("platform.record_orbit_servicenow_request", "X"), ("platform.scheduled_job_state", "SIU"),
@@ -194,6 +194,9 @@ public sealed class AppLoginGrantsTests
                 Assert.False((bool)(await RowAsync(db, "SELECT has_table_privilege('app_orbit_api', 'samsync.account_savings', 'SELECT')"))![0]!, "live: ORBIT may read the savings rows");
                 // Issue #553: and the survey summary, never the answers
                 Assert.False((bool)(await RowAsync(db, "SELECT has_table_privilege('app_orbit_api', 'shared.contact_survey_responses', 'SELECT')"))![0]!, "live: ORBIT may read the survey answers");
+                // db/141: a SOW's history only grows. Sync adds to it, ORBIT reads it, and neither can change it
+                foreach (var (login, right) in new[] { ("app_samsync_api", "UPDATE"), ("app_samsync_api", "DELETE"), ("app_samsync_api", "TRUNCATE"), ("app_orbit_api", "INSERT"), ("app_orbit_api", "UPDATE"), ("app_orbit_api", "DELETE") })
+                    Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('{login}', 'samsync.sow_lines', '{right}')"))![0]!, $"live: {login} may {right} SOW lines");
                 // Issue #555: ORBIT gets the open audit count, never the audits
                 Assert.False((bool)(await RowAsync(db, "SELECT has_table_privilege('app_orbit_api', 'samsync.vendor_audits', 'SELECT')"))![0]!, "live: ORBIT may read the vendor audits");
             }

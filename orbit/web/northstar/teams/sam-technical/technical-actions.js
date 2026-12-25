@@ -12,7 +12,7 @@ const TA_TICK = '<svg class="hp-i" viewBox="0 0 20 20" aria-hidden="true"><path 
 // ServiceNow has other teams' cases for the same customers. One that doesn't say whose it is counts as ours, so nothing is lost
 const taOurs = (k) => !k.group || /SAM Technical/i.test(k.group);
 // Who raised it: cust, orbit, team, or '' when nobody knows. raised_via comes from Sync (db/074), and never guesses either
-const taVia = (k) => (k.issue || k.via === 'ORBIT' ? 'orbit' : k.via === 'ServiceNowCustomer' ? 'cust' : k.via === 'ServiceNowTeam' || k.via === 'SAMSync' ? 'team' : '');
+const taVia = (k) => (k.issue || k.via === 'ORBIT' ? 'orbit' : k.via === 'ServiceNowCustomer' ? 'cust' : /^(ServiceNowTeam|\w+Sync)$/.test(k.via) ? 'team' : '');
 // Who has it: ServiceNow's name when there is one, otherwise whoever said they'd take it here
 const taTook = (k) => (!k.assignedTo && TAKES[k.number]) || null, taWho = (k) => k.assignedTo || (taTook(k) || {}).who || '';
 const taAt = (k) => caseTime(k.openedAt || k.raisedAt), taHours = (k) => { const d = taAt(k); return d ? Math.max(0, (Date.now() - d) / 36e5) : null; };

@@ -4,6 +4,7 @@
    k is the colour everywhere: r needs help, a needs a look, g fine, no there's nothing to show. Everything starts with hp-, styled in styles/health-parts.css */
 
 const HP_ART = { dev: '<rect x="3" y="4" width="14" height="9.5" rx="1.8"/><path d="M1.5 16.500h17"/>', ext: '<rect x="3" y="3" width="14" height="6" rx="1.8"/><rect x="3" y="11" width="14" height="6" rx="1.8"/><path d="M6 6h.01M6 14h.01"/>', con: '<path d="M7 2.500v4M13 2.500v4M4.500 6.500h11v3a5.500 5.500 0 0 1-11 0zM10 15v3"/>', ag: '<path d="M10 2.200 16.500 5v4.700c0 4-2.700 6.800-6.500 8.100-3.800-1.300-6.500-4.100-6.500-8.100V5z"/><path d="m7.300 10 2 2 3.500-3.800"/>',
+  sow: '<path d="M5 2.500h7l3.500 3.500v11.500H5z"/><path d="M12 2.500V6h3.500M7.500 10h5M7.500 13.300h3.500"/>',
   g: '<path d="m4.500 10.500 3.700 3.700 7.300-8"/>', r: '<path d="m5.500 5.500 9 9M14.500 5.500l-9 9"/>', a: '<path d="M10 4.500v7M10 15.200v.2"/>', no: '<path d="M6 10h8"/>',
   Windows: '<rect x="3" y="3.500" width="6" height="6" rx="1"/><rect x="11" y="3.500" width="6" height="6" rx="1"/><rect x="3" y="11.500" width="6" height="6" rx="1"/><rect x="11" y="11.500" width="6" height="6" rx="1"/>', 'Windows Server': '<rect x="3" y="3" width="14" height="6" rx="1.500"/><rect x="3" y="11" width="14" height="6" rx="1.500"/><path d="M6 6h.01M6 14h.01M10 6h4M10 14h4"/>', Mac: '<rect x="4" y="4" width="12" height="8.500" rx="1.500"/><path d="M2 16h16"/>', Linux: '<rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="m6 8 2.500 2L6 12M10.500 12.500H14"/>', Unix: '<rect x="4" y="2.500" width="12" height="15" rx="2"/><path d="M7 6.500h6M7 9.500h6M10 14h.01"/>', Other: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8.300 8.300a1.800 1.800 0 1 1 2.400 1.700c-.5.200-.7.500-.7 1M10 13.300v.1"/>' };
 const hpIc = (k) => `<svg class="hp-i" viewBox="0 0 20 20" aria-hidden="true">${HP_ART[k]}</svg>`;
@@ -92,8 +93,9 @@ function hpCard(c, now) {
 /* ---------- one customer: the four as buttons, and the one that's open ---------- */
 // Which part is open, and whose. It starts on whatever needs help most
 let HP_AT_PART = { n: '', p: '' };
-const hpOpen = (c, p) => { if (HP_AT_PART.n !== c.n || !HP_AT_PART.p) HP_AT_PART = { n: c.n, p: ['r', 'a'].map((k) => ['ext', 'con', 'dev', 'ag'].find((q) => p[q].k === k)).find(Boolean) || 'dev' }; return HP_AT_PART.p; };
-const hpTabs = (c) => { const p = hpParts(c.th), at = hpOpen(c, p); return HP_PARTS.map(([q, t]) => `<button class="card hp-p ${p[q].k} ${q === at ? 'on' : ''}" data-hp="${q}" aria-pressed="${q === at}"><span class="hp-h">${hpIc(q)}${q === 'ext' && (c.th.extenders || []).length > 1 ? 'Extenders' : t}<i>${hpIc(p[q].k)}</i></span><b class="display">${p[q].v}</b><small title="${p[q].s}">${p[q].s}</small>${p[q].pic}</button>`).join(''); };
+const hpOpen = (c, p) => { if (HP_AT_PART.n !== c.n || !HP_AT_PART.p || (HP_AT_PART.p === 'sow' && !soList(c))) HP_AT_PART = { n: c.n, p: ['r', 'a'].map((k) => ['ext', 'con', 'dev', 'ag'].find((q) => p[q].k === k)).find(Boolean) || 'dev' }; return HP_AT_PART.p; };
+// The SOW is a fifth, once ORBIT can read them (sow.js)
+const hpTabs = (c) => { const p = hpParts(c.th), at = hpOpen(c, p), sow = !!soList(c); if (sow) p.sow = soTile(c); return [...HP_PARTS, ...(sow ? [['sow', 'In the SOW']] : [])].map(([q, t]) => `<button class="card hp-p ${p[q].k} ${q === at ? 'on' : ''}" data-hp="${q}" aria-pressed="${q === at}"><span class="hp-h">${hpIc(q)}${q === 'ext' && (c.th.extenders || []).length > 1 ? 'Extenders' : t}<i>${hpIc(p[q].k)}</i></span><b class="display">${p[q].v}</b><small title="${p[q].s}">${p[q].s}</small>${p[q].pic}</button>`).join(''); };
 const hpBox = (t, side, html) => `<section class="card hp-x"><header><h2>${t}</h2><p>${side}</p></header>${html}</section>`;
 
 // When each device last checked in. Every device is in exactly one of these. seen comes from Snapshot() in SnowAtlas.cs
@@ -145,7 +147,7 @@ function hpAgentsBox(c) {
   return hpBox('Agents', a.move ? `<b>${hpNum(a.move)}</b> of ${hpNum(a.n)} to upgrade` : 'Every device is where it should be', `${a.l.some((r) => r.family) ? `<div class="hp-fam">${fams.map(([t, n]) => `<div class="${n ? '' : 'none'}">${hpIc(t)}<span><small>${t === 'Windows Server' ? 'Servers' : t}</small><b class="display">${n ? hpNum(n) : 'None'}</b></span>${n ? `<em>${Math.max(1, Math.round((100 * n) / a.n))}%</em>` : ''}</div>`).join('')}</div>` : ''}
     <div class="hp-a hd"><span>Operating system</span><span>On now</span><span></span><span>Should be on</span><span></span></div>${a.l.map(row).join('')}<footer>${HP_KEY.filter(([k]) => a.by.some((b) => b[0] === k)).map(([k, t]) => `<em class="k-${k}"><i></i>${t}</em>`).join('')}${some ? `<span>From the ${hpNum(x.agentsChecked)} devices Snow Atlas gave a version for</span>` : ''}${(x.agentVersions || []).filter((v) => v.support !== 'supported' && v.supportLabel).map((v) => `<span>${E(v.version)}<b>${E(v.supportLabel)}</b></span>`).join('')}</footer>`);
 }
-const hpPart = (c) => ({ dev: hpDevices, ext: hpExtenders, con: hpConnectors, ag: hpAgentsBox }[hpOpen(c, hpParts(c.th))](c));
+const hpPart = (c) => ({ dev: hpDevices, ext: hpExtenders, con: hpConnectors, ag: hpAgentsBox, sow: soBox }[hpOpen(c, hpParts(c.th))](c));
 
 /* ---------- where they are now, where they could be, and what's stopping them ---------- */
 // The line under their name: who to talk to. What's wrong is right below it, so it isn't said twice
@@ -166,11 +168,12 @@ const hpWho = (k) => { const who = k.assignedTo || k.who; return who ? (who === 
 const hpHas = (k) => `${hpWho(k)}, ${snLink(k)}`;
 const hpRaise = (c, f) => (f && canRaise() && f.key && mayRaise(c, f.key) && !askedFor(c, f.key) ? `<button class="btn sm q" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${caseFor(c, f.key) ? 'Raise again' : 'Raise case'}</button>` : '');
 /* What's in the way, from what ORBIT already knows: [colour, what, more]. Never a guess about why.
-   A case waiting on them, a project on hold, problems nobody has picked up, systems too old for the newest agent, and anything Snow Atlas wouldn't let ORBIT read */
+   A case waiting on them, a project on hold, what was agreed and never set up, problems nobody has picked up, systems too old for the newest agent, and anything Snow Atlas wouldn't let ORBIT read */
 function hpStops(c) {
   const x = c.th, l = [], open = (c.ss ? c.ss.cases : x.cases) || [], wait = open.filter((k) => /await|on hold|pending/i.test(k.state || '')), p = projOf(c), bare = toFix(x).filter((f) => f.level !== 'info' && !askedFor(c, f.key) && mayRaise(c, f.key)), a = hpAgents(x), old = a.l.filter((r) => r.stuck);
   if (p && p.wait) l.push(['a', 'Their project is on hold', `Waiting for ${E(p.wait)}`]);
   if (wait.length) l.push(['a', `${plural(wait.length, 'case')} waiting on somebody`, wait.slice(0, 2).map((k) => `${E(k.number)}, ${E(k.state)}`).join('. ')]);
+  l.push(...soStop(c));
   if (bare.length) l.push(['r', `${plural(bare.length, 'problem')} with no case yet`, 'Nobody is working on them until one is raised']);
   if (old.length) l.push(['a', `${hpMany(old.reduce((s, r) => s + r.stuck, 0), 'device')} can't go any further`, `${old.slice(0, 2).map((r) => `${E(r.name)} ${r.best ? `stops at agent ${E(r.best)}` : 'has no agent'}`).join('. ')}${old.length > 2 ? `. And ${old.length - 2} more systems` : ''}`]);
   [['extenders', 'Extenders'], ['connectors', 'Connectors'], ['agents', 'Agents']].forEach(([k, t]) => { const q = thPart(x, k); if (q.key && q.got == null && !/not counted|not read yet/i.test(q.note || '')) l.push(['no', `${t} couldn't be read`, E(q.note || '')]); });

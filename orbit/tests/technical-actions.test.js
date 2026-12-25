@@ -11,7 +11,7 @@ function open(signin) {
     menuHead: () => '<h1>Team actions</h1><p></p>', initials: (n) => n.slice(0, 1), bar: String };
   vm.createContext(page);
   for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'pages/customer/fixes.js', 'shared/platforms.js', 'teams/sam-technical/technical-health.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/every-team/team-numbers.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/customer/cases.js', 'pages/team-actions.js',
-    'teams/sam-technical/raise-case.js', 'teams/sam-technical/ready-to-raise.js', 'pages/customer/trail.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/technical-actions.js', 'start.js'])
+    'teams/sam-technical/raise-case.js', 'teams/sam-technical/ready-to-raise.js', 'pages/customer/trail.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/sow.js', 'teams/sam-technical/technical-actions.js', 'start.js'])
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
   vm.runInContext('toast = (m) => said.push(m); keep = (...a) => kept.push(a); showPeek = (...a) => shown.push(a); closePeek = () => {};'.replace(/(\w+) = /g, 'globalThis.$1 = '), page);
   page.ME = vm.runInContext("Object.assign(ME, { name: 'Kim Test', team: 'Technical', home: 'tech', raw: { raise: true } })", page);   // the page's own, so changing it here changes it there

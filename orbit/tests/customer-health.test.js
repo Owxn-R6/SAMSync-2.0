@@ -11,7 +11,7 @@ const page = {
   menuHead: (T, k, line) => `<h1>${line}</h1>`, bar: (v) => String(v),
 };
 vm.createContext(page);
-for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'pages/customer/fixes.js', 'shared/platforms.js', 'teams/sam-technical/technical-health.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/customer/cases.js', 'pages/team-actions.js', 'teams/sam-technical/raise-case.js', 'teams/sam-technical/book-health.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/team-page.js', 'start.js'])
+for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'pages/customer/fixes.js', 'shared/platforms.js', 'teams/sam-technical/technical-health.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/customer/cases.js', 'pages/team-actions.js', 'teams/sam-technical/raise-case.js', 'teams/sam-technical/book-health.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/sow.js', 'teams/sam-technical/team-page.js', 'start.js'])
   vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
 const run = (code, more) => { Object.assign(page, more); return vm.runInContext(code, page); };
 

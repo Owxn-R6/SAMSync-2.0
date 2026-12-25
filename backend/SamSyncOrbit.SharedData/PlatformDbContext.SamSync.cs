@@ -23,6 +23,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
     public DbSet<SamConsultancyProject> ConsultancyProjects => Set<SamConsultancyProject>();
+    public DbSet<SamSowLine> SowLines => Set<SamSowLine>();
     public DbSet<SamConsultancyTask> ConsultancyTasks => Set<SamConsultancyTask>();
     public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
     public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
@@ -150,6 +151,14 @@ public sealed partial class PlatformDbContext
             e.ToTable("consultancy_projects", "samsync");
             e.HasKey(x => x.Id);
             e.Property(x => x.CurrencyCode).HasColumnType("char(3)");
+        });
+
+        modelBuilder.Entity<SamSowLine>(e =>
+        {
+            e.ToTable("sow_lines", "samsync");
+            e.HasKey(x => x.Id);
+            // Declared so a line is saved before the one that takes it back (db/141's foreign key)
+            e.HasOne<SamSowLine>().WithMany().HasForeignKey(x => x.TakesBackId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SamConsultancyTask>(e =>

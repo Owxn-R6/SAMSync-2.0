@@ -6,6 +6,7 @@
 //   shared.platform_connections                 the platforms connected for one customer in the admin console: only which, never its address or keys
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects + consultancy_tasks, project_notes   each project: its consultant, steps, dates, what it's waiting on and the latest note
+//   samsync.sow_lines                           what they agreed to in a project's SOW, and who agreed it (db/141). Lines somebody took back are left out
 //   samsync.services, service_promises, promise_log, calendar_events, account_activities   Customer Journey (db/118): what they bought, what we promised, and every call booked or written up. JourneyWork.cs saves these
 //   shared.cases + consultancy_projects again   once an hour, the last year of them, for Team Day (Year)
 // The two samsync ones need read access: db/018 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
@@ -51,7 +52,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), journey:
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), journey:
                         new JourneyRows { Steps = Maybe(db, Steps), Notes = Maybe(db, Notes), Services = Maybe(db, Services), Promises = Maybe(db, Promises), Meetings = Maybe(db, Meetings), Deals = Maybe(db, Deals), Spoken = Maybe(db, Spoken), Kept = Maybe(db, KeptOnes), Tickets = Maybe(db, Tickets) });
             }
             catch (Exception e)
@@ -149,6 +150,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 
+    // What was agreed in each project's SOW, oldest first. Only the lines that still count: Sync keeps the ones that were taken back (SowController.Live)
+    public const string Sow = "SELECT cp.account_id::text, cp.id::text, cp.project_name, COALESCE(cp.sow_name, ''), l.kind, l.item_type, l.item, l.quantity, l.reason, to_char(l.happened_on, 'YYYY-MM-DD'), COALESCE(c.full_name, '')"
+        + " FROM samsync.sow_lines l JOIN samsync.consultancy_projects cp ON cp.id = l.project_id LEFT JOIN shared.contacts c ON c.id = l.agreed_by_contact_id"
+        + " WHERE cp.archived_at IS NULL AND l.kind <> 'Taken back' AND NOT EXISTS (SELECT 1 FROM samsync.sow_lines b WHERE b.takes_back_id = l.id) ORDER BY l.happened_on, l.recorded_at, l.item_type, lower(l.item), l.id";
+
     // ------------------------------------------------------------ Customer Journey (db/118). Days are UK days, as text
     const string Today = "(now() AT TIME ZONE 'Europe/London')::date";
     // The steps of every project that isn't finished, in the order they're booked, and the last thing written about it
@@ -233,7 +239,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
         List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null,
-        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null)
+        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null)
     {
         var J = journey ?? new JourneyRows();
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
@@ -241,7 +247,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
-        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected); var askedBy = by(asked);
+        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected); var askedBy = by(asked); var sowBy = by(sow);
         string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
@@ -320,6 +326,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             }
             if (projects != null)
                 c["projects"] = proj[key].Take(10).Select(project).ToList();
+            // Left out altogether until ORBIT can read them, so the page never says somebody has no SOW when it doesn't know
+            if (sow != null)
+                c["sow"] = sowBy[key].GroupBy(r => s(r[1])).Take(10).Select(g => new Dictionary<string, object> { { "id", g.Key }, { "name", s(g.First()[2]) }, { "ref", s(g.First()[3]) }, { "lines", g.Take(200).Select(r =>
+                    new Dictionary<string, object> { { "kind", s(r[4]) }, { "type", s(r[5]) }, { "item", s(r[6]) }, { "n", r[7] is int ? r[7] : null }, { "why", s(r[8]) }, { "on", s(r[9]) }, { "by", s(r[10]) } }).ToList() } }).ToList();
             // Customer Journey. Left out altogether until db/118 has run, so the pages can say so instead of looking empty
             if (J.Meetings != null) c["meets"] = meets[key].Take(40).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "title", s(r[2]) }, { "kind", s(r[3]) }, { "status", s(r[4]) }, { "day", s(r[5]) }, { "time", s(r[6]) }, { "mins", r[7] is int ? (int)r[7] : 0 }, { "who", s(r[8]) }, { "people", s(r[9]) }, { "note", s(r[10]) }, { "join", web(r[11]) }, { "at", s(r[12]) } }).ToList();
             if (J.Deals != null) c["deals"] = deals[key].Take(12).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "start", day(r[2]) }, { "end", day(r[3]) }, { "svc", s(r[4]) }, { "by", decideBy(r) }, { "told", day(r[5]) }, { "toldBy", s(r[6]) }, { "answer", s(r[7]) }, { "answered", day(r[8]) }, { "at", s(r[9]) } }).ToList();
