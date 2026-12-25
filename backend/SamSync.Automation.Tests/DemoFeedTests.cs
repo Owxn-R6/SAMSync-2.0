@@ -127,6 +127,42 @@ public sealed class DemoFeedTests
         });
     }
 
+    // Issue #566: the first fixed generator marked every customer before saving its reading, so when the save failed
+    // (a missing grant) they all looked read and weren't tried again for a day
+    [Fact]
+    public async Task A_reading_that_fails_to_save_leaves_the_customer_due()
+    {
+        await OrbitContextPostgresTests.WithDatabaseAsync(async connection =>
+        {
+            async Task Sql(string sql)
+            {
+                await using var conn = new NpgsqlConnection(connection);
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand(sql, conn);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await using (var db = OrbitContextPostgresTests.Open(connection))
+            {
+                db.Accounts.Add(new SharedAccount { Id = Guid.NewGuid(), Name = "Tailspin Demo", IsActive = true });
+                await db.SaveChangesAsync();
+            }
+            var feed = Feed(connection, "Host=elsewhere;Database=samsync_orbit_dev");
+            var now = DateTimeOffset.UtcNow;
+
+            await Sql("ALTER TABLE orbit.platform_checks ADD CONSTRAINT no_checks CHECK (false)");
+            await Assert.ThrowsAsync<DbUpdateException>(() => feed.RunDueAsync(now, default));
+            await using (var check = OrbitContextPostgresTests.Open(connection))
+            {
+                Assert.DoesNotContain("demoFeed", (await check.PlatformConnections.SingleAsync()).MetadataJson);
+                Assert.Equal(0, await check.ConnectorRecords.CountAsync());
+            }
+
+            await Sql("ALTER TABLE orbit.platform_checks DROP CONSTRAINT no_checks");
+            Assert.Equal(1, await feed.RunDueAsync(now.AddMinutes(5), default));   // the next poll-due tries again
+            Assert.Equal(0, await feed.RunDueAsync(now.AddMinutes(10), default));
+        }, prefix: "samsync_orbit_demo");
+    }
+
     // KEEP IN STEP: StoredReadings.Latest in orbit/src/Orbit.Web/StoredReadings.cs, the query ORBIT scores from
     private const string OrbitLatest = "SELECT DISTINCT ON (pc.account_id) pc.id::text, a.name, pc.checked_at, pc.detail_json::text, pc.account_id::text FROM orbit.platform_checks pc"
         + " JOIN shared.accounts a ON a.id = pc.account_id WHERE pc.source_platform = 'SnowAtlas' AND a.archived_at IS NULL"

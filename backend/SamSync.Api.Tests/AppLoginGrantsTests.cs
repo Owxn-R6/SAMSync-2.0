@@ -1,3 +1,5 @@
+extern alias automation;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -32,7 +34,7 @@ public sealed class AppLoginGrantsTests
     [
         ("shared.accounts", "SIU"), ("shared.account_identifiers", "SIU"), ("shared.contacts", "SIU"), ("shared.cases", "SIU"),
         ("shared.timeline_notes", "SI"), ("shared.audit_log", "SI"), ("shared.products", "SIU"), ("shared.account_products", "SIU"),
-        ("shared.account_renewals", "SIU"), ("shared.renewal_products", "SI"), ("shared.case_summaries", "SIU"),
+        ("shared.account_renewals", "SIU"), ("shared.renewal_products", "SI U(license_count)"), ("shared.case_summaries", "SIU"),
         ("shared.connector_records", "SIU"), ("shared.connection_datasets", "SIU"), ("shared.platform_connections", "SIU"),
         ("shared.vendor_release_notes", "SIU"), ("shared.users", "S"), ("shared.user_preferences", "S"), ("shared.app_settings", "S"),
         ("platform.automation_rules", "SIUD"), ("platform.automation_job_runs", "SIUD"), ("platform.sync_watermarks", "SIUD"),
@@ -231,6 +233,15 @@ public sealed class AppLoginGrantsTests
                 var store = new EncryptedPostgresConnectorSecretStore(db, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CONNECTOR_ENCRYPTION_KEY"] = key }).Build());
                 await store.SaveAsync(connectionId, null, new ConnectorCredentials(ClientId: "id", ClientSecret: "s"), null);
                 await store.SaveAsync(connectionId, null, new ConnectorCredentials(ClientId: "id", ClientSecret: "s", RefreshToken: "r"), null);
+            }
+
+            // Automation engine: a later Snow Atlas reading whose licence quantity changed (issue #566: db/127)
+            foreach (var quantity in new[] { 150, 200 })
+            {
+                await using var db = Open(As(live, "app_auto_engine"));
+                var licences = new JsonArray(new JsonObject { ["ref"] = "SA-1", ["product"] = "Snow Atlas Platform", ["quantity"] = quantity, ["start"] = "2026-01-01", ["end"] = "2027-01-01" });
+                await automation::SamSync.Automation.SnowAtlasAccountFill.FillLicencesAsync(db, accountId, licences, DateTimeOffset.UtcNow, default);
+                await db.SaveChangesAsync();
             }
 
             // ORBIT: what it writes into Sync's tables, as orbit/src/Orbit.Web/PostgresWork.cs does (column grants, db/056)
