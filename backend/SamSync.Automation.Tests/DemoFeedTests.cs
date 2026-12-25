@@ -129,6 +129,15 @@ public sealed class DemoFeedTests
 
             Assert.Equal(3, await feed.RunDueAsync(now, default));
             Assert.Equal(0, await feed.RunDueAsync(now.AddHours(1), default));   // not due again until tomorrow
+            // Issue #566: a reading made by an older generator is made again at once, not a day later
+            await using (var db = OrbitContextPostgresTests.Open(connection))
+            {
+                var old = await db.PlatformConnections.FirstAsync(c => c.ConnectionName == DemoFeed.ConnectionName);
+                old.MetadataJson = "{}";
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal(1, await feed.RunDueAsync(now.AddHours(2), default));
+            Assert.Equal(0, await feed.RunDueAsync(now.AddHours(3), default));
 
             var readings = new Dictionary<string, Dictionary<string, object>>();
             await using (var conn = new NpgsqlConnection(connection))
