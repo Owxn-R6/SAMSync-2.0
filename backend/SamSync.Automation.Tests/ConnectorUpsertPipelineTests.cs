@@ -226,6 +226,34 @@ public sealed class ConnectorUpsertPipelineTests
     }
 
     [Fact]
+    public async Task UpsertAndProject_NeverWritesServiceNowDetailsBackOverAnAnonymisedContactOrCase()
+    {
+        // Issue #580: anonymised under retention stays anonymised when ServiceNow sends the record again
+        await using var db = CreateInMemoryDb();
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+        var accountId = Guid.NewGuid();
+        var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "BearerToken" };
+        db.PlatformConnections.Add(conn);
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso" });
+        db.AccountIdentifiers.Add(new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = accountId, IdentifierType = "servicenow_account_id", IdentifierValue = "acct-1" });
+        db.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), AccountId = accountId, FullName = Retention.RemovedContact, ServicenowContactId = "c-1", AnonymisedAt = DateTimeOffset.UtcNow });
+        db.Cases.Add(new SharedCase { Id = Guid.NewGuid(), AccountId = accountId, CaseSource = "ServiceNow", ServicenowCaseId = "k-1", State = "Closed", Description = Retention.Removed, AnonymisedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "contacts",
+            [new("c-1", """{"sys_id":"c-1","name":"Pat Person","email":"pat@example.com","account":"acct-1"}""", DateTimeOffset.UtcNow)]);
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "cases",
+            [new("k-1", """{"sys_id":"k-1","number":"CS1","account":"acct-1","contact":"c-1","description":"Call Pat","short_description":"Pat's laptop"}""", DateTimeOffset.UtcNow)]);
+        await db.SaveChangesAsync();
+
+        var contact = await db.Contacts.SingleAsync();
+        Assert.Equal((Retention.RemovedContact, (string?)null), (contact.FullName, contact.Email));
+        var kase = await db.Cases.SingleAsync();
+        Assert.Equal((Retention.Removed, (string?)null, (Guid?)null), (kase.Description, kase.ShortDescription, kase.ContactId));
+        Assert.DoesNotContain(await db.AuditLogs.Select(a => a.DiffJson).ToListAsync(), d => d.Contains("pat@example.com"));
+    }
+
+    [Fact]
     public async Task UpsertAndProject_KeepsStagedRecordWithNullAccountId_WhenAccountCannotResolve()
     {
         await using var db = CreateInMemoryDb();

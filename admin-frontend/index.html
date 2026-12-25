@@ -11,7 +11,6 @@
       rel="preload"
       as="style"
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
-      onload="this.onload=null;this.rel='stylesheet'"
     />
     <noscript>
       <link
@@ -19,18 +18,7 @@
         rel="stylesheet"
       />
     </noscript>
-    <script>
-      (function () {
-        var theme = 'dark';
-        try {
-          var saved = localStorage.getItem('samsync_theme_v2');
-          if (saved === 'light' || saved === 'dark') theme = saved;
-        } catch (_) {}
-        document.documentElement.setAttribute('data-theme', theme);
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', theme === 'light' ? '#f8f9fb' : '#14151a');
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <title>Sync &amp; ORBIT — Platform Admin Console</title>
   </head>
   <body>
