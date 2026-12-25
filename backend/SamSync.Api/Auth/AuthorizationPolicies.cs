@@ -67,6 +67,8 @@ public static class AuthorizationPolicies
     /// <summary>Issue #403: change many records at once from a list page. Admins only, never API clients.</summary>
     public const string BulkData = SamSyncOrbit.Auth.BulkData.Policy;
     public const string DataQualityRead = "DataQualityRead";
+    /// <summary>Raw connector records (GET /api/connector-data): every field a source sent, before any role or finance rule. Admins only, people only.</summary>
+    public const string ConnectorDataRead = "ConnectorDataRead";
     public const string EscalationsRead = "EscalationsRead";
     public const string AutomationManage = "AutomationManage";
     public const string NotificationsSend = "NotificationsSend";
@@ -133,6 +135,10 @@ public static class AuthorizationPolicies
         options.AddPolicy(BulkData, p => p.RequireAssertion(ctx =>
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
             && SamSyncOrbit.Auth.BulkData.IsGranted(ctx.User)));
+
+        options.AddPolicy(ConnectorDataRead, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && ctx.User.IsInRole(Roles.Admin)));
 
         // Issue #177: people only, no API clients.
         options.AddPolicy(DataQualityRead, p => p.RequireAssertion(ctx =>
