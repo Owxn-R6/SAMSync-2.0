@@ -20,7 +20,7 @@ public sealed class CjtPermissionsTests(WebApplicationFactory<Program> factory) 
     [
         P.AccountsRead, P.AccountsWrite, P.AccountsRetire, P.RenewalsRead, P.RenewalsWrite, P.ConsultancyRead, P.ConsultancyWrite, P.TasksRead, P.TasksWrite,
         P.DocumentsRead, P.DocumentsWrite, P.ServersRead, P.ServersWrite, P.CasesRead, P.CasesWrite, P.MappingsRead, P.MappingsWrite,
-        P.PagesRead, P.NotesRead, P.NotesWrite, P.CalendarRead, P.CalendarWrite, P.ReleasesRead, P.ReleasesWrite, P.AnyAuthenticated,
+        P.PagesRead, P.NotesRead, P.NotesWrite, P.CalendarRead, P.CalendarWrite, P.ReleasesRead, P.ReleasesWrite, P.AnyAuthenticated, P.ContactsOptOut,
     ];
 
     private static readonly string[] CjtMayNot =
@@ -28,7 +28,7 @@ public sealed class CjtPermissionsTests(WebApplicationFactory<Program> factory) 
         P.AccountsDelete, P.ActivitiesDelete, P.RenewalsDelete, P.ConsultancyDelete, P.TasksDelete, P.DocumentsDelete,
         P.CasesDelete, P.CaseLinksDelete, P.MappingsDelete, P.NotesDelete, P.CalendarDelete,
         // Admin and Lead only
-        P.UsersManage, P.BulkData, P.AccountListsManage, P.CalendarManage, P.AutomationManage, P.NotificationsSend, P.MailingListsExport, P.DataQualityRead, P.EscalationsRead, P.PagesWrite,
+        P.UsersManage, P.BulkData, P.AccountListsManage, P.CalendarManage, P.AutomationManage, P.NotificationsSend, P.MailingListsExport, P.ContactsOptOutRemove, P.DataQualityRead, P.EscalationsRead, P.PagesWrite,
     ];
 
     private static ClaimsPrincipal As(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));

@@ -986,6 +986,10 @@ public sealed class SharedContactSuppression
     public string Email { get; set; } = string.Empty;
     public Guid? ContactId { get; set; }
     public string Source { get; set; } = "Unsubscribe link";
+    /// <summary>How the contact asked staff (db/115): Phone, Email, In person or Other. Set only when Source is Staff.</summary>
+    public string? Channel { get; set; }
+    public string? Note { get; set; }
+    public Guid? CreatedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

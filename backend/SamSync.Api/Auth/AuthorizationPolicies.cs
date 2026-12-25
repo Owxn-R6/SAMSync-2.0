@@ -68,6 +68,10 @@ public static class AuthorizationPolicies
     public const string NotificationsSend = "NotificationsSend";
     /// <summary>Issue #138: build and copy a customer mailing list. Admins only, never API clients.</summary>
     public const string MailingListsExport = "MailingListsExport";
+    /// <summary>Issue #138: record that a contact asked to be taken off mailing lists. Anyone who edits contacts (CJT too: it's not a delete), people only.</summary>
+    public const string ContactsOptOut = "ContactsOptOut";
+    /// <summary>Issue #138: remove a staff opt-out recorded by mistake. Admins only, people only.</summary>
+    public const string ContactsOptOutRemove = "ContactsOptOutRemove";
 
     public const string ReleasesRead = "ReleasesRead";
     public const string ReleasesWrite = "ReleasesWrite";
@@ -111,6 +115,14 @@ public static class AuthorizationPolicies
         }));
 
         options.AddPolicy(MailingListsExport, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && ctx.User.IsInRole(Roles.Admin)));
+
+        options.AddPolicy(ContactsOptOut, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && new[] { Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt }.Any(ctx.User.IsInRole)));
+
+        options.AddPolicy(ContactsOptOutRemove, p => p.RequireAssertion(ctx =>
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
             && ctx.User.IsInRole(Roles.Admin)));
 

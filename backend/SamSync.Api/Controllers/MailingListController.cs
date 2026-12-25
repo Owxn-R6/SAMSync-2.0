@@ -19,6 +19,7 @@ namespace SamSync.Api.Controllers;
 /// Sync never sends these emails. Unsubscribed addresses (shared.contact_suppressions) are left out of every list and
 /// can't be put back in. Each export is audited with the contacts on it, and gets one signed unsubscribe link for the
 /// message: a recipient opens it, types their address, and if it was on that export it is suppressed at once, no sign-in.
+/// Staff can also opt a contact out when they ask by phone or email (same store); only an Admin can remove one of those.
 /// </summary>
 [ApiController]
 [Route("api/mailing-list")]
@@ -27,6 +28,10 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
 {
     public sealed record ListFilter(string? Search, bool LeadOnly = false);
     public sealed record UnsubscribeInput(string? Token, string? Email);
+    public sealed record OptOutInput(string? Channel, string? Note);
+    public sealed record RemoveOptOutInput(string? Reason);
+    public static readonly string[] OptOutChannels = ["Phone", "Email", "In person", "Other"];
+    public const string Staff = "Staff";
 
     public const string ExportedAction = "MailingListExported";
     public const int MaxRecipients = 1000;
@@ -66,7 +71,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         if (SigningKey() is not { } key) return Conflict(new { error = "Sync's signing key isn't set, so no unsubscribe link can be made." });
 
         var now = DateTimeOffset.UtcNow;
-        var actorId = await db.Users.AsNoTracking().Where(u => u.Email == ActorEmail).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+        var actorId = await ActorIdAsync(db, ct);
         // shortcut: count then write isn't atomic, so two exports at the same moment can both pass; fine for a handful of Admins
         var recent = await db.AuditLogs.CountAsync(l => l.Action == ExportedAction && l.ActorUserId == actorId && l.OccurredAt > now.AddHours(-1), ct);
         if (actorId is null || recent >= ExportsPerHour)
@@ -143,6 +148,102 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         }
         return Ok(new { message = UnsubscribeAnswer });
     }
+
+    /// <summary>Whether this contact's address is opted out of mailing lists, since when and by whom.</summary>
+    [HttpGet("opt-out/{contactId:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<IActionResult> OptOutStatus(Guid contactId, CancellationToken ct)
+    {
+        if (Db is not { } db) return Conflict(new { error = "Mailing lists need the database." });
+        var email = await ContactEmailAsync(db, contactId, ct);
+        return email is null ? NotFound() : Ok(await StatusAsync(db, email, ct));
+    }
+
+    /// <summary>Staff record that the contact asked to be taken off mailing lists. Every contact with the address drops out.</summary>
+    [HttpPost("opt-out/{contactId:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.ContactsOptOut)]
+    public async Task<IActionResult> OptOut(Guid contactId, [FromBody] OptOutInput input, CancellationToken ct)
+    {
+        if (Db is not { } db) return Conflict(new { error = "Mailing lists need the database." });
+        if (!OptOutChannels.Contains(input.Channel)) return BadRequest(new { error = "Choose how the contact asked: Phone, Email, In person or Other." });
+        var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+        if (note?.Length > 500) return BadRequest(new { error = "Keep the note to 500 characters." });
+        var email = await ContactEmailAsync(db, contactId, ct);
+        if (email is null) return NotFound();
+        if (email.Length == 0) return BadRequest(new { error = "This contact has no valid email address to opt out." });
+        var actorId = await ActorIdAsync(db, ct);
+        if (actorId is null) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Your Sync user wasn't found." });
+
+        if (!await db.ContactSuppressions.AnyAsync(s => s.Email == email, ct))
+        {
+            var now = DateTimeOffset.UtcNow;
+            db.ContactSuppressions.Add(new SharedContactSuppression
+            {
+                Email = email, ContactId = contactId, Source = Staff, Channel = input.Channel, Note = note, CreatedBy = actorId, CreatedAt = now,
+            });
+            db.AuditLogs.Add(Audit("ContactOptedOut", contactId, actorId, now, new { channel = input.Channel, note }));
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Opted out by someone else (or the link) at the same moment: it's suppressed either way
+                db.ChangeTracker.Clear();
+            }
+        }
+        return Ok(await StatusAsync(db, email, ct));
+    }
+
+    /// <summary>Admins remove a staff opt-out recorded by mistake. Unsubscribe-link opt-outs can't be removed: there is no way back in.</summary>
+    [HttpPost("opt-out/{contactId:guid}/remove")]
+    [Authorize(Policy = AuthorizationPolicies.ContactsOptOutRemove)]
+    public async Task<IActionResult> RemoveOptOut(Guid contactId, [FromBody] RemoveOptOutInput input, CancellationToken ct)
+    {
+        if (Db is not { } db) return Conflict(new { error = "Mailing lists need the database." });
+        var reason = input.Reason?.Trim() ?? string.Empty;
+        if (reason.Length is 0 or > 500) return BadRequest(new { error = "Give a reason (up to 500 characters)." });
+        var email = await ContactEmailAsync(db, contactId, ct);
+        if (email is null) return NotFound();
+        var row = email.Length == 0 ? null : await db.ContactSuppressions.FirstOrDefaultAsync(s => s.Email == email, ct);
+        if (row is null) return NotFound(new { error = "This contact isn't opted out." });
+        if (row.Source != Staff) return Conflict(new { error = "They unsubscribed with the link in an email, so they can't be put back on mailing lists." });
+        var actorId = await ActorIdAsync(db, ct);
+        if (actorId is null) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Your Sync user wasn't found." });
+
+        db.ContactSuppressions.Remove(row);
+        db.AuditLogs.Add(Audit("ContactOptOutRemoved", contactId, actorId, DateTimeOffset.UtcNow,
+            new { reason, optedOut = new { row.Channel, row.Note, row.CreatedBy, row.CreatedAt } }));
+        await db.SaveChangesAsync(ct);
+        return Ok(await StatusAsync(db, email, ct));
+    }
+
+    /// <summary>The contact's address as stored in suppressions (trimmed, lower case); empty if it has none or it isn't valid; null if no such contact.</summary>
+    private static async Task<string?> ContactEmailAsync(PlatformDbContext db, Guid contactId, CancellationToken ct)
+    {
+        var contact = await db.Contacts.AsNoTracking().Where(c => c.Id == contactId).Select(c => new { c.Email }).FirstOrDefaultAsync(ct);
+        if (contact is null) return null;
+        var email = contact.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        return MailAddress.TryCreate(email, out var parsed) && parsed.Address == email ? email : string.Empty;
+    }
+
+    private static async Task<object> StatusAsync(PlatformDbContext db, string email, CancellationToken ct)
+    {
+        var row = email.Length == 0 ? null : await db.ContactSuppressions.AsNoTracking().FirstOrDefaultAsync(s => s.Email == email, ct);
+        if (row is null) return new { optedOut = false, hasEmail = email.Length > 0 };
+        var by = row.CreatedBy is { } id ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.FullName).FirstOrDefaultAsync(ct) : null;
+        return new { optedOut = true, hasEmail = true, source = row.Source, channel = row.Channel, note = row.Note, createdAt = row.CreatedAt, by };
+    }
+
+    private Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+        => db.Users.AsNoTracking().Where(u => u.Email == ActorEmail).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+
+    private SharedAuditLog Audit(string action, Guid contactId, Guid? actorId, DateTimeOffset now, object data) => new()
+    {
+        Id = Guid.NewGuid(), ActorUserId = actorId, SourceApp = "samsync", Action = action, EntitySchema = "shared", EntityTable = "contacts",
+        EntityId = contactId, OccurredAt = now,
+        DiffJson = JsonSerializer.Serialize(new { actorEmail = ActorEmail, data }, JsonSerializerOptions.Web),
+    };
 
     /// <summary>Active contacts on active accounts, deduplicated by address; suppressed, missing and bad addresses are excluded.</summary>
     public static async Task<(List<Row> Recipients, List<(Row Row, string Reason)> Excluded)> BuildAsync(PlatformDbContext db, ListFilter filter, CancellationToken ct)
