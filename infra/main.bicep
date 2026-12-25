@@ -377,6 +377,20 @@ resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2
   }
 }]
 
+// Who read, wrote or deleted which file, kept in the capped Log Analytics workspace. Logs only: no metrics
+resource blobAccessLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'access-logs'
+  scope: blobService
+  properties: {
+    workspaceId: logAnalytics.id
+    logs: [
+      { category: 'StorageRead', enabled: true }
+      { category: 'StorageWrite', enabled: true }
+      { category: 'StorageDelete', enabled: true }
+    ]
+  }
+}
+
 resource samsyncBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(storageAccount.id, miSamsyncApi.id, storageBlobDataContributorRoleId)
   scope: storageAccount
@@ -483,6 +497,19 @@ resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRule
   properties: {
     startIpAddress: devClientIp
     endIpAddress: devClientIp
+  }
+}
+
+// The server log (sign-ins, failed sign-ins, errors) in the capped Log Analytics workspace. Only this category:
+// sessions and Query Store would cost more for little gain on dev
+resource postgresAccessLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'access-logs'
+  scope: postgresServer
+  properties: {
+    workspaceId: logAnalytics.id
+    logs: [
+      { category: 'PostgreSQLLogs', enabled: true }
+    ]
   }
 }
 
@@ -1473,6 +1500,7 @@ resource adminKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' 
 
 // Issue #565: the admin console's Run now starts the scheduled Container Apps jobs and reads how their runs went. Only that:
 // not their secrets (listSecrets) and nothing it could change. The built-in Container Apps Jobs Operator role would allow both.
+// No managedEnvironments/join/action: that is for creating an app or job in the environment, and starting one creates nothing.
 resource jobStarterRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = if (enableAdminConsole) {
   name: guid(resourceGroup().id, 'samsync-container-app-job-starter')
   properties: {
@@ -1485,7 +1513,6 @@ resource jobStarterRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = i
           'Microsoft.App/jobs/read'
           'Microsoft.App/jobs/start/action'
           'Microsoft.App/jobs/executions/read'
-          'Microsoft.App/managedEnvironments/join/action'
         ]
         notActions: []
       }
