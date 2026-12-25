@@ -106,3 +106,35 @@ public sealed class SamTimeEntry
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
 }
+
+/// <summary>Issue #555 (db/137): a vendor audit of a customer. Sync only, never sent to ServiceNow. The pounds are finance data.</summary>
+public sealed class SamVendorAudit
+{
+    public static readonly string[] Statuses = ["Notified", "DataCollection", "Review", "Negotiation", "Closed"];
+
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string Publisher { get; set; } = string.Empty;
+    public string? Auditor { get; set; }
+    public DateOnly NoticeDate { get; set; }
+    public string Scope { get; set; } = string.Empty;
+    public string Status { get; set; } = "Notified";
+    public decimal? ExposureValue { get; set; }
+    public decimal? SettledValue { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+/// <summary>Issue #555 (db/137): a key date of a vendor audit. RemindedFor is set by the reminder rule only.</summary>
+public sealed class SamVendorAuditMilestone
+{
+    public Guid Id { get; set; }
+    public Guid AuditId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public DateOnly DueDate { get; set; }
+    public DateOnly? DoneOn { get; set; }
+    public DateOnly? RemindedFor { get; set; }
+}
