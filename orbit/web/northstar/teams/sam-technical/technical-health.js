@@ -86,8 +86,20 @@ const thDrift = (x) => (x.licenceDrift || []).map((d) => ` <span class="pill a" 
 // Issue #553: the customer's NPS (promoters minus detractors, -100 to 100) and CSAT over 12 months, from Sync's contacts. Next to the score, never part of it
 const thSurveySays = (s) => [s.npsAnswers ? `NPS ${s.nps > 0 ? '+' : ''}${s.nps} from ${s.npsAnswers} answer${s.npsAnswers === 1 ? '' : 's'}` : '', s.csatAnswers ? `CSAT ${Number(s.csat).toFixed(1)} of 5 from ${s.csatAnswers} answer${s.csatAnswers === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') + ` in the last 12 months, newest ${new Date(s.last).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
 const thSurvey = (x) => { const s = x.surveys; if (!s || !(s.npsAnswers || s.csatAnswers)) return ''; return ` <span class="pill${s.npsAnswers ? (s.nps < 0 ? ' r' : s.nps >= 30 ? ' g' : ' a') : ''}" title="${E(thSurveySays(s))}. Not part of the score">${s.npsAnswers ? `NPS ${s.nps > 0 ? '+' : ''}${s.nps}` : `CSAT ${Number(s.csat).toFixed(1)}`}</span>`; };
+// Issue #172: what the latest Snow Atlas reading says, one item per thing it measures, in TechHealth's own words (each part's note).
+// Never part of the score and no new thresholds: an item needs attention when TechHealth.cs raised a red or amber problem for it (its fix keys), is noted for an info one
+const TH_ATLAS = [['coverage', ['coverage|']], ['arriving', ['arriving|']], ['extenders', ['extender|', 'extender-release|']], ['connectors', ['connector|']], ['agents', ['agents|']]];
+const thAtlas = (x) => {
+  if (!(x.parts || []).length) return [];
+  const mark = (keys) => { const l = (x.fixes || []).filter((f) => keys.some((k) => (f.key || '').startsWith(k))).map((f) => f.level); return l.some((v) => v === 'red' || v === 'amber') ? 'attention' : l.includes('info') ? 'noted' : 'OK'; };
+  const items = TH_ATLAS.map(([k, keys]) => { const p = thPart(x, k); return p.note ? { says: p.note, mark: p.got == null ? 'not measured' : mark(keys) } : null; }).filter(Boolean);
+  if (x.old90 > 0) items.push({ says: `${x.old90.toLocaleString('en-GB')} devices not seen for 90+ days`, mark: mark(['housekeeping|old90']) });
+  return items;
+};
+const thAtlasSays = (items) => items.map((i) => `${i.says}: ${i.mark}`).join('; ');
+const thAtlasPill = (x) => { const items = thAtlas(x), n = items.filter((i) => i.mark === 'attention').length; return items.length ? ` <span class="pill ${n ? 'a' : 'g'}" title="${E(thAtlasSays(items))}. Not part of the score">Snow Atlas: ${n ? `${n} to look at` : 'OK'}</span>` : ''; };
 // The table on SAM Technical's page: [heading, what to show]. x is the customer's reading
-const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small class="trend ${x.trend > 0 ? 'up' : 'down'}">${x.trend > 0 ? '▲' : '▼'}${Math.abs(x.trend)}</small>` : '') + thDrift(x) + thSurvey(x)],
+const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small class="trend ${x.trend > 0 ? 'up' : 'down'}">${x.trend > 0 ? '▲' : '▼'}${Math.abs(x.trend)}</small>` : '') + thDrift(x) + thSurvey(x) + thAtlasPill(x)],
   ['Reporting / target', (x) => (x.reportingPct == null ? '—' : `${bar(Math.floor(x.reportingPct))} <small style="color:var(--muted)">/ ${x.target}%</small>`)],
   ['Extenders', (x) => thHosts(x) || thPart(x, 'extenders').note || '—'], ['SaaS and cloud connectors', (x) => thPart(x, 'connectors').note || '—'],
   ['Agents', (x) => { const s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), p = thPart(x, 'agents'); return p.got == null ? (p.note || '—') : `${Math.floor((100 * p.got) / p.max)}% current${end ? ` <span class="pill r">${end.toLocaleString('en-GB')} end of support</span>` : ''}`; }]];
@@ -98,6 +110,7 @@ function thMade(c) {
     ${x.capped ? `<p class="thnote">Held at amber: reporting is under this customer's ${x.target}% target.</p>` : ''}
     ${(x.licenceDrift || []).map((d) => `<p class="thnote">Licence drift (not part of the score): ${E(thDriftSays(d))}.</p>`).join('')}
     ${thSurvey(x) ? `<p class="thnote">Customer feedback (not part of the score): ${E(thSurveySays(x.surveys))}.</p>` : ''}
+    ${thAtlas(x).length ? `<p class="thnote">Snow Atlas (not part of the score): ${E(thAtlasSays(thAtlas(x)))}.</p>` : ''}
     <div class="thparts">${(x.parts || []).map(thBar).join('')}</div>
     ${(x.agentVersions || []).length ? `<div class="thfix"><h4>Snow agent versions${x.agentsChecked ? ` · ${x.agentsChecked.toLocaleString('en-GB')} devices read` : ''}</h4><table class="agt">${x.agentVersions.map((v) => `<tr class="${v.support}"><td><b>${E(v.version)}</b></td><td>${v.devices.toLocaleString('en-GB')}</td><td><div class="thbar"><i class="fill ${v.support === 'supported' ? (v.current === 'current' ? 'g' : 'a') : 'r'}" style="width:${v.pct}%"></i></div></td><td>${v.pct}%</td><td>${v.support === 'supported' ? (v.current === 'current' ? '<span class="pill g">Current</span>' : v.current === 'one behind' ? '<span class="pill a">One behind</span>' : '<span class="pill a">Old</span>') : `<span class="pill r">${v.support === 'ending' ? 'End of life' : 'Out of support'}</span>`}<small>${E(v.support === 'supported' ? '' : v.supportLabel.replace(/^(End of life|Out of support) ?/, '').replace(/^s/, 'S'))}</small></td></tr>`).join('')}</table></div>` : ''}</div>`;
 }
