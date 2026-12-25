@@ -9,7 +9,7 @@ namespace SamSync.Api.Controllers;
 
 [ApiController]
 [Route("api/connector-data")]
-[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+[Authorize(Policy = AuthorizationPolicies.ConnectorDataRead)]
 public sealed class ConnectorDataController(IServiceProvider services) : ControllerBase
 {
     [HttpGet]

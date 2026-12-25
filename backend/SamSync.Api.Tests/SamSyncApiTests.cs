@@ -32,6 +32,7 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
     public async Task ConnectorData_returns_empty_paged_result_in_demo_mode_and_clamps_paging()
     {
         var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Dev-Role", "Admin");
         var res = await client.GetAsync("/api/connector-data?limit=500&offset=-10");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 
@@ -106,6 +107,7 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
         }
 
         var client = seededFactory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Dev-Role", "Admin");
 
         // Unfiltered returns 2 non-archived records ordered by SyncedAt descending
         var all = await client.GetFromJsonAsync<JsonObject>("/api/connector-data");
