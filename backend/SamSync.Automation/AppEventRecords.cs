@@ -64,6 +64,8 @@ public static class AppEventRecords
                     ? (t.Id, AppEvents.Snapshot(t, await ProjectAccountAsync(db, t.ProjectId, ct), today)) : null,
             AppEvents.NoteAdded when hasId =>
                 await db.TimelineNotes.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id, ct) is { } n ? (n.Id, AppEvents.Snapshot(n)) : null,
+            AppEvents.OrbitHealthChanged when hasId =>
+                (await OrbitChangesAsync(db, today.AddDays(-90), id, ct)).Select(c => ((Guid, Dictionary<string, object?>)?)(c.AccountId, c.Values)).FirstOrDefault(),
             _ => null
         };
         if (found is not { } f) return null;
@@ -75,9 +77,28 @@ public static class AppEventRecords
     private static async Task<Guid?> ProjectAccountAsync(PlatformDbContext db, Guid? projectId, CancellationToken ct)
         => projectId is null ? null : await db.ConsultancyProjects.AsNoTracking().Where(p => p.Id == projectId).Select(p => (Guid?)p.AccountId).FirstOrDefaultAsync(ct);
 
+    /// <summary>Issue #545: each account's latest ORBIT reading (on or after <paramref name="since"/>) against the one before it.</summary>
+    private static async Task<List<(Guid AccountId, DateOnly Date, Dictionary<string, object?> Values)>> OrbitChangesAsync(
+        PlatformDbContext db, DateOnly since, Guid? account, CancellationToken ct)
+    {
+        await using var orbit = OrbitDbContext.On(db);
+        var readings = orbit.AccountMetricsDaily.AsNoTracking()
+            .Where(m => m.SourcePlatform == "SnowAtlas" && m.HealthJson != null && (account == null || m.AccountId == account));
+        // Dates first, so only the two readings compared are loaded, not every day's whole reading
+        var pairs = (await readings.Where(m => m.MetricDate >= since.AddDays(-14)).Select(m => new { m.Id, m.AccountId, m.MetricDate }).ToListAsync(ct))
+            .GroupBy(m => m.AccountId)
+            .Select(g => g.OrderByDescending(m => m.MetricDate).Take(2).ToList())
+            .Where(d => d.Count == 2 && d[0].MetricDate >= since)
+            .ToList();
+        var ids = pairs.SelectMany(d => d.Select(m => m.Id)).ToList();
+        var json = await readings.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.HealthJson, ct);
+        return pairs.Select(d => (d[0].AccountId, d[0].MetricDate, AppEvents.Snapshot(d[0].AccountId, json[d[1].Id], json[d[0].Id]))).ToList();
+    }
+
     /// <summary>
     /// Raises renewal due (at 90, 60, 30, 14 and 7 days left), renewal expired (in its first week) and task overdue (in its first 30 days),
-    /// each once, for the event types an enabled rule listens to. Windows keep a first scan from raising years of old records.
+    /// each once, and ORBIT health changed (#545) once per new ORBIT reading of yesterday or today whose band changed or score fell,
+    /// for the event types an enabled rule listens to. Windows keep a first scan from raising years of old records.
     /// </summary>
     public static async Task<int> RaiseTimeEventsAsync(PlatformDbContext db, IReadOnlySet<string> listened, DateOnly today, CancellationToken ct)
     {
@@ -115,6 +136,14 @@ public static class AppEventRecords
                 raised.Add(AppEventCapture.New(AppEvents.TaskOverdue, t.Id, AppEvents.Snapshot(t, account, today),
                     dedupeKey: $"{DateOnly.FromDateTime(t.BookedAt!.Value.UtcDateTime):yyyy-MM-dd}"));
             }
+        }
+
+        if (listened.Contains(AppEvents.OrbitHealthChanged))
+        {
+            foreach (var (account, date, values) in await OrbitChangesAsync(db, today.AddDays(-1), null, ct))
+                if (AppEvents.IsOrbitHealthChange(values))
+                    raised.Add(AppEventCapture.New(AppEvents.OrbitHealthChanged, account, values,
+                        dedupeKey: $"{date:yyyy-MM-dd}/{values["newBand"]}/{values["newScore"]}"));
         }
 
         if (raised.Count == 0) return 0;
