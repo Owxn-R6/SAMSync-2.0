@@ -7,16 +7,16 @@ import { expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const account = { id: 'a1', name: 'First Co', customerType: 'Direct', platform: 'SAM', platformLocation: 'Cloud' };
+const account = { id: 'a1', name: 'First Co', customerType: 'Direct', platform: 'SAM', platformLocation: 'Cloud', accountManager: '' };
 const caseRecord = {
   id: 'c1', accountId: 'a1', accountName: 'First Co', caseNumber: 'CS1', contactName: '', assignedUser: '', priority: 'P2',
   state: 'Open', isActive: true, isVendorCase: false, shortDescription: 'Broken', description: '', closeNotes: '',
   openedAt: '2026-12-01', caseSource: 'ServiceNow',
 };
-// Anything a page asks for that is not listed here is an empty list
+// Anything a page asks for that is not listed here is an empty list, the same one each time so effects don't loop
 const data = new Proxy<Record<string, unknown>>(
   { cases: [caseRecord], accounts: [account], health: {}, loadClosedCases: () => Promise.resolve(), allCasesLoaded: true },
-  { get: (target, key: string) => (key in target ? target[key] : []) }
+  { get: (target, key: string) => (target[key] ??= []) }
 );
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ can: () => true, role: 'Admin', currentUserName: 'Sam' }) }));
@@ -25,18 +25,40 @@ vi.mock('../context/PageContentContext', () => ({ usePageContent: () => ({ getOv
 vi.mock('../components/CaseAiSummaryPanel', () => ({ CaseAiSummaryPanel: () => null }));
 vi.mock('../components/CommentThread', () => ({ CommentThread: () => null }));
 vi.mock('../api/client', () => ({
-  apiJson: () => Promise.resolve([]),
+  apiJson: (path: string) => Promise.resolve(path === '/data-quality' ? { checks: [] } : []),
   fetchWithFallback: () => Promise.resolve({ data: [] }),
 }));
 
 const { CaseDetailPage } = await import('./CaseDetailPage');
 const { CasesPage } = await import('./CasesPage');
 const { AccountsPage } = await import('./AccountsPage');
+const { AccountDetailPage } = await import('./AccountDetailPage');
+const { DocumentsPage } = await import('./DocumentsPage');
+const { TasksPage } = await import('./TasksPage');
+const { ConsultancyPage } = await import('./ConsultancyPage');
+const { ProblemsPage } = await import('./ProblemsPage');
+const { HotCustomersPage } = await import('./HotCustomersPage');
+const { DataQualityPage } = await import('./DataQualityPage');
+const { CalendarPage } = await import('./CalendarPage');
+const { ProductReleasesPage } = await import('./ProductReleasesPage');
+const { HomePage } = await import('./HomePage');
+const { ReportingPage } = await import('./ReportingPage');
 
 it.each([
   ['case', '/cases/:id', '/cases/c1', CaseDetailPage],
   ['case list', '/cases', '/cases', CasesPage],
   ['account list', '/accounts', '/accounts', AccountsPage],
+  ['account', '/accounts/:id', '/accounts/a1', AccountDetailPage],
+  ['documents', '/documents', '/documents', DocumentsPage],
+  ['tasks', '/tasks', '/tasks', TasksPage],
+  ['consultancy', '/consultancy', '/consultancy', ConsultancyPage],
+  ['problems', '/problems', '/problems', ProblemsPage],
+  ['hot customers', '/hot', '/hot', HotCustomersPage],
+  ['data quality', '/data-quality', '/data-quality', DataQualityPage],
+  ['calendar', '/calendar', '/calendar', CalendarPage],
+  ['releases', '/releases', '/releases', ProductReleasesPage],
+  ['home', '/', '/', HomePage],
+  ['reporting', '/reporting', '/reporting', ReportingPage],
 ])('%s page passes axe (WCAG 2.1 AA) and has one h1', async (_name, path, url, Page) => {
   const main = document.body.appendChild(document.createElement('main'));
   const root = createRoot(main);

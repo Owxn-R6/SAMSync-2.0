@@ -583,7 +583,7 @@ abbr[title] {
   --shell-top: #472566;
   --side-text: #f7f1fc;
   --side-muted: rgba(240, 228, 250, 0.74);
-  --side-faint: rgba(240, 228, 250, 0.52);
+  --side-faint: rgba(240, 228, 250, 0.6);
   --side-hover: rgba(255, 255, 255, 0.08);
   --side-line: rgba(255, 255, 255, 0.13);
   --side-active: rgba(255, 255, 255, 0.14);
