@@ -1010,6 +1010,8 @@ public class OrbitStore
                 h["checkedAt"] = r.CheckedAt.ToUniversalTime().ToString("o"); h["from"] = "stored";
                 // Issue #548: shown next to the score, never part of it (TechHealth.Score doesn't read it)
                 h["licenceDrift"] = (object)r.LicenceDrift ?? new List<Dictionary<string, object>>();
+                // Issue #553: the customer's NPS and CSAT, likewise next to the score and never part of it
+                if (r.Surveys != null) h["surveys"] = r.Surveys;
                 Keep(name, h, r.CheckedAt.ToUniversalTime(), r.AccountId); n++;
             }
             Commit(n > 0);

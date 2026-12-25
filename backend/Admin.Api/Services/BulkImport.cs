@@ -12,7 +12,7 @@ using SamSyncOrbit.SharedData.Entities;
 namespace Admin.Api.Services;
 
 /// <summary>
-/// Issue #403 and #487: reads a CSV or .xlsx file of customers, contacts, consultancy projects or tasks, renewals or account products, matches each row to an
+/// Issue #403 and #487: reads a CSV or .xlsx file of customers, contacts, consultancy projects or tasks, renewals, account products or (issue #553) survey answers, matches each row to an
 /// existing record, checks it with SAMSync's own rules (AccountFieldOptions, AccountItemValidation) and writes it.
 /// A blank cell leaves the field as it is.
 /// </summary>
@@ -40,6 +40,7 @@ public static class BulkImport
     private const string ProductLookup = "product";
     private const string ProjectLookup = "project";
     private const string CsvLookup = "csv";
+    private const string ContactLookup = "contact";
 
     public sealed record RecordType(string Key, string Label, Type Entity, string Schema, string Table, ImportField[] Fields, string[] Required);
 
@@ -179,6 +180,16 @@ public static class BulkImport
             F("passedPortalTest", "Passed portal test", nameof(SharedAccountProduct.PassedPortalTest), "portal test"),
             F("testingNote", "Testing note", nameof(SharedAccountProduct.TestingNote), "testing notes"),
         ], ["product"]),
+        // Issue #553: NPS or CSAT answers. The same contact, survey and day is the same answer, so a file can be imported again
+        new("surveys", "Survey answers (NPS/CSAT)", typeof(SharedContactSurveyResponse), "shared", "contact_survey_responses",
+        [
+            CustomerName, CustomerSnowId,
+            F("contact", "Contact", nameof(SharedContactSurveyResponse.ContactId), "contact name", "contact email", "email", "respondent") with { Lookup = ContactLookup },
+            F("surveyType", "Survey type", nameof(SharedContactSurveyResponse.SurveyType), "type", "survey"),
+            F("score", "Score", nameof(SharedContactSurveyResponse.Score), "rating", "nps score", "csat score"),
+            F("respondedOn", "Answered on", nameof(SharedContactSurveyResponse.RespondedOn), "date", "responded on", "response date", "survey date"),
+            F("comment", "Comment", nameof(SharedContactSurveyResponse.Comment), "comments", "feedback", "verbatim"),
+        ], ["contact", "surveyType", "score", "respondedOn"]),
     ];
 
     public static RecordType? FindType(string? key) => RecordTypes.FirstOrDefault(t => t.Key == key);
@@ -488,7 +499,7 @@ public static class BulkImport
         }
         // The account rules check the platform location against the platform, so a customer import always knows both
         if (type.Key == "customers") lookups.UnionWith(["Platform", "PlatformLocation"]);
-        var categories = lookups.Except([UserLookup, ProductLookup, ProjectLookup, CsvLookup]).ToList();
+        var categories = lookups.Except([UserLookup, ProductLookup, ProjectLookup, CsvLookup, ContactLookup]).ToList();
         var catalog = await db.LookupCatalog.AsNoTracking().Where(l => categories.Contains(l.Category)).ToListAsync(ct);
         catalog.ForEach(l => names[l.Id] = l.DisplayName);
         var products = new List<SharedProduct>();
@@ -500,6 +511,9 @@ public static class BulkImport
         var projects = new Lookup<SamConsultancyProject>(p => $"{p.AccountId}|{p.ProjectName.Trim()}");
         if (type.Key is "consultancy" or "tasks")
             (await db.ConsultancyProjects.Where(p => p.ArchivedAt == null).ToListAsync(ct)).ForEach(p => { projects.Add(p); names[p.Id] = p.ProjectName; });
+        var accountContacts = new Lookup<SharedContact>(c => c.AccountId.ToString());
+        if (type.Key == "surveys")
+            (await db.Contacts.AsNoTracking().Where(c => c.ArchivedAt == null).ToListAsync(ct)).ForEach(c => { accountContacts.Add(c); names[c.Id] = c.FullName; });
         var profiles = type.Key == "customers" ? await db.AccountProfiles.ToDictionaryAsync(p => p.AccountId, ct) : [];
         // Issue #488: the dropdown lists. A new value is added to the context, so it's saved with the rows or not at all
         var offered = (await OptionLists.OfferedAsync(db, ct)).ToDictionary(l => l.Key, l => l.Value.ToList());
@@ -569,6 +583,20 @@ public static class BulkImport
                 create = (_, accountId) => new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = accountId, CreatedAt = now, CreatedByUserId = actorId };
                 break;
             }
+            case "surveys":
+            {
+                var answers = new Lookup<SharedContactSurveyResponse>(r => $"{r.ContactId}|{r.SurveyType}|{r.RespondedOn:yyyy-MM-dd}");
+                (await db.ContactSurveyResponses.Where(r => r.ArchivedAt == null).ToListAsync(ct)).ForEach(answers.Add);
+                match = cells => ChildMatch<SharedContactSurveyResponse>(cells, accountId =>
+                {
+                    var (contact, err) = FindContact(accountId, cells["contact"]);
+                    if (err is not null) return ([], "", err);
+                    var key = $"{contact!.Id}|{cells["surveyType"]}|{Iso(cells["respondedOn"])}";
+                    return (answers.Find(key), key, null);
+                });
+                create = (_, _) => new SharedContactSurveyResponse { Id = Guid.NewGuid(), Source = "Import", CreatedAt = now, CreatedByUserId = actorId };
+                break;
+            }
             default:
             {
                 var renewals = new Lookup<SharedAccountRenewal>(r => $"{r.AccountId}|{r.StartDate:yyyy-MM-dd}|{r.EndDate:yyyy-MM-dd}");
@@ -592,6 +620,7 @@ public static class BulkImport
             var rowNumber = i + 2; // the header is row 1
             var cells = mapping.Where(m => sheet.Rows[i][IndexOf(sheet.Headers, m.Key)].Length > 0)
                 .ToDictionary(m => m.Value, m => sheet.Rows[i][IndexOf(sheet.Headers, m.Key)]);
+            if (cells.TryGetValue("surveyType", out var surveyType)) cells["surveyType"] = surveyType.Trim().ToUpperInvariant();   // nps is NPS
             var errors = new List<string>();
             foreach (var r in type.Required.Where(r => !cells.ContainsKey(r)))
                 errors.Add($"{Label(type, r)} is required.");
@@ -732,6 +761,11 @@ public static class BulkImport
                 }
                 case ProjectLookup:
                     return ProjectError(rowAccountId, text) is { } bad ? (null, null, bad) : (projects.Find($"{rowAccountId}|{text}")[0].Id, text, null);
+                case ContactLookup:
+                {
+                    var (contact, err) = FindContact(rowAccountId, text);
+                    return err is null ? (contact!.Id, contact.FullName, null) : (null, null, err);
+                }
                 case CsvLookup:
                 {
                     var items = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -754,6 +788,21 @@ public static class BulkImport
                 1 => (found[0], null),
                 0 => (null, $"No product called {text} is in the product catalogue."),
                 _ => (null, $"{found.Count} products are called {text}."),
+            };
+        }
+
+        // A contact of the row's customer, by email or name
+        (SharedContact? Contact, string? Error) FindContact(Guid rowAccountId, string text)
+        {
+            var mine = accountContacts.Find(rowAccountId.ToString());
+            var found = mine.Where(c => c.Email is not null && Same(c.Email, text)).ToList();
+            if (found.Count == 0) found = mine.Where(c => SameName(c.FullName, text)).ToList();
+            var customer = names.GetValueOrDefault(rowAccountId, "The customer");
+            return found.Count switch
+            {
+                1 => (found[0], null),
+                0 => (null, $"{customer} has no contact called {text}. Add the contact first."),
+                _ => (null, $"{customer} has {found.Count} contacts called {text}. Use their email."),
             };
         }
 
@@ -817,6 +866,7 @@ public static class BulkImport
             SamConsultancyTask t => $"{Name(t.ProjectId)}: {t.TaskName}",
             SharedAccountProduct p => $"{Name(p.AccountId)}: {Name(p.ProductId)}",
             SharedAccountRenewal r => $"{Name(r.AccountId)}: {r.StartDate:yyyy-MM-dd} to {r.EndDate:yyyy-MM-dd}",
+            SharedContactSurveyResponse s => $"{Name(s.ContactId)}: {s.SurveyType} {s.RespondedOn:yyyy-MM-dd}",
             _ => type,
         };
     }
@@ -899,6 +949,9 @@ public static class BulkImport
                     ? [$"Status must be one of: {string.Join(", ", TaskStatuses)}."] : [];
             case SharedAccountProduct p:
                 return AccountItemValidation.ValidateProduct(ToProduct(p, names)) is { } productError ? [productError] : [];
+            case SharedContactSurveyResponse s:
+                return new[] { SharedContactSurveyResponse.ScoreError(s.SurveyType, s.Score),
+                    s.RespondedOn > DateOnly.FromDateTime(DateTime.UtcNow) ? "Answered on can't be in the future." : null }.OfType<string>();
             default:
                 return [$"Unknown record type {type}."];
         }
@@ -921,6 +974,7 @@ public static class BulkImport
             "consultancy" => [.. await db.ConsultancyProjects.Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
             "tasks" => [.. await db.ConsultancyTasks.Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
             "products" => [.. await db.AccountProducts.Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
+            "surveys" => [.. await db.ContactSurveyResponses.Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
             _ => [.. await db.AccountRenewals.Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
         };
         var byId = loaded.ToDictionary(e => (Guid)db.Entry(e).Property("Id").CurrentValue!);

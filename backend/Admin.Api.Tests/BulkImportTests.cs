@@ -275,6 +275,40 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         }
     }
 
+    // Issue #553: survey answers find the contact by email or name, are checked like the form, and a second import of the same file changes nothing
+    [Fact]
+    public async Task Survey_answers_import_matches_contacts_checks_scores_and_undoes()
+    {
+        await SeedAsync();
+        var client = Client();
+        var rows = (await (await client.PostAsync("/api/bulk-import/preview", Csv("surveys",
+            "Customer,Contact,Survey type,Score,Answered on,Comment\n"
+            + "Contoso,alex@contoso.example,nps,9,2026-11-01,Great\n"
+            + "Contoso,Nobody Here,NPS,9,2026-11-01,\n"
+            + "Contoso,Alex Doe,CSAT,7,2026-11-01,\n"
+            + "Contoso,Alex Doe,Stars,3,2026-11-01,\n"
+            + "Fabrikam,Alex Doe,NPS,5,2026-11-01,\n"))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
+        Assert.Equal(["create", "error", "error", "error", "error"], rows.Select(r => (string)r!["action"]!));
+        Assert.Equal("Alex Doe", (string)rows[0]!["changes"]!["contact"]!["to"]!);
+        Assert.Equal("Contoso has no contact called Nobody Here. Add the contact first.", (string)rows[1]!["errors"]![0]!);
+        Assert.Equal("A CSAT score is a whole number from 1 to 5.", (string)rows[2]!["errors"]![0]!);
+        Assert.Equal("Survey type must be NPS or CSAT.", (string)rows[3]!["errors"]![0]!);
+        Assert.StartsWith("Fabrikam has no contact", (string)rows[4]!["errors"]![0]!);
+
+        const string file = "Customer,Contact,Survey type,Score,Answered on\nContoso,Alex Doe,NPS,9,2026-11-01\n";
+        var res = await client.PostAsync("/api/bulk-import/apply", Csv("surveys", file));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var batchId = (Guid)(await res.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/bulk-import/apply", Csv("surveys", file))).StatusCode);   // nothing to import
+        await using (var db = Db())
+        {
+            var answer = await db.ContactSurveyResponses.SingleAsync();
+            Assert.Equal(("NPS", 9, new DateOnly(2026, 11, 1), "Import"), (answer.SurveyType, answer.Score, answer.RespondedOn, answer.Source));
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/bulk-import/batches/{batchId}/undo", null)).StatusCode);
+        await using (var db = Db()) Assert.NotNull((await db.ContactSurveyResponses.SingleAsync()).ArchivedAt);
+    }
+
     // Issue #535: ITXM specialist is any typed name, replaces the old user, and the undo puts the user back
     [Fact]
     public async Task Itxm_specialist_is_a_typed_name_that_replaces_the_old_user_until_undone()
@@ -515,6 +549,20 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                 Assert.Equal((null, false, null, null, null), (p.PlatformLookupId, p.IsManagedService, p.DeviceCount, p.CjtContactUserId, p.DeviceCountSetAt));
                 Assert.Empty(JsonSerializer.Deserialize<string[]>(p.IntelVendorsJson)!);
                 Assert.NotNull((await db.Accounts.SingleAsync(a => a.Name == "Tailspin Toys")).ArchivedAt);
+                // Issue #553: a survey answers batch passes db/138's record type check and lands in the view ORBIT reads
+                db.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), AccountId = northwind, FullName = "Dana Reed", Email = "dana@northwind.example", AccountPermission = "User" });
+                await db.SaveChangesAsync();
+            }
+            var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+            res = await client.PostAsync("/api/bulk-import/apply", Csv("surveys", $"Customer,Contact,Survey type,Score,Answered on\nNorthwind Traders,dana@northwind.example,nps,10,{today}\nNorthwind Traders,Dana Reed,CSAT,4,{today}\n"));
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            await using (var conn = new NpgsqlConnection(connection))
+            {
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand($"SELECT nps, csat_average FROM shared.account_survey_summary WHERE account_id = '{northwind}'", conn);
+                await using var r = await cmd.ExecuteReaderAsync();
+                Assert.True(await r.ReadAsync());
+                Assert.Equal((100, 4.0m), (r.GetInt32(0), r.GetDecimal(1)));
             }
         }
         finally

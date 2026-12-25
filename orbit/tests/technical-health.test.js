@@ -24,4 +24,12 @@ const pill = vm.runInContext('thDrift(x1)', page);
 assert(pill.includes('Licence drift: &lt;b&gt;Contoso&lt;/b&gt; +25') && pill.includes('30 licences short, up 25 since 17 Nov') && !pill.includes('<b>'), 'the drift pill says what changed, escaped');
 assert.strictEqual(vm.runInContext('thDrift({})', page), '', 'no drift, no pill');
 
+// Issue #553: customer feedback shows next to the score, coloured and in words, and only where there is some
+page.x2 = { surveys: { npsAnswers: 3, nps: -20, csatAnswers: 2, csat: 4.5, last: '2026-12-01' } };
+const felt = vm.runInContext('thSurvey(x2)', page);
+assert(felt.includes('pill r') && felt.includes('>NPS -20<') && felt.includes('NPS -20 from 3 answers, CSAT 4.5 of 5 from 2 answers in the last 12 months') && felt.includes('Not part of the score'), 'the feedback pill says the NPS and CSAT');
+page.x3 = { surveys: { npsAnswers: 0, nps: null, csatAnswers: 1, csat: 5, last: '2026-12-01' } };
+assert(vm.runInContext('thSurvey(x3)', page).includes('>CSAT 5.0<'), 'CSAT alone when there is no NPS');
+assert.strictEqual(vm.runInContext('thSurvey({})', page), '', 'no feedback, no pill');
+
 console.log('Technical health on the page: all good');

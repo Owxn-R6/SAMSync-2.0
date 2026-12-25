@@ -10,4 +10,5 @@ public sealed class StoredReading
     public DateTime CheckedAt;                      // when it was read, in UTC
     public Dictionary<string, object> Reading;      // detail_json: the reading as Snow Atlas returned it (SnowAtlas.Snapshot's shape)
     public List<Dictionary<string, object>> LicenceDrift;   // issue #548: publishers whose licence shortfall has grown (shared.licence_position_drift). Never scored
+    public Dictionary<string, object> Surveys;      // issue #553: the customer's NPS and CSAT over 12 months (shared.account_survey_summary), or null. Never scored
 }

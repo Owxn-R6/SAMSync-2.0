@@ -1070,6 +1070,33 @@ public sealed class SharedContactSuppression
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>Issue #553 (db/138): one NPS or CSAT answer from a contact. Sync records answers; it sends no surveys.</summary>
+public sealed class SharedContactSurveyResponse
+{
+    public static readonly string[] Types = ["NPS", "CSAT"];
+
+    /// <summary>The range check db/138 makes: NPS 0 to 10, CSAT 1 to 5. Null when the answer is fine.</summary>
+    public static string? ScoreError(string? type, int? score) => type switch
+    {
+        "NPS" => score is >= 0 and <= 10 ? null : "An NPS score is a whole number from 0 to 10.",
+        "CSAT" => score is >= 1 and <= 5 ? null : "A CSAT score is a whole number from 1 to 5.",
+        _ => "Survey type must be NPS or CSAT.",
+    };
+
+    public Guid Id { get; set; }
+    public Guid ContactId { get; set; }
+    public string SurveyType { get; set; } = "NPS";
+    public int Score { get; set; }
+    public string? Comment { get; set; }
+    public DateOnly RespondedOn { get; set; }
+    public string Source { get; set; } = "Manual";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
 public sealed class PlatformConnectionSecret
 {
     public Guid ConnectionId { get; set; }

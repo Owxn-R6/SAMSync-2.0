@@ -1,6 +1,7 @@
 import { AccountManagerInput } from '../../components/AccountManagerInput';
 import { ActivitiesCard } from '../../components/ActivitiesCard';
 import { AccountContactsCard } from '../../components/AccountContactsCard';
+import { SurveysCard } from '../../components/SurveysCard';
 import { CommentThread } from '../../components/CommentThread';
 import type { TableControls } from '../../components/useTableControls';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
@@ -253,6 +254,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
           onEdit={onEditContact}
         />
         <ContactOrgTree contacts={contacts.filter((c) => c.accountId === account.id)} onEdit={onEditContact} />
+        <SurveysCard key={`surveys-${account.id}`} accountId={account.id} />
       </div>
     </div>
   );

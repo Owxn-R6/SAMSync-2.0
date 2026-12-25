@@ -64,7 +64,7 @@ public sealed class AppLoginGrantsTests
             ("shared.connector_records", "S"), ("shared.platform_connections", "S"), ("shared.document_templates", "S"),
             ("shared.document_themes", "S"), ("shared.document_assets", "S"), ("shared.document_section_blocks", "S"),
             ("shared.document_snapshots", "SI"), ("shared.impersonation_handoffs", "S U(consumed_at)"), ("shared.password_links", "SIUD"), ("shared.page_overrides", "S"),
-            ("shared.contact_suppressions", "SID"),
+            ("shared.contact_suppressions", "SID"), ("shared.contact_survey_responses", "SIU"),
             ("shared.custom_pages", "S"), ("shared.api_clients", "S"),
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"),
@@ -90,6 +90,7 @@ public sealed class AppLoginGrantsTests
             ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "SIU"), ("shared.products", "S"),
             ("platform.connection_secrets", "SIUD"), ("platform.servicenow_code_mappings", "SIUD"), ("platform.servicenow_auto_raise", "SIU"),
             ("platform.dataset_poll_runs", "SIU"), ("platform.dataset_poll_run_items", "SIU"), ("platform.bulk_import_batches", "SIU"), ("platform.scheduled_job_state", "SIU"),
+            ("shared.contact_survey_responses", "SIU"),
             ("platform.outbound_sync_jobs", "SIU"), ("platform.outbox_events", "SI"), ("platform.app_events", "I"),
             ("platform.automation_rules", "S"), ("platform.automation_job_runs", "S"), ("platform.sync_watermarks", "S"),
             ("platform.connector_test_logs", "S"), ("platform.generated_files", "S"),
@@ -109,6 +110,7 @@ public sealed class AppLoginGrantsTests
         [
             ("orbit.configurations", "SIUD"), ("orbit.account_settings", "SIU"), ("orbit.intel_service", "SIUD"),
             ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"), ("samsync.account_savings_totals", "S"),
+            ("shared.account_survey_summary", "S"),
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
             ("shared.document_snapshots", "SI"), ("shared.platform_connections", "SIU"), ("shared.account_products", "SIU"),
@@ -179,6 +181,8 @@ public sealed class AppLoginGrantsTests
                     Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('{login}', '{obj}', 'INSERT')"))![0]!, $"live: {login} may write {obj}");
                 // Issue #550: ORBIT gets the savings totals, never the ledger rows
                 Assert.False((bool)(await RowAsync(db, "SELECT has_table_privilege('app_orbit_api', 'samsync.account_savings', 'SELECT')"))![0]!, "live: ORBIT may read the savings rows");
+                // Issue #553: and the survey summary, never the answers
+                Assert.False((bool)(await RowAsync(db, "SELECT has_table_privilege('app_orbit_api', 'shared.contact_survey_responses', 'SELECT')"))![0]!, "live: ORBIT may read the survey answers");
             }
             Assert.Empty(missing);
         });
