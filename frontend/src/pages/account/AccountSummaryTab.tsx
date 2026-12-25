@@ -2,7 +2,6 @@ import { AccountManagerInput } from '../../components/AccountManagerInput';
 import { ActivitiesCard } from '../../components/ActivitiesCard';
 import { AccountContactsCard } from '../../components/AccountContactsCard';
 import { CommentThread } from '../../components/CommentThread';
-import { PersonPicker } from '../../components/PersonPicker';
 import type { TableControls } from '../../components/useTableControls';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { locationAfterPlatformChange, locationsFor, PLATFORMS, selectOptions } from '../../data/accountFieldOptions';
@@ -123,11 +122,11 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             )}
             <div className="form-group">
               <label htmlFor="acc-itxm">ITXM Specialist</label>
-              <PersonPicker id="acc-itxm"
+              <AccountManagerInput id="acc-itxm"
+                namesUrl="/accounts/itxm-specialists"
                 disabled={!canWrite}
-                userId={draft.itxmSpecialistUserId}
-                name={draft.itxmSpecialist}
-                onChange={(itxmSpecialistUserId, itxmSpecialist) => patch({ itxmSpecialistUserId, itxmSpecialist })}
+                value={draft.itxmSpecialist}
+                onChange={(itxmSpecialist) => patch({ itxmSpecialist })}
               />
             </div>
             <div className="form-group">

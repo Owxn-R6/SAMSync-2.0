@@ -179,7 +179,8 @@ public sealed class DataQualityTests(WebApplicationFactory<Program> factory)
         Account[] accounts =
         [
             new() { Id = "clean", Name = "A", SamSupportOwner = "Ann", SamSupportOwnerUserId = "u1" },
-            new() { Id = "bad", Name = "B", ItxmSpecialist = "Typed Name" },
+            new() { Id = "bad", Name = "B", IntelligenceAnalyst = "Typed Name" },
+            new() { Id = "itxm", Name = "D", ItxmSpecialist = "Typed Name" },   // issue #535: ITXM is a name, never a user
             new() { Id = "gone", Name = "C", L3Escalation = "Typed Name", IsRetired = true },
         ];
         AccountActivity[] activities =

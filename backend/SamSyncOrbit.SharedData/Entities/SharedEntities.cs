@@ -532,6 +532,8 @@ public sealed class SamAccountProfile
     public Guid? IntelAnalystLookupId { get; set; }
     public Guid? L3EscalationLookupId { get; set; }
     public Guid? ItxmSpecialistLookupId { get; set; }
+    /// <summary>Issue #535: ITXM Specialist is a typed name (db/108), not a user. The two ItxmSpecialist ids above are the old way, cleared when it's set.</summary>
+    public string? ItxmSpecialist { get; set; }
     /// <summary>The Customer Journey (CJT) contact, set in ORBIT (db/056).</summary>
     public Guid? CjtContactUserId { get; set; }
     public string IntelFlagsJson { get; set; } = "{}";

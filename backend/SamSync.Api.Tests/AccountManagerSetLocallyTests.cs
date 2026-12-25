@@ -73,4 +73,21 @@ public sealed class AccountManagerSetLocallyTests
             new Account { AccountManager = "" }, new Account { AccountManager = "Sam Lee" }]);
         Assert.Equal(["Jane Doe", "Sam Lee"], await new InMemorySamSyncRepository(store).GetAccountManagersAsync());
     }
+
+    // Issue #535: ITXM Specialist works like the account manager in memory too: any name, the listed spelling for a new one
+    [Fact]
+    public async Task The_in_memory_itxm_specialist_takes_any_name_and_the_listed_spelling()
+    {
+        var store = new InMemoryStore();
+        store.Accounts.Clear();
+        store.Accounts.AddRange([new Account { Id = "a", Name = "A", ItxmSpecialist = "Dana Free" }, new Account { Id = "b", Name = "B" }]);
+        var repo = new InMemorySamSyncRepository(store);
+
+        var b = await repo.UpdateAccountAsync("b", new Account { Id = "b", Name = "B", ItxmSpecialist = "  dana   FREE " }, Actor);
+        Assert.Equal("Dana Free", b!.ItxmSpecialist);
+        var a = await repo.UpdateAccountAsync("a", new Account { Id = "a", Name = "A", ItxmSpecialist = "DANA FREE" }, Actor);
+        Assert.Equal("DANA FREE", a!.ItxmSpecialist);   // only the case of its own name changed, so it's kept
+        await repo.UpdateAccountAsync("b", new Account { Id = "b", Name = "B", ItxmSpecialist = "Not A User" }, Actor);
+        Assert.Equal(["DANA FREE", "Not A User"], await repo.GetItxmSpecialistsAsync());
+    }
 }

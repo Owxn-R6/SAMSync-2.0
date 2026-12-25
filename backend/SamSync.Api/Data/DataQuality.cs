@@ -96,7 +96,7 @@ public static class DataQuality
             Accounts("person-not-a-user", "Accounts naming someone who isn't a Sync user",
                 "Open the account and pick the person from the Sync users.",
                 a => NotAUser(a.SamSupportOwner, a.SamSupportOwnerUserId) || NotAUser(a.IntelligenceAnalyst, a.IntelligenceAnalystUserId)
-                    || NotAUser(a.L3Escalation, a.L3EscalationUserId) || NotAUser(a.ItxmSpecialist, a.ItxmSpecialistUserId)),
+                    || NotAUser(a.L3Escalation, a.L3EscalationUserId)),
             new("follow-up-owner-not-a-user", "Follow-ups owned by someone who isn't a Sync user",
                 "Open the follow-up and pick its owner from the Sync users.",
                 (activities ?? []).Where(x => activeById.ContainsKey(x.AccountId) && !x.FollowUpDone && NotAUser(x.FollowUpOwner, x.FollowUpOwnerUserId))

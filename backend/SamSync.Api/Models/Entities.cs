@@ -37,8 +37,8 @@ public sealed class Account
     public string IntelligenceAnalystUserId { get; set; } = string.Empty;
     public string L3Escalation { get; set; } = string.Empty;
     public string L3EscalationUserId { get; set; } = string.Empty;
+    /// <summary>Issue #535: a typed name, not a user, kept in step with the names in use (db/108).</summary>
     public string ItxmSpecialist { get; set; } = string.Empty;
-    public string ItxmSpecialistUserId { get; set; } = string.Empty;
     public string AccountManager { get; set; } = string.Empty;
     /// <summary>Read-only. When the account manager was last set by hand in SAMSync or ORBIT (ISO 8601); the ServiceNow sync then leaves it alone.</summary>
     public string? AccountManagerSetLocallyAt { get; set; }

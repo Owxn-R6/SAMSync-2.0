@@ -53,7 +53,6 @@ export interface Account {
   l3Escalation: string;
   l3EscalationUserId?: string;
   itxmSpecialist: string;
-  itxmSpecialistUserId?: string;
   accountManager: string;
   /** Read-only. Set when the account manager was set by hand in SAMSync or ORBIT; ServiceNow then leaves it alone. */
   accountManagerSetLocallyAt?: string | null;

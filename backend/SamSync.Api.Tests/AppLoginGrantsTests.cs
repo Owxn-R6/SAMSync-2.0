@@ -53,7 +53,7 @@ public sealed class AppLoginGrantsTests
         ["app_samsync_api"] =
         [
             ("shared.users", "SIUD"), ("shared.local_credentials", "SIUD"), ("shared.access_requests", "SIU"), ("shared.accounts", "SIUD"),
-            ("shared.account_managers", "S"),
+            ("shared.account_managers", "S"), ("samsync.itxm_specialists", "S"),
             ("shared.contacts", "SIUD"), ("shared.cases", "SIUD"), ("shared.timeline_notes", "SIU"), ("shared.audit_log", "SI"),
             ("shared.products", "SIUD"), ("shared.account_products", "SIU"), ("shared.account_renewals", "SIU"),
             ("shared.renewal_products", "SIUD"), ("shared.case_summaries", "SIU"), ("shared.vendor_case_links", "SID"), ("shared.vendor_release_notes", "SIU"),
@@ -78,7 +78,7 @@ public sealed class AppLoginGrantsTests
         ["app_admin_api"] =
         [
             ("shared.users", "SIUD"), ("shared.local_credentials", "SIUD"), ("shared.access_requests", "SIU"), ("shared.accounts", "SIU"),
-            ("shared.account_managers", "S"), ("shared.merge_account_managers", "X"),
+            ("shared.account_managers", "S"), ("shared.merge_account_managers", "X"), ("samsync.itxm_specialists", "S"),
             ("shared.contacts", "SIU"), ("shared.platform_connections", "SIUD"), ("shared.connection_datasets", "SIUD"),
             ("shared.connector_records", "S"), ("shared.document_assets", "SIUD"), ("shared.document_themes", "SIUD"),
             ("shared.document_section_blocks", "SIUD"), ("shared.document_templates", "SIUD"), ("shared.document_snapshots", "S"),

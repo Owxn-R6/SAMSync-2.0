@@ -41,6 +41,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 | 099 | Account manager name list; tidies spacing and capitals on customers | **Changes existing rows** |
 | 100 | Notification engine may write to the audit log | Before images |
 | 105 | Connector rate limit shared between replicas | Before images |
+| 108 | ITXM Specialist becomes a typed name with a self-maintaining list (#535); copies each customer's ITXM user or old list name into it, old columns kept | **Changes existing rows** |
 
 - [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop. Expected and harmless: "has changed since it was recorded" for 001, 011, 012, 013, 020 and 023 (#514 made their `CREATE ROLE` race-safe; they stay `Skip`, and the roles already exist).
 - [ ] 5. Apply: `infra\deploy.ps1` with `-ApplyDatabase` does live and demo in step 6, or run the two commands without `-DryRun`.
@@ -66,7 +67,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 - [ ] 13. Admin console, Connections: the List view, a new connection with default data sets, and Poll all now on one customer. ServiceNow page: Automatic raising shows as off.
 - [ ] 14. Admin console, Database: live tables are listed and a row preview works. A case shows Raised via.
 - [ ] 15. Start the poller and Flexera case jobs once; both succeed. Switch to demo mode and back.
-- [ ] 16. Sync: the Problems page opens, a vendor case shows its customer case, and an account's people pickers list users. Admin console, Settings: Dropdown lists and Account managers list values.
+- [ ] 16. Sync: the Problems page opens, a vendor case shows its customer case, and an account's people pickers list users. Admin console, Settings: Dropdown lists and Account managers list values. An account's ITXM Specialist suggests names already in use and takes a new one.
 - [ ] 17. Only if step 7 was done and an Email connection is on: Forgot password sends a link that works once.
 - [ ] 18. Record sha, scripts applied, time and who.
 

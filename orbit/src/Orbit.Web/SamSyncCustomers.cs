@@ -122,9 +122,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // switched off still counts, because they're still on the platform; a removed one doesn't. A connection several customers share (SLM / SPE) names nobody, so it adds nobody
     public const string Connected = "SELECT DISTINCT account_id::text, platform_type FROM shared.platform_connections WHERE account_id IS NOT NULL AND archived_at IS NULL";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
-    // The four people are Sync users (issue #486). A name from the old people lists (lookup_catalog, db/016) that db/098 couldn't match to anyone still shows.
+    // Three people are Sync users (issue #486). A name from the old people lists (lookup_catalog, db/016) that db/098 couldn't match to anyone still shows.
+    // ITXM is a typed name (db/108, issue #535), read through to_jsonb so this still works before 108 has run; until then the old user or list name shows
     const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service,"
-        + " COALESCE(ia.full_name, ial.display_name), COALESCE(ss.full_name, ssl.display_name), COALESCE(l3.full_name, l3l.display_name), COALESCE(it.full_name, itl.display_name), p.is_hot_customer, p.hot_level_code"
+        + " COALESCE(ia.full_name, ial.display_name), COALESCE(ss.full_name, ssl.display_name), COALESCE(l3.full_name, l3l.display_name), COALESCE(to_jsonb(p) ->> 'itxm_specialist', it.full_name, itl.display_name), p.is_hot_customer, p.hot_level_code"
         + " FROM samsync.account_profiles p LEFT JOIN samsync.lookup_catalog pl ON pl.id = p.platform_lookup_id"
         + " LEFT JOIN shared.users ia ON ia.id = p.intel_analyst_user_id LEFT JOIN shared.users ss ON ss.id = p.sam_support_user_id"
         + " LEFT JOIN shared.users l3 ON l3.id = p.l3_escalation_user_id LEFT JOIN shared.users it ON it.id = p.itxm_specialist_user_id"

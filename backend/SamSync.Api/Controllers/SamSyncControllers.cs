@@ -93,6 +93,11 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<string>>> GetAccountManagers(CancellationToken ct) => Ok(await repo.GetAccountManagersAsync(ct));
 
+    /// <summary>Issue #535: the ITXM Specialist names already in use, for the type-ahead. A new name is still allowed.</summary>
+    [HttpGet("itxm-specialists")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<string>>> GetItxmSpecialists(CancellationToken ct) => Ok(await repo.GetItxmSpecialistsAsync(ct));
+
     /// <summary>Every spell a customer was HOT, newest first, for the HOT Customers page.</summary>
     [HttpGet("hot-history")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]

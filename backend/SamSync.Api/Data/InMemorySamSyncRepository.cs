@@ -77,7 +77,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         (a.SamSupportOwnerUserId, a.SamSupportOwner) = Person(a.SamSupportOwnerUserId, a.SamSupportOwner, saved.SamSupportOwnerUserId, saved.SamSupportOwner);
         (a.IntelligenceAnalystUserId, a.IntelligenceAnalyst) = Person(a.IntelligenceAnalystUserId, a.IntelligenceAnalyst, saved.IntelligenceAnalystUserId, saved.IntelligenceAnalyst);
         (a.L3EscalationUserId, a.L3Escalation) = Person(a.L3EscalationUserId, a.L3Escalation, saved.L3EscalationUserId, saved.L3Escalation);
-        (a.ItxmSpecialistUserId, a.ItxmSpecialist) = Person(a.ItxmSpecialistUserId, a.ItxmSpecialist, saved.ItxmSpecialistUserId, saved.ItxmSpecialist);
+        // Issue #535: a typed name, tidied like db/108; a case-only change of the same name is kept
+        a.ItxmSpecialist = Tidy(a.ItxmSpecialist);
+        if (AccountFieldOptions.AccountManagerKey(a.ItxmSpecialist) != AccountFieldOptions.AccountManagerKey(saved.ItxmSpecialist))
+            a.ItxmSpecialist = store.Accounts.Where(o => o.Id != a.Id).Select(o => o.ItxmSpecialist)
+                .FirstOrDefault(n => AccountFieldOptions.AccountManagerKey(n) == AccountFieldOptions.AccountManagerKey(a.ItxmSpecialist) && n.Length > 0) ?? a.ItxmSpecialist;
     }
 
     /// <summary>
@@ -133,8 +137,15 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
     public Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<string>>(store.Accounts
-            .Select(a => string.Join(' ', (a.AccountManager ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Select(a => Tidy(a.AccountManager))
             .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
+
+    public Task<IReadOnlyList<string>> GetItxmSpecialistsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<string>>(store.Accounts
+            .Select(a => Tidy(a.ItxmSpecialist))
+            .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
+
+    private static string Tidy(string? name) => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
     {

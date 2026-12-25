@@ -92,7 +92,8 @@ public static class BulkImport
             P("samSupport", "SAM support", nameof(SamAccountProfile.SamSupportUserId), "sam support owner") with { Lookup = UserLookup },
             P("intelligenceAnalyst", "Intelligence analyst", nameof(SamAccountProfile.IntelAnalystUserId), "analyst", "analyst aligned") with { Lookup = UserLookup },
             P("l3Escalation", "L3 escalation", nameof(SamAccountProfile.L3EscalationUserId), "l3") with { Lookup = UserLookup },
-            P("itxmSpecialist", "ITXM specialist", nameof(SamAccountProfile.ItxmSpecialistUserId), "itxm") with { Lookup = UserLookup },
+            // Issue #535: a typed name, not a Sync user (db/108 keeps the list of names)
+            P("itxmSpecialist", "ITXM specialist", nameof(SamAccountProfile.ItxmSpecialist), "itxm"),
             P("cjtContact", "CJT contact", nameof(SamAccountProfile.CjtContactUserId), "cjt", "customer journey contact") with { Lookup = UserLookup },
             P("vendors", "Vendors", nameof(SamAccountProfile.IntelVendorsJson), "vendor") with { Lookup = CsvLookup },
             // Set with the account manager: a hand edit wins over ServiceNow (owner decision, 22 Dec)
@@ -102,6 +103,8 @@ public static class BulkImport
             new("intelligenceAnalystLookup", "Intelligence analyst (old list)", nameof(SamAccountProfile.IntelAnalystLookupId), [], Hidden: true, Profile: true),
             new("l3EscalationLookup", "L3 escalation (old list)", nameof(SamAccountProfile.L3EscalationLookupId), [], Hidden: true, Profile: true),
             new("itxmSpecialistLookup", "ITXM specialist (old list)", nameof(SamAccountProfile.ItxmSpecialistLookupId), [], Hidden: true, Profile: true),
+            // Cleared with the ITXM specialist's name: db/108 copied the name from these
+            new("itxmSpecialistUser", "ITXM specialist (old user)", nameof(SamAccountProfile.ItxmSpecialistUserId), [], Hidden: true, Profile: true),
             // Set with the device count: a count typed in is kept from then on (issue #435)
             new("deviceCountSource", "Device count source", nameof(SamAccountProfile.DeviceCountSource), [], Hidden: true, Profile: true),
             new("deviceCountSetAt", "Device count set", nameof(SamAccountProfile.DeviceCountSetAt), [], Hidden: true, Profile: true),
@@ -621,8 +624,8 @@ public static class BulkImport
                 var property = db.Entry(field.Profile ? profile! : entity).Property(field.Property!);
                 var old = existing is null ? null : Text(property.CurrentValue);
                 if (Canon(field, old) == Canon(field, Text(value))) return;
-                // db/099's trigger stores the list's spelling, so "jon  smith" against a saved "Jon Smith" is no change
-                if (field.Key == "accountManager" && old is not null && value is string name && SameName(old, name)) return;
+                // db/099's (and db/108's) trigger stores the list's spelling, so "jon  smith" against a saved "Jon Smith" is no change
+                if (field.Key is "accountManager" or "itxmSpecialist" && old is not null && value is string name && SameName(old, name)) return;
                 rowChanges[field.Key] = new(existing is null ? null : Show(field, property.CurrentValue), display);
                 beforeText[field.Key] = old;
                 afterText[field.Key] = Text(value);
@@ -652,6 +655,7 @@ public static class BulkImport
                 Set(type.Fields.First(f => f.Key == "accountManagerSetLocallyAt"), now, Text(now));
             foreach (var person in new[] { "samSupport", "intelligenceAnalyst", "l3Escalation", "itxmSpecialist" }.Where(rowChanges.ContainsKey))
                 Set(type.Fields.First(f => f.Key == $"{person}Lookup"), null, null);
+            if (rowChanges.ContainsKey("itxmSpecialist")) Set(type.Fields.First(f => f.Key == "itxmSpecialistUser"), null, null);
             if (entity is SharedAccount && rowChanges.ContainsKey("deviceCount"))
             {
                 Set(type.Fields.First(f => f.Key == "deviceCountSource"), null, null);
