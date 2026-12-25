@@ -158,7 +158,10 @@ static class StoreTests
         var a = save(ann, anns, good()); string html = a.Text("html");
         Check("a pack is kept, and says who really made it and when", a.Ok && kept().Count == 1 && Json.Str(kept()[0], "by") == "ann" && !Json.Str(kept()[0], "at").StartsWith("2001"));
         Check("nothing typed can run in the document", html.Contains("X &lt;i&gt;Ltd") && html.Contains("Fix the &lt;b&gt;A&lt;/b&gt; connector") && !html.Contains("<b>A</b>") && !html.Contains("<script"));
-        Check("it has where they are, the plan, and where they could be", html.Contains("are now</h2>") && html.Contains("With Softcat's help") && html.Contains("could be</h2>") && !html.Contains("Since the last review"));
+        Check("it has where they are, the plan, and where they could be", html.Contains("are now, and where they could be</h2>") && html.Contains("<s>2</s> &rarr; 0") && html.Contains("With Softcat's help") && !html.Contains("Since the last review"));
+        Func<string, bool> scored = t => Regex.IsMatch(Regex.Replace(t, "<style>.*?</style>|<[^>]+>", " ", RegexOptions.Singleline), @"\b(scor(e|es|ed|ing)|target|points?|72|90|83|61|technical health|healthy|critical)\b", RegexOptions.IgnoreCase);
+        Check("customers read it, so it never has their score, or a hint that there is one", !scored(html));
+        var older = good(); ((Dictionary<string, object>[])older["plan"])[0]["why"] = "Reaches the 70% reporting target"; Check("nor do the reasons in one saved before that was the rule", !scored(ReviewPack.Inside("X", older)) && !scored(ReviewPack.Page("X", older)));
         var paper = work.Lines.Last(x => x.Action == "PackSaved").Paper;
         Check("a copy goes with it for SAMSync's documents", paper != null && paper.Version == 1 && paper.Html.StartsWith("<!DOCTYPE html>") && paper.Id.ToString() == Json.Str(kept()[0], "id") && !a.Yes("filed"));
         string first = Json.Str(kept()[0], "id"); save(ann, anns, good());
@@ -170,8 +173,8 @@ static class StoreTests
         html = save(ann, anns, since).Text("html");
         paper = work.Lines.Last(x => x.Paper != null).Paper;
         Check("issue #533: it leaves a review pack summary for Sync's activities, with only the pack's own headline points", paper.Kind == "Review pack" && paper.Summary.Contains("version " + paper.Version)
-            && paper.Points.Contains("Technical health 72 (Needs attention), 90 with the plan done") && paper.Points.Contains("Top actions: Fix the <b>A</b> connector.") && paper.Points.Contains("1 of 3 agreed jobs done"));
-        Check("the next review says what got done, and never claims what it couldn't check", html.Contains("On 1 September 2026 the score was <b>61</b>") && html.Contains("1 of 3</b> agreed jobs done") && html.Contains("Still to do") && html.Contains("Couldn't check this time"));
+            && !scored(paper.Points) && paper.Points.StartsWith("Connectors to fix: 2, 0 with the plan done.") && paper.Points.Contains("Top actions: Fix the <b>A</b> connector.") && paper.Points.Contains("1 of 3 agreed jobs done"));
+        Check("the next review says what got done, and never claims what it couldn't check", !scored(html) && html.Contains("1 of 3</b> agreed jobs done since 1 September 2026") && html.Contains("Still to do") && html.Contains("Couldn't check this time"));
 
         Func<string, object, bool> refused = (k, v) => { var p = good(); p[k] = v; return save(ann, anns, p).Code == "bad"; };
         Check("anything that isn't a pack is refused", refused("score", 101) && refused("score", "72<x>") && refused("to", 10) && refused("parts", new object[0]) && refused("plan", Enumerable.Repeat(With("what", "x", "at", 80), 41).ToArray())

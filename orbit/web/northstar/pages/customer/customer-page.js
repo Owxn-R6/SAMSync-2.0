@@ -23,7 +23,7 @@ function story() {
   return `${emberTop(c)}<div class="cl-page hp hp-one"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
     <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1>${scored(c) ? hpFacts(c) : `<p class="cl-lead">${leadOf(c)}</p>`}
       <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
-      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}${packBtn(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
+      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}${packHealth(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
     <div class="cl-tabs reveal" style="--i:1" role="tablist" aria-label="${E(c.n)}">${tabs.map(([k, l]) => `<button role="tab" id="ct-${k}" data-ctab="${k}" aria-selected="${k === at[0]}" aria-controls="cpanel" tabindex="${k === at[0] ? 0 : -1}">${l}</button>`).join('')}</div>
     <div id="cpanel" class="reveal" style="--i:2" role="tabpanel" aria-labelledby="ct-${at[0]}">${at[2](c)}</div></div>`;
 }

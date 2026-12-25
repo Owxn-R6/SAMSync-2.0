@@ -1,5 +1,6 @@
 // A customer's review pack: Present's slides as a document to send or print (18 Dec 2026). The page works the numbers out from their reading
 // (review-pack.js). This checks what it sent, and turns it into the finished document. OrbitStore keeps it, and PostgresWork files a copy for SAMSync.
+// CAREFUL (Rob, 23 Dec 2026): customers never see how they score, or that they're scored. The score is kept for our own pages, and never put in the document or in what Sync's activities say
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -54,33 +55,26 @@ public static class ReviewPack
     // ------------------------------------------------------------ the document
     static string E(string s) { return WebUtility.HtmlEncode(s ?? ""); }   // CAREFUL: everything that came from outside goes through this
     static string Day(string iso) { DateTime at; return When(iso, out at) ? at.ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("en-GB")) : ""; }
-    // KEEP IN STEP: the bands in TechHealth.cs
-    static string Band(int v) { return v >= 75 ? "g" : v >= 50 ? "a" : "r"; }
-    static string Word(int v) { return v >= 75 ? "Healthy" : v >= 50 ? "Needs attention" : "Critical"; }
-
-    static string Ring(int v, string label)
-    {
-        const double round = 2 * Math.PI * 52;
-        return "<div class=\"score " + Band(v) + "\"><svg viewBox=\"0 0 120 120\" aria-hidden=\"true\"><circle cx=\"60\" cy=\"60\" r=\"52\"/><circle class=\"on\" cx=\"60\" cy=\"60\" r=\"52\" stroke-dasharray=\"" + round.ToString("0.0", CultureInfo.InvariantCulture)
-            + "\" stroke-dashoffset=\"" + (round * (1 - v / 100.0)).ToString("0.0", CultureInfo.InvariantCulture) + "\"/></svg><b>" + v + "</b><span>" + label + "</span><em>" + Word(v) + "</em></div>";
-    }
+    // Packs saved before 25 Dec 2026 have reasons that mention the score or the target. Those are left out
+    static string Why(string s) { return Regex.IsMatch(s, @"\b(scor(e|es|ed|ing)|target|points?)\b", RegexOptions.IgnoreCase) ? "" : s; }
 
     // The pack on its own, with its own look, so it's the same on screen, on paper and in SAMSync. ORBIT shows it apart from its own page (review-pack.js)
     public static string Inside(string customer, Dictionary<string, object> pack)
     {
-        int score = Json.Int(pack, "score") ?? 0, to = Json.Int(pack, "to") ?? 0; string who = E(customer);
+        string who = E(customer);
         var b = new StringBuilder("<style>" + Look + "</style><article class=\"pack\">");
-        b.Append("<header><div class=\"brand\">Softcat<i>Technical health review</i></div><h1>" + who + "</h1><p>" + Day(Json.Str(pack, "at")) + " &middot; Prepared by " + E(Json.Str(pack, "by")) + "</p></header>");
+        b.Append("<header><div class=\"brand\">Softcat<i>Snow Atlas review</i></div><h1>" + who + "</h1><p>" + Day(Json.Str(pack, "at")) + " &middot; Prepared by " + E(Json.Str(pack, "by")) + "</p></header>");
 
-        b.Append("<section><h2>Where " + who + " are now</h2><div class=\"top\">" + Ring(score, "technical health today") + "<div class=\"bars\">");
-        foreach (var p in Json.List(pack, "parts")) b.Append("<div><b>" + E(Json.Str(p, "name")) + "</b><small>" + E(Json.Str(p, "note")) + "</small><i class=\"bar\"><i class=\"" + Band(Json.Int(p, "now") ?? 0) + "\" style=\"width:" + (Json.Int(p, "now") ?? 0) + "%\"></i></i></div>");
-        b.Append("</div></div></section>");
+        var facts = Json.List(pack, "facts"); bool more = facts.Any(f => Json.Str(f, "now") != Json.Str(f, "then"));
+        b.Append("<section class=\"keep\"><h2>Where " + who + " are now" + (more ? ", and where they could be" : "") + "</h2><div class=\"facts\">");
+        foreach (var f in facts) { string now = Json.Str(f, "now"), then = Json.Str(f, "then"); b.Append("<div><span>" + E(Json.Str(f, "label")) + "</span><b>" + (now == then ? "" : "<s>" + E(now) + "</s> &rarr; ") + E(then) + "</b></div>"); }
+        b.Append("</div></section>");
 
         var since = Json.Dict(pack, "since");
         if (since != null)
         {
-            int was = Json.Int(since, "was") ?? 0; var items = Json.List(since, "items"); int done = items.Count(x => Json.Str(x, "state") == "done");
-            b.Append("<section><h2>Since the last review</h2><p class=\"lead\">On " + Day(Json.Str(since, "at")) + " the score was <b>" + was + "</b>. Today it's <b>" + score + "</b>" + (items.Count > 0 ? ", with <b>" + done + " of " + items.Count + "</b> agreed jobs done" : "") + ".</p>");
+            var items = Json.List(since, "items"); int done = items.Count(x => Json.Str(x, "state") == "done");
+            b.Append("<section><h2>Since the last review</h2><p class=\"lead\">" + (items.Count > 0 ? "<b>" + done + " of " + items.Count + "</b> agreed jobs done since " + Day(Json.Str(since, "at")) : "Nothing needed fixing on " + Day(Json.Str(since, "at"))) + ".</p>");
             if (items.Count > 0) b.Append("<ul class=\"did\">" + string.Concat(items.Select(x => { string s = Json.Str(x, "state"); return "<li class=\"" + E(s) + "\"><span>" + E(Json.Str(x, "what")) + "</span><em>" + (s == "done" ? "Done" : s == "open" ? "Still to do" : "Couldn't check this time") + "</em></li>"; })) + "</ul>");
             b.Append("</section>");
         }
@@ -90,47 +84,41 @@ public static class ReviewPack
         if (plan.Count == 0) b.Append("<p class=\"lead\">Nothing needs fixing. We'll keep watching, and tell you the moment something slips.</p>");
         else
         {
-            b.Append("<table><thead><tr><th></th><th>What we'll do</th><th>Score after</th></tr></thead><tbody>"); int n = 0;
-            foreach (var p in plan) b.Append("<tr><td class=\"n\">" + ++n + "</td><td><b>" + E(Json.Str(p, "what")) + "</b><small>" + E(Json.Str(p, "why")) + "</small></td><td class=\"at " + Band(Json.Int(p, "at") ?? 0) + "\">" + (Json.Int(p, "at") ?? 0) + "</td></tr>");
+            b.Append("<table><thead><tr><th></th><th>What we'll do</th></tr></thead><tbody>"); int n = 0;
+            foreach (var p in plan) b.Append("<tr><td class=\"n\">" + ++n + "</td><td><b>" + E(Json.Str(p, "what")) + "</b><small>" + E(Why(Json.Str(p, "why"))) + "</small></td></tr>");
             b.Append("</tbody></table>");
         }
         b.Append("</section>");
 
-        b.Append("<section class=\"keep\"><h2>Where " + who + " could be</h2><div class=\"top\">" + Ring(to, to > score ? "with all of it done" : "technical health") + "<div class=\"facts\">");
-        foreach (var f in Json.List(pack, "facts")) { string now = Json.Str(f, "now"), then = Json.Str(f, "then"); b.Append("<div><span>" + E(Json.Str(f, "label")) + "</span><b>" + (now == then ? "" : "<s>" + E(now) + "</s> &rarr; ") + E(then) + "</b></div>"); }
-        b.Append("</div></div></section><footer>Worked out from the latest reading, with every fix we've found put right and devices reporting at the " + (Json.Int(pack, "target") ?? 0) + "% target. It's what's possible, not a guarantee.</footer></article>");
+        b.Append("<footer>From the latest reading of their Snow Atlas" + (more ? ", with everything we found put right. It's what's possible, not a guarantee" : "") + ".</footer></article>");
         return b.ToString();
     }
 
     // Issue #533: the headline points for the customer's Sync activity log. Plain text: Sync shows it as it is. Only what the pack already says
     public static string Points(Dictionary<string, object> pack)
     {
-        int score = Json.Int(pack, "score") ?? 0, to = Json.Int(pack, "to") ?? 0;
-        var b = new StringBuilder("Technical health " + score + " (" + Word(score) + ")" + (to > score ? ", " + to + " with the plan done" : "") + ". Target " + (Json.Int(pack, "target") ?? 0) + "% of devices reporting.");
+        var b = new StringBuilder(string.Join(". ", Json.List(pack, "facts").Select(f => { string now = Json.Str(f, "now"), then = Json.Str(f, "then"); return Json.Str(f, "label") + ": " + now + (now == then ? "" : ", " + then + " with the plan done"); })));
+        if (b.Length > 0) b.Append(".");
         var since = Json.Dict(pack, "since"); var items = since == null ? new List<Dictionary<string, object>>() : Json.List(since, "items");
         if (items.Count > 0) b.Append(" " + items.Count(x => Json.Str(x, "state") == "done") + " of " + items.Count + " agreed jobs done since the last review.");
         var top = Json.List(pack, "plan").Take(3).Select(p => Json.Str(p, "what")).ToList();
         b.Append(top.Count == 0 ? " Nothing needs fixing." : " Top actions: " + string.Join("; ", top) + ".");
-        return b.ToString();
+        return b.ToString().Trim();
     }
 
     // A whole page, for the copy SAMSync can show. Nothing in it runs, and it loads nothing from anywhere
     public static string Page(string customer, Dictionary<string, object> pack)
     {
-        return "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>" + E(customer) + ": technical health review</title></head><body style=\"margin:0\">" + Inside(customer, pack) + "</body></html>";
+        return "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>" + E(customer) + ": Snow Atlas review</title></head><body style=\"margin:0\">" + Inside(customer, pack) + "</body></html>";
     }
 
     const string Look = "@page{size:A4;margin:12mm}"
         + ".pack{box-sizing:border-box;max-width:820px;margin:0 auto;padding:36px 44px;background:#fff;color:#1d1830;font:14px/1.5 'Segoe UI',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pack *{box-sizing:border-box}"
-        + ".pack .g{--c:#1f8f5a}.pack .a{--c:#c97a12}.pack .r{--c:#d23b40}"
         + ".pack header{padding:26px 30px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#5b2a86,#b23a8e 70%,#e2559f)}.pack .brand{font-size:19px;font-weight:800;letter-spacing:-.01em}.pack .brand i{margin-left:12px;padding-left:12px;border-left:1px solid rgba(255,255,255,.45);font-size:13px;font-weight:500;font-style:normal;letter-spacing:0}"
         + ".pack h1{margin:26px 0 2px;font-size:34px;line-height:1.15;overflow-wrap:anywhere}.pack header p{margin:0;opacity:.88}"
         + ".pack section{margin-top:30px}.pack .keep{break-inside:avoid}.pack h2{margin:0 0 14px;font-size:20px;break-after:avoid}.pack .lead{margin:0 0 12px}"
-        + ".pack .top{display:grid;grid-template-columns:170px 1fr;gap:34px;align-items:center;break-inside:avoid}"
-        + ".pack .score{position:relative;text-align:center}.pack .score svg{display:block;width:150px;margin:0 auto 8px;transform:rotate(-90deg)}.pack .score circle{fill:none;stroke:#ebe8f1;stroke-width:9}.pack .score .on{stroke:var(--c);stroke-linecap:round}"
-        + ".pack .score b{position:absolute;top:0;left:0;right:0;line-height:150px;font-size:46px}.pack .score span{display:block;color:#6a637c;font-size:12.5px}.pack .score em{font-style:normal;font-weight:700;color:var(--c)}"
-        + ".pack .bars>div{margin-bottom:12px}.pack small{display:block;color:#6a637c;font-size:12.5px}.pack .bar{display:block;height:8px;margin-top:5px;border-radius:9px;background:#ebe8f1}.pack .bar i{display:block;height:8px;border-radius:9px;background:var(--c)}"
-        + ".pack table{width:100%;border-collapse:collapse}.pack th{padding:0 0 8px;text-align:left;font-size:12px;color:#6a637c}.pack th:last-child,.pack .at{text-align:right;white-space:nowrap}.pack td{padding:10px 0;border-top:1px solid #e6e2ee;vertical-align:top}.pack tr{break-inside:avoid}.pack .n{width:32px;color:#8a3f9e;font-weight:700}.pack .at{font-size:18px;font-weight:700;color:var(--c)}"
+        + ".pack small{display:block;color:#6a637c;font-size:12.5px}"
+        + ".pack table{width:100%;border-collapse:collapse}.pack th{padding:0 0 8px;text-align:left;font-size:12px;color:#6a637c}.pack td{padding:10px 0;border-top:1px solid #e6e2ee;vertical-align:top}.pack tr{break-inside:avoid}.pack .n{width:32px;color:#8a3f9e;font-weight:700}"
         + ".pack .did{margin:0;padding:0;list-style:none}.pack .did li{display:flex;justify-content:space-between;gap:20px;padding:9px 0;border-top:1px solid #e6e2ee;break-inside:avoid}.pack .did em{flex:none;font-style:normal;font-weight:700;color:#6a637c}.pack .did .done em{color:#1f8f5a}.pack .did .open em{color:#c97a12}"
         + ".pack .facts{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pack .facts>div{padding:14px 16px;border:1px solid #e6e2ee;border-radius:12px}.pack .facts span{display:block;color:#6a637c;font-size:12.5px}.pack .facts b{font-size:22px;color:#1f8f5a}.pack .facts s{color:#8b849b;font-size:15px;font-weight:500;text-decoration:none}"
         + ".pack footer{margin-top:30px;padding-top:14px;border-top:1px solid #e6e2ee;color:#6a637c;font-size:12px}@media print{.pack{max-width:none;padding:0}}";

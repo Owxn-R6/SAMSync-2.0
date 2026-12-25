@@ -58,9 +58,10 @@ function soBox(c) {
     ${all.length > 1 ? `<div class="seg mini so-s" role="group" aria-label="Which SOW">${all.map((v) => `<button data-soat="${E(v.id)}" class="${v === s ? 'on' : ''}" aria-pressed="${v === s}">${E(v.ref || v.name)}, ${soDay(soSigned(v).on)}</button>`).join('')}</div>` : ''}
     <div class="so-g"><div>${soTable(c)}</div><aside><h3>Who agreed it, and when</h3>${soLine(c)}</aside></div></section>`;
 }
-function soTxt(c) {
-  const s = soNow(c); if (!s) return ''; const not = soNot(s);
-  return ['WHAT WAS AGREED', s.ref || s.name, ...soRows(c).map((r) => `- ${r.t}: ${r.extra ? 'not in the SOW' : r.blind || r.con ? 'agreed' : `${r.want} agreed, ${r.have} there now`}. ${r.w}.${r.y ? ` ${r.y}.` : ''}`), ...(not.length ? [`Not included: ${not.join(', ')}.`] : []), '', 'WHO AGREED IT, AND WHEN', ...soPast(c).map(([d, t, y, who]) => `- ${soDay(d)}: ${t}.${y ? ` ${y}.` : ''}${who ? ` Agreed by ${who}.` : ''}`)].filter((l) => l != null).join('\n');
+// say: puts each line in the customer's words (hkSafe in health-pack.js), or leaves it out with ''
+function soTxt(c, s = soNow(c), say = (t) => t) {
+  if (!s) return ''; const not = soNot(s);
+  return ['WHAT WAS AGREED', s.ref || s.name, ...soRows(c).map((r) => `- ${r.t}: ${r.extra ? 'not in the SOW' : r.blind || r.con ? 'agreed' : `${r.want} agreed, ${r.have} there now`}. ${r.w}.${r.y ? ` ${r.y}.` : ''}`), ...(not.length ? [`Not included: ${not.join(', ')}.`] : []), '', 'WHO AGREED IT, AND WHEN', ...soPast(c).map(([d, t, y, who]) => `- ${soDay(d)}: ${t}.${y ? ` ${y}.` : ''}${who ? ` Agreed by ${who}.` : ''}`)].map((l) => (l ? say(l) || null : l)).filter((l) => l != null).join('\n');
 }
 // For "What's stopping them": what was agreed and never set up, with the reason that was written down at the time
 function soStop(c) { const l = soRows(c).filter((r) => r.miss && r.con); return l.length ? [['a', `${plural(l.length, 'connector')} agreed, not set up`, l.slice(0, 2).map((r) => `${E(r.t)}${r.y ? `: ${E(r.y)}` : ''}`).join('. ') + (l.length > 2 ? `. And ${l.length - 2} more` : '')]] : []; }

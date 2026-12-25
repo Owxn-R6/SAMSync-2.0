@@ -40,7 +40,7 @@ if ($edge) {
 
 # The page code that can be tested without a browser. It needs Node.js
 if (Get-Command node -ErrorAction SilentlyContinue) {
-  foreach ($t in 'ask-rules', 'service-score', 'technical-health', 'customer-health', 'logos', 'team-day', 'raise-case', 'samsync-page', 'real-data', 'how-it-flows', 'customer-list', 'customer-journey', 'light', 'contrast', 'beta', 'technical-actions', 'sow') { & node "$root\tests\$t.test.js"; if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' } }
+  foreach ($t in 'ask-rules', 'service-score', 'technical-health', 'customer-health', 'logos', 'team-day', 'raise-case', 'samsync-page', 'real-data', 'how-it-flows', 'customer-list', 'customer-journey', 'light', 'contrast', 'beta', 'technical-actions', 'sow', 'health-pack') { & node "$root\tests\$t.test.js"; if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' } }
 } else { throw "Not built: Node.js wasn't found, so the page code can't be tested. Install Node.js 22 or later." }
 
 # 3. Build everything, then run every test. The database ones need ORBIT_TEST_PG: ..\scripts\test-env.ps1 starts a throwaway PostgreSQL and sets it
