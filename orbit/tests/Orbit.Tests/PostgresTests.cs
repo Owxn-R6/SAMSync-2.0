@@ -632,7 +632,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT 
             var pat = new Visitor { Id = "samsync:" + Person(owner, "pat@softcat.example", "Pat Admin", pw), Email = "pat@softcat.example", Name = "Pat Admin", Role = "Admin", Team = "SAM Technical" };
             Func<OrbitStore, object[], Answer> ask = (st, q) => new Answer(st.Handle(Json.Write(With(q)), pat));
             var first = new OrbitStore(new PostgresWork(db), "samsync"); string token = ask(first, new object[] { "op", "enter" }).Text("token");
-            var pack = With("score", 72, "to", 90, "target", 70, "parts", new[] { With("name", "Connectors", "note", "2 of 3", "now", 33, "then", 100) }, "plan", new object[0], "facts", new object[0]);
+            var pack = With("score", 72, "to", 90, "target", 70, "parts", new[] { With("name", "Connectors", "note", "2 of 3", "now", 33, "then", 100) }, "plan", new object[0], "facts", new[] { With("label", "Connectors working", "now", "2 of 3", "then", "3 of 3") });
             var made = ask(first, new object[] { "op", "pack.save", "token", token, "key", "Northwind Group", "pack", pack });
             var briefs = made["packs"] as System.Collections.IList; string packId = briefs == null || briefs.Count == 0 ? "" : Json.Str(briefs[0] as Dictionary<string, object>, "id");
             Check("a review pack is filed in the shared documents", made.Ok && made.Yes("filed") && packId != "");
@@ -643,7 +643,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT 
             string blobNow = (string)One(owner, "SELECT value_json->'work'->'packs'::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'");
             Check("and the saved work doesn't keep the pack or the person", !(blobNow ?? "").Contains("Connectors") && !((string)One(owner, "SELECT value_json->'work'->>'people' FROM orbit.configurations WHERE config_key = 'orbit.workspace'") ?? "").Contains("Pat Admin"));
             var later = new OrbitStore(new PostgresWork(db), "samsync"); var back = ask(later, new object[] { "op", "enter" }); token = back.Text("token");
-            Check("after a restart: the pack opens from the shared documents, news seen and the colours come back", ask(later, new object[] { "op", "pack.open", "token", token, "key", "Northwind Group", "id", packId }).Text("html").Contains("Connectors")
+            Check("after a restart: the pack opens from the shared documents, news seen and the colours come back", ask(later, new object[] { "op", "pack.open", "token", token, "key", "Northwind Group", "id", packId }).Text("html").Contains("Connectors working")
                 && back.Text("me", "newsSeen") == "2026-12-20-new" && ask(later, new object[] { "op", "sync", "token", token, "rev", 0 }).Text("data", "looks", "tech", "c") == "#112233");
         }
     }
