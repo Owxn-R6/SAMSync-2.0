@@ -24,6 +24,7 @@ import {
   ShieldAlert,
   Sun,
   Ticket,
+  Mail,
 } from 'lucide-react';
 import { SamSyncLogo } from './SamSyncLogo';
 import { NotificationCenter } from './NotificationCenter';
@@ -85,6 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
       { to: '/data-quality', label: 'Data quality', icon: ClipboardCheck },
+      { to: '/mailing-list', label: 'Mailing list', icon: Mail },
     ],
   },
 ];
@@ -314,7 +316,7 @@ export const Layout: React.FC = () => {
           {NAV_GROUPS.map((group) => (
             <React.Fragment key={group.label}>
               <div className="sidebar-group-label">{group.label}</div>
-              {group.items.filter((i) => i.to !== '/data-quality' || can('dataquality:read')).map((item) => {
+              {group.items.filter((i) => (i.to !== '/data-quality' || can('dataquality:read')) && (i.to !== '/mailing-list' || can('mailing:export'))).map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink

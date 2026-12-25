@@ -22,6 +22,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'mappings:write',
     'users:manage',
     'bulk:data',
+    'mailing:export',
     'reporting:export',
     'pages:edit',
     'automation:manage',

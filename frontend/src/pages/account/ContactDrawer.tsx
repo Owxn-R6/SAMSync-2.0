@@ -4,6 +4,7 @@ import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../../data/stakeholders';
 import { AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
+import { MailingOptOut } from './MailingOptOut';
 
 interface Props {
   contact: AccountContact;
@@ -16,11 +17,12 @@ interface Props {
 /** Slide-over drawer to add or edit one of the account's contacts. */
 export function ContactDrawer({ contact: editingContact, onChange: setEditingContact, canWrite, onSubmit, onClose }: Props) {
   const { contacts } = useSamSyncData();
+  const isExisting = contacts.some((c) => c.id === editingContact.id);
   return (
     <div className="overlay" data-dismiss onClick={onClose}>
       <div className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
-          <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
+          <h3>{isExisting ? 'Edit Contact' : 'New Contact'}</h3>
           <button className="btn-icon" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
@@ -124,6 +126,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                 </label>
               </div>
             </div>
+            {isExisting && <MailingOptOut contactId={editingContact.id} canWrite={canWrite} />}
           </div>
           <div className="modal-footer">
             <button type="button" className="btn" onClick={onClose}>
