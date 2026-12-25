@@ -46,8 +46,7 @@ var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
 if (!usePostgres && (!builder.Environment.IsDevelopment() || !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"])))
     throw new InvalidOperationException("ConnectionStrings:Default must be set. Running without a database is only allowed in local Development.");
 
-var corsOrigins = (builder.Configuration["CORS_ORIGINS"] ?? "http://localhost:5173")
-    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var corsOrigins = CorsOrigins.From(builder.Configuration, "http://localhost:5173");
 
 builder.Services.AddCors(options =>
 {
