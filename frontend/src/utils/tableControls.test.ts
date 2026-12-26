@@ -1,5 +1,17 @@
-import { describe, expect, it } from 'vitest';
-import { filterRows, formatTableDate, nextSort, sortRows, TableColumn } from './tableControls';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  columnStorageKey,
+  filterRows,
+  formatTableDate,
+  moveColumnOrder,
+  nextSort,
+  readColumnPreferences,
+  resolveColumns,
+  sortRows,
+  TableColumn,
+  toggleColumnVisibility,
+  writeColumnPreferences,
+} from './tableControls';
 
 interface Row {
   id: string;
@@ -60,5 +72,53 @@ describe('nextSort', () => {
     expect(d).toEqual({ key: 'name', direction: 'desc' });
     expect(nextSort(d, 'name')).toBeNull();
     expect(nextSort(d, 'count')).toEqual({ key: 'count', direction: 'asc' });
+  });
+});
+
+describe('column preferences', () => {
+  afterEach(() => localStorage.clear());
+
+  it('handles missing, corrupt, and valid preferences in localStorage', () => {
+    const key = columnStorageKey('accounts', 'user-1');
+    expect(readColumnPreferences(key)).toEqual({ order: [], hidden: [] });
+
+    localStorage.setItem(key, '{not-json');
+    expect(readColumnPreferences(key)).toEqual({ order: [], hidden: [] });
+
+    localStorage.setItem(key, 'null');
+    expect(readColumnPreferences(key)).toEqual({ order: [], hidden: [] });
+
+    writeColumnPreferences(key, { order: ['updated', 'name', 'name'], hidden: ['count'] });
+    expect(readColumnPreferences(key)).toEqual({ order: ['updated', 'name'], hidden: ['count'] });
+  });
+
+  it('resolves stale/new column keys and never hides all columns', () => {
+    const resolved = resolveColumns(columns, {
+      order: ['updated', 'removed-col', 'name'],
+      hidden: ['removed-col', 'count'],
+    });
+    expect(resolved.allColumns.map((c) => c.key)).toEqual(['updated', 'name', 'count']);
+    expect(resolved.visibleColumns.map((c) => c.key)).toEqual(['updated', 'name']);
+
+    const allHidden = resolveColumns(columns, {
+      order: ['updated', 'name', 'count'],
+      hidden: ['updated', 'name', 'count'],
+    });
+    expect(allHidden.visibleColumns.map((c) => c.key)).toEqual(['updated']);
+  });
+
+  it('moves columns and guards the last visible column when toggling', () => {
+    expect(moveColumnOrder(['name', 'count', 'updated'], 'updated', 0)).toEqual(['updated', 'name', 'count']);
+    expect(moveColumnOrder(['name', 'count', 'updated'], 'name', 99)).toEqual(['count', 'updated', 'name']);
+
+    const keys = ['name', 'count', 'updated'];
+    let hidden = toggleColumnVisibility([], keys, 'count');
+    expect(hidden).toEqual(['count']);
+    hidden = toggleColumnVisibility(hidden, keys, 'updated');
+    expect(hidden).toEqual(['count', 'updated']);
+    // Last visible column ('name') cannot be hidden
+    expect(toggleColumnVisibility(hidden, keys, 'name')).toEqual(['count', 'updated']);
+    // Restoring works
+    expect(toggleColumnVisibility(hidden, keys, 'count')).toEqual(['updated']);
   });
 });

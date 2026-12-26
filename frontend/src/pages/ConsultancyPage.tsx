@@ -37,7 +37,7 @@ const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[]
 ];
 
 export const ConsultancyPage: React.FC = () => {
-  const { can, currentUserName, role } = useRole();
+  const { can, currentUserName, role, user } = useRole();
   const { projects, accounts, addProject, upsertTask } = useSamSyncData();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -101,7 +101,52 @@ export const ConsultancyPage: React.FC = () => {
 
 
   const columns = useMemo(() => projectColumns(showFinance), [showFinance]);
-  const table = useTableControls(filtered, columns, { key: 'bookedDate', direction: 'desc' }, 'consultancy');
+  const table = useTableControls(filtered, columns, { key: 'bookedDate', direction: 'desc' }, 'consultancy', { viewKey: 'consultancy', userKey: user?.id ?? role });
+
+  const projectCell = (key: string, p: ConsultancyProject): React.ReactNode => {
+    switch (key) {
+      case 'projectName':
+        return (
+          <td key={key} className="cell-name">
+            <Link to={`/consultancy/${p.id}`} className="table-link" title={p.projectName}>
+              {withoutCustomerPrefix(p.projectName, p.accountName)}
+            </Link>
+          </td>
+        );
+      case 'accountName':
+        return <td key={key} className="cell-name">{p.accountName}</td>;
+      case 'consultant':
+        return <td key={key}>{p.consultant}</td>;
+      case 'type':
+        return <td key={key}>{p.workType}</td>;
+      case 'status':
+        return (
+          <td key={key}>
+            <span className="badge badge-blue">{p.status}</span>
+          </td>
+        );
+      case 'bookedDate':
+        return <td key={key}>{p.bookedDate}</td>;
+      case 'invoiced':
+        return (
+          <td key={key}>
+            {p.chargeable ? (
+              <span className={`badge ${p.invoiced ? 'badge-green' : 'badge-amber'}`}>
+                {p.invoiced ? 'Invoiced' : 'Pending'}
+              </span>
+            ) : (
+              <span className="badge badge-gray">Non-Chargeable</span>
+            )}
+          </td>
+        );
+      case 'oref':
+        return <td key={key}>{p.orderReference || '—'}</td>;
+      case 'revenue':
+        return <td key={key}>£{p.revenue.toLocaleString()}</td>;
+      default:
+        return <td key={key} />;
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -294,29 +339,7 @@ export const ConsultancyPage: React.FC = () => {
                 <tbody>
                   {table.rows.map((p) => (
                     <tr key={p.id}>
-                      <td className="cell-name">
-                        <Link to={`/consultancy/${p.id}`} className="table-link" title={p.projectName}>
-                          {withoutCustomerPrefix(p.projectName, p.accountName)}
-                        </Link>
-                      </td>
-                      <td className="cell-name">{p.accountName}</td>
-                      <td>{p.consultant}</td>
-                      <td>{p.workType}</td>
-                      <td>
-                        <span className="badge badge-blue">{p.status}</span>
-                      </td>
-                      <td>{p.bookedDate}</td>
-                      <td>
-                        {p.chargeable ? (
-                          <span className={`badge ${p.invoiced ? 'badge-green' : 'badge-amber'}`}>
-                            {p.invoiced ? 'Invoiced' : 'Pending'}
-                          </span>
-                        ) : (
-                          <span className="badge badge-gray">Non-Chargeable</span>
-                        )}
-                      </td>
-                      <td>{p.orderReference || '—'}</td>
-                      {showFinance && <td>£{p.revenue.toLocaleString()}</td>}
+                      {table.columns.map((c) => projectCell(c.key, p))}
                       {bulk && <BulkCheckboxCell id={p.id} label={p.projectName} selected={selected} onSelect={setSelected} />}
                     </tr>
                   ))}

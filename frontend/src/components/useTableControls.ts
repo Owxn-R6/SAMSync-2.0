@@ -1,8 +1,32 @@
 import { useMemo, useState } from 'react';
-import { filterRows, nextSort, SortState, sortRows, TableColumn } from '../utils/tableControls';
+import {
+  ColumnPreferences,
+  columnStorageKey,
+  filterRows,
+  moveColumnOrder,
+  nextSort,
+  readColumnPreferences,
+  resolveColumns,
+  SortState,
+  sortRows,
+  TableColumn,
+  toggleColumnVisibility,
+  writeColumnPreferences,
+} from '../utils/tableControls';
+
+export interface TableColumnOptions {
+  viewKey: string;
+  userKey?: string;
+}
 
 export interface TableControls<T> {
   columns: TableColumn<T>[];
+  allColumns: TableColumn<T>[];
+  hiddenColumns: ReadonlySet<string>;
+  viewKey?: string;
+  moveColumn: (key: string, targetIndex: number) => void;
+  toggleColumn: (key: string) => void;
+  resetColumns: () => void;
   rows: T[];
   total: number;
   sort: SortState | null;
@@ -18,21 +42,74 @@ export interface TableControls<T> {
   toggleFilters: () => void;
 }
 
-/** Sort and per-column filter state for a table. Rows come back filtered then sorted. */
-export function useTableControls<T>(rows: T[], columns: TableColumn<T>[], initialSort: SortState | null = null, listKey?: string): TableControls<T> {
+const EMPTY_PREFS: ColumnPreferences = { order: [], hidden: [] };
+
+/** Sort, filter, and optional per-user column layout state for a table. Rows come back filtered then sorted. */
+export function useTableControls<T>(
+  rows: T[],
+  columns: TableColumn<T>[],
+  initialSort: SortState | null = null,
+  listKey?: string,
+  columnOptions?: string | TableColumnOptions
+): TableControls<T> {
   const storageKey = `samsync.filters.${listKey}`;
   const [filtersOpen, setFiltersOpen] = useState(() => !!listKey && localStorage.getItem(storageKey) === '1');
   const [sort, setSort] = useState<SortState | null>(initialSort);
   const [filters, setFilters] = useState<Record<string, string>>({});
 
-  const shown = useMemo(() => sortRows(filterRows(rows, columns, filters), columns, sort), [rows, columns, filters, sort]);
+  const viewKey = typeof columnOptions === 'string' ? columnOptions : columnOptions?.viewKey;
+  const userKey = typeof columnOptions === 'string' ? 'local' : (columnOptions?.userKey || 'local');
+  const colStorageKey = viewKey ? columnStorageKey(viewKey, userKey) : '';
+  const [colState, setColState] = useState<{ key: string; prefs: ColumnPreferences }>(() => ({
+    key: colStorageKey,
+    prefs: colStorageKey ? readColumnPreferences(colStorageKey) : EMPTY_PREFS,
+  }));
+  const prefs = colStorageKey
+    ? (colState.key === colStorageKey ? colState.prefs : readColumnPreferences(colStorageKey))
+    : EMPTY_PREFS;
 
-  const isFiltered = Object.values(filters).some((v) => v.trim() !== '');
+  const resolved = useMemo(
+    () => (viewKey ? resolveColumns(columns, prefs) : { allColumns: columns, visibleColumns: columns, hiddenKeys: new Set<string>() }),
+    [viewKey, columns, prefs]
+  );
+
+  const savePrefs = (next: ColumnPreferences) => {
+    if (!colStorageKey) return;
+    writeColumnPreferences(colStorageKey, next);
+    setColState({ key: colStorageKey, prefs: next });
+  };
+
+  const shown = useMemo(
+    () => sortRows(filterRows(rows, resolved.visibleColumns, filters), columns, sort),
+    [rows, resolved.visibleColumns, columns, filters, sort]
+  );
+
+  const isFiltered = resolved.visibleColumns.some((c) => (filters[c.key] ?? '').trim() !== '');
   // A filter in force (e.g. from a saved view) always shows its box
   const showFilters = !listKey || filtersOpen || isFiltered;
 
   return {
-    columns,
+    columns: resolved.visibleColumns,
+    allColumns: resolved.allColumns,
+    hiddenColumns: resolved.hiddenKeys,
+    viewKey,
+    moveColumn: (key, targetIndex) => {
+      if (!viewKey) return;
+      const currentKeys = resolved.allColumns.map((c) => c.key);
+      const nextOrder = moveColumnOrder(currentKeys, key, targetIndex);
+      if (nextOrder === currentKeys) return;
+      savePrefs({ order: nextOrder, hidden: [...resolved.hiddenKeys] });
+    },
+    toggleColumn: (key) => {
+      if (!viewKey) return;
+      const allKeys = resolved.allColumns.map((c) => c.key);
+      const nextHidden = toggleColumnVisibility([...resolved.hiddenKeys], allKeys, key);
+      savePrefs({ order: allKeys, hidden: nextHidden });
+    },
+    resetColumns: () => {
+      if (!colStorageKey) return;
+      savePrefs(EMPTY_PREFS);
+    },
     listKey,
     showFilters,
     toggleFilters: () => {
