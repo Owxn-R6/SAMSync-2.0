@@ -39,7 +39,7 @@ const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] 
 ];
 
 export const AccountsPage: React.FC = () => {
-  const { can, role } = useRole();
+  const { can, role, user } = useRole();
   const { accounts, renewals, cases, addAccount } = useSamSyncData();
   const openCases = useMemo(() => openCaseCounts(cases), [cases]);
   const health = useAccountHealth(role);
@@ -137,7 +137,82 @@ export const AccountsPage: React.FC = () => {
       return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch && matchesMine && matchesQbr;
     });
 
-  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' }, 'accounts');
+  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' }, 'accounts', { viewKey: 'accounts', userKey: user?.id ?? role });
+
+  const accountCell = (key: string, acc: Account): React.ReactNode => {
+    switch (key) {
+      case 'name':
+        return (
+          <td key={key} className="cell-name">
+            <Link to={`/accounts/${acc.id}`} className="table-link">
+              {acc.name}
+            </Link>
+            {acc.isRetired && (
+              <span className="badge badge-gray" style={{ marginLeft: 6 }} title={retiredSummary(acc)}>
+                Retired
+              </span>
+            )}
+          </td>
+        );
+      case 'platform':
+        return <td key={key}>{acc.platform}</td>;
+      case 'location':
+        return <td key={key}>{acc.platformLocation}</td>;
+      case 'renewalDate':
+        return <td key={key} className="mono-id">{acc.renewalDate ?? '—'}</td>;
+      case 'itxm':
+        return <td key={key}>{acc.itxmSpecialist}</td>;
+      case 'managed':
+        return (
+          <td key={key} style={{ color: acc.isManagedService ? 'var(--text)' : 'var(--muted)' }}>
+            {acc.isManagedService ? 'Yes' : '—'}
+          </td>
+        );
+      case 'analyst':
+        return <td key={key}>{acc.intelligenceAnalyst}</td>;
+      case 'owner':
+        return <td key={key}>{acc.samSupportOwner}</td>;
+      case 'openCases':
+        return (
+          <td key={key}>
+            {openCases.get(acc.id) ? (
+              <Link to={`/accounts/${acc.id}`} className="table-link">
+                {openCases.get(acc.id)}
+              </Link>
+            ) : (
+              <span style={{ color: 'var(--muted)' }}>0</span>
+            )}
+          </td>
+        );
+      case 'hot':
+        return (
+          <td key={key}>
+            {acc.isHotCustomer ? (
+              <span className="status-inline">
+                <span className="status-dot dot-red" aria-hidden="true" />
+                <span>HOT</span>
+              </span>
+            ) : (
+              <span style={{ color: 'var(--muted)' }}>—</span>
+            )}
+          </td>
+        );
+      case 'lastTouch':
+        return <td key={key} className="mono-id">{lastTouch?.[acc.id] ?? '—'}</td>;
+      case 'health':
+        return (
+          <td key={key}>
+            {health[acc.id] ? (
+              <HealthDot health={health[acc.id]} />
+            ) : (
+              <span style={{ color: 'var(--muted)' }}>—</span>
+            )}
+          </td>
+        );
+      default:
+        return <td key={key} />;
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -343,52 +418,7 @@ export const AccountsPage: React.FC = () => {
                 <tbody>
                   {table.rows.map((acc) => (
                     <tr key={acc.id}>
-                      <td className="cell-name">
-                        <Link to={`/accounts/${acc.id}`} className="table-link">
-                          {acc.name}
-                        </Link>
-                        {acc.isRetired && (
-                          <span className="badge badge-gray" style={{ marginLeft: 6 }} title={retiredSummary(acc)}>
-                            Retired
-                          </span>
-                        )}
-                      </td>
-                      <td>{acc.platform}</td>
-                      <td>{acc.platformLocation}</td>
-                      <td className="mono-id">{acc.renewalDate ?? '—'}</td>
-                      <td>{acc.itxmSpecialist}</td>
-                      <td style={{ color: acc.isManagedService ? 'var(--text)' : 'var(--muted)' }}>
-                        {acc.isManagedService ? 'Yes' : '—'}
-                      </td>
-                      <td>{acc.intelligenceAnalyst}</td>
-                      <td>{acc.samSupportOwner}</td>
-                      <td>
-                        {openCases.get(acc.id) ? (
-                          <Link to={`/accounts/${acc.id}`} className="table-link">
-                            {openCases.get(acc.id)}
-                          </Link>
-                        ) : (
-                          <span style={{ color: 'var(--muted)' }}>0</span>
-                        )}
-                      </td>
-                      <td>
-                        {acc.isHotCustomer ? (
-                          <span className="status-inline">
-                            <span className="status-dot dot-red" aria-hidden="true" />
-                            <span>HOT</span>
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--muted)' }}>—</span>
-                        )}
-                      </td>
-                      <td className="mono-id">{lastTouch?.[acc.id] ?? '—'}</td>
-                      <td>
-                        {health[acc.id] ? (
-                          <HealthDot health={health[acc.id]} />
-                        ) : (
-                          <span style={{ color: 'var(--muted)' }}>—</span>
-                        )}
-                      </td>
+                      {table.columns.map((c) => accountCell(c.key, acc))}
                       {bulk && <BulkCheckboxCell id={acc.id} label={acc.name} selected={selected} onSelect={setSelected} />}
                     </tr>
                   ))}

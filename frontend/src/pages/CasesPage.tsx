@@ -23,7 +23,8 @@ export const CasesPage: React.FC = () => {
   const [showVendor, setShowVendor] = useShowVendorCases();
 
   const [mineOnly, setMineOnly] = useState(false);
-  const bulk = useRole().can('bulk:data');
+  const { can, role, user } = useRole();
+  const bulk = can('bulk:data');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
 
@@ -48,50 +49,83 @@ export const CasesPage: React.FC = () => {
   const filtered = matching.filter((c) => showClosed || c.isActive);
   const closedHidden = (unmapped: boolean) =>
     showClosed ? 0 : matching.filter((c) => !c.isActive && isUnmappedServiceNowCase(c) === unmapped).length;
-  const showClosedRow = (unmapped: boolean) => (
-    <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={caseListColumns.length + (bulk ? 1 : 0)} onShow={() => setShowClosed(true)} />
-  );
   const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
   const notMapped = filtered.filter(isUnmappedServiceNowCase);
-  const table = useTableControls(mapped, caseListColumns, null, 'cases');
-  const notMappedTable = useTableControls(notMapped, caseListColumns, null, 'cases');
+  const table = useTableControls(mapped, caseListColumns, null, 'cases', { viewKey: 'cases', userKey: user?.id ?? role });
+  const notMappedTable = useTableControls(notMapped, table.columns, null, 'cases');
   const mappedTotal = cases.filter((c) => !isUnmappedServiceNowCase(c)).length;
+  const showClosedRow = (unmapped: boolean) => (
+    <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={table.columns.length + (bulk ? 1 : 0)} onShow={() => setShowClosed(true)} />
+  );
+
+  const caseCell = (key: string, c: SupportCase): React.ReactNode => {
+    switch (key) {
+      case 'caseNumber':
+        return (
+          <td key={key}>
+            <Link to={`/cases/${c.id}`} className="table-link">
+              {c.caseNumber}
+            </Link>
+            {c.isVendorCase && (
+              <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
+                Vendor
+              </span>
+            )}
+          </td>
+        );
+      case 'customer':
+        return (
+          <td key={key} className="cell-name">
+            {isUnmappedServiceNowCase(c) ? <span style={{ color: 'var(--muted)' }}>Not mapped</span> : c.accountName}
+          </td>
+        );
+      case 'customerRef':
+        return (
+          <td key={key}>
+            {(c.customerReference?.trim() || c.isVendorCase || !!c.linkedCaseIds?.length) && <VendorRef supportCase={c} cases={cases} />}
+          </td>
+        );
+      case 'contact':
+        return <td key={key}>{c.contactName}</td>;
+      case 'description':
+        return <td key={key}>{c.shortDescription}</td>;
+      case 'assigned':
+        return <td key={key}>{c.assignedUser}</td>;
+      case 'state':
+        return (
+          <td key={key}>
+            {c.state}
+            {!c.isActive && !isClosedState(c.state) && (
+              <span className="badge badge-gray" style={{ marginLeft: 6 }}>
+                Closed
+              </span>
+            )}
+          </td>
+        );
+      case 'priority':
+        return (
+          <td key={key}>
+            <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
+          </td>
+        );
+      case 'raisedVia':
+        return <td key={key}>{caseRaisedVia(c)}</td>;
+      case 'category':
+        return <td key={key}>{caseCategory(c)}</td>;
+      case 'nextAction':
+        return <td key={key} className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>;
+      case 'created':
+        return <td key={key}>{formatTableDate(c.openedAt)}</td>;
+      case 'updated':
+        return <td key={key} title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>;
+      default:
+        return <td key={key} />;
+    }
+  };
 
   const caseRow = (c: SupportCase) => (
     <tr key={c.id}>
-      <td>
-        <Link to={`/cases/${c.id}`} className="table-link">
-          {c.caseNumber}
-        </Link>
-        {c.isVendorCase && (
-          <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
-            Vendor
-          </span>
-        )}
-      </td>
-      <td className="cell-name">{isUnmappedServiceNowCase(c) ? <span style={{ color: 'var(--muted)' }}>Not mapped</span> : c.accountName}</td>
-      <td>
-        {(c.customerReference?.trim() || c.isVendorCase || !!c.linkedCaseIds?.length) && <VendorRef supportCase={c} cases={cases} />}
-      </td>
-      <td>{c.contactName}</td>
-      <td>{c.shortDescription}</td>
-      <td>{c.assignedUser}</td>
-      <td>
-        {c.state}
-        {!c.isActive && !isClosedState(c.state) && (
-          <span className="badge badge-gray" style={{ marginLeft: 6 }}>
-            Closed
-          </span>
-        )}
-      </td>
-      <td>
-        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
-      </td>
-      <td>{caseRaisedVia(c)}</td>
-      <td>{caseCategory(c)}</td>
-      <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>
-      <td>{formatTableDate(c.openedAt)}</td>
-      <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
+      {table.columns.map((col) => caseCell(col.key, c))}
       {bulk && <BulkCheckboxCell id={c.id} label={c.caseNumber} selected={selected} onSelect={setSelected} />}
     </tr>
   );
