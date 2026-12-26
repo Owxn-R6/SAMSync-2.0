@@ -745,6 +745,79 @@ public sealed class SamServerPerformanceLog
     public decimal RamUsageGb { get; set; }
 }
 
+/// <summary>Issue #595 (db/143): shared draft email templates managed by Admins and copied locally in Sync.</summary>
+public sealed class SamEmailTemplate
+{
+    public const int MaxNameLength = 200;
+    public const int MaxSubjectLength = 300;
+    public const int MaxBodyLength = 10000;
+
+    // KEEP IN STEP with db/143_email_templates.sql
+    public static readonly string[] ValidCategories = ["Vulnerability", "Maintenance", "ServiceUpdate", "Incident"];
+
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Category { get; set; } = "ServiceUpdate";
+    public string Subject { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+
+    public static IReadOnlyList<SamEmailTemplate> SeedDefaults()
+    {
+        var seededAt = new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero);
+        return
+        [
+            new()
+            {
+                Id = Guid.Parse("a1000000-0000-4000-8000-000000000001"),
+                Name = "Vulnerability notification",
+                Category = "Vulnerability",
+                Subject = "[Action Required] {{platform}} security update for {{customerName}} ({{date}})",
+                Body = "Hi {{contactName}},\n\nWe have identified a vulnerability affecting {{platform}} for {{customerName}} as of {{date}}.\n\nPlease review the recommended remediation steps below and let our Sync support team know if you need any assistance scheduling the update.\n\nKind regards,\nSAM Operations Team",
+                IsActive = true,
+                CreatedAt = seededAt,
+                UpdatedAt = seededAt,
+            },
+            new()
+            {
+                Id = Guid.Parse("a1000000-0000-4000-8000-000000000002"),
+                Name = "Maintenance notice",
+                Category = "Maintenance",
+                Subject = "Planned {{platform}} maintenance notice — {{customerName}} ({{date}})",
+                Body = "Hi {{contactName}},\n\nThis is a notice of planned maintenance for {{customerName}}'s {{platform}} environment scheduled for {{date}}.\n\nDuring the maintenance window, brief service interruptions may occur. We will confirm via Sync once work is complete.\n\nKind regards,\nSAM Operations Team",
+                IsActive = true,
+                CreatedAt = seededAt,
+                UpdatedAt = seededAt,
+            },
+            new()
+            {
+                Id = Guid.Parse("a1000000-0000-4000-8000-000000000003"),
+                Name = "Service or customer update",
+                Category = "ServiceUpdate",
+                Subject = "{{platform}} service update for {{customerName}} — {{date}}",
+                Body = "Hi {{contactName}},\n\nHere is your latest {{platform}} service update for {{customerName}} ({{date}}).\n\nKey highlights and upcoming actions are noted below. Please reply if you would like to walk through anything with your Sync team.\n\nKind regards,\nSAM Operations Team",
+                IsActive = true,
+                CreatedAt = seededAt,
+                UpdatedAt = seededAt,
+            },
+            new()
+            {
+                Id = Guid.Parse("a1000000-0000-4000-8000-000000000004"),
+                Name = "Incident or outage communication",
+                Category = "Incident",
+                Subject = "[Incident Update] {{platform}} service disruption — {{customerName}} ({{date}})",
+                Body = "Hi {{contactName}},\n\nWe are investigating an active incident affecting {{platform}} for {{customerName}} (reported {{date}}).\n\nCurrent impact and next update time are summarised below. Our team is monitoring closely and will share further updates as they are confirmed in Sync.\n\nKind regards,\nSAM Operations Team",
+                IsActive = true,
+                CreatedAt = seededAt,
+                UpdatedAt = seededAt,
+            },
+        ];
+    }
+}
+
 // =============================================================================
 // orbit.* entities
 // =============================================================================

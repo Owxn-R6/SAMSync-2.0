@@ -80,6 +80,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.account_plans", "SIU"), ("samsync.account_plan_items", "SIU"), ("samsync.account_playbooks", "SIU"), ("samsync.account_savings", "SIU"),
             ("samsync.contract_hours", "SIUD"), ("samsync.time_entries", "SIU"),
             ("samsync.vendor_audits", "SIU"), ("samsync.vendor_audit_milestones", "SIUD"),
+            ("samsync.email_templates", "S"),
             ("platform.outbox_events", "SI"), ("platform.app_events", "I"), ("platform.notifications", "SIU"), ("platform.generated_files", "SI"),
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
             ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"), ("platform.scheduled_job_state", "SIU"),
@@ -105,6 +106,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "SIU"), ("samsync.lookup_catalog", "SIU"),
             ("samsync.consultancy_tasks", "SIU"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"),
             ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"),
+            ("samsync.email_templates", "SIUD"),
             // Issue #580: the retention Preview and the staff Export and Anonymise now (db/140)
             ("shared.user_preferences", "SD"), ("samsync.account_activities", "S"), ("samsync.activity_contacts", "S"), ("samsync.calendar_events", "S"),
             ("samsync.time_entries", "S"), ("shared.timeline_notes", "S"),
@@ -199,6 +201,9 @@ public sealed class AppLoginGrantsTests
                     Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('{login}', 'samsync.sow_lines', '{right}')"))![0]!, $"live: {login} may {right} SOW lines");
                 // Issue #555: ORBIT gets the open audit count, never the audits
                 Assert.False((bool)(await RowAsync(db, "SELECT has_table_privilege('app_orbit_api', 'samsync.vendor_audits', 'SELECT')"))![0]!, "live: ORBIT may read the vendor audits");
+                // Issue #595: Sync reads email templates only, never writes them
+                foreach (var right in new[] { "INSERT", "UPDATE", "DELETE" })
+                    Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('app_samsync_api', 'samsync.email_templates', '{right}')"))![0]!, $"live: app_samsync_api may {right} email templates");
             }
             Assert.Empty(missing);
         });
