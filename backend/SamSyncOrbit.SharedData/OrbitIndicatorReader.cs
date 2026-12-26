@@ -17,7 +17,12 @@ public sealed class OrbitIndicators
     public OrbitEngagement? Engagement { get; init; }
     /// <summary>ORBIT's saved daily scores, oldest first (db/043). Empty when ORBIT has none.</summary>
     public IReadOnlyList<OrbitScorePoint> History { get; init; } = [];
+    /// <summary>Which Customer Journey stage the account is in, matching ORBIT's journey.js, or null when unavailable/retired.</summary>
+    public OrbitCustomerJourneyStage? CustomerJourneyStage { get; set; }
 }
+
+/// <summary>One Customer Journey stage from ORBIT (code: set, new, on or ren; label: human-readable stage).</summary>
+public sealed record OrbitCustomerJourneyStage(string Code, string Label);
 
 /// <summary>One day's score as ORBIT saved it: the reading's own score, before any customer target is applied.</summary>
 public sealed record OrbitScorePoint(string Date, int Score);

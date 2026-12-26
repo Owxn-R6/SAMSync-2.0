@@ -918,12 +918,21 @@ export interface OrbitEngagement {
   checkedAt: string | null;
 }
 
+export type OrbitCustomerJourneyStageCode = 'set' | 'new' | 'on' | 'ren';
+
+export interface OrbitCustomerJourneyStage {
+  code: OrbitCustomerJourneyStageCode;
+  label: string;
+}
+
 export interface OrbitIndicators {
   status: 'ok' | 'not-in-orbit' | 'unavailable';
   technicalHealth: OrbitTechnicalHealth | null;
   engagement: OrbitEngagement | null;
   /** ORBIT's saved daily scores, oldest first. */
   history?: { date: string; score: number }[];
+  /** ORBIT Customer Journey stage, or null when unavailable or retired. */
+  customerJourneyStage?: OrbitCustomerJourneyStage | null;
 }
 
 // The customer's latest Snow Atlas reading, figures only (nothing scored in SAMSync)
