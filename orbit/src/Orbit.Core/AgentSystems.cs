@@ -49,16 +49,20 @@ public static class AgentSystems
     // The entry for a system Flexera has stopped making agents for, or null when it can run the newest. "Windows Server 2008" also covers "Windows Server 2008 SP2", and the longest match wins, so R2 has its own
     public static Dictionary<string, object> Older(string name, Dictionary<string, object> life)
     {
-        return Json.List(life, "olderSystems").Where(x => { string n = Json.Str(x, "name"); return name == n || name.StartsWith(n + " ", StringComparison.Ordinal) || name.StartsWith(n + ".", StringComparison.Ordinal); })
+        return Json.List(life, "olderSystems").Where(x => Is(name, Json.Str(x, "name")))
             .OrderByDescending(x => Json.Str(x, "name").Length).FirstOrDefault();
     }
 
-    // The newest agent a system can run. "" when Flexera makes none for it, and null when the name doesn't say enough to tell ("Windows Server" with no year), so nobody is told to install a guess
+    static bool Is(string name, string n) { return name == n || name.StartsWith(n + " ", StringComparison.Ordinal) || name.StartsWith(n + ".", StringComparison.Ordinal); }
+
+    // The newest agent a system can run. "" when Flexera makes none for it, and null when Flexera's lists don't say: a name without a version ("Windows Server"),
+    // or a system in neither list, like Red Hat 5 or one that has only just come out. So nobody is told to install a guess
     public static string Best(string name, Dictionary<string, object> life)
     {
         var old = Older(name, life); if (old != null) return Json.Str(old, "agent");
         string newest = Json.Str(life, "latestAgent");
-        return newest == "" || !name.Any(char.IsDigit) ? null : newest;
+        object l = null; life?.TryGetValue("newestSystems", out l);
+        return newest != "" && (l as object[] ?? new object[0]).OfType<string>().Any(n => Is(name, n)) ? newest : null;
     }
 
     // One line for each system, biggest first, for the pages and the cases: how many devices are on each agent, and where they can get to.

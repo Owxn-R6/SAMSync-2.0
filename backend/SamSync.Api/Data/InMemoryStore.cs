@@ -48,6 +48,8 @@ public sealed class InMemoryStore
     public Dictionary<string, (List<SharedPlatformConnection> Connections, List<OrbitPlatformCheck> Checks)>? SnowAtlas { get; set; } = [];
     /// <summary>Issue #548: each account's saved licence positions (shared.licence_positions).</summary>
     public Dictionary<string, List<SharedLicencePosition>> LicencePositions { get; set; } = [];
+    /// <summary>Customer Journey services (samsync.services).</summary>
+    public List<ServiceOption> Services { get; } = [];
 
     public List<Account> Accounts { get; } =
     [
