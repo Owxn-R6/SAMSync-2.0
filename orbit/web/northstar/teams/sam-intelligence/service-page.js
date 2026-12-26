@@ -18,6 +18,21 @@ function svTeam(T) {
     ${svFold('all', 'Every managed customer', `${all.length}`, `${svTable(all)}${off.length ? `<p class="cl-about sv-off">${off.length === 1 ? `${E(off[0].n)} is managed too, but has` : `${off.length} more managed customers have`} no score yet, because ORBIT doesn't read licences yet.</p>` : ''}`)}
     ${svFold('how', 'How the score works', 'proposed, for the team to agree', svHow())}</div>`;
 }
+/* ============================================================ SERVICE SCORE, in the menu: every managed customer in one table, lowest score first */
+function svCells(r) {
+  const it = (k) => r.items.find((x) => x.k === k), job = (k) => r.jobs.find((j) => j.k === k), done = (x) => x.got >= x.max - .001, rep = it('report'), call = it('call'), elp = it('elp'), m = svMoney(r.finds), save = m.save || r.s.spare || 0;
+  const ages = elp.na ? [] : r.s.vendors.filter((x) => x[2] != null).map((x) => r.age(x)), new1 = Math.min(...ages);
+  return [r.hold ? tCell('On hold', `only ${r.pct}% of devices reporting`, 'a') : done(rep) ? tCell('Sent') : tCell('Late', E(job('report').w), 'r'), done(call) ? tCell('Held') : tCell('Missed', 'the last one', 'r'),
+    ages.length ? tCell(new1 ? `${plural(new1, 'month')} old` : 'New this month', `${ages.filter((a) => a < r.s.every).length} of ${ages.length} in date`, done(elp) ? 'g' : 'a') : tCell('Not included', "isn't in their agreement"),
+    tCell(save ? `£${save.toLocaleString('en-GB')}` : 'Nothing found', m.short ? `${plural(m.short, 'licence')} short` : '')];
+}
+function svTablePage() {
+  const all = svAll(), off = allCust().filter((c) => isManaged(c) && !svHas(c)).sort((a, b) => a.n.localeCompare(b.n));
+  return { line: 'Is each managed customer getting what they pay for? Lowest score first', note: all.length ? 'Sample numbers, until ORBIT reads licences from Snow.' : off.length ? "ORBIT doesn't read licences yet, so nobody has a score. It'll fill in by itself once it does." : '', none: 'No managed customers yet. Tick the Intelligence service in a customer\'s settings to add them.',
+    grid: 'minmax(0,1.6fr) minmax(0,1.15fr) minmax(0,.8fr) minmax(0,1.3fr) minmax(0,.95fr)', cols: ['Monthly report', 'Monthly call', 'Licence position', 'Could save'],
+    rows: [...all.map((r) => ({ c: r.c, ring: [r.score, r.band], cells: svCells(r) })), ...off.map((c) => ({ c, off: 'No score yet' }))] };
+}
+
 const svFold = (k, title, side, body) => `<details class="card cl-fold reveal" style="--i:8" data-svfold="${k}" ${(S.svf || []).includes(k) ? 'open' : ''}><summary><h3>${title}</h3><span>${side}</span><i class="chev">›</i></summary><div class="cl-in">${body}</div></details>`;
 document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.svfold; if (k) S.svf = (S.svf || []).filter((x) => x !== k).concat(e.target.open ? k : []); }, true);
 function svTable(all) {
