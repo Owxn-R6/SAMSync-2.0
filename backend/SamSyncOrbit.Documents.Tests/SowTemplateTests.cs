@@ -66,7 +66,8 @@ public class SowTemplateTests
         var html = Render(answers).IndexHtml;
         Assert.DoesNotContain("Out of hours (days)", html);
         Assert.Contains("<strong>4.5</strong>", html);
-        Assert.Contains("1 day = 7 hours", html);
+        Assert.Contains("1 day = 7.5 hours", html);
+        Assert.Contains("7.5 hours of effort.", html);
 
         answers["ooh_work"] = ["Yes"];
         Assert.Contains("Out of hours (days)", Render(answers).IndexHtml);
@@ -110,5 +111,32 @@ public class SowTemplateTests
     {
         var json = DocumentSchemaJson.SerializeTemplate(Schema);
         Assert.DoesNotMatch(@"(?i)£|\$\d|\b(price|pricing|cost|costs|fee|fees|charge|charges|chargeable|rate card|invoice|GBP)\b", json);
+    }
+
+    [Theory]
+    [InlineData("SLM", "days_slm_ih", "days_slm_ooh", "Snow License Manager environment", new[] { "SLM", "SIS", "SIM" })]
+    [InlineData("SPE", "days_spe_ih", "days_spe_ooh", "SPE tenant", new[] { "SPE", "SIS", "SIM" })]
+    [InlineData("Flexera One", "days_flexera_ih", "days_flexera_ooh", "Flexera One environment", new[] { "Flexera One" })]
+    [InlineData("Xensam", "days_xensam_ih", "days_xensam_ooh", "Xensam environment", new[] { "Xensam" })]
+    public void All_Sync_platforms_have_scoped_activities_deliverables_glossary_and_effort_fields(
+        string platform, string ihField, string oohField, string deliverableFragment, string[] glossaryTerms)
+    {
+        var answers = new Dictionary<string, List<string>> { ["products"] = [platform], [ihField] = ["2"] };
+        var asked = Schema.CustomFields
+            .Where(f => f.Key.StartsWith("days_") && ShowWhenRule.Matches(f.ShowWhen, answers))
+            .Select(f => f.Key).ToList();
+        Assert.Equal([ihField, "days_journey_ih"], asked);
+
+        answers["ooh_work"] = ["Yes"];
+        asked = Schema.CustomFields
+            .Where(f => f.Key.StartsWith("days_") && ShowWhenRule.Matches(f.ShowWhen, answers))
+            .Select(f => f.Key).ToList();
+        Assert.Equal([ihField, oohField, "days_journey_ih", "days_journey_ooh"], asked);
+
+        var html = Render(answers).IndexHtml;
+        Assert.Contains(platform, html);
+        Assert.Contains(deliverableFragment, html);
+        foreach (var term in glossaryTerms)
+            Assert.Contains($"<td>{term}</td>", html);
     }
 }

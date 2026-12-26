@@ -9,10 +9,11 @@ import { installDialogFocus } from '../utils/dialogFocus';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const doc = mockDocuments[0];
+const sowDoc = { ...doc, id: 'doc-sow', documentName: 'Customer SOW', format: 'Statement of Work' as const, status: 'Draft' as const };
 const updateDocument = vi.fn(async (d: typeof doc) => d);
 const data = {
   users: [],
-  documents: [doc],
+  documents: [doc, sowDoc],
   servers: [],
   loadServers: vi.fn(async () => {}),
   accountProducts: [],
@@ -31,7 +32,9 @@ vi.mock('../auth/RoleContext', () => ({
 }));
 vi.mock('../api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  apiJson: vi.fn(async () => []),
+  apiJson: vi.fn(async (path: string) =>
+    path === '/documents/sow-approval-settings' ? { requireApprovalForFinal: true } : []
+  ),
   fetchWithFallback: vi.fn(async () => ({ data: [] })),
 }));
 
@@ -139,5 +142,33 @@ describe('DocumentDetailPage', () => {
     await tick();
     expect(container.querySelector('.drawer')).toBeNull();
     expect(container.textContent).not.toContain('Throw away');
+  });
+
+  it('blocks direct Final generation and selection on a Statement of Work when approval is required', async () => {
+    const sowContainer = document.body.appendChild(document.createElement('div'));
+    const sowRoot = createRoot(sowContainer);
+    await act(async () =>
+      sowRoot.render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/documents/doc-sow']}>
+            <Routes>
+              <Route path="/documents/:id" element={<DocumentDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      )
+    );
+    await tick();
+
+    expect(sowContainer.textContent).toContain('Statements of Work require review approval before being marked Final.');
+    const finalBtn = [...sowContainer.querySelectorAll('button')].find((b) => b.textContent?.includes('Generate Final PDF'))!;
+    expect(finalBtn.disabled).toBe(true);
+    const draftBtn = [...sowContainer.querySelectorAll('button')].find((b) => b.textContent?.includes('Generate Draft PDF'))!;
+    expect(draftBtn.disabled).toBe(false);
+    const finalOpt = sowContainer.querySelector('#doc-document-status option[value="Final"]') as HTMLOptionElement | null;
+    if (finalOpt) expect(finalOpt.disabled).toBe(true);
+
+    act(() => sowRoot.unmount());
+    sowContainer.remove();
   });
 });

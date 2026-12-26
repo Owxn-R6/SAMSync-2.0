@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Auth;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -172,6 +173,12 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         if (loaded.Doc!.ReviewStatus != InReview) return loaded with { Problem = Conflict(new { error = "The document isn't waiting for review." }) };
         if (loaded.Actor.Id == loaded.Doc.CreatedByUserId || loaded.Actor.Id == loaded.Doc.ReviewSubmittedByUserId)
             return loaded with { Problem = StatusCode(StatusCodes.Status403Forbidden, new { error = "You can't review your own document." }) };
+        if (await SowApprovalPolicy.IsSowAsync(services, loaded.Doc.DocumentFormat, loaded.Doc.TemplateId, ct, loaded.Db))
+        {
+            var settings = await SowApprovalPolicy.ReadAsync(services, loaded.Db, ct);
+            if (settings.DesignatedApproverUserIds.Count > 0 && !settings.DesignatedApproverUserIds.Contains(loaded.Actor.Id))
+                return loaded with { Problem = StatusCode(StatusCodes.Status403Forbidden, new { error = SowApprovalPolicy.NotDesignatedApproverError }) };
+        }
         return loaded;
     }
 
@@ -200,6 +207,41 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
             DiffJson = JsonSerializer.Serialize(diff),
             OccurredAt = now,
         });
+}
+
+/// <summary>Issue #202: shared SOW approval policy checks across generation, direct save, and review.</summary>
+internal static class SowApprovalPolicy
+{
+    public const string DocumentType = "Statement of Work";
+    public const string FinalRequiresApprovalError =
+        "Statements of Work require review approval before being marked Final. Generate a Draft version and submit it for review.";
+    public const string NotDesignatedApproverError =
+        "Only a designated Statement of Work approver can approve or return this document.";
+
+    public static bool IsSowFormat(string? format) =>
+        string.Equals(format?.Trim(), DocumentType, StringComparison.OrdinalIgnoreCase);
+
+    public static async Task<bool> IsSowAsync(
+        IServiceProvider? services,
+        string? format,
+        Guid? templateId,
+        CancellationToken ct,
+        PlatformDbContext? fallbackDb = null)
+    {
+        if (IsSowFormat(format)) return true;
+        if (templateId is not Guid tplId) return false;
+        var tplDb = services?.GetReferencePlatformDb() ?? fallbackDb;
+        if (tplDb is not null)
+            return await tplDb.DocumentTemplates.AsNoTracking().AnyAsync(t => t.Id == tplId && t.DocumentType == DocumentType, ct);
+        return DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData().Templates
+            .Any(t => t.Id == tplId && t.DocumentType == DocumentType);
+    }
+
+    public static async Task<SowApprovalSettings> ReadAsync(IServiceProvider? services, PlatformDbContext? fallbackDb, CancellationToken ct)
+    {
+        var db = services?.GetLivePlatformDb() ?? fallbackDb;
+        return db is not null ? await SowApprovalSettings.ReadAsync(db, ct) : new SowApprovalSettings();
+    }
 }
 
 /// <summary>Issue #137: compares two snapshot data documents field by field.</summary>

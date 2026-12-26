@@ -8,6 +8,7 @@ import { ProjectTemplatesCard } from '../components/ProjectTemplatesCard';
 import { PlaybooksCard } from '../components/PlaybooksCard';
 import { AccountManagersCard } from '../components/AccountManagersCard';
 import { RetentionCard } from '../components/RetentionCard';
+import { SowApprovalCard } from '../components/SowApprovalCard';
 
 export const SettingsPage: React.FC = () => (
   <div>
@@ -24,6 +25,7 @@ export const SettingsPage: React.FC = () => (
     <ProjectTemplatesCard />
     <PlaybooksCard />
     <OptionListsCard />
+    <SowApprovalCard />
     <AccountManagersCard />
     <RetentionCard />
   </div>
