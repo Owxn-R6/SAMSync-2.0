@@ -34,4 +34,45 @@ public sealed class AccountEmailEndpointTests(WebApplicationFactory<Program> fac
         using var response = await client.PostAsJsonAsync("/api/account-email", new { to, subject, text });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Customer_email_returns_skipped_when_unconfigured_and_validates_inputs()
+    {
+        using var client = factory.CreateClient();
+
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/customer-email");
+        Assert.False(status.GetProperty("configured").GetBoolean());
+
+        using var skipped = await client.PostAsJsonAsync("/api/customer-email", new
+        {
+            to = new[] { "a@example.test" },
+            cc = new[] { "b@example.test" },
+            replyTo = "staff@softcat.com",
+            subject = "Service update",
+            text = "Hello",
+        });
+        Assert.Equal(HttpStatusCode.OK, skipped.StatusCode);
+        var skippedBody = await skipped.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Skipped", skippedBody.GetProperty("status").GetString());
+        Assert.False(skippedBody.GetProperty("configured").GetBoolean());
+
+        using var emptyTo = await client.PostAsJsonAsync("/api/customer-email", new
+        {
+            to = Array.Empty<string>(),
+            cc = Array.Empty<string>(),
+            subject = "Service update",
+            text = "Hello",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, emptyTo.StatusCode);
+
+        using var badReplyTo = await client.PostAsJsonAsync("/api/customer-email", new
+        {
+            to = new[] { "a@example.test" },
+            cc = Array.Empty<string>(),
+            replyTo = "not-an-email",
+            subject = "Service update",
+            text = "Hello",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badReplyTo.StatusCode);
+    }
 }

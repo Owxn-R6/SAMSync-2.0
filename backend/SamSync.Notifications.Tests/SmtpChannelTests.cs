@@ -21,6 +21,7 @@ public sealed class SmtpChannelTests
         private bool _connected;
         public Exception? FailSend { get; set; }
         public bool DropBeforeNoOp { get; set; }
+        public List<(string[] To, string[] Cc, string[] ReplyTo, string Subject, string? TextBody)> SentMessages { get; } = [];
         public override bool IsConnected => _connected;
 
         public override Task ConnectAsync(string host, int port = 0, SecureSocketOptions options = SecureSocketOptions.Auto, CancellationToken cancellationToken = default)
@@ -39,7 +40,14 @@ public sealed class SmtpChannelTests
         public override Task<SendResult> SendAsync(FormatOptions options, ISendRequest request, CancellationToken cancellationToken = default)
         {
             log.Add($"send {string.Join(",", request.Message.To.Mailboxes.Select(m => m.Address))}");
-            return FailSend is { } ex ? throw ex : Task.FromResult(new SendResult("250 OK", [.. request.Message.To.Mailboxes], []));
+            if (FailSend is { } ex) throw ex;
+            SentMessages.Add((
+                request.Message.To.Mailboxes.Select(m => m.Address).ToArray(),
+                request.Message.Cc.Mailboxes.Select(m => m.Address).ToArray(),
+                request.Message.ReplyTo.Mailboxes.Select(m => m.Address).ToArray(),
+                request.Message.Subject ?? string.Empty,
+                request.Message.TextBody));
+            return Task.FromResult(new SendResult("250 OK", [.. request.Message.To.Mailboxes], []));
         }
     }
 
@@ -145,4 +153,57 @@ public sealed class SmtpChannelTests
     [InlineData("someone@example.test", false)]
     public void ServiceNow_hosts_and_addresses_are_recognised(string value, bool isServiceNow)
         => Assert.Equal(isServiceNow, NotificationTargets.IsServiceNow(value));
+
+    [Fact]
+    public async Task Direct_email_delivers_plain_text_with_multi_to_cc_and_reply_to_over_reused_connection()
+    {
+        var log = new List<string>();
+        var clients = new List<FakeSmtp>();
+        await using var p = await WithConnection();
+        using var channel = new SmtpNotificationChannel(NullLogger<SmtpNotificationChannel>.Instance, p.GetRequiredService<IServiceScopeFactory>(),
+            () => { var c = new FakeSmtp(log); clients.Add(c); return c; });
+
+        var result = await channel.SendDirectEmailAsync(
+            ["one@customer.test", "two@customer.test"],
+            ["cc1@customer.test", "staff@softcat.test"],
+            "consultant@softcat.test",
+            "Vulnerability notice",
+            "Please patch your estate.",
+            default);
+
+        Assert.Equal(("Delivered", "Sent"), (result.Status, result.Detail));
+        Assert.Single(clients);
+        var sent = Assert.Single(clients[0].SentMessages);
+        Assert.Equal(["one@customer.test", "two@customer.test"], sent.To);
+        Assert.Equal(["cc1@customer.test", "staff@softcat.test"], sent.Cc);
+        Assert.Equal(["consultant@softcat.test"], sent.ReplyTo);
+        Assert.Equal("Vulnerability notice", sent.Subject);
+        Assert.Equal("Please patch your estate.", sent.TextBody);
+    }
+
+    [Theory]
+    [InlineData("to@service-now.com", "cc@customer.test", "reply@softcat.test")]
+    [InlineData("to@customer.test", "cc@acme.servicenow.com", "reply@softcat.test")]
+    [InlineData("to@customer.test", "cc@customer.test", "reply@servicenowservices.com")]
+    public async Task Direct_email_refuses_ServiceNow_on_to_cc_or_reply_to(string to, string cc, string replyTo)
+    {
+        var log = new List<string>();
+        await using var p = await WithConnection();
+        using var channel = new SmtpNotificationChannel(NullLogger<SmtpNotificationChannel>.Instance, p.GetRequiredService<IServiceScopeFactory>(), () => new FakeSmtp(log));
+
+        var result = await channel.SendDirectEmailAsync([to], [cc], replyTo, "Subject", "Body", default);
+
+        Assert.Equal(("Failed", NotificationTargets.ServiceNowRefused), (result.Status, result.Detail));
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task Direct_email_returns_skipped_when_smtp_is_unconfigured()
+    {
+        var log = new List<string>();
+        using var channel = new SmtpNotificationChannel(NullLogger<SmtpNotificationChannel>.Instance, clientFactory: () => new FakeSmtp(log));
+        var result = await channel.SendDirectEmailAsync(["a@example.test"], [], null, "Subject", "Body", default);
+        Assert.Equal("Skipped", result.Status);
+        Assert.Empty(log);
+    }
 }

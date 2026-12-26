@@ -157,6 +157,7 @@ export const MailingListPage: React.FC = () => {
 
       {draftOpen && (
         <EmailDraftModal
+          mailingRecipients={preview?.recipients}
           context={{
             date: localDate(),
             customerName: singleRecipient?.accountName,
