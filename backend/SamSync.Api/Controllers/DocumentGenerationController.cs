@@ -87,6 +87,18 @@ public sealed partial class DocumentGenerationController(
         string VersionLabel,
         string? ChangeReason);
 
+    [HttpGet("sow-approval-settings")]
+    [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
+    public async Task<IActionResult> GetSowApprovalSettings(CancellationToken ct = default)
+    {
+        var settings = await SowApprovalPolicy.ReadAsync(serviceProvider, null, ct);
+        return Ok(new
+        {
+            requireApprovalForFinal = settings.RequireApprovalForFinal,
+            designatedApproverUserIds = settings.DesignatedApproverUserIds
+        });
+    }
+
     [HttpGet("templates")]
     [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
     public async Task<ActionResult<IReadOnlyList<PublishedTemplateSummaryDto>>> GetPublishedTemplates(
@@ -296,6 +308,15 @@ public sealed partial class DocumentGenerationController(
             if (template is null)
             {
                 return NotFound(new { error = "Requested document template was not found." });
+            }
+
+            if (isFinal && (SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(docEntity.DocumentFormat)))
+            {
+                var approvalSettings = await SowApprovalPolicy.ReadAsync(serviceProvider, db, ct);
+                if (approvalSettings.RequireApprovalForFinal)
+                {
+                    return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+                }
             }
 
             var theme = await ResolveThemeFromDbAsync(studio, template.ThemeId, ct);
@@ -520,6 +541,15 @@ public sealed partial class DocumentGenerationController(
             if (template is null)
             {
                 return NotFound(new { error = "Requested document template was not found." });
+            }
+
+            if (isFinal && (SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(doc.Format)))
+            {
+                var approvalSettings = await SowApprovalPolicy.ReadAsync(serviceProvider, null, ct);
+                if (approvalSettings.RequireApprovalForFinal)
+                {
+                    return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+                }
             }
 
             var theme = ResolveThemeFromMemory(template.ThemeId);

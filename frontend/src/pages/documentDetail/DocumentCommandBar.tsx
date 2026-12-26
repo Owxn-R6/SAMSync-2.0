@@ -15,6 +15,7 @@ interface Props {
   setChange: (change: 'minor' | 'major') => void;
   canEdit: boolean;
   generatingPdf: 'Draft' | 'Final' | null;
+  sowApprovalRequired?: boolean;
   snapshots: DocumentSnapshotSummary[];
   saving: boolean;
   handleOpenPreview: () => void;
@@ -34,6 +35,7 @@ export const DocumentCommandBar: React.FC<Props> = ({
   setChange,
   canEdit,
   generatingPdf,
+  sowApprovalRequired = false,
   snapshots,
   saving,
   handleOpenPreview,
@@ -93,7 +95,8 @@ export const DocumentCommandBar: React.FC<Props> = ({
       <button
         type="button"
         className="btn"
-        disabled={!canEdit || generatingPdf !== null}
+        disabled={!canEdit || generatingPdf !== null || sowApprovalRequired}
+        title={sowApprovalRequired ? 'Statements of Work require review approval before being marked Final.' : undefined}
         onClick={() => void handleGeneratePdf('Final')}
       >
         <FileCheck2 size={14} /> {generatingPdf === 'Final' ? 'Freezing...' : 'Generate Final PDF'}

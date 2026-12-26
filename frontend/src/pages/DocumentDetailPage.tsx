@@ -86,6 +86,7 @@ export const DocumentDetailPage: React.FC = () => {
   const [preview, setPreview] = useState<DocumentPreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState<'Draft' | 'Final' | null>(null);
+  const [sowRequireApproval, setSowRequireApproval] = useState(false);
   const [unfreezing, setUnfreezing] = useState(false);
   // Each generated version is a minor (1.2 -> 1.3) or major (1.2 -> 2.0) change
   const [change, setChange] = useState<'minor' | 'major'>('minor');
@@ -98,6 +99,25 @@ export const DocumentDetailPage: React.FC = () => {
   const [savingServer, setSavingServer] = useState(false);
   const [addingAgent, setAddingAgent] = useState<DocumentAgent | null>(null);
   const [newTaskName, setNewTaskName] = useState('');
+
+  const selectedTemplate = templates.find((t) => t.id === draft?.templateId);
+  const isSow = draft?.format === 'Statement of Work' || selectedTemplate?.documentType === 'Statement of Work';
+  const sowApprovalRequired = isSow && sowRequireApproval;
+
+  useEffect(() => {
+    if (!isSow) return;
+    let cancelled = false;
+    void apiJson<{ requireApprovalForFinal?: boolean }>('/documents/sow-approval-settings', role)
+      .then((res) => {
+        if (!cancelled) setSowRequireApproval(Boolean(res?.requireApprovalForFinal));
+      })
+      .catch(() => {
+        if (!cancelled) setSowRequireApproval(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSow, role]);
 
   useEffect(() => {
     if (tab === 'servers') void loadServers().catch(() => {});
@@ -206,7 +226,7 @@ export const DocumentDetailPage: React.FC = () => {
   };
 
   const handleGeneratePdf = async (status: 'Draft' | 'Final') => {
-    if (!canEdit || generatingPdf) return;
+    if (!canEdit || generatingPdf || (status === 'Final' && sowApprovalRequired)) return;
     setGeneratingPdf(status);
     setActionError(null);
     clearDocumentError();
@@ -329,6 +349,7 @@ export const DocumentDetailPage: React.FC = () => {
         setChange={setChange}
         canEdit={canEdit}
         generatingPdf={generatingPdf}
+        sowApprovalRequired={sowApprovalRequired}
         snapshots={snapshots}
         saving={saving}
         handleOpenPreview={handleOpenPreview}
@@ -336,6 +357,12 @@ export const DocumentDetailPage: React.FC = () => {
         handleDiscard={handleDiscard}
         handleSave={handleSave}
       />
+
+      {sowApprovalRequired && !isFrozen && (
+        <div className="alert-info" role="status" style={{ marginBottom: 14 }}>
+          Statements of Work require review approval before being marked Final. Generate a Draft PDF and submit it for review.
+        </div>
+      )}
 
       {isFrozen && (
         <FrozenBanner
@@ -399,7 +426,7 @@ export const DocumentDetailPage: React.FC = () => {
         loadSnapshots={loadSnapshots}
       />
 
-      {tab === 'details' && <DetailsTab {...tabProps} templates={templates} />}
+      {tab === 'details' && <DetailsTab {...tabProps} templates={templates} sowApprovalRequired={sowApprovalRequired} />}
       {tab === 'preview' && (
         <PreviewTab
           {...tabProps}
@@ -408,6 +435,7 @@ export const DocumentDetailPage: React.FC = () => {
           previewLoading={previewLoading}
           loadPreview={loadPreview}
           generatingPdf={generatingPdf}
+          sowApprovalRequired={sowApprovalRequired}
           handleGeneratePdf={handleGeneratePdf}
         />
       )}

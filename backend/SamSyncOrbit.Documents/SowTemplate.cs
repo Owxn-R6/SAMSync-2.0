@@ -8,6 +8,10 @@ namespace SamSyncOrbit.Documents;
 internal static class SowTemplate
 {
     private const string Atlas = "Snow Atlas";
+    private const string Slm = "SLM";
+    private const string Spe = "SPE";
+    private const string Flexera = "Flexera One";
+    private const string Xensam = "Xensam";
     private const string Itsm = "ITSM Enhancer";
     private const string Itv = "IT Visibility";
     private const string Cmdb = "CMDB integration via IT Visibility";
@@ -26,7 +30,7 @@ internal static class SowTemplate
 
         var list = new List<CustomFieldDefinition>
         {
-            Q("products", "Products and services in scope", "multiselect", [Atlas, Itsm, Itv, Cmdb], required: true),
+            Q("products", "Products and services in scope", "multiselect", [Atlas, Slm, Spe, Flexera, Xensam, Itsm, Itv, Cmdb], required: true),
             Q("overview_text", "Project overview", "textarea"),
             Q("objectives", "Customer objectives", "textarea"),
             Q("outcome_text", "Expected outcome", "textarea"),
@@ -49,7 +53,18 @@ internal static class SowTemplate
         };
 
         // Effort is only asked for what's in scope; the customer journey always is.
-        foreach (var (key, label, product) in new[] { ("atlas", Atlas, Atlas), ("itsm", Itsm, Itsm), ("itv", Itv, Itv), ("cmdb", Cmdb, Cmdb), ("journey", "Customer journey", (string?)null) })
+        foreach (var (key, label, product) in new[]
+        {
+            ("atlas", Atlas, Atlas),
+            ("slm", Slm, Slm),
+            ("spe", Spe, Spe),
+            ("flexera", Flexera, Flexera),
+            ("xensam", Xensam, Xensam),
+            ("itsm", Itsm, Itsm),
+            ("itv", Itv, Itv),
+            ("cmdb", Cmdb, Cmdb),
+            ("journey", "Customer journey", (string?)null)
+        })
         {
             var inScope = product is null ? null : Has(product);
             list.Add(Q($"days_{key}_ih", $"{label}: in hours (days)", "number", when: inScope));
@@ -108,6 +123,10 @@ internal static class SowTemplate
             Text("{{answers.overview_text}}\n\n{{answers.objectives}}\n\n{{answers.outcome_text}}"),
             Rows(["Goal"], null, null,
                 Row(Has(Atlas), "Give a single, current view of hardware and software assets."),
+                Row(Has(Slm), "Provide a clear view of software licensing, entitlement and hardware inventory."),
+                Row(Has(Spe), "Support multi-tenant software asset management across the Service Provider Edition environment."),
+                Row(Has(Flexera), "Provide normalised hardware and software visibility and licence management in Flexera One."),
+                Row(Has(Xensam), "Provide automated hardware, software and SaaS discovery and licence tracking in Xensam."),
                 Row(Has(Itsm), "Share accurate inventory data with the service management platform."),
                 Row(Has(Itv), "Improve visibility of installed technology and its lifecycle."),
                 Row(Has(Cmdb), "Keep the configuration management database accurate and up to date.")),
@@ -115,6 +134,10 @@ internal static class SowTemplate
         Section("sow-products", "Products and Services Purchased", 2, IsSet("products"),
             Rows(["Product or service", "What it provides"], null, null,
                 Row(Has(Atlas), Atlas, "Cloud platform for hardware and software inventory and licence management."),
+                Row(Has(Slm), Slm, "Software asset management platform for hardware and software inventory and licence management."),
+                Row(Has(Spe), Spe, "Multi-tenant Snow License Manager platform for managed service environments."),
+                Row(Has(Flexera), Flexera, "Cloud platform for IT asset management, discovery and software licence optimisation."),
+                Row(Has(Xensam), Xensam, "Cloud platform for automated IT asset discovery, SaaS management and licence tracking."),
                 Row(Has(Itsm), Itsm, "Delivers asset inventory data to the service management platform."),
                 Row(Has(Itv), Itv, "Normalised inventory with product lifecycle information."),
                 Row(Has(Cmdb), Cmdb, "Populates the configuration management database from IT Visibility data.")),
@@ -125,7 +148,12 @@ internal static class SowTemplate
             Rows(["Term", "Meaning"], null, null,
                 Row(null, "SAM", "Software asset management."),
                 Row(null, "SSO", "Single sign-on."),
-                Row(Has(Atlas), "SIM", "Snow Integration Manager, which runs connectors to other systems."),
+                Row(Any(Has(Atlas), Has(Slm), Has(Spe)), "SIM", "Snow Integration Manager, which runs connectors to other systems."),
+                Row(Has(Slm), "SLM", "Snow License Manager."),
+                Row(Any(Has(Slm), Has(Spe)), "SIS", "Snow Inventory Server, which collects inventory from agents and connectors."),
+                Row(Has(Spe), "SPE", "Service Provider Edition, Snow's multi-tenant platform."),
+                Row(Has(Flexera), "Flexera One", "Flexera's cloud IT asset management platform."),
+                Row(Has(Xensam), "Xensam", "Xensam's cloud IT asset management and discovery platform."),
                 Row(Has(Itsm), "ITSM", "IT service management."),
                 Row(Has(Cmdb), "CMDB", "Configuration management database."),
                 Row(Has(Itv), "ITV", "IT Visibility."))),
@@ -138,6 +166,29 @@ internal static class SowTemplate
                 Row(All(Has(Atlas), IsSet("sso_provider")), "", "Configure single sign-on with {{answers.sso_provider}}."),
                 Row(All(Has(Atlas), Yes("agents")), "", "Test inventory agent deployment on {{answers.agent_os}} devices."),
                 Row(All(Has(Atlas), Yes("saas_metering")), "", "Configure SaaS application metering."),
+                Band(Slm, Has(Slm)),
+                Row(Has(Slm), "", "Confirm the Snow License Manager and Snow Inventory environment and administrator access."),
+                Row(All(Has(Slm), IsSet("connectors")), "", "Configure and test these connectors: {{answers.connectors}}."),
+                Row(All(Has(Slm), IsSet("sso_provider")), "", "Configure single sign-on with {{answers.sso_provider}}."),
+                Row(All(Has(Slm), Yes("agents")), "", "Test inventory agent deployment on {{answers.agent_os}} devices."),
+                Row(All(Has(Slm), Yes("saas_metering")), "", "Configure SaaS application metering."),
+                Band(Spe, Has(Spe)),
+                Row(Has(Spe), "", "Confirm the SPE platform, tenant structure and administrator access."),
+                Row(All(Has(Spe), IsSet("connectors")), "", "Configure and test these connectors: {{answers.connectors}}."),
+                Row(All(Has(Spe), IsSet("sso_provider")), "", "Configure single sign-on with {{answers.sso_provider}}."),
+                Row(All(Has(Spe), Yes("agents")), "", "Test inventory agent deployment on {{answers.agent_os}} devices."),
+                Band(Flexera, Has(Flexera)),
+                Row(Has(Flexera), "", "Confirm the Flexera One organisation and administrator access."),
+                Row(All(Has(Flexera), IsSet("connectors")), "", "Configure and test these connectors: {{answers.connectors}}."),
+                Row(All(Has(Flexera), IsSet("sso_provider")), "", "Configure single sign-on with {{answers.sso_provider}}."),
+                Row(All(Has(Flexera), Yes("agents")), "", "Test inventory agent deployment on {{answers.agent_os}} devices."),
+                Row(All(Has(Flexera), Yes("saas_metering")), "", "Configure SaaS application metering."),
+                Band(Xensam, Has(Xensam)),
+                Row(Has(Xensam), "", "Confirm the Xensam tenant and administrator access."),
+                Row(All(Has(Xensam), IsSet("connectors")), "", "Configure and test these connectors: {{answers.connectors}}."),
+                Row(All(Has(Xensam), IsSet("sso_provider")), "", "Configure single sign-on with {{answers.sso_provider}}."),
+                Row(All(Has(Xensam), Yes("agents")), "", "Test inventory agent deployment on {{answers.agent_os}} devices."),
+                Row(All(Has(Xensam), Yes("saas_metering")), "", "Configure SaaS application metering."),
                 Band(Itsm, Has(Itsm)),
                 Row(Has(Itsm), "", "Install and configure the enhancer in these environments: {{answers.snow_envs}}."),
                 Row(All(Has(Itsm), IsSet("itsm_sources")), "", "Map and validate these data sources: {{answers.itsm_sources}}."),
@@ -153,12 +204,16 @@ internal static class SowTemplate
                 Row(null, "", "Close the project and confirm the deliverables with the Customer.")),
             Text("Work is delivered by {{answers.delivery_method}} unless agreed otherwise. If activities are delayed by matters outside Softcat's control, additional days may be required, agreed through Change Management.")),
         Section("sow-effort", "Estimated Effort", 2, null, Effort(),
-            Text("1 day = 7 hours. Days are estimates; any extra days are agreed through Change Management.")),
+            Text("1 day = 7.5 hours. Days are estimates; any extra days are agreed through Change Management.")),
         Section("sow-deliverables", "Deliverables", 2, null,
             Refs("DEL01-", null, ["Ref", "Deliverable"],
                 Row(Has(Atlas), "", "A configured and tested Snow Atlas tenant."),
-                Row(All(Has(Atlas), IsSet("connectors")), "", "Working connectors: {{answers.connectors}}."),
-                Row(All(Has(Atlas), Yes("agents")), "", "A tested agent package and deployment guidance."),
+                Row(Has(Slm), "", "A configured and tested Snow License Manager environment."),
+                Row(Has(Spe), "", "A configured and tested SPE tenant."),
+                Row(Has(Flexera), "", "A configured and tested Flexera One environment."),
+                Row(Has(Xensam), "", "A configured and tested Xensam environment."),
+                Row(All(Any(Has(Atlas), Has(Slm), Has(Spe), Has(Flexera), Has(Xensam)), IsSet("connectors")), "", "Working connectors: {{answers.connectors}}."),
+                Row(All(Any(Has(Atlas), Has(Slm), Has(Spe), Has(Flexera), Has(Xensam)), Yes("agents")), "", "A tested agent package and deployment guidance."),
                 Row(Has(Itsm), "", "Inventory data flowing into the service management platform."),
                 Row(Has(Itv), "", "A configured IT Visibility service with initial data."),
                 Row(Has(Cmdb), "", "A configured CMDB integration running on an agreed schedule."),
@@ -167,6 +222,10 @@ internal static class SowTemplate
         Section("sow-success", "Success Criteria", 2, null,
             Refs("SCR01-", null, ["Ref", "Criterion"],
                 Row(Has(Atlas), "", "Snow Atlas shows inventory data from the agreed sources."),
+                Row(Has(Slm), "", "Snow License Manager shows inventory data from the agreed sources."),
+                Row(Has(Spe), "", "SPE shows inventory data from the agreed sources."),
+                Row(Has(Flexera), "", "Flexera One shows inventory data from the agreed sources."),
+                Row(Has(Xensam), "", "Xensam shows inventory data from the agreed sources."),
                 Row(Has(Itsm), "", "Agreed data sources appear correctly in the service management platform."),
                 Row(Has(Itv), "", "IT Visibility reports show data the Customer has reviewed."),
                 Row(Has(Cmdb), "", "Configuration items are created and updated as mapped."),
@@ -177,6 +236,10 @@ internal static class SowTemplate
             Refs("PRE01-", null, ["Ref", "Prerequisite", "Owner"],
                 Row(null, "", "A named project contact and the technical staff needed.", "Customer"),
                 Row(Has(Atlas), "", "An active Snow Atlas subscription and administrator access.", "Customer"),
+                Row(Has(Slm), "", "Active Snow License Manager licences and administrator access.", "Customer"),
+                Row(Has(Spe), "", "An active SPE tenant and administrator access.", "Customer"),
+                Row(Has(Flexera), "", "An active Flexera One subscription and administrator access.", "Customer"),
+                Row(Has(Xensam), "", "An active Xensam subscription and administrator access.", "Customer"),
                 Row(IsSet("sso_provider"), "", "An administrator able to register the application in {{answers.sso_provider}}.", "Customer"),
                 Row(Yes("agents"), "", "Test devices and a software distribution method for the agent.", "Customer"),
                 Row(Has("connectors", "Microsoft 365"), "", "A Microsoft 365 administrator able to grant the connector's permissions.", "Customer"),
@@ -211,6 +274,8 @@ internal static class SowTemplate
                 Row(null, "", "Access or permissions are granted late.", "High", "Medium", "Check prerequisites before scheduling.", "Customer"),
                 Row(IsSet("sso_provider"), "", "Single sign-on changes affect user access.", "Medium", "Low", "Keep a non-SSO administrator account until tested.", "Both"),
                 Row(Yes("agents"), "", "Agent deployment is slower than planned.", "Medium", "Medium", "Pilot on a small group first.", "Customer"),
+                Row(Any(Has(Slm), Has(Spe)), "", "Infrastructure or database prerequisites delay platform setup.", "High", "Medium", "Confirm server readiness before scheduling work.", "Customer"),
+                Row(Any(Has(Flexera), Has(Xensam)), "", "Cloud connector credentials or API limits delay initial discovery.", "Medium", "Medium", "Verify API permissions and scope ahead of kick-off.", "Customer"),
                 Row(Has(Cmdb), "", "Existing CMDB data conflicts with imported data.", "High", "Medium", "Test in a non-production environment and agree rules.", "Both"))),
         Section("sow-out-of-scope", "Out of Scope", 2, null,
             Refs("OOS01-", null, ["Ref", "Item"],
@@ -235,7 +300,7 @@ internal static class SowTemplate
             Rows(["Term", "Meaning"], null, null,
                 Row(null, "Customer", "The organisation named in this SOW."),
                 Row(null, "Deliverable", "An output Softcat provides under this SOW."),
-                Row(null, "Day", "7 hours of effort."),
+                Row(null, "Day", "7.5 hours of effort."),
                 Row(null, "Working Day", "Monday to Friday, 09:00 to 17:30, excluding UK bank holidays."),
                 Row(null, "Out of Hours", "Any time outside 09:00 to 17:30 Monday to Friday, and any time on a UK bank holiday."))),
         Section("sow-acceptance", "Acceptance", 2, null,
@@ -275,6 +340,10 @@ internal static class SowTemplate
             StaticRows =
             [
                 Package(Has(Atlas), Atlas, "atlas"),
+                Package(Has(Slm), Slm, "slm"),
+                Package(Has(Spe), Spe, "spe"),
+                Package(Has(Flexera), Flexera, "flexera"),
+                Package(Has(Xensam), Xensam, "xensam"),
                 Package(Has(Itsm), Itsm, "itsm"),
                 Package(Has(Itv), Itv, "itv"),
                 Package(Has(Cmdb), Cmdb, "cmdb"),
@@ -328,4 +397,5 @@ internal static class SowTemplate
     private static ShowWhenRule Yes(string field) => new() { Field = field, Op = "equals", Value = "Yes" };
     private static ShowWhenRule No(string field) => new() { Field = field, Op = "equals", Value = "No" };
     private static ShowWhenRule All(params ShowWhenRule[] rules) => new() { All = [.. rules] };
+    private static ShowWhenRule Any(params ShowWhenRule[] rules) => new() { Any = [.. rules] };
 }

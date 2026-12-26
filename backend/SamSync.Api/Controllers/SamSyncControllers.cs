@@ -444,6 +444,13 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
         var accounts = await repo.GetAccountsAsync(ct);
         if (!accounts.Any(a => a.Id == document.AccountId || (string.IsNullOrEmpty(document.AccountId) && a.Name == document.AccountName)))
             return BadRequest(new { error = "That account doesn't exist." });
+        if (string.Equals(document.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
+            await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, document.Format, document.TemplateId, ct))
+        {
+            var approvalSettings = await SowApprovalPolicy.ReadAsync(HttpContext?.RequestServices, null, ct);
+            if (approvalSettings.RequireApprovalForFinal)
+                return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+        }
         var created = await repo.CreateDocumentAsync(document, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
@@ -455,6 +462,16 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
         if (DocumentContentMapper.Validate(updated) is { } updateError) return BadRequest(new { error = updateError });
         var saved = (await repo.GetDocumentsAsync(ct)).FirstOrDefault(d => d.Id == id);
         if (AccountFieldOptions.AssigneeErrors(nameof(SamDocument.ConsultantUserId), updated.ConsultantUserId, saved?.ConsultantUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (string.Equals(updated.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
+            saved is { FrozenSnapshotId: null } &&
+            !string.Equals(saved.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
+            (await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, updated.Format, updated.TemplateId, ct) ||
+             await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, saved.Format, saved.TemplateId, ct)))
+        {
+            var approvalSettings = await SowApprovalPolicy.ReadAsync(HttpContext?.RequestServices, null, ct);
+            if (approvalSettings.RequireApprovalForFinal)
+                return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+        }
         var res = await repo.UpdateDocumentAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {

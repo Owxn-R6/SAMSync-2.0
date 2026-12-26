@@ -11,6 +11,7 @@ interface Props extends DocTabProps {
   previewLoading: boolean;
   loadPreview: (overrideTemplateId?: string | null) => Promise<void>;
   generatingPdf: 'Draft' | 'Final' | null;
+  sowApprovalRequired?: boolean;
   handleGeneratePdf: (status: 'Draft' | 'Final') => Promise<void>;
 }
 
@@ -24,6 +25,7 @@ export const PreviewTab: React.FC<Props> = ({
   previewLoading,
   loadPreview,
   generatingPdf,
+  sowApprovalRequired = false,
   handleGeneratePdf,
 }) => (
   <div>
@@ -73,7 +75,8 @@ export const PreviewTab: React.FC<Props> = ({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!canEdit || generatingPdf !== null}
+            disabled={!canEdit || generatingPdf !== null || sowApprovalRequired}
+            title={sowApprovalRequired ? 'Statements of Work require review approval before being marked Final.' : undefined}
             onClick={() => void handleGeneratePdf('Final')}
           >
             <FileCheck2 size={14} /> {generatingPdf === 'Final' ? 'Freezing...' : 'Generate Final PDF'}
