@@ -42,6 +42,14 @@ public sealed partial class DocumentGenerationController(
 
     public sealed record UnfreezeRevisionRequest(string? Reason);
 
+    public sealed class TechnicalPrerequisitesRequest
+    {
+        public string? Platform { get; set; }
+        public List<string>? Connectors { get; set; }
+        public List<string>? LocalComponents { get; set; }
+        public string? SowTitle { get; set; }
+    }
+
     public sealed class GeneratePdfRequest
     {
         public Guid? TemplateId { get; set; }
@@ -864,6 +872,129 @@ public sealed partial class DocumentGenerationController(
                 customFieldsJson = doc.CustomFieldsJson
             });
         }
+    }
+
+    [HttpGet("/api/document-generation/prerequisites/options")]
+    [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
+    public ActionResult<TechnicalPrerequisitesOptions> GetPrerequisitesOptions()
+        => Ok(TechnicalPrerequisitesTemplate.GetOptions());
+
+    [HttpPost("/api/document-generation/projects/{projectId}/prerequisites-pdf")]
+    [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
+    public async Task<IActionResult> GeneratePrerequisitesPdf(
+        string projectId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] TechnicalPrerequisitesRequest? request = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(projectId) || projectId.Length > 100)
+        {
+            return NotFound(new { error = $"Project '{projectId}' not found." });
+        }
+
+        if (request?.SowTitle is { Length: > 200 })
+        {
+            return BadRequest(new { error = "SOW title must be 200 characters or fewer." });
+        }
+
+        if (!TechnicalPrerequisitesTemplate.TryResolvePlatform(request?.Platform, out var platform, out var platformError))
+        {
+            return BadRequest(new { error = platformError });
+        }
+
+        if (!TechnicalPrerequisitesTemplate.TryResolveConnectors(request?.Connectors, out var connectors, out var connectorError))
+        {
+            return BadRequest(new { error = connectorError });
+        }
+
+        if (!TechnicalPrerequisitesTemplate.TryResolveLocalComponents(request?.LocalComponents, out var localComponents, out var localError))
+        {
+            return BadRequest(new { error = localError });
+        }
+
+        string customerName;
+        string projectName;
+        string reference;
+        string? sowName;
+        string? consultantName;
+        string? themeColor;
+
+        var db = serviceProvider.GetService<PlatformDbContext>();
+        if (db is not null)
+        {
+            if (!Guid.TryParse(projectId, out var projectGuid))
+            {
+                return NotFound(new { error = $"Project '{projectId}' not found." });
+            }
+
+            var project = await db.ConsultancyProjects.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == projectGuid && p.ArchivedAt == null, ct);
+            if (project is null)
+            {
+                return NotFound(new { error = $"Project '{projectId}' not found." });
+            }
+
+            var account = await db.Accounts.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == project.AccountId && a.ArchivedAt == null, ct);
+            consultantName = project.ConsultantUserId is Guid cu
+                ? await db.Users.AsNoTracking().Where(u => u.Id == cu).Select(u => u.FullName).FirstOrDefaultAsync(ct)
+                : null;
+            var studio = serviceProvider.GetReferencePlatformDb();
+            var theme = studio is not null ? await ResolveThemeFromDbAsync(studio, null, ct) : null;
+
+            customerName = account?.Name ?? "Customer";
+            projectName = project.ProjectName;
+            reference = !string.IsNullOrWhiteSpace(project.OrderRef) ? project.OrderRef : project.Id.ToString();
+            sowName = !string.IsNullOrWhiteSpace(request?.SowTitle) ? request.SowTitle.Trim() : project.SowName;
+            themeColor = theme?.PrimaryColor;
+        }
+        else
+        {
+            var project = store.Projects.FirstOrDefault(p => p.Id == projectId);
+            if (project is null)
+            {
+                return NotFound(new { error = $"Project '{projectId}' not found." });
+            }
+
+            var account = store.Accounts.FirstOrDefault(a =>
+                a.Id == project.AccountId || a.Name.Equals(project.AccountName, StringComparison.OrdinalIgnoreCase));
+            var theme = ResolveThemeFromMemory(null);
+
+            customerName = account?.Name ?? project.AccountName;
+            projectName = project.ProjectName;
+            reference = !string.IsNullOrWhiteSpace(project.OrderReference) ? project.OrderReference : project.Id;
+            sowName = !string.IsNullOrWhiteSpace(request?.SowTitle) ? request.SowTitle.Trim() : project.StatementOfWorkName;
+            consultantName = project.Consultant;
+            themeColor = theme.PrimaryColor;
+        }
+
+        var html = TechnicalPrerequisitesTemplate.RenderHtml(new TechnicalPrerequisitesInput(
+            CustomerName: customerName,
+            ProjectName: projectName,
+            Reference: reference,
+            SowName: sowName,
+            Platform: platform?.Key,
+            Connectors: connectors.Select(c => c.Key).ToList(),
+            LocalComponents: localComponents.Select(c => c.Key).ToList(),
+            ConsultantName: consultantName,
+            PreparedOn: DateOnly.FromDateTime(DateTime.UtcNow),
+            ThemePrimaryColor: themeColor));
+
+        byte[] pdfBytes;
+        try
+        {
+            pdfBytes = await pdfRenderer.RenderHtmlToPdfAsync(
+                new RenderedDocumentBundle(html, string.Empty, string.Empty, [], html),
+                new PdfRenderOptions { DisplayHeaderFooter = false, PrintBackground = true, PreferCssPageSize = true },
+                ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "PDF renderer unavailable while generating technical prerequisites for project {ProjectId}.", projectId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "PDF renderer is currently unavailable." });
+        }
+
+        var safeName = SanitizeFileName($"{projectName}-technical-prerequisites");
+        return File(pdfBytes, "application/pdf", $"{safeName}.pdf");
     }
 
     private static IEnumerable<DocumentTemplate> FilterTemplatesByTargetApp(
