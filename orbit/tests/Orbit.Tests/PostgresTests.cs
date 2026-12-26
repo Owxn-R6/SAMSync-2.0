@@ -214,6 +214,14 @@ INSERT INTO shared.cases (case_number, servicenow_case_id) VALUES ('CS1', 'sys1'
             Do(owner, "UPDATE platform.outbound_sync_jobs SET external_id = 'sys2' WHERE external_id IS NULL AND payload_json->>'account' = 'abc123'; UPDATE shared.cases SET is_active = true, closed_at = NULL WHERE case_number = 'CS2'");
             Check("one that was sent still counts while its case is open, and the case says it was automatic", Waiting().EndsWith("Northwind Ltd=connector|CRM=true") && (string)One(orbit, "SELECT string_agg(c.case_number || '=' || x.issue || '=' || x.auto, ',') FROM (" + SamSyncCustomers.CaseIssues + ") x(id, issue, auto) JOIN shared.cases c ON c.id::text = x.id") == "CS2=connector|CRM=true");
             Do(owner, "UPDATE shared.cases SET is_active = false, closed_at = now() WHERE case_number = 'CS2'"); Check("and stops when it closes", Waiting() == "Fabrikam Ltd=connector|CRM=true");
+            // What came in lately, for Team actions. KEEP IN STEP with db/002, 027 and 074 (only the parts read)
+            Do(owner, @"ALTER TABLE shared.cases ADD short_description text, ADD raised_via text NOT NULL DEFAULT 'Unknown', ADD servicenow_assigned_to_name text, ADD assigned_user_id uuid, ADD is_vendor_case boolean NOT NULL DEFAULT false, ADD case_source text NOT NULL DEFAULT 'ServiceNow', ADD assignment_group text DEFAULT 'Asset Intelligence: SAM Technical';
+DELETE FROM shared.cases;
+INSERT INTO shared.cases (case_number, opened_at, is_active, closed_at, raised_via, servicenow_assigned_to_name, assignment_group, account_id) SELECT v.*, (SELECT id FROM shared.accounts WHERE name = 'Northwind Ltd' LIMIT 1) FROM (VALUES
+ ('NEW', now(), true, NULL::timestamptz, 'ServiceNowCustomer', NULL, 'Asset Intelligence: SAM Technical'), ('OLD', now() - interval '60 days', true, NULL, 'ORBIT', 'Lee', 'Asset Intelligence: SAM Technical'),
+ ('DONE', now() - interval '60 days', false, now(), 'ORBIT', 'Lee', 'Asset Intelligence: SAM Technical'), ('THEIRS', now(), true, NULL, 'ServiceNowCustomer', NULL, 'SAM Support')) v");
+            Check("what came in lately, or was finished this month, and only SAM Technical's", (string)One(orbit, "SELECT string_agg(x.name || '=' || x.no || '=' || x.via || '=' || COALESCE(x.who, '') || '=' || (x.done <> ''), ',' ORDER BY x.no) FROM (" + SamSyncCustomers.Recent + ") x(name, no, title, opened, done, via, who, id)")
+                == "Northwind Ltd=DONE=ORBIT=Lee=true,Northwind Ltd=NEW=ServiceNowCustomer==false");
             Settings(owner, orbit);
         }
     }
@@ -408,6 +416,14 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             Check("ORBIT reads what the consultant is doing: when it finishes, what it's waiting on, the steps in order and the last note", read(SamSyncCustomers.Projects).Any(p => p.Contains("|2027-01-20|Their firewall change|"))
                 && string.Join(",", read(SamSyncCustomers.Steps).Select(x => x.Split('|')[1])) == "Kick-off,Connector" && read(SamSyncCustomers.Notes).Single().Contains("Latest note"));
             Check("but no other notes, which stay Sync's", cannot("SELECT body FROM shared.timeline_notes", "42501") && read("SELECT body FROM samsync.project_notes").Count == 2);
+            // What they agreed to (db/141, the real script): ORBIT only reads it, and never sees a line that was taken back
+            Do(owner, "ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS sow_name text; UPDATE samsync.consultancy_projects SET sow_name = 'SOW-1' WHERE project_name = 'Setting up'");
+            bool noSow = cannot(SamSyncCustomers.Sow, "42P01"); string sowScript = File.ReadAllText(Path.Combine(folder.FullName, "db", "141_sow_lines.sql")); Do(owner, sowScript); Do(owner, sowScript);
+            Do(owner, @"INSERT INTO samsync.sow_lines (id, project_id, kind, item_type, item, quantity, reason, happened_on, agreed_by_contact_id, takes_back_id, recorded_by_user_id) SELECT l.id::uuid, '77777777-7777-7777-7777-777777777777', l.kind, l.type, l.item, l.n, l.why, l.day::date, (SELECT id FROM shared.contacts WHERE full_name = 'Not There'), l.back::uuid, (SELECT id FROM shared.users WHERE full_name = 'Kim Test')
+ FROM (VALUES ('55555555-5555-4555-8555-555555555551', 'Signed', '', '', NULL::int, '', '2026-01-12', NULL), ('55555555-5555-4555-8555-555555555552', 'Agreed', 'Devices', '', 1200, '', '2026-01-12', NULL), ('55555555-5555-4555-8555-555555555553', 'Agreed', 'Connector', 'Wrong one', NULL, '', '2026-01-12', NULL), ('55555555-5555-4555-8555-555555555554', 'Taken back', '', '', NULL, 'Typed by mistake', '2026-01-13', '55555555-5555-4555-8555-555555555553')) l(id, kind, type, item, n, why, day, back)");
+            var sowRows = read(SamSyncCustomers.Sow);
+            Check("ORBIT reads what they agreed to and who agreed it, without what was taken back, once Sync has it", noSow && sowRows.Count == 2 && sowRows.All(x => x.StartsWith(fab + "|77777777-7777-7777-7777-777777777777|Setting up|SOW-1|") && x.EndsWith("|2026-01-12|Not There")) && sowRows.Any(x => x.Contains("|Agreed|Devices||1200|")));
+            Check("and can't add to it", cannot("INSERT INTO samsync.sow_lines (project_id, kind, happened_on, recorded_by_user_id) SELECT project_id, 'Signed off', happened_on, recorded_by_user_id FROM samsync.sow_lines LIMIT 1", "42501"));
             Do(owner, "UPDATE samsync.consultancy_projects SET status_code = 'Completed' WHERE project_name = 'Setting up'");
             Check("finishing one dates it today, whichever app did it", (bool)One(owner, "SELECT completed_at > now() - interval '1 hour' FROM samsync.consultancy_projects WHERE project_name = 'Setting up'"));
 
@@ -616,7 +632,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT 
             var pat = new Visitor { Id = "samsync:" + Person(owner, "pat@softcat.example", "Pat Admin", pw), Email = "pat@softcat.example", Name = "Pat Admin", Role = "Admin", Team = "SAM Technical" };
             Func<OrbitStore, object[], Answer> ask = (st, q) => new Answer(st.Handle(Json.Write(With(q)), pat));
             var first = new OrbitStore(new PostgresWork(db), "samsync"); string token = ask(first, new object[] { "op", "enter" }).Text("token");
-            var pack = With("score", 72, "to", 90, "target", 70, "parts", new[] { With("name", "Connectors", "note", "2 of 3", "now", 33, "then", 100) }, "plan", new object[0], "facts", new object[0]);
+            var pack = With("score", 72, "to", 90, "target", 70, "parts", new[] { With("name", "Connectors", "note", "2 of 3", "now", 33, "then", 100) }, "plan", new object[0], "facts", new[] { With("label", "Connectors working", "now", "2 of 3", "then", "3 of 3") });
             var made = ask(first, new object[] { "op", "pack.save", "token", token, "key", "Northwind Group", "pack", pack });
             var briefs = made["packs"] as System.Collections.IList; string packId = briefs == null || briefs.Count == 0 ? "" : Json.Str(briefs[0] as Dictionary<string, object>, "id");
             Check("a review pack is filed in the shared documents", made.Ok && made.Yes("filed") && packId != "");
@@ -627,7 +643,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT 
             string blobNow = (string)One(owner, "SELECT value_json->'work'->'packs'::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'");
             Check("and the saved work doesn't keep the pack or the person", !(blobNow ?? "").Contains("Connectors") && !((string)One(owner, "SELECT value_json->'work'->>'people' FROM orbit.configurations WHERE config_key = 'orbit.workspace'") ?? "").Contains("Pat Admin"));
             var later = new OrbitStore(new PostgresWork(db), "samsync"); var back = ask(later, new object[] { "op", "enter" }); token = back.Text("token");
-            Check("after a restart: the pack opens from the shared documents, news seen and the colours come back", ask(later, new object[] { "op", "pack.open", "token", token, "key", "Northwind Group", "id", packId }).Text("html").Contains("Connectors")
+            Check("after a restart: the pack opens from the shared documents, news seen and the colours come back", ask(later, new object[] { "op", "pack.open", "token", token, "key", "Northwind Group", "id", packId }).Text("html").Contains("Connectors working")
                 && back.Text("me", "newsSeen") == "2026-12-20-new" && ask(later, new object[] { "op", "sync", "token", token, "rev", 0 }).Text("data", "looks", "tech", "c") == "#112233");
         }
     }

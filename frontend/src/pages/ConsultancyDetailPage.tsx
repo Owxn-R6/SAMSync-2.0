@@ -5,6 +5,7 @@ import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
+import { SowCard } from '../components/SowCard';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -51,7 +52,7 @@ export const ConsultancyDetailPage: React.FC = () => {
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [tab, setTab] = useState<'general' | 'tasks' | 'documents'>('general');
+  const [tab, setTab] = useState<'general' | 'sow' | 'tasks' | 'documents'>('general');
   const [newTaskName, setNewTaskName] = useState('');
 
 
@@ -187,6 +188,9 @@ export const ConsultancyDetailPage: React.FC = () => {
           onClick={() => setTab('general')}
         >
           General
+        </button>
+        <button className={`tab-btn ${tab === 'sow' ? 'active' : ''}`} onClick={() => setTab('sow')}>
+          SOW
         </button>
         <button
           className={`tab-btn ${tab === 'tasks' ? 'active' : ''}`}
@@ -453,6 +457,8 @@ export const ConsultancyDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {tab === 'sow' && <SowCard key={source.id} projectId={source.id} />}
 
       {tab === 'tasks' && (
         <div className="card">

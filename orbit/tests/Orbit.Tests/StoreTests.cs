@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Stored(); Found(); Owned(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Stored(); Found(); Owned(); OneScore(); Past(); Looks(); Takes(); Service(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -159,7 +159,10 @@ static class StoreTests
         var a = save(ann, anns, good()); string html = a.Text("html");
         Check("a pack is kept, and says who really made it and when", a.Ok && kept().Count == 1 && Json.Str(kept()[0], "by") == "ann" && !Json.Str(kept()[0], "at").StartsWith("2001"));
         Check("nothing typed can run in the document", html.Contains("X &lt;i&gt;Ltd") && html.Contains("Fix the &lt;b&gt;A&lt;/b&gt; connector") && !html.Contains("<b>A</b>") && !html.Contains("<script"));
-        Check("it has where they are, the plan, and where they could be", html.Contains("are now</h2>") && html.Contains("With Softcat's help") && html.Contains("could be</h2>") && !html.Contains("Since the last review"));
+        Check("it has where they are, the plan, and where they could be", html.Contains("are now, and where they could be</h2>") && html.Contains("<s>2</s> &rarr; 0") && html.Contains("With Softcat's help") && !html.Contains("Since the last review"));
+        Func<string, bool> scored = t => Regex.IsMatch(Regex.Replace(t, "<style>.*?</style>|<[^>]+>", " ", RegexOptions.Singleline), @"\b(scor(e|es|ed|ing)|target|points?|72|90|83|61|technical health|healthy|critical)\b", RegexOptions.IgnoreCase);
+        Check("customers read it, so it never has their score, or a hint that there is one", !scored(html));
+        var older = good(); ((Dictionary<string, object>[])older["plan"])[0]["why"] = "Reaches the 70% reporting target"; Check("nor do the reasons in one saved before that was the rule", !scored(ReviewPack.Inside("X", older)) && !scored(ReviewPack.Page("X", older)));
         var paper = work.Lines.Last(x => x.Action == "PackSaved").Paper;
         Check("a copy goes with it for SAMSync's documents", paper != null && paper.Version == 1 && paper.Html.StartsWith("<!DOCTYPE html>") && paper.Id.ToString() == Json.Str(kept()[0], "id") && !a.Yes("filed"));
         string first = Json.Str(kept()[0], "id"); save(ann, anns, good());
@@ -171,8 +174,8 @@ static class StoreTests
         html = save(ann, anns, since).Text("html");
         paper = work.Lines.Last(x => x.Paper != null).Paper;
         Check("issue #533: it leaves a review pack summary for Sync's activities, with only the pack's own headline points", paper.Kind == "Review pack" && paper.Summary.Contains("version " + paper.Version)
-            && paper.Points.Contains("Technical health 72 (Needs attention), 90 with the plan done") && paper.Points.Contains("Top actions: Fix the <b>A</b> connector.") && paper.Points.Contains("1 of 3 agreed jobs done"));
-        Check("the next review says what got done, and never claims what it couldn't check", html.Contains("On 1 September 2026 the score was <b>61</b>") && html.Contains("1 of 3</b> agreed jobs done") && html.Contains("Still to do") && html.Contains("Couldn't check this time"));
+            && !scored(paper.Points) && paper.Points.StartsWith("Connectors to fix: 2, 0 with the plan done.") && paper.Points.Contains("Top actions: Fix the <b>A</b> connector.") && paper.Points.Contains("1 of 3 agreed jobs done"));
+        Check("the next review says what got done, and never claims what it couldn't check", !scored(html) && html.Contains("1 of 3</b> agreed jobs done since 1 September 2026") && html.Contains("Still to do") && html.Contains("Couldn't check this time"));
 
         Func<string, object, bool> refused = (k, v) => { var p = good(); p[k] = v; return save(ann, anns, p).Code == "bad"; };
         Check("anything that isn't a pack is refused", refused("score", 101) && refused("score", "72<x>") && refused("to", 10) && refused("parts", new object[0]) && refused("plan", Enumerable.Repeat(With("what", "x", "at", 80), 41).ToArray())
@@ -415,6 +418,24 @@ static class StoreTests
         Check("Team Day gets only the days a score changed", string.Join(" ", moved.Select(d => Json.Str(d, "d"))) == "2026-12-14 2026-12-15 2026-12-18");
     }
 
+    // "I'll take it" on SAM Technical's Team actions (25 Dec 2026)
+    static void Takes()
+    {
+        Section("Taking a ticket nobody has");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); Visitor ana = Someone("ana", "Consultant", "SAM Technical"), ben = Someone("ben", "Consultant", "SAM Technical"), oli = Someone("oli", "Admin", "Delivery"), dee = Someone("dee", "Consultant", "Delivery");
+        Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
+        var tokens = new[] { ana, ben, oli, dee }.ToDictionary(v => v.Id, v => ask(v, new object[] { "op", "enter" }).Text("token"));
+        Func<Visitor, string, object, Answer> take = (v, key, value) => ask(v, new object[] { "op", "save", "token", tokens[v.Id], "store", "takes", "key", key, "value", value });
+        Func<string, string> has = key => Json.Str(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "takes"), key), "who");
+        Check("somebody in SAM Technical can take one, in their own name", take(ana, "CS0010001", true).Ok && has("CS0010001") == ana.Name);
+        ask(ben, new object[] { "op", "sync", "token", tokens[ben.Id], "rev", 0 }); Check("and the whole team sees it", raw.Contains("\"takes\":{\"CS0010001\":{"));
+        var late = take(ben, "CS0010001", true); Check("the next person is told who has it", late.Code == "again" && raw.Contains(ana.Name) && has("CS0010001") == ana.Name);
+        Check("nobody can put one in somebody else's name, or save anything else", new object[] { With("who", ben.Name), ben.Name, false, 1 }.All(v => take(ana, "CS0010002", v).Code == "bad") && has("CS0010002") == "");
+        Check("only a real case number", new[] { "Contoso Ltd", "CS1", "CS0010001\n", "CS00<b>1", "0010001" }.All(k => take(ana, k, true).Code == "bad"));
+        Check("another team can't take one", take(dee, "CS0010003", true).Code == "denied" && take(dee, "CS0010001", null).Code == "denied");
+        Check("only whoever has it, or an admin, can put it back", take(ben, "CS0010001", null).Code == "again" && take(ana, "CS0010001", null).Ok && has("CS0010001") == "" && take(ben, "CS0010001", true).Ok && take(oli, "CS0010001", null).Ok && has("CS0010001") == "");
+        var lines = work.Lines.Where(l => l.Action.StartsWith("Ticket")).Select(l => l.What).ToList(); Check("each one is in the log", lines.Count == 4 && lines[0] == "Is taking CS0010001" && lines[1] == "Put back CS0010001");
+    }
     // Team colours (22 Dec 2026: only an admin can see or change them)
     static void Looks()
     {
@@ -506,7 +527,7 @@ static class StoreTests
         eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "align", "X Ltd", "Eve").Ok);
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
-        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
+        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service", "takes" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
         // Issue #24: next to SAMSync the account manager and contacts go in its tables too. What SAMSync should get rides on the log line
         eve = who("eve", "Consultant", "Delivery");
         Check("next to SAMSync, an account manager goes to SAMSync with the save", save(eve, eves, "am", "X Ltd", "  Zoe   Ray ").Ok && work.Lines.Last().Shared != null && work.Lines.Last().Shared.Am == "Zoe Ray" && work.Lines.Last().Customer == "X Ltd");

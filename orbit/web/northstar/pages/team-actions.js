@@ -1,7 +1,9 @@
-// Team actions: the first page under a team. What's on each team's list is in that team's own team.js. Customer Journey has its own version (customer-journey/journey.js)
+// Team actions: the first page under a team. What's on each team's list is in that team's own team.js. Customer Journey has its own version (customer-journey/journey.js), and so does SAM Technical (sam-technical/technical-actions.js)
 /* ============================================================ TEAM ACTIONS: the same page for every team, with that team's own jobs on it.
    "To do" is what the team should act on, most urgent first. "What's happening" is work already moving, so it's seen without looking like a job.
    You act for your own team; any other team's list can be looked at, but not acted on. */
+// Tickets somebody has said they'll take, by case number: { id, who, at }. Only SAM Technical's page uses them, but they're here because hydrate fills them (shared/saving.js)
+const TAKES = {};
 // A SAMSync case (SamSyncCustomers.cs) with the names the health reading's cases use
 const ssCase = (k) => ({ ...k, assignedTo: k.who, updatedAt: k.updated, openedAt: k.opened });
 // A customer's open ServiceNow cases as ServiceNow has them: SAMSync's for a SAMSync customer, otherwise their health reading's

@@ -3,7 +3,7 @@
 // Runs after every draw(): starts the moving parts, such as numbers counting up, the rings and the charts
 function after(quiet) {
   paintFollow(); setLight(); countUp(quiet); trailLoad(); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
-  document.querySelectorAll('.cl-ring .fg').forEach((c) => (quiet ? (c.style.strokeDashoffset = c.dataset.off) : requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60))));
+  ringFill(quiet);
   document.getElementById('cq')?.focus({ preventScroll: true });
   // Home: the clock starts, and the search bar is ready to type in
   homeTick(); if (document.getElementById('askin') && (!quiet || document.activeElement === document.body)) { focusAsk(); if (S.askt && S.askt !== S.ask) askDraw(askGuess(S.askt)); }
@@ -49,11 +49,10 @@ document.addEventListener('click', (e) => {
     if (a === 'setfind') { findSn(); return; }
     e.stopPropagation(); toast(MSG[a] || 'Prototype', 'hint'); return;
   }
-  // data-tp, data-tf, data-tv, data-tfold and data-tmore: SAM Technical's platform (it starts the filter again, because the problems differ), filter, list or table, the healthy customers' fold, and Show all
+  // data-tp, data-tf, data-tv and data-tmore: SAM Technical's platform (it starts the filter again, because the problems differ), filter, cards or table, and Show all
   const tp = t.closest('[data-tp]'); if (tp) { S.tp = tp.dataset.tp; S.tf = 'all'; S.tall = S.tnone = false; redrawTech(); return; }
   const tf = t.closest('[data-tf]'); if (tf) { S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; S.tall = S.tnone = false; redrawTech(); return; }
   const tv = t.closest('[data-tv]'); if (tv) { S.tv = tv.dataset.tv; redrawTech(); return; }
-  if (t.closest('[data-tfold]')) { S.tok = !S.tok; redrawTech(); return; }
   const tm = t.closest('[data-tmore]'); if (tm) { S[tm.dataset.tmore === 'none' ? 'tnone' : 'tall'] = true; redrawTech(); return; }
   // data-peek opens SAM Technical's side panel. It has to come before data-open, which opens the full customer page
   const pk = t.closest('[data-peek]'); if (pk) { openPeek(pk.dataset.peek); return; }

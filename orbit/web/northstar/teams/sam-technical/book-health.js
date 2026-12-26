@@ -22,23 +22,16 @@ function bookSums() {
 // Uses ORBIT's own pills (15 Dec 2026: stick to the new ORBIT theming for everything)
 const deltaChip = (d, when = 'this week') => (d == null ? `<span class="pill">History starting</span>` : d === 0 ? `<span class="pill">No change ${when}</span>` : `<span class="pill ${d > 0 ? 'g' : 'r'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)} ${when}</span>`);
 
-// The card. The band counts are SAM Technical's filters too (data-tf, start.js)
+// Everybody in one line, under the four tiles (health-parts.js). The band counts are SAM Technical's filters too (data-tf, start.js)
 function bookHealth() {
-  if (!TH) return '';
-  const b = bookSums(), f = S.tf || 'all';
+  const b = TH && bookSums(), f = S.tf || 'all'; if (!TH || !b.all.length) return '';
   const seg = (k, v) => (v ? `<i class="fill ${k}" style="flex:${v}" title="${v} ${k === 'r' ? 'critical' : k === 'a' ? 'need attention' : 'healthy'}"></i>` : '');
   const move = (list, up) => (list.length ? `<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${up ? 'up' : 'down'} a band</span>` : '');
-  return `<section class="card bh reveal" style="--i:1">
-    <div class="bh-main">
-      <div class="eyebrow tc">Technical health · ${b.all.length} customer${b.all.length === 1 ? '' : 's'} scored${b.sample ? smp('sample history') : ''}</div>
-      <div class="bh-score">${b.avg == null ? '<b class="display">—</b><span>average</span>' : `<button class="bh-num" data-num="book" title="See which customers"><b class="display">${b.avg}</b><span>average</span>${ic('chev')}</button>`}${deltaChip(b.week)}</div>
-      <div class="bh-bar" role="img" aria-label="${b.red} critical, ${b.amber} need attention, ${b.green} healthy">${b.all.length ? seg('r', b.red) + seg('a', b.amber) + seg('g', b.green) : '<i class="none" style="flex:1"></i>'}</div>
-      <div class="tsum">${TBANDS.map(([k, l, d]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}"><span class="dot ${d}"></span><b class="display">${b[k]}</b><span>${l}</span></button>`).join('')}</div>
-    </div>
-    <div class="bh-side">
-      <div class="bh-moves">${move(b.up, true)}${move(b.down, false) || (b.up.length ? '' : `<span>${b.week == null ? 'Band changes show once a week of scores is saved' : 'Nobody changed band this week'}</span>`)}</div>
-      <div class="bh-go"><button class="btn" data-present="1">${ic('play')}Present</button></div>
-    </div>
+  return `<section class="card hp-book reveal" style="--i:2">
+    <button class="bh-num" data-num="book" title="See which customers"><b class="display">${b.avg}</b><span>average</span>${ic('chev')}</button>${deltaChip(b.week)}
+    <div class="bh-bar" role="img" aria-label="${b.red} critical, ${b.amber} need attention, ${b.green} healthy">${seg('r', b.red) + seg('a', b.amber) + seg('g', b.green)}</div>
+    <div class="tsum">${TBANDS.map(([k, l, d]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}"><span class="dot ${d}"></span><b class="display">${b[k]}</b><span>${l}</span></button>`).join('')}</div>
+    ${b.up.length || b.down.length ? `<div class="bh-moves">${move(b.up, true)}${move(b.down, false)}</div>` : ''}<button class="btn" data-present="1">${ic('play')}Present</button>
   </section>`;
 }
 

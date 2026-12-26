@@ -10,7 +10,7 @@ public static class CaseRaising
     public static readonly string[] Priorities = { "1 - Critical", "2 - High", "3 - Moderate", "4 - Low" };
 
     // A customer never learns their technical health score (owner decision, 23 Dec 2026). So nothing in a case may mention it, not even the internal notes: one wrong setting in ServiceNow would show those too
-    // Also "tech health", "healthscore", "health_score", "scoring 45" and "45 out of 100"
+    // KEEP IN STEP: HUSH in teams/sam-technical/raise-case.js. Also "tech health", "healthscore", "health_score", "scoring 45" and "45 out of 100"
     static readonly Regex HealthScore = new Regex(@"\btech(nical)?[\s_-]*health\b|\bhealth[\s_.-]*(score|rating)|\bscor(e[sd]?|ing)\b[^\d\n]{0,15}\d|\b\d{1,3}\s*(/|out\s+of)\s*100\b", RegexOptions.IgnoreCase);
     // Invisible characters (soft hyphens, zero-width spaces) are taken out first, so they can't split a word the check looks for
     static readonly Regex Invisible = new Regex(@"\p{Cf}");

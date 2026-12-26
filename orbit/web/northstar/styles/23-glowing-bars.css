@@ -45,5 +45,7 @@
   .still .arc .litdot { animation: none; } .still .arc.r .litdot { animation: breathe 2.6s ease-in-out infinite; }   /* ORBIT refreshing itself: the rings are already full */
 }
 @keyframes tipon { from { opacity: 0; } } @keyframes breathe { 50% { opacity: .3; } }
+/* The two rings on a customer's Technical health are drawn small, so their light is bigger to match */
+.hp-r .cl-ring .litdot { stroke: none; r: 8px; }
 /* The little upright bars in Engagement's list */
 .ebars i::after { background: linear-gradient(0deg, var(--lo), var(--c) 60%, var(--hi) 88%, var(--tip)); box-shadow: 0 -1px calc(7px * var(--glow)) color-mix(in srgb, var(--c) 70%, transparent); }

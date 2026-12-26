@@ -127,8 +127,8 @@ public static class ConnectorDatasetCatalog
             Direction: "Inbound",
             TargetSchema: "orbit",
             TargetTable: "platform_checks",
-            AvailableFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "licences", "errors", "steps"],
-            DefaultSelectedFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "licences", "errors", "steps"],
+            AvailableFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentSystems", "agentsChecked", "latestExtender", "licences", "errors", "steps"],
+            DefaultSelectedFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentSystems", "agentsChecked", "latestExtender", "licences", "errors", "steps"],
             FixedColumnMappings:
             [
                 new("tenantId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_tenant_id'"),

@@ -18,7 +18,7 @@ function open(signin) {
   vm.runInContext('let TH = null;', page);   // technical-health.js
   for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/cases.js', 'teams/sam-technical/raise-case.js', 'pages/customer/in-setup.js', 'pages/sources/find-customer.js',
     'shared/platforms.js', 'teams/sam-technical/projects.js', 'pages/team-actions.js', 'pages/sources/sources.js', 'teams/every-team/team-numbers.js', 'teams/every-team/open-numbers.js',
-    'teams/sam-technical/team.js', 'teams/delivery/team.js', 'teams/aternity-dex/team.js', 'teams/customer-journey/team.js', 'teams/finops/team.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/briefing.js', 'start.js'])
+    'pages/customer/fixes.js', 'teams/sam-technical/ready-to-raise.js', 'teams/sam-technical/technical-actions.js', 'teams/sam-technical/team.js', 'teams/delivery/team.js', 'teams/aternity-dex/team.js', 'teams/customer-journey/team.js', 'teams/finops/team.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/briefing.js', 'start.js'])
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
   return { page, run: (code, more) => { Object.assign(page, more); return vm.runInContext(code, page); } };
 }
@@ -38,10 +38,9 @@ const feed = { v: 1, ok: true, access: { cases: true, projects: true }, customer
 
   // C: real cases everywhere
   assert.deepStrictEqual([...run("snCases().map((k) => k.cust + ' ' + k.number)")], ['Feed One CS0000001', 'Feed One CS0000002'], "Team actions sees SAMSync's two open cases");
-  const rows = run("const a = TEAM_TECHNICAL.actions(), at = (l, h) => l.find((x) => x[0] === h)[2]; at(a.todo, 'Pick up').concat(at(a.now, 'Cases in progress'))");
-  assert.deepStrictEqual([...rows.map((r) => r.s)], ['ServiceNow CS0000001 · High', 'ServiceNow CS0000002 · In Progress'], 'one row each: unassigned to pick up, assigned in progress');
-  assert.strictEqual(rows[1].who, 'Alex Reed'); assert.strictEqual(rows[0].when, run("ago('2026-12-22T09:00:00Z')"), "who has it and when it was updated come from SAMSync's names");
-  assert.strictEqual(run("TEAM_TECHNICAL.actions().todo.find((x) => x[0] === 'Reply')[2].length"), 0, 'no made-up "customer replied" case');
+  const at = (l, h) => run(`TEAM_TECHNICAL.actions().${l}.find((x) => x[0] === '${h}')[2]`), free = at('todo', 'Unassigned'), going = at('now', 'Being fixed');
+  assert.deepStrictEqual([free.length, free[0].no, going.length, going[0].no, going[0].who], [1, 'CS0000001', 1, 'CS0000002', 'Alex Reed'], 'one row each: nobody has the first, and the second is being fixed by whoever SAMSync says');
+  assert(!going.some((r) => r.reply), 'no made-up "customer replied" case');
   assert.strictEqual(run("caseFor(find('Feed One'), 'extender|EXT-01').number"), 'CS0000002', "a problem's case is found among SAMSync's cases");
   assert.strictEqual(run("snOf(find('Feed One'))"), null, 'no ServiceNow ID, nothing to match');
   assert.strictEqual(run("casesOpen(find('Feed One'))"), 2);

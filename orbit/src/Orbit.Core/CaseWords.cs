@@ -64,19 +64,25 @@ public static class CaseWords
         }
         if (kind == "agents")
         {
-            // The agent to install is only in the problem's own words
-            string to = Regex.Match(text, @"(?:upgrade them to|roll out) ([0-9][0-9.]*[0-9])", RegexOptions.IgnoreCase).Groups[1].Value; bool older = item == "older", unix = item.Contains("Unix"); int? line = Whole(item);
-            var rows = Json.List(x, "agentVersions").Where(v => { string name = Json.Str(v, "version"); int? major = Whole(name); bool ok = Json.Str(v, "support") == "supported";
+            // Without the operating systems, the agent to install is only in the problem's own words
+            bool older = item == "older", unix = item.Contains("Unix"); int? line = Whole(item); Dictionary<string, int> moving; var go = AgentsTo(x, item, out moving); bool plan = go != null; if (!plan) go = new List<KeyValuePair<string, int>>();
+            string to = plan ? (go.Count == 1 ? go[0].Key : "") : Regex.Match(text, @"(?:upgrade them to|roll out) ([0-9][0-9.]*[0-9])", RegexOptions.IgnoreCase).Groups[1].Value;
+            // Devices already on the newest agent they can run aren't behind, so they're not in the case
+            var rows = Json.List(x, "agentVersions").Select(v => { if (!older || !plan) return v; int left; moving.TryGetValue(Json.Str(v, "version"), out left); return new Dictionary<string, object>(v) { ["devices"] = left }; }).Where(v => { if (older && plan && Json.Int(v, "devices") == 0) return false; string name = Json.Str(v, "version"); int? major = Whole(name); bool ok = Json.Str(v, "support") == "supported";
                 return older ? ok && Json.Str(v, "current") != "current" : !ok && name.Contains("Unix") == unix && (item.StartsWith('5') ? major <= 5 : major != null && major == line); }).ToList();
             int all = rows.Sum(v => Json.Int(v, "devices") ?? 0); if (all == 0) int.TryParse(Regex.Match(text, "^[0-9,]+").Value.Replace(",", ""), NumberStyles.None, CultureInfo.InvariantCulture, out all);
             bool over = rows.Any(v => Json.Str(v, "support") == "unsupported"); string some = text.Contains("sampled") ? "the devices we looked at" : "your devices", agent = to == "" ? "" : "Snow agent " + to;
+            // rest: devices with no newer agent for their system, or whose system Snow Atlas didn't name
+            int rest = plan ? all - go.Sum(g => g.Value) : 0; bool split = go.Count > 1 || (go.Count == 1 && rest > 0); var each = go.Select((g, i) => (i == 0 ? "Snow agent " : "") + g.Key + " on " + Many(g.Value, "device")).ToList();
+            string say = split ? "Please install " + (each.Count > 1 ? string.Join(", ", each.Take(each.Count - 1)) + " and " + each[each.Count - 1] : each[0]) + "." + (go.Any(g => g.Key != Json.Str(x, "latestAgent")) ? " Some of your operating systems are too old for the newest one." : "") + (rest > 0 ? " We'll check which agent the other " + Words.Number(rest) + " can run." : "") + " Or tell us when suits and we'll plan it with you."
+                : plan && go.Count == 0 ? "Please tell us which operating system " + (all == 1 ? "this device is" : "these devices are") + " on, so we can check which Snow agent " + (all == 1 ? "it" : "they") + " can run." : "";
             var facts = rows.Select(v => new[] { "Agent " + Json.Str(v, "version"), Many(Json.Int(v, "devices") ?? 0, "device") }).ToList();
             if (!older && rows.Count > 0) facts.AddRange(Facts("Support", new Regex(@" \(in [0-9]+ days?\)").Replace(Said(rows[0], "supportLabel"), "", 1)));
-            facts.AddRange(Facts("Agent to install", agent));
-            return new Says { Facts = facts, Subject = Many(all, "device") + " need" + (all == 1 ? "s" : "") + " " + (to == "" ? "a newer Snow agent" : agent),
+            facts.AddRange(Facts("Agent to install", split ? string.Join(", ", go.Select(g => g.Key + " on " + Words.Number(g.Value))) : agent));
+            return new Says { Facts = facts, Subject = Many(all, "device") + " need" + (all == 1 ? "s" : "") + " " + (to == "" || split ? "a newer Snow agent" : agent),
                 Wrong = Words.Number(all) + " of " + some + " " + (all == 1 ? "is" : "are") + " on " + (older ? "an older Snow agent. It's still supported, but there's a newer one" : "Snow agent " + item + ", which Flexera " + (over ? "no longer supports" : "is about to stop supporting")) + ".",
                 Doing = "We'll send you the list of devices, help you plan it and check each one is reporting afterwards.",
-                Need = "Please install " + (to == "" ? "the latest Snow agent" : agent) + " on " + (all == 1 ? "this device" : "these devices") + ", or tell us when suits and we'll plan it with you." };
+                Need = say != "" ? say : "Please install " + (to == "" ? "the latest Snow agent" : agent) + " on " + (all == 1 ? "this device" : "these devices") + ", or tell us when suits and we'll plan it with you." };
         }
         if (kind == "coverage")
         {
@@ -101,6 +107,23 @@ public static class CaseWords
                 Doing = "Once you've confirmed, we'll archive them so your figures stay accurate.", Need = "We'll send you the list. Please tell us if any of them are still in use." };
         }
         return new Says { Subject = "Something in your Snow Atlas needs a look", Wrong = "We found something in your Snow Atlas that needs a look.", Doing = "We'll look into it and tell you what we find.", Need = "Nothing yet. We'll let you know if that changes." };
+    }
+
+    // Which agent each device in a problem should go to, biggest first, because an old operating system can't run the newest one. moving: how many on each version need to move.
+    // null when the reading doesn't say which system each device is on. KEEP IN STEP: agentsTo in raise-case.js
+    static List<KeyValuePair<string, int>> AgentsTo(Dictionary<string, object> x, string item, out Dictionary<string, int> moving)
+    {
+        moving = new Dictionary<string, int>(); var systems = Json.List(x, "agentSystems"); if (systems.Count == 0) return null;
+        var go = new List<KeyValuePair<string, int>>(); bool unix = item.Contains("Unix"); int? line = Whole(item);
+        foreach (var s in systems)
+            foreach (var v in Json.List(s, "versions"))
+            {
+                string name = Json.Str(v, "version"), at = Json.Str(v, "at"), best = Json.Str(s, "best"); int? major = Whole(name); int devices = Json.Int(v, "devices") ?? 0, had;
+                if (!(item == "older" ? at == "behind" : at == "ending" && name.Contains("Unix") == unix && (item.StartsWith('5') ? major <= 5 : major != null && major == line))) continue;
+                moving.TryGetValue(name, out had); moving[name] = had + devices; if (best == "") continue;
+                int i = go.FindIndex(g => g.Key == best); if (i < 0) go.Add(new KeyValuePair<string, int>(best, devices)); else go[i] = new KeyValuePair<string, int>(best, go[i].Value + devices);
+            }
+        return go.OrderByDescending(g => g.Value).ToList();
     }
 
     // ------------------------------------------------------------ small helpers

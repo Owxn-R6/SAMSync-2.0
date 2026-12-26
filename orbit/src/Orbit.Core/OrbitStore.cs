@@ -54,15 +54,16 @@ public class OrbitStore
         { "aternitydex", "dex" }, { "aternity", "dex" }, { "dex", "dex" }, { "customerjourney", "cjt" }, { "cjt", "cjt" }, { "cjtoperations", "cjt" }, { "finops", "finops" } };
     // Each store in the log: what the action is called, and the words for it
     static readonly Dictionary<string, string[]> Said = new Dictionary<string, string[]> { { "cust", new[] { "Customer", "details" } }, { "plats", new[] { "Platforms", "platforms" } }, { "am", new[] { "AccountManager", "account manager" } }, { "svc", new[] { "Services", "services and contacts" } },
-        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } } };
+        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } }, { "takes", new[] { "Ticket", "ticket" } } };
     // What can be saved, each filed by customer name, except looks. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
     //   logos  their logo (anyone)                          raised cases raised in ServiceNow, one per problem (SAM Technical, and only through case.raise: see RaiseCase)
     //   looks  a team's colours and how its light moves, filed by the team's k (admins)
     //   service what SAM Intelligence has ticked off for a managed customer, who has what was found, and the month's workshop (SAM Intelligence)
+    //   takes  who has said they'll take a ticket nobody has, filed by its case number: { who, at }. Only until ServiceNow gives it a name (SAM Technical, for themselves only)
     // TO ADD ONE: put its name here, its rules in SaveEntry, a fill(...) in hydrate in shared/saving.js, and a test in StoreTests.cs
-    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service" };
+    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service", "takes" };
     // Next to SAMSync these are only in its shared tables (issue #24, owner decision): ORBIT never reads or writes its own copy. Saves go to SAMSync, the pages get them
     // from SAMSync's feed, and db/058 takes what's left in the saved work out once db/056 has copied it. On a PC, with no shared tables, the file keeps them
     static readonly string[] SamSyncOwns = { "cust", "plats", "am", "svc", "align", "raised" };
@@ -450,6 +451,7 @@ public class OrbitStore
         if (store == "service" && !admin && !intel && !cjt) throw new Refused("denied", "Only SAM Intelligence can change that.");
         // A page can never say a case exists: only ServiceNow's own answer is kept (RaiseCase)
         if (store == "raised") throw new Refused("denied", "Cases are raised in ServiceNow, so they can't be changed here.");
+        if (store == "takes") { value = Take(me, key, value); q.Remove("was"); }
         if (store == "looks" && !Teams.Contains(key)) throw new Refused("bad", "ORBIT doesn't have that team.");
         // Is what they sent the right kind of thing? Pages can be tampered with, so never trust that they checked
         if (value != null)
@@ -487,6 +489,7 @@ public class OrbitStore
         string[] said = Said[store];
         if (store == "cust" && value == null) Log(me, "CustomerRemoved", "Removed " + key + " and everything saved about them", key);
         else if (store == "looks") Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Put back the colours for " : "Changed the colours for ") + TeamSays[key]);   // no customer: it isn't about one
+        else if (store == "takes") Log(me, value == null ? "TicketPutBack" : "TicketTaken", (value == null ? "Put back " : "Is taking ") + key);
         else Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Cleared" : "Saved") + " the " + said[1] + " for " + key, key);
         // Next to SAMSync these go in its tables, saved together with the log line (issue #24). Removing a customer never removes SAMSync's
         var shared = theirs ? ToShared(store, value) : null;
@@ -503,6 +506,18 @@ public class OrbitStore
         if (shared != null && SamSync != null) SamSync.Read();   // so the pages see it now, not at the next 5-minute read
         // The version before and after, so the page can tell whether somebody else saved in between
         a["before"] = before; a["rev"] = Rev;
+    }
+
+    // Somebody in SAM Technical says they'll take a ticket, or puts theirs back. The page only says which ticket: who and when are worked out here, so nobody can put a ticket in somebody else's name.
+    // It changes nothing in ServiceNow, so they still put their name on it there. After two weeks it's forgotten: by then ServiceNow has a name, or it's nobody's again
+    object Take(Dictionary<string, object> me, string key, object value)
+    {
+        if (!Bool(me, "admin") && Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can take these tickets.");
+        if (!Regex.IsMatch(key, @"\A[A-Z]{2,8}[0-9]{3,12}\z") || !(value == null || value is bool && (bool)value)) throw new Refused("bad", "That request wasn't understood.");
+        var all = Bag(Data, "takes"); foreach (var k in all.Where(x => Date((Dictionary<string, object>)x.Value, "at") < DateTime.UtcNow.AddDays(-14)).Select(x => x.Key).ToList()) all.Remove(k);
+        var had = Json.Dict(all, key);
+        if (had != null && Str(had, "id") != Str(me, "id") && !(value == null && Bool(me, "admin"))) throw new Refused("again", Str(had, "who") + " already has that one.");
+        return value == null ? null : new Dictionary<string, object> { { "id", Str(me, "id") }, { "who", Str(me, "name") }, { "at", Now() } };
     }
 
     // What SAMSync gets from one save, or null when there's nothing for it. "" clears the account manager or CJT contact
@@ -969,8 +984,8 @@ public class OrbitStore
         Bag(db, "packs")[key] = all; Bag((Dictionary<string, object>)db["data"], "packs")[key] = brief;
         Log(me, "PackSaved", "Saved a review pack for " + key, key);
         Paper paper = null;
-        if (work.KeepsLog) done[done.Count - 1].Paper = paper = new Paper { Id = Guid.Parse(Str(pack, "id")), Version = Num(pack, "version"), Title = key + ": technical health review", Html = ReviewPack.Page(key, pack), Data = Json.Write(pack),
-            Kind = "Review pack", Summary = "Technical health review pack made in ORBIT (version " + Num(pack, "version") + ")", Points = ReviewPack.Points(pack) };
+        if (work.KeepsLog) done[done.Count - 1].Paper = paper = new Paper { Id = Guid.Parse(Str(pack, "id")), Version = Num(pack, "version"), Title = key + ": Snow Atlas review", Html = ReviewPack.Page(key, pack), Data = Json.Write(pack),
+            Kind = "Review pack", Summary = "Snow Atlas review pack made in ORBIT (version " + Num(pack, "version") + ")", Points = ReviewPack.Points(pack) };
         Commit(true);
         a["before"] = before; a["rev"] = Rev; a["packs"] = brief; a["filed"] = paper != null && paper.Filed; a["html"] = ReviewPack.Inside(key, pack);
     }

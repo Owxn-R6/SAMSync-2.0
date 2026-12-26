@@ -16,10 +16,12 @@ const toKnow = (x) => ((x && x.fixes) || []).filter((f) => !isJob(f));
 // The one to talk about first. A real problem comes before a tidy-up, however many points the tidy-up has
 const topFix = (x) => { const l = toFix(x); return l.find((f) => f.level !== 'info') || l[0] || null; };
 
+// How many devices are reporting, as a whole percent. From the counts, because reportingPct is already rounded and 37.96 would turn into 38. TechHealth.cs says it the same way
+const repPct = (x) => Math.floor(x.devices && x.reporting != null ? (100 * x.reporting) / x.devices : x.reportingPct);
 // What's wrong, in one short line
 function fixWrong(f, x) {
   const [k, ...rest] = f.key.split('|'), name = rest.join('|'), t = String(f.title || f.text || '');
-  if (k === 'coverage' && x.reportingPct != null) return `Only ${Math.floor(x.reportingPct)}% of devices are reporting (target ${x.target}%)`;
+  if (k === 'coverage' && x.reportingPct != null) return `Only ${repPct(x)}% of devices are reporting (target ${x.target}%)`;
   if (k === 'connector' && t.startsWith(`Snow Atlas connector ${name}: `)) return `${name} connector: ${t.slice(23 + name.length).replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase())}`;
   return t.replace(/^Snow Extender /, 'Extender ').replace(/ Snow Extender /, ' Extender ').replace(/\.$/, '');
 }

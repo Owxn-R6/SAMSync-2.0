@@ -260,6 +260,7 @@ public static class Retention
             'activities', (SELECT coalesce(json_agg(a ORDER BY a.activity_date), '[]') FROM samsync.account_activities a
                            JOIN samsync.activity_contacts l ON l.activity_id = a.id WHERE l.contact_id = @id),
             'cases', (SELECT coalesce(json_agg(k ORDER BY k.opened_at), '[]') FROM shared.cases k WHERE k.contact_id = @id),
+            'sowLinesAgreed', (SELECT coalesce(json_agg(w ORDER BY w.happened_on), '[]') FROM samsync.sow_lines w WHERE w.agreed_by_contact_id = @id),
             'optOut', (SELECT row_to_json(o) FROM shared.contact_suppressions o JOIN shared.contacts c ON c.id = @id WHERE o.email = lower(btrim(c.email))),
             'connectorRecords', (SELECT coalesce(json_agg(json_build_object('platform', r.platform_type, 'dataset', r.dataset_key, 'externalId', r.external_id,
                                      'syncedAt', r.synced_at, 'payload', r.payload_json)), '[]')

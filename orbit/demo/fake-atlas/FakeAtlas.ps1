@@ -12,6 +12,10 @@ $iso = { param($d) $d.ToString('yyyy-MM-ddTHH:mm:ssZ') }
 
 # ---------------------------------------------------------------- the demo estate, built once (same every run)
 function New-Rng([string]$Seed) { $h = 0; foreach ($c in $Seed.ToCharArray()) { $h = ($h * 31 + [int]$c) % 2147483647 }; New-Object Random ([int]$h) }
+# A system that really can run that agent. It comes from where the device is in the list, not a random number, so the scores stay as they were
+function Get-MadeUpSystem([int]$I, [string]$Version) { $at = $I * 37 % 100
+  if ($at -lt 58) { 'Microsoft Windows 11 Enterprise' } elseif ($at -lt 74) { 'Microsoft Windows Server 2022 Standard' } elseif ($at -lt 82) { $(if ($Version -like '26.*') { 'Microsoft Windows Server 2019 Standard' } else { 'Microsoft Windows Server 2012 R2 Standard' }) }
+  elseif ($at -lt 91) { 'macOS 15.2' } else { 'Red Hat Enterprise Linux 9.4' } }
 $estate = @{}
 foreach ($t in $scen.tenants) {
   $rng = New-Rng $t.tenant
@@ -27,8 +31,8 @@ foreach ($t in $scen.tenants) {
       $st = 'Active'
     } elseif ($i -lt $t.devices) { $h = 24 * (8 + $rng.NextDouble() * 70); $st = 'Active' }        # not reporting: 8-78 days
     else { $h = 24 * (95 + $rng.NextDouble() * 150); $st = $(if ($rng.NextDouble() -lt 0.5) { 'Quarantined' } else { 'Active' }) }   # 90+ days, should be cleaned up
-    $v = & $pickVer; $os = 'Windows 11 Enterprise'
-    if ($t.unixPct -and $rng.NextDouble() -lt [double]$t.unixPct) { $v = $t.unixAgent; $os = 'IBM AIX 7.3' }
+    $v = & $pickVer
+    if ($t.unixPct -and $rng.NextDouble() -lt [double]$t.unixPct) { $v = $t.unixAgent; $os = 'IBM AIX 7.3' } else { $os = Get-MadeUpSystem $i $v }
     [void]$list.Add([pscustomobject]@{ id = [guid]::NewGuid().ToString(); hostName = ('{0}-{1:D5}' -f $prefix, $i); status = $st
       lastScanDate = $now.AddHours(-$h); clientVersion = ('{0}.{1}' -f $v, $rng.Next(0, 4)); operatingSystem = $os; organizationId = $t.tenant })
   }
