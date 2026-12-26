@@ -40,17 +40,19 @@ function reachPlan(x, r, named) {
 }
 
 const BAND_WORD = { g: 'Healthy', a: 'Needs attention', r: 'Critical' };
-// The titles, in the product owner's words (18 Dec 2026). Their name is in them, so the line above says what it was read from
-const pcHead = (title) => psHead('Snow Atlas', title);
-const PC_HELP = "With Softcat's help";
+// The titles, from the mock-up (26 Dec 2026). The slides talk to the customer, so it's always "you". Their name is at the top of the screen (prTop in present.js)
+const pcHead = (title) => `<header class="ps-h"><h2 class="display">${title}</h2></header>`;
+const PC_NOW = 'Where you are today', PC_HELP = "What we'll do together", PC_THEN = 'Where that gets you';
+// Our own pages say "their". On a slide it's "your"
+const pcYou = (t) => t.replace(/\btheir\b/g, 'your').replace(/\bTheir\b/g, 'Your');
 // The slides. A customer ORBIT can't read yet gets the same three, with the aim instead of their own numbers
 function customerDeck(n) {
   const x = () => (find(n) || {}).th, sc = () => reachOf(x());
   return [
-    { k: 'cnow', t: 'Now', steps: 1, html: () => (sc() ? pcNow(n, x(), sc()) : pcStart(n)) },
+    { k: 'cnow', t: PC_NOW, steps: 1, html: () => (sc() ? pcNow(n, x(), sc()) : pcStart(n)) },
     ...(sc() && packLast(n) ? [{ k: 'csince', t: 'Since last time', steps: 1, html: () => pcSince(n, x()) }] : []),
     { k: 'cplan', t: PC_HELP, steps: 1, html: () => (sc() ? pcPlan(n, x(), sc()) : pcSetup(n)) },
-    { k: 'cnext', t: "What's possible", steps: 1, html: () => (sc() ? pcNext(n, x(), sc()) : pcAim(n)) }];
+    { k: 'cnext', t: PC_THEN, steps: 1, html: () => (sc() ? pcNext(n, x(), sc()) : pcAim(n)) }];
 }
 
 // What a customer can check for themselves: [what, now in words, now %, then in words, then %]. A part that wasn't read is left out. then is with everything ORBIT found put right, and devices go no further than their own target
@@ -62,20 +64,21 @@ function pcLines(x) {
   if (ex.length && read('extenders')) out.push([`${ex.length > 1 ? 'Extenders' : 'Extender'} up to date`, `${oke} of ${ex.length}`, share(oke, ex.length), `${ex.length} of ${ex.length}`, 100]);
   return out;
 }
-const pcShow = (x, then) => `<div class="card pc-parts">${pcLines(x).map(([t, a, p, b, q], i) => { const k = then || p >= 90 || p >= q ? 'g' : p < 50 ? 'r' : 'a'; return `<div class="pc-part" style="--i:${i}"><div><b>${t}</b><span class="${k}">${then && a !== b ? `<s>${a}</s>` : ''}${then ? b : a}</span></div><div class="thbar"><i class="fill ${k}" style="width:${then ? q : p}%"></i></div></div>`; }).join('')}</div>`;
+const pcShow = (x, then) => `<div class="pc-parts">${pcLines(x).map(([t, a, p, b, q], i) => { const k = then || p >= 90 || p >= q ? 'g' : p < 50 ? 'r' : 'a'; return `<div class="pc-part" style="--i:${i}"><div><b>${t}</b><span class="${k}">${then && a !== b ? `<s>${a}</s>` : ''}${then ? b : a}</span></div><div class="thbar"><i class="fill ${k}" style="width:${then ? q : p}%"></i></div></div>`; }).join('')}</div>`;
 // 1. Now
-const pcNow = (n, x) => `${pcHead(`Where ${prWho(n)} are now`)}${pcShow(x)}`;
+const pcNow = (n, x) => `${pcHead(PC_NOW)}${pcShow(x)}`;
 // Since the last review pack (review-pack.js): what happened to each job that was agreed
 function pcSince(n, x) {
   const s = packSince(n, x), say = { done: ['g', 'Done'], open: ['a', 'Still to do'], unknown: ['', 'Couldn\'t check'] }, done = s.items.filter((i) => i.state === 'done').length;
-  return `${pcHead(`${prWho(n)} since last time`)}<div class="card ps-list pc-plan"><h3>${s.items.length ? `${done} of ${plural(s.items.length, 'job')} done since ${packDay(s.at)}` : `Since ${packDay(s.at)}`}</h3>${s.items.length ? `<ol>${s.items.map((i, k) => `<li style="--i:${k}"><span class="pc-n">${i.state === 'done' ? '✓' : k + 1}</span><div><b>${PR.anon && /Extender/.test(i.what) ? 'An Extender job' : E(i.what)}</b></div><span class="pill ${say[i.state][0]}">${say[i.state][1]}</span></li>`).join('')}</ol>` : '<p class="ps-none">Nothing needed fixing last time.</p>'}</div>`;
+  return `${pcHead('Since last time')}<div class="pc-plan"><h3>${s.items.length ? `${done} of ${plural(s.items.length, 'job')} done since ${packDay(s.at)}` : `Since ${packDay(s.at)}`}</h3>${s.items.length ? `<ol>${s.items.map((i, k) => `<li style="--i:${k}"><span class="pc-n">${i.state === 'done' ? '✓' : k + 1}</span><div><b>${PR.anon && /Extender/.test(i.what) ? 'An Extender job' : E(pcYou(i.what))}</b></div><span class="pill ${say[i.state][0]}">${say[i.state][1]}</span></li>`).join('')}</ol>` : '<p class="ps-none">Nothing needed fixing last time.</p>'}</div>`;
 }
 // What each kind of problem needs from the customer, in a few words. The whole of it is in the case (caseSays in raise-case.js). TO ADD: a new kind of problem in TechHealth.cs needs its line here
-const PC_NEED = { connector: (i) => `Somebody who looks after the ${i} sign-in`, coverage: () => 'Somebody to check the devices that have gone quiet', agents: () => 'A time to roll out the new agents', extender: (i) => `Somebody who looks after the server ${i || 'their Extender'} runs on`, 'extender-release': () => 'A day that suits for the Extender update', arriving: () => 'Their Extender servers switched on and online', housekeeping: () => 'A look down the list of old devices' };
+const PC_NEED = { connector: (i) => `Somebody who looks after the ${i} sign-in`, coverage: () => 'Somebody to check the devices that have gone quiet', agents: () => 'A time to roll out the new agents', extender: (i) => `Somebody who looks after the server ${i || 'your Extender'} runs on`, 'extender-release': () => 'A day that suits for the Extender update', arriving: () => 'Your Extender servers switched on and online', housekeeping: () => 'A look down the list of old devices' };
 // 2. The plan: what we'll do, and what we need from them. Every job is in it
 function pcPlan(n, x, r) {
-  const rows = reachPlan(x, r), need = [...new Set(rows.map((s) => { const [k, i = ''] = s.key.split('|'); return PC_NEED[k] && PC_NEED[k](k === 'extender' && PR.anon ? '' : i); }).filter(Boolean))], list = (l) => `<ol>${l.map(([b, s], i) => `<li style="--i:${i}"><span class="pc-n">${i + 1}</span><div><b>${E(b)}</b>${s ? `<small>${E(s)}</small>` : ''}</div></li>`).join('')}</ol>`;
-  return `${pcHead(PC_HELP)}${rows.length ? `<div class="pc-two"><div class="card ps-list pc-plan"><h3>What we'll do</h3>${list(rows.map((s) => s.t))}</div><div class="card ps-list pc-plan"><h3>What we need from them</h3>${need.length ? list(need.map((t) => [t])) : '<p class="ps-none">Nothing for now.</p>'}</div></div>` : '<div class="card ps-list pc-plan"><p class="ps-none">Nothing needs fixing. We keep watching, and tell them the moment something slips.</p></div>'}`;
+  // Every agent job is one line here, because to the customer it's one piece of work
+  const move = hpAgents(x).move, seen = new Set(), rows = reachPlan(x, r).filter((s) => s.part !== 'agents' || !seen.has('agents') && seen.add('agents')).map((s) => (s.part === 'agents' && move ? { ...s, t: [`Upgrade ${plural(move, 'device').replace(/^\d+/, (v) => (+v).toLocaleString('en-GB'))} to the right agent`] } : s)), need = [...new Set(rows.map((s) => { const [k, i = ''] = s.key.split('|'); return PC_NEED[k] && PC_NEED[k](k === 'extender' && PR.anon ? '' : i); }).filter(Boolean))], list = (l) => `<ol class="${l.length > 5 ? 'many' : ''}">${l.map((t, i) => `<li style="--i:${i}"><b>${E(pcYou(t))}</b></li>`).join('')}</ol>`;
+  return `${pcHead(PC_HELP)}${rows.length ? `<div class="pc-two"><section class="pc-plan"><h3>What we'll do</h3>${list(rows.map((s) => s.t[0]))}</section><section class="pc-plan"><h3>What we need from you</h3>${need.length ? list(need) : '<p class="ps-none">Nothing for now.</p>'}</section></div>` : '<p class="pc-say">Nothing needs fixing. We keep watching, and tell you the moment something slips.</p>'}`;
 }
 // What changes across their estate: [what, now, then]. The review pack uses these too
 function pcFacts(x, r) {
@@ -90,11 +93,11 @@ function pcFacts(x, r) {
   return facts.slice(0, 4);
 }
 // 3. Where that gets them
-const pcNext = (n, x) => { const more = pcLines(x).some((l) => l[1] !== l[3]); return `${pcHead(more ? `Where ${prWho(n)} could be` : `${prWho(n)} are already there`)}${pcShow(x, true)}<p class="pc-how">${more ? "From today's reading, with everything ORBIT found put right." : "From today's reading."}</p>`; };
+const pcNext = (n, x) => { const more = pcLines(x).some((l) => l[1] !== l[3]); return `${pcHead(more ? PC_THEN : "You're already there")}${pcShow(x, true)}<p class="pc-how">${more ? "From today's reading, with everything ORBIT found put right." : "From today's reading."}</p>`; };
 
 // The same three for a customer we haven't read yet. No number of theirs is shown, because there isn't one
 const pcTarget = (n) => { const c = find(n); return c ? ruleOf(c).target : 70; };
-const pcList = (rows) => `<div class="card ps-list pc-plan"><ol>${rows.map((s, i) => `<li style="--i:${i}"><span class="pc-n">${i + 1}</span><div><b>${s[0]}</b><small>${s[1]}</small></div></li>`).join('')}</ol></div>`;
-const pcStart = (n) => `${pcHead(`Where ${prWho(n)} are now`)}<div class="card ps-list"><h3>No reading yet</h3><p class="ps-none">${inSetup(find(n)) ? "They're still being set up. This fills in once that's signed off." : "ORBIT isn't reading their estate yet. Once it is, this fills in."}</p></div>`;
-const pcSetup = (n) => `${pcHead(PC_HELP)}${pcList([['Connect their estate', 'Snow Atlas, set up in the admin console'], ['Take a first reading', 'Devices reporting, Extenders, connectors and agent versions'], ['Fix what matters most first', 'ORBIT finds every problem, and we start with the worst'], ['Keep it running well', 'ORBIT spots anything that slips, and we pick it up']])}`;
-const pcAim = (n) => `${pcHead(`Where ${prWho(n)} could be`)}<div class="pc-facts">${[['Devices reporting', pcTarget(n) + '%+'], ['Devices losing agent support', '0'], ['Connectors to fix', '0']].map(([l, b], i) => `<div class="card pc-fact won" style="--i:${i}"><span>${l}</span><div><b class="display">${b}</b></div></div>`).join('')}</div><p class="pc-how">This is what good looks like, not a forecast. Their own appear after the first reading.</p>`;
+const pcList = (rows) => `<div class="pc-plan"><ol>${rows.map((s, i) => `<li style="--i:${i}"><span class="pc-n">${i + 1}</span><div><b>${s[0]}</b><small>${s[1]}</small></div></li>`).join('')}</ol></div>`;
+const pcStart = (n) => `${pcHead(PC_NOW)}<p class="pc-say">${inSetup(find(n)) ? "We're still setting you up. This fills in once that's signed off." : "We haven't taken a first reading yet. Once we have, this fills in."}</p>`;
+const pcSetup = (n) => `${pcHead(PC_HELP)}${pcList([['Connect your estate', 'Snow Atlas, set up with you'], ['Take a first reading', 'Devices reporting, Extenders, connectors and agent versions'], ['Fix what matters most first', 'ORBIT finds every problem, and we start with the worst'], ['Keep it running well', 'ORBIT spots anything that slips, and we pick it up']])}`;
+const pcAim = (n) => `${pcHead(PC_THEN)}<div class="pc-facts">${[['Devices reporting', pcTarget(n) + '%+'], ['Devices losing agent support', '0'], ['Connectors to fix', '0']].map(([l, b], i) => `<div class="card pc-fact won" style="--i:${i}"><span>${l}</span><div><b class="display">${b}</b></div></div>`).join('')}</div><p class="pc-how">This is what good looks like, not a forecast. Yours appear after the first reading.</p>`;

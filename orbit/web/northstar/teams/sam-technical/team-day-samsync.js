@@ -10,7 +10,7 @@ const TD_PATH = [['s', 'They join us', 'Their people, their products, who looks 
   ['o', 'We spot it first', 'The problem found, the case already written.'], ['b', "We're there for them", 'Their cases and ours, with HOT customers first.'], ['s', 'They renew', 'Seen coming, with everything it covers.']];
 // The slides, in order. Each is one of tdPlan's in team-day.js, and the start and the finish go on by themselves.
 // Three more are ready if they're ever wanted, and only need their name putting in here: td-how (How it works), td-tide (The tide) and td-orbit (Raised and gone)
-const TD_STORY = ['td-before', 'td-path', 'td-promise', 'td-first', 'td-built', 'td-made', 'td-found', 'td-kinds', 'td-year', 'td-speed', 'td-queue', 'td-cust', 'td-health', 'td-story', 'td-back', 'td-next'];
+const TD_STORY = ['td-before', 'td-path', 'td-promise', 'td-first', 'td-built', 'td-new', 'td-made', 'td-found', 'td-kinds', 'td-year', 'td-speed', 'td-queue', 'td-cust', 'td-health', 'td-story', 'td-back', 'td-next'];
 // Whose each slide is, and which step of the journey it's about. KEEP IN STEP: a slide about one step is whoever's that step is
 const TD_WHOSE = { 'td-first': 'b', 'td-found': 'o', 'td-kinds': 'o', 'td-cust': 'b', 'td-health': 'o', 'td-story': 'o', 'td-back': 'o', 'td-tide': 'b', 'td-orbit': 'o', 'td-year': 's', 'td-speed': 's', 'td-queue': 's' }, TD_AT = { 'td-first': 2, 'td-built': 3, 'td-found': 4, 'td-kinds': 4, 'td-cust': 5 };
 

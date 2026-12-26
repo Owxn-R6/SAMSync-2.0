@@ -105,12 +105,12 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
   run('TD.d.first = TD.d.first.filter((x) => x.on < dayOn(dayNo(TD.d.today) - 200)), TD.m = 12, PR.deck = tdDeck(), PR.i = PR.deck.findIndex((x) => x.k === "td-first"), 1'); eq(run('tdPick(3), PR.deck[PR.i].k'), 'td-story'); run('TD.m = 6, 1');
 }
 { // The story as it's told: one customer's journey, with where we were before ORBIT and every case in it since 24 December 2026. Every slide says whose it is, but the one about before ORBIT, which says so in its own words
-  tell(STORY); read(empty); eq(run('tdDeck().map((s) => s.k)'), ['td-open', 'td-before', 'td-path', 'td-first', 'td-built', 'td-made', 'td-found', 'td-kinds', 'td-year', 'td-speed', 'td-queue', 'td-cust', 'td-health', 'td-story', 'td-back', 'td-next', 'td-all']); eq(out(), []);
+  tell(STORY); read(empty); eq(run('tdDeck().map((s) => s.k)'), ['td-open', 'td-before', 'td-path', 'td-first', 'td-built', 'td-new', 'td-made', 'td-found', 'td-kinds', 'td-year', 'td-speed', 'td-queue', 'td-cust', 'td-health', 'td-story', 'td-back', 'td-next', 'td-all']); eq(out(), []);
   // Whose each step is came from Rob: setting them up and being there for them are both of theirs. A slide about a step is whoever's the step is
   eq(run('TD_PATH.map((x) => [x[1], x[0]])'), [['They join us', 's'], ['We set them up', 'b'], ['We watch over them', 'o'], ['We spot it first', 'o'], ["We're there for them", 'b'], ['They renew', 's']]);
   const path = html('td-path'), step = (t) => path.split('<li ').find((x) => x.includes(`>${t}</b>`)); assert(step('We set them up').includes('td-mk b') && step('We set them up').includes('<small>ORBIT and Sync</small>') && step('They renew').includes('<small>Sync</small>') && step('We spot it first').includes('<small>ORBIT</small>'));
   run('Object.entries(TD_AT).filter(([k]) => TD_WHOSE[k]).map(([k, n]) => [k, TD_WHOSE[k], TD_PATH[n - 1][0]])').forEach(([k, slide, its]) => assert.strictEqual(slide, its, `${k}: the slide and its step are the same one's`));
-  const real = ['td-path', 'td-built', 'td-made', 'td-next'], noNumber = (k, i) => k === 'td-open' && i === 2;   // the eye has no number in it, made up or not
+  const real = ['td-path', 'td-built', 'td-new', 'td-made', 'td-next'], noNumber = (k, i) => k === 'td-open' && i === 2;   // the eye has no number in it, made up or not
   for (const m of [3, 6, 9, 12]) for (const anon of [false, true]) { page.PR.anon = anon; run('TD.m = m0, 1', { m0: m }); // every part of every slide
     run('tdDeck().flatMap((s) => Array.from({ length: s.steps }, (_, i) => [s.k, i, s.html(i)]))').forEach(([k, i, h]) => { const at = `${k} ${i}, ${m} months`; assert(!/undefined|NaN|\bnull\b|\[object|Invalid Date|Infinity/.test(h), `${at}: nothing is missing`); if (anon) assert(!names.some((n) => h.includes(n)), `${at}: names are hidden`);
       assert.strictEqual(h.includes('Sample data'), !real.includes(k) && !noNumber(k, i), `${at}: a slide with a made-up number says so, and only those`); if (!real.includes(k) && !['td-open', 'td-all', 'td-before'].includes(k)) assert(h.includes('class="td-by"'), `${at}: it says whose it is`); }); }
@@ -208,7 +208,7 @@ eq([[0, 0], [0, 9], [9, 9], [499, 500], [1, 500], [48, 53]].map(([a, b]) => run(
   eq(l.length, 7); ['07', '08', '09', '10', '11', '12'].forEach((m, i) => assert(Math.abs(l[i][0] - day(`2026-${m}-01`)) < .01, m)); eq(l[6], [100, 'Today']); eq(run('TD.m = 3, tdMonths({ today: "2026-12-02" }).length'), 3, 'a month that began yesterday is not squeezed in beside Today');
 }
 { // The light behind the slides is the team's own: its colours, shape and speed from Team colours
-  const mood = (k) => run('PR.deck = [{ k: k0 }], PR.i = 0, tdMood()', { k0: k, teamOf: () => ({ c: '#111111', c2: '#222222', fl: 2, sp: 2 }), LIGHT: { a: '#a', b: '#b' }, LIGHT_HEALTH: { g: ['#g1', '#g2'] }, LIGHT_SHAPES: [['Folds', [1, 1]], ['Silk', [2, 2]], ['Waves', [3, 3]]], LIGHT_MOVES: [['Still', 0], ['Calm', 1], ['Lively', 3]] });
+  const mood = (k) => run('PR.day = true, PR.deck = [{ k: k0 }], PR.i = 0, tdMood()', { k0: k, teamOf: () => ({ c: '#111111', c2: '#222222', fl: 2, sp: 2 }), LIGHT: { a: '#a', b: '#b' }, LIGHT_HEALTH: { g: ['#g1', '#g2'] }, LIGHT_SHAPES: [['Folds', [1, 1]], ['Silk', [2, 2]], ['Waves', [3, 3]]], LIGHT_MOVES: [['Still', 0], ['Calm', 1], ['Lively', 3]] });
   const m = mood('td-next'), sam = mood('td-cust'); eq([m.a, m.b, m.fr, m.mv], ['#111111', '#222222', [3, 3], 3]); eq([sam.a, sam.b, sam.mv], ['#7d4dff', '#e052b3', 3], "SAMSync's own colours behind its slides, at the team's speed"); eq([mood('td-health').a, mood('td-found').a, mood('td-found').mv], ['#g1', '#a', 3]);
 }
 { // A light for every case. Past 300, each stands for several, and it says so
