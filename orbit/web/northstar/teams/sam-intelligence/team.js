@@ -6,11 +6,11 @@
 // Uses: the service score from service-score.js, snCases and caseRow from pages/team-actions.js, isManaged from pages/customer/services-and-people.js
 const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', short: 'Intelligence', c: '#A06BFF', c2: '#e04fd0',
   job: 'Is each managed customer getting what they pay for? One score each, out of 100.',
-  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
-  how: { line: 'Reporting and licence use, for managed customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'aternity'], does: ['Send estate reports', 'to managed customers'] },
+  // How ORBIT works: what the heading says when you point at this team, and the sources that feed it
+  how: { says: 'gets licence use, ready to report', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'aternity'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  // It has no Customer health choice: its own page lists every managed customer, and the only health score is technical health
-  menu: ['todo', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
+  // It has no Customer health choice: Service score lists every managed customer, and the only health score is technical health
+  menu: ['todo', 'svc', 'eng'], pages: { svc: (T) => tablePage(T, 'svc', svTablePage) }, eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
   page: (T) => svTeam(T),
   // The numbers in the card at the top of its page, in the order svTeam uses them: the average, falling behind, nearly there, on track, on hold
   kpis: () => { const all = svAll(), score = (r) => r.score, of = (l, f) => l.map((r) => [r.c.n, f(r)]), avg = { kind: 'averages', rows: of(all, score) }, hold = { kind: 'counts', fmt: 'pct', rows: of(all.filter((r) => r.hold), (r) => r.pct) };

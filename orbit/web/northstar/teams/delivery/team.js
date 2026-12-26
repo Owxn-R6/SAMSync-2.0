@@ -6,11 +6,11 @@
 // Uses: bar and renPill from every-team/team-numbers.js, with ren (days to renewal) and rd (report readiness) from the customer
 const TEAM_DELIVERY = { k: 'deliv', n: 'Delivery', c: '#5fc36b', c2: '#0fa3a3',
   job: "Creates each customer's licence position (ELP) and sends it before they renew.",
-  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
-  how: { line: 'Licence positions (ELP) for customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'snow'], does: ['Create the ELP', 'and send the licence position'] },
+  // How ORBIT works: what the heading says when you point at this team, and the sources that feed it
+  how: { says: 'sees which licence position is due next', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'snow'] },
   // An ELP is due when they renew within 60 days, and can be started when report readiness is 70 or more. Both numbers are used several times below: change them everywhere, and in customer-page.js
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['todo', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
+  menu: ['todo', 'pos', 'eng'], pages: { pos: (T) => tablePage(T, 'pos', positions) }, eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
   kpis: () => { const due = renewing(60), days = (l) => counts(l, renewsIn, 'days'), rd = (l) => counts(l, (c) => c.rd), [all, soon, ready, wait] = [days(due), days(renewing(30)), rd(due.filter((c) => c.rd >= 70)), rd(due.filter((c) => c.rd < 70))]; return [['ELPs due', total(all), '', 'renewing in 60 days', '', all], ['Due in 30 days', total(soon), '', 'start these first', 'up', soon], ['Ready to create', total(ready), '', 'licence data is good enough', 'good', ready], ['Waiting on data', total(wait), '', 'readiness under 70', '', wait]]; },
   // Real customers renew on SAMSync's date (renewsIn). Report readiness (rd) is only on the made-up ones until licence data is read, so real ones are in neither of the last two lists
   areas: () => { const due = renewing(60); return [

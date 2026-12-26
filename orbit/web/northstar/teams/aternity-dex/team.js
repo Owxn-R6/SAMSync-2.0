@@ -7,10 +7,10 @@
 // Next to SAMSync there are no made-up customers, so the page says it isn't connected and shows nothing made up
 const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', c2: '#2b7bff', note: `Riverbed Aternity isn't connected yet, so this page shows ${BESIDE_SAMSYNC ? 'nothing yet' : 'sample numbers'}.`,
   job: "Part of Delivery, with its own goals: monitors each customer's platform, and takes the reports, bugs and fixes they raise to Nuavis.",
-  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
-  how: { line: 'Monitors device health, apps and DEX score', feeds: ['aternity', 'snow'], does: ['Take customer issues', 'to Nuavis and follow up'] },
+  // How ORBIT works: what the heading says when you point at this team, and the sources that feed it
+  how: { says: 'sees how devices feel to use', feeds: ['aternity', 'snow'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['todo', 'health', 'eng'], eng: ['Aternity'],
+  menu: ['todo', 'health', 'eng'], words: { health: 'Device experience' }, eng: ['Aternity'],
   // What Customer health means to this team. Each setting is explained in every-team/customer-health.js. Devices in poor health are worked out the same way as the number at the top of the main page
   health: { line: 'Device experience (DEX) score out of 100, lowest first', words: ['Poor experience', 'Need attention', 'Good experience'], score: dx, band: (c) => lvl(dx(c)),
     tags: (c) => areaRows('dex', 2).filter((r) => r[0] === c.n).map((r) => r[1]), side: (c) => `<b>${poorDev(c).toLocaleString('en-GB')}</b> devices in poor health` },

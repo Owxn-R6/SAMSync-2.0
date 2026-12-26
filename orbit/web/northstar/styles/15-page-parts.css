@@ -32,3 +32,6 @@
 [data-theme="light"] .wm:not(.on-dark) .ink { display: inline; }
 [data-theme="light"] .wm:not(.on-dark) .glow { display: none; }
 .wm span { padding-left: .06em; margin-right: -.1em; }
+/* ORBIT's checkbox */
+.tick { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-2); font-size: 11px; }
+.tick.on { background: linear-gradient(135deg, var(--pink-ink), var(--purple-ink)); border-color: transparent; color: #fff; }

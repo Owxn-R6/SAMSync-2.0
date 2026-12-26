@@ -7,10 +7,10 @@
 // Next to SAMSync there are no made-up customers, so the page says it isn't connected and shows nothing made up
 const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', c2: '#ff5a3c', note: `Flexera CCO isn't connected yet, so this page shows ${BESIDE_SAMSYNC ? 'nothing yet' : 'sample numbers'}.`,
   job: 'Puts licences and cloud spend side by side: what it costs, what to cut, what looks wrong, and where existing licences cover the cloud (BYOL).',
-  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
-  how: { line: 'Cloud spend, savings and bring your own licence', feeds: ['cco', 'atlas', 'slm', 'xensam', 'aternity'], does: ['Cut cloud spend', 'where it\'s wasted'] },
+  // How ORBIT works: what the heading says when you point at this team, and the sources that feed it
+  how: { says: 'sees where cloud money is wasted', feeds: ['cco', 'atlas', 'slm', 'xensam', 'aternity'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['todo', 'health', 'eng'], eng: ['Flexera CCO', 'Snow Atlas', 'Xensam', 'Aternity'],
+  menu: ['todo', 'health', 'eng'], words: { health: 'Cloud spend' }, eng: ['Flexera CCO', 'Snow Atlas', 'Xensam', 'Aternity'],
   // What Customer health means to this team. Each setting is explained in every-team/customer-health.js. 20% waste or more is red, and 10% or more is amber. The score adds a tiny bit for the pounds, so ties put the most money first
   health: { line: "How much of each customer's cloud spend could be cut, highest first", words: ['High waste', 'Some waste', 'Under control'], worst: 'high', score: (c) => (cloud(c) == null ? null : waste(c) + saving(c) / 1e6), show: (c) => waste(c) + '%', band: (c) => (waste(c) >= 20 ? 'r' : waste(c) >= 10 ? 'a' : 'g'),
     tags: (c) => areaRows('finops', 1).concat(areaRows('finops', 2)).filter((r) => r[0] === c.n).map((r) => r[1]), side: (c) => `<b>${gbp(saving(c))}</b> of ${gbp(cloud(c))} a month` },

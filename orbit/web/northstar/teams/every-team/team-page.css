@@ -11,3 +11,10 @@
 .note { display: flex; gap: 10px; align-items: center; padding: 11px 16px; margin-bottom: 16px; border-radius: 12px; background: rgba(232,163,61,.1); color: var(--text-2); font-size: 13px; }
 .note .i { width: 16px; height: 16px; color: var(--amber); flex: none; }
 .note.live { background: rgba(58,160,255,.09); } .note.live .i { color: #3aa0ff; }
+/* A page that is one table of customers (team-tables.js). --tt is the columns' widths */
+.tt-h { margin-right: auto; } .tt-h p { margin: 6px 0 0; color: var(--text-2); } .tt-card { overflow: hidden; } .tt-r { display: grid; grid-template-columns: var(--tt); align-items: center; gap: 18px; width: 100%; min-height: 62px; padding: 9px 20px; text-align: left; font-size: 14.5px; } button.tt-r + button.tt-r { box-shadow: inset 0 1px 0 var(--line); }
+button.tt-r:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 13%, transparent), transparent 80%); } button.tt-r:focus-visible { outline: 2px solid var(--tc); outline-offset: -2px; } .tt-hd { min-height: 40px; font-size: 13px; color: var(--text-2); border-bottom: 1px solid var(--line); }
+.tt-r > span { min-width: 0; } .tt-r b { font-weight: 600; } .tt-r small { display: block; margin-top: 1px; font-size: 13px; line-height: 1.35; color: var(--text-2); } .tt-r > .r b { color: var(--red); } .tt-r > .a b { color: var(--amber); } .tt-r > .g b { color: var(--green); }
+.tt-n { display: flex; align-items: center; gap: 13px; } .tt-n > span:last-child { min-width: 0; } .tt-n > span:last-child b { margin-right: 9px; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; } .tt-n .mring { width: 46px; height: 46px; } .tt-n .mring b { margin: 0; font-size: 14.5px; font-weight: 650; color: inherit; }
+.tt-off { color: var(--text-2); } .tt-bar > span:first-child { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; } .tt-none { padding: 40px 24px; text-align: center; color: var(--text-2); } .tt-foot { margin: 14px 4px 0; font-size: 13.5px; color: var(--text-2); }
+@media (max-width: 900px) { .tt-r { grid-template-columns: 1fr 1fr; } .tt-hd { display: none; } .tt-n { grid-column: 1 / -1; } }

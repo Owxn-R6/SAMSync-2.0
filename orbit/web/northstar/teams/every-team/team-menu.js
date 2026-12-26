@@ -3,7 +3,7 @@
    Only one team is open at a time, so the menu stays short. S.tt is the page you're on, and empty means the team's main page. */
 // TO ADD A PAGE: give it a short key and its words here, add what draws it to TEAM_PAGES, then add the key to menu: in each team that should have it.
 // A page only one team has, or its own version of one here, goes in pages: in that team's team.js instead. main: in team.js is the one its main page already is
-const TEAM_MENU = { cj: 'Journey', todo: 'Team actions', health: 'Customer health', impl: 'Consultancy implementations', ren: 'Renewals', eng: 'Engagement' };
+const TEAM_MENU = { cj: 'Journey', todo: 'Team actions', health: 'Customer health', svc: 'Service score', pos: 'Licence positions', impl: 'Consultancy implementations', ren: 'Renewals', eng: 'Engagement' };
 const TEAM_PAGES = { todo: (T) => todoPage(T), health: (T) => (T.k === 'tech' ? null : healthPage(T)), impl: (T) => implPage(T), eng: (T) => engPage(T) };
 const teamSub = (T, k) => ((T.pages || {})[k] || TEAM_PAGES[k])(T);
 // What a page is called: words: in a team's team.js when it has its own, or the ones above
