@@ -72,17 +72,17 @@ const AgeingTable: React.FC<{ label: string; rows: AgeingRow[] }> = ({ label, ro
     <table className="data-table">
       <thead>
         <tr>
-          <th>{label}</th>
-          {BANDS.map((b) => <th key={b.key}>{b.label}</th>)}
-          <th>Total</th>
+          <th scope="col">{label}</th>
+          {BANDS.map((b) => <th scope="col" className="num" key={b.key}>{b.label}</th>)}
+          <th scope="col" className="num">Total</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((a) => (
           <tr key={a.name}>
             <td className="cell-name">{a.name}</td>
-            {BANDS.map((b) => <td key={b.key}>{a[b.key]}</td>)}
-            <td>{a.total}</td>
+            {BANDS.map((b) => <td className="num" key={b.key}>{a[b.key]}</td>)}
+            <td className="num">{a.total}</td>
           </tr>
         ))}
       </tbody>
@@ -98,9 +98,9 @@ const MonthTable: React.FC<{ label: string; months: string[]; rows: TrendRow[]; 
       <table className="data-table">
         <thead>
           <tr>
-            <th>{label}</th>
-            {months.map((m) => <th key={m}>{m}</th>)}
-            <th>Total</th>
+            <th scope="col">{label}</th>
+            {months.map((m) => <th scope="col" className="num" key={m}>{m}</th>)}
+            <th scope="col" className="num">Total</th>
           </tr>
         </thead>
         <tbody>
@@ -108,11 +108,11 @@ const MonthTable: React.FC<{ label: string; months: string[]; rows: TrendRow[]; 
             <tr key={r.id}>
               <td className="cell-name">{link ? <Link to={link(r.id)} className="table-link">{r.name}</Link> : r.name}</td>
               {r.counts.map((n, i) => (
-                <td key={months[i]} style={n ? { background: `color-mix(in srgb, var(--accent) ${Math.round((n / max) * 40)}%, transparent)` } : undefined}>
+                <td className="num" key={months[i]} style={n ? { background: `color-mix(in srgb, var(--accent) ${Math.round((n / max) * 40)}%, transparent)` } : undefined}>
                   {n}
                 </td>
               ))}
-              <td>{r.total}</td>
+              <td className="num">{r.total}</td>
             </tr>
           ))}
         </tbody>
@@ -222,19 +222,51 @@ export const CaseAnalyticsReport: React.FC = () => {
   const months = data?.months.map((m) => m.month) ?? [];
   const trendCsv = (rows: TrendRow[]) => rows.map((r) => [r.name, ...r.counts, r.total]);
   const matches = data?.customerMonthly.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
+  const summary = data
+    ? {
+        opened: data.months.reduce((s, m) => s + m.opened, 0),
+        closed: data.months.reduce((s, m) => s + m.closed, 0),
+        openNow: data.ageing.reduce((s, a) => s + a.total, 0),
+        over90: data.ageing.reduce((s, a) => s + a.over90, 0),
+      }
+    : null;
 
   return (
     <div>
-      <div className="card">
+      {summary && (
+        <div role="region" aria-label="Case analytics summary">
+          <div className="kpi-grid kpi-compact">
+            <div className="kpi-card">
+              <div className="kpi-label">Opened in period</div>
+              <div className="kpi-value">{summary.opened.toLocaleString('en-GB')}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Closed in period</div>
+              <div className="kpi-value">{summary.closed.toLocaleString('en-GB')}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Open now</div>
+              <div className="kpi-value">{summary.openNow.toLocaleString('en-GB')}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Open &gt; 90 days</div>
+              <div className="kpi-value">{summary.over90.toLocaleString('en-GB')}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="card report-filters" role="region" aria-label="Case analytics filters">
         <div className="card-body">
           <div className="toolbar">
             <div className="toolbar-left">
-              <label>
-                From{' '}
+              <label className="report-field">
+                From
                 <input className="input" type="date" aria-label="From" value={filters.from} max={filters.to} onChange={set('from')} />
               </label>
-              <label>
-                To <input className="input" type="date" aria-label="To" value={filters.to} min={filters.from} onChange={set('to')} />
+              <label className="report-field">
+                To
+                <input className="input" type="date" aria-label="To" value={filters.to} min={filters.from} onChange={set('to')} />
               </label>
               <Combobox className="select" aria-label="Customer" value={filters.accountId} onChange={set('accountId')}>
                 <option value="">Customer: All</option>
@@ -268,17 +300,28 @@ export const CaseAnalyticsReport: React.FC = () => {
               </button>
             </div>
           </div>
-          {error && (
-            <p role="alert" className="orbit-empty">
-              {error}
-            </p>
-          )}
-          {!data && !error && <p className="orbit-empty">Working out the figures…</p>}
         </div>
       </div>
 
+      {error && (
+        <div className="card">
+          <div className="card-body">
+            <p role="alert" className="orbit-empty">
+              {error}
+            </p>
+          </div>
+        </div>
+      )}
+      {!data && !error && (
+        <div className="card">
+          <div className="card-body">
+            <p className="orbit-empty">Working out the figures…</p>
+          </div>
+        </div>
+      )}
+
       {data && (
-        <>
+        <div role="region" aria-label="Case analytics details">
           <Section
             title="Cases opened and closed per month"
             canExport={canExport}
@@ -286,16 +329,18 @@ export const CaseAnalyticsReport: React.FC = () => {
             onExport={() => downloadCsv(file('volume'), ['Month', 'Opened', 'Closed'], data.months.map((m) => [m.month, m.opened, m.closed]))}
           >
             <Bars series={['Opened', 'Closed']} rows={data.months.map((m) => ({ label: m.month, values: [m.opened, m.closed] }))} />
-            <table className="data-table">
-              <thead>
-                <tr><th>Month</th><th>Opened</th><th>Closed</th></tr>
-              </thead>
-              <tbody>
-                {data.months.map((m) => (
-                  <tr key={m.month}><td>{m.month}</td><td>{m.opened}</td><td>{m.closed}</td></tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th scope="col">Month</th><th scope="col" className="num">Opened</th><th scope="col" className="num">Closed</th></tr>
+                </thead>
+                <tbody>
+                  {data.months.map((m) => (
+                    <tr key={m.month}><td>{m.month}</td><td className="num">{m.opened}</td><td className="num">{m.closed}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </Section>
 
           <Section
@@ -341,16 +386,16 @@ export const CaseAnalyticsReport: React.FC = () => {
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Source</th><th>Closed</th><th>Median days to close</th><th>Open now</th><th>Median days open</th></tr>
+                  <tr><th scope="col">Source</th><th scope="col" className="num">Closed</th><th scope="col" className="num">Median days to close</th><th scope="col" className="num">Open now</th><th scope="col" className="num">Median days open</th></tr>
                 </thead>
                 <tbody>
                   {data.vendor.map((v) => (
                     <tr key={v.source}>
                       <td>{v.source}</td>
-                      <td>{v.closed}</td>
-                      <td>{v.closed ? days(v.medianDays) : '—'}</td>
-                      <td>{v.open}</td>
-                      <td>{v.open ? days(v.medianOpenDays) : '—'}</td>
+                      <td className="num">{v.closed}</td>
+                      <td className="num">{v.closed ? days(v.medianDays) : '—'}</td>
+                      <td className="num">{v.open}</td>
+                      <td className="num">{v.open ? days(v.medianOpenDays) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -374,18 +419,21 @@ export const CaseAnalyticsReport: React.FC = () => {
             empty={data.customerMonthly.length === 0}
             onExport={() => downloadCsv(file('customer-volume'), ['Customer', ...months, 'Total'], trendCsv(data.customerMonthly))}
           >
-            <input
-              className="input"
-              type="search"
-              aria-label="Search customers"
-              placeholder="Search customers"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ marginBottom: 12 }}
-            />
-            <p className="page-desc" aria-live="polite">
-              Showing {Math.min(matches.length, CUSTOMER_ROWS)} of {matches.length} customers.
-            </p>
+            <div className="toolbar">
+              <div className="toolbar-left">
+                <input
+                  className="input"
+                  type="search"
+                  aria-label="Search customers"
+                  placeholder="Search customers"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <span className="report-meta" aria-live="polite">
+                Showing {Math.min(matches.length, CUSTOMER_ROWS)} of {matches.length} customers.
+              </span>
+            </div>
             <MonthTable label="Customer" months={months} rows={matches.slice(0, CUSTOMER_ROWS)} link={(id) => `/accounts/${id}`} />
           </Section>
 
@@ -404,16 +452,18 @@ export const CaseAnalyticsReport: React.FC = () => {
               onExport={() => downloadCsv(file(`close-by-${key}`), [label, 'Cases closed', 'Median days to close'], rows.map((r) => [r.name, r.closed, r.medianDays]))}
             >
               <Bars series={['Median days']} format={days} rows={rows.map((r) => ({ label: r.name, values: [r.medianDays] }))} />
-              <table className="data-table">
-                <thead>
-                  <tr><th>{label}</th><th>Cases closed</th><th>Median days to close</th></tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.name}><td>{r.name}</td><td>{r.closed}</td><td>{days(r.medianDays)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th scope="col">{label}</th><th scope="col" className="num">Cases closed</th><th scope="col" className="num">Median days to close</th></tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.name}><td>{r.name}</td><td className="num">{r.closed}</td><td className="num">{days(r.medianDays)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </Section>
           ))}
 
@@ -434,25 +484,27 @@ export const CaseAnalyticsReport: React.FC = () => {
               series={['This period', 'Previous period']}
               rows={data.topCustomers.map((c) => ({ label: c.accountName, values: [c.current, c.previous] }))}
             />
-            <table className="data-table">
-              <thead>
-                <tr><th>Customer</th><th>This period</th><th>Previous period</th><th>Change</th></tr>
-              </thead>
-              <tbody>
-                {data.topCustomers.map((c) => (
-                  <tr key={c.accountId}>
-                    <td>
-                      <Link to={`/accounts/${c.accountId}`} className="table-link">{c.accountName}</Link>
-                    </td>
-                    <td>{c.current}</td>
-                    <td>{c.previous}</td>
-                    <td>{c.current - c.previous > 0 ? `+${c.current - c.previous}` : c.current - c.previous}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th scope="col">Customer</th><th scope="col" className="num">This period</th><th scope="col" className="num">Previous period</th><th scope="col" className="num">Change</th></tr>
+                </thead>
+                <tbody>
+                  {data.topCustomers.map((c) => (
+                    <tr key={c.accountId}>
+                      <td className="cell-name">
+                        <Link to={`/accounts/${c.accountId}`} className="table-link">{c.accountName}</Link>
+                      </td>
+                      <td className="num">{c.current}</td>
+                      <td className="num">{c.previous}</td>
+                      <td className="num">{c.current - c.previous > 0 ? `+${c.current - c.previous}` : c.current - c.previous}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </Section>
-        </>
+        </div>
       )}
     </div>
   );
