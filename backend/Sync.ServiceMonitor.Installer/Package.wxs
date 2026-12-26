@@ -99,6 +99,9 @@
                   Description="Configure Sync Service Monitor server role, services, folders, database probe, and Sync connection."
                   WorkingDirectory="INSTALLFOLDER"
                   Advertise="yes" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder"
+                      Directory="ApplicationProgramsFolder"
+                      On="uninstall" />
       </Component>
     </ComponentGroup>
 
