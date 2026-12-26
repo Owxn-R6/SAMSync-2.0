@@ -231,6 +231,11 @@ export const Layout: React.FC = () => {
       ? 'Calendar Preplanning'
       : currentNav?.label ?? 'Sync');
 
+  // Screen readers announce the tab title, so it names the page (WCAG 2.4.2)
+  useEffect(() => {
+    document.title = pageTitle === 'Sync' ? 'Sync — Softcat SAM Operations' : `${pageTitle} — Sync`;
+  }, [pageTitle]);
+
   // Up to two letters for the round badge by your name at the bottom of the menu
   const initials =
     (currentUserName || '?')

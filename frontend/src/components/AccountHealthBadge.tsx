@@ -11,7 +11,8 @@ export const AccountHealthBadge: React.FC<{ health: AccountHealth | undefined }>
     <details className="health-badge" title={healthSummary(health)}>
       <summary
         className={`badge ${health.rag ? HEALTH_BADGE[health.rag] : 'badge-gray'}`}
-        aria-label={scored ? `Health ${health.rag}, ORBIT score ${health.score} of 100. Show warning signs` : 'Health not scored by ORBIT yet. Show warning signs'}
+        // Starts with the words on the badge, so voice control users can say them (WCAG 2.5.3)
+        aria-label={scored ? `Health ${health.rag} ${health.score} of 100 from ORBIT. Show warning signs` : 'Health not scored yet by ORBIT. Show warning signs'}
       >
         {scored ? `Health ${health.rag} · ${health.score}` : 'Health not scored yet'}
       </summary>

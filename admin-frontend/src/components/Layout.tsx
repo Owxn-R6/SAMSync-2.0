@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
@@ -79,9 +79,16 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
     NAV_ITEMS.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)))?.label ??
     'Platform Admin';
 
+  // Screen readers announce the tab title, so it names the page (WCAG 2.4.2)
+  useEffect(() => {
+    document.title = `${currentTitle} — Platform Admin Console`;
+  }, [currentTitle]);
+
   return (
     <div className="app-shell">
       {mobileOpen && <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} aria-hidden="true" />}
+
+      <a className="skip-link" href="#main-content">Skip to content</a>
 
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-brand">
@@ -95,6 +102,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
             className="btn-icon"
             onClick={() => (window.innerWidth <= 960 ? setMobileOpen(false) : setCollapsed((c) => !c))}
             aria-label="Toggle sidebar"
+            aria-expanded={!collapsed}
           >
             <Menu size={16} />
           </button>
@@ -167,6 +175,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
             >
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
@@ -178,7 +187,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
           </div>
         </header>
 
-        <main className="page-content">
+        <main className="page-content" id="main-content" tabIndex={-1}>
           {apiDown && <ConnectionBanner />}
           <KeptTextNotice />
           <ErrorBoundary resetKey={location.pathname}>

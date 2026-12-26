@@ -312,7 +312,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
                           >
                             Edit
                           </button>
-                          <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleDeleteCustom(cp.slug)}>
+                          <button aria-label={`Delete ${cp.title}`} type="button" className="btn btn-sm btn-danger" onClick={() => void handleDeleteCustom(cp.slug)}>
                             <Trash2 size={13} />
                           </button>
                         </div>

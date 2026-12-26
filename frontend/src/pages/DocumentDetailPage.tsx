@@ -352,6 +352,7 @@ export const DocumentDetailPage: React.FC = () => {
       {activeError && (
         <div
           className="alert-error"
+          role="alert"
           style={{
             display: 'flex',
             alignItems: 'center',

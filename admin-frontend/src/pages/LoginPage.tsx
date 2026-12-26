@@ -66,7 +66,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired
             <div style={{ fontSize: 13 }}>
               Enter your work email. If it has an account, we&apos;ll email it a link to choose a new password.
             </div>
-            {error && <div className="banner banner-error" style={{ marginBottom: 0 }}>{error}</div>}
+            {error && <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
             {forgotResult && (
               <div className="banner banner-info" role="status" style={{ marginBottom: 0 }}>
                 {forgotResult}
@@ -106,7 +106,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired
               Your session has ended. Sign in to go back to the page you were on.
             </div>
           )}
-          {error && <div className="banner banner-error" style={{ marginBottom: 0 }}>{error}</div>}
+          {error && <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
           <div className="field">
             <label htmlFor="login-email">Work email</label>
             <input

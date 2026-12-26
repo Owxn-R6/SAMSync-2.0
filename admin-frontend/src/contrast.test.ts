@@ -47,3 +47,19 @@ it.each([
   check('button', col('accent-fg', col('accent')), col('accent'));
   expect(fails).toEqual([]);
 });
+
+// The top bar and menu are dark purple in both themes; their pills (health, data mode) sit on them
+it.each([
+  ['dark', ["[data-theme='dark']"]],
+  ['light', ["[data-theme='dark']", "[data-theme='light']", "[data-theme='light'] .topbar, [data-theme='light'] .sidebar"]],
+])('%s theme pills on the top bar and menu reach 4.5:1', (_theme, selectors) => {
+  const v = tokens(selectors);
+  const fails: string[] = [];
+  for (const ground of ['topbar-bg', 'sidebar-bg'])
+    for (const c of ['green', 'amber', 'red', 'info']) {
+      const bg = over(parse(v[`${c}-bg`]), parse(v[ground]));
+      const r = ratio(over(parse(v[`${c}-fg`]), bg), bg);
+      if (r < 4.5) fails.push(`${c} pill on ${ground} ${r.toFixed(2)}`);
+    }
+  expect(fails).toEqual([]);
+});
