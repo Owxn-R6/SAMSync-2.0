@@ -521,6 +521,22 @@ export interface GeneratePdfResponse {
   downloadUrl: string;
 }
 
+export interface ServerFolderStatus {
+  path: string;
+  fileCount: number;
+  oldestFileAgeMinutes?: number | null;
+  isErrorFolder: boolean;
+  status: HealthStatus;
+}
+
+export interface ServerDatabaseStatus {
+  reachable: boolean;
+  latencyMs?: number | null;
+  status: HealthStatus;
+  error?: string | null;
+  databases: { name: string; state: string }[];
+}
+
 export interface MasterServer {
   id: string;
   serverName: string;
@@ -549,6 +565,10 @@ export interface MasterServer {
     lastRunStatus: 'Success' | 'Warning' | 'Failed';
     lastRunTime: string;
   }[];
+  lastTelemetryAt?: string | null;
+  monitorRag?: HealthStatus | null;
+  folders?: ServerFolderStatus[] | null;
+  database?: ServerDatabaseStatus | null;
 }
 
 /** Issue #141: an AI summary of a ServiceNow case. Advisory only. */

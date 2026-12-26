@@ -472,6 +472,47 @@ public sealed class ServerAutomation
     public string LastRunTime { get; set; } = string.Empty;
 }
 
+public sealed class ServerFolderStatus
+{
+    public string Path { get; set; } = string.Empty;
+    public int FileCount { get; set; }
+    public int? OldestFileAgeMinutes { get; set; }
+    public bool IsErrorFolder { get; set; }
+    public string Status { get; set; } = "Green";
+}
+
+public sealed class ServerDatabaseCheck
+{
+    public string Name { get; set; } = string.Empty;
+    public string State { get; set; } = string.Empty;
+}
+
+public sealed class ServerDatabaseStatus
+{
+    public bool Reachable { get; set; }
+    public int? LatencyMs { get; set; }
+    public string Status { get; set; } = "Green";
+    public string? Error { get; set; }
+    public List<ServerDatabaseCheck> Databases { get; set; } = [];
+}
+
+public sealed class ServerHeartbeatRequest
+{
+    public string? ServerId { get; set; }
+    public string? AccountId { get; set; }
+    public string ServerName { get; set; } = string.Empty;
+    public string? Purpose { get; set; }
+    public string? OperatingSystem { get; set; }
+    public int CpuUsagePercent { get; set; }
+    public double RamUsageGb { get; set; }
+    public int? RamTotalGb { get; set; }
+    public List<ServerDrive>? Drives { get; set; }
+    public List<ServerService>? Services { get; set; }
+    public List<ServerFolderStatus>? Folders { get; set; }
+    public ServerDatabaseStatus? Database { get; set; }
+    public DateTimeOffset? CheckedAt { get; set; }
+}
+
 public sealed class MasterServer
 {
     public string Id { get; set; } = string.Empty;
@@ -497,6 +538,10 @@ public sealed class MasterServer
     public List<ServerDrive> Drives { get; set; } = [];
     public List<ServerService> Services { get; set; } = [];
     public List<ServerAutomation> Automations { get; set; } = [];
+    public string? LastTelemetryAt { get; set; }
+    public string? MonitorRag { get; set; }
+    public List<ServerFolderStatus>? Folders { get; set; }
+    public ServerDatabaseStatus? Database { get; set; }
 }
 
 public sealed class SupportCase
