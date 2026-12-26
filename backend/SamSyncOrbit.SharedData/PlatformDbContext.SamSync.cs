@@ -199,6 +199,8 @@ public sealed partial class PlatformDbContext
             e.Property(x => x.DrivesJson).HasColumnType("jsonb");
             e.Property(x => x.ServicesJson).HasColumnType("jsonb");
             e.Property(x => x.AutomationsJson).HasColumnType("jsonb");
+            e.Property(x => x.FoldersJson).HasColumnType("jsonb");
+            e.Property(x => x.DatabaseJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SamServerPerformanceLog>(e =>
