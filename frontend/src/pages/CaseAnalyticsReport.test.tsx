@@ -1,3 +1,4 @@
+import axe from 'axe-core';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -114,5 +115,32 @@ describe('CaseAnalyticsReport', () => {
     const exports = [...container.querySelectorAll('section button')] as HTMLButtonElement[];
     expect(exports).toHaveLength(9);
     expect(exports.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('separates summary, filters, and scrollable result tables and passes axe', async () => {
+    await render();
+    const summary = container.querySelector('[role="region"][aria-label="Case analytics summary"]')!;
+    const filters = container.querySelector('[role="region"][aria-label="Case analytics filters"]')!;
+    const details = container.querySelector('[role="region"][aria-label="Case analytics details"]')!;
+
+    expect(summary).not.toBeNull();
+    expect(filters).not.toBeNull();
+    expect(details).not.toBeNull();
+    expect([...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent)).toEqual([
+      'Opened in period5',
+      'Closed in period5',
+      'Open now4',
+      'Open > 90 days1',
+    ]);
+    // Every data table is wrapped in a responsive scroll container
+    const tables = [...details.querySelectorAll('table.data-table')];
+    expect(tables.length).toBeGreaterThan(0);
+    expect(tables.every((t) => t.closest('.table-wrap') !== null)).toBe(true);
+
+    const results = await axe.run(container, {
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+      rules: { 'color-contrast': { enabled: false } },
+    });
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([]);
   });
 });

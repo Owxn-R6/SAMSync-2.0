@@ -7,7 +7,7 @@ import { useTableControls } from '../components/useTableControls';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { TableColumn } from '../utils/tableControls';
+import { formatTableDate, TableColumn } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
 import { daysUntil, primaryRenewal } from '../utils/renewals';
@@ -84,6 +84,20 @@ export const ReportingPage: React.FC = () => {
     });
   }, [accounts, accountProducts, renewals]);
 
+  const renewalSummary = useMemo(() => {
+    let active = 0;
+    let dueSoon = 0;
+    let expired = 0;
+    for (const r of rows) {
+      if (r.expired) expired++;
+      else {
+        active++;
+        if (r.daysLeft !== null && r.daysLeft <= 90) dueSoon++;
+      }
+    }
+    return { total: rows.length, active, dueSoon, expired };
+  }, [rows]);
+
   const hasFilters = search.trim() !== '' || expiredFilter !== 'All';
 
   const filtered = rows
@@ -134,7 +148,7 @@ export const ReportingPage: React.FC = () => {
         <div>
           <h1>Reporting</h1>
           <p className="page-desc">
-            Joined Customer, Product, and Renewal exposure view across all managed accounts.
+            Renewal exposure, case analytics, and escalation tracking across managed customers.
           </p>
         </div>
         {tab === 'renewals' && (
@@ -149,7 +163,7 @@ export const ReportingPage: React.FC = () => {
         )}
       </div>
 
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" aria-label="Reporting views">
         <button type="button" role="tab" aria-selected={tab === 'renewals'} className={`tab-btn ${tab === 'renewals' ? 'active' : ''}`} onClick={() => setTab('renewals')}>
           Renewals
         </button>
@@ -163,122 +177,160 @@ export const ReportingPage: React.FC = () => {
         )}
       </div>
 
-      {tab === 'renewals' && <RenewalForecastCard />}
-      {tab === 'renewals' && <SavingsSummaryCard />}
-      {tab === 'renewals' && <VendorAuditsPortfolioCard />}
-
-      {tab === 'escalations' ? <EscalationsReport /> : tab === 'cases' ? <CaseAnalyticsReport /> : <div className="card">
-        <div className="card-body">
-          <div className="toolbar">
-            <div className="toolbar-left">
-              <div className="search-box">
-                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
-                <input
-                  className="input"
-                  aria-label="Filter report by customer or product"
-                  placeholder="Filter reports"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+      {tab === 'escalations' ? (
+        <EscalationsReport />
+      ) : tab === 'cases' ? (
+        <CaseAnalyticsReport />
+      ) : (
+        <>
+          <section aria-label="Renewal summary">
+            <div className="kpi-grid kpi-compact">
+              <div className="kpi-card">
+                <div className="kpi-label">Customers</div>
+                <div className="kpi-value">{renewalSummary.total}</div>
               </div>
-              <Combobox
-                className="select"
-                aria-label="Filter by renewal status"
-                value={expiredFilter}
-                onChange={(e) => setExpiredFilter(e.target.value as 'All' | 'Expired' | 'Active')}
-              >
-                <option value="All">Renewal Status: All</option>
-                <option value="Active">Active</option>
-                <option value="Expired">Expired</option>
-              </Combobox>
-              <FiltersToggle table={table} />
-              <SavedViews
-                page="reports"
-                current={{ search, expiredFilter, columns: table.filters, sort: table.sort }}
-                onApply={(v) => {
-                  setSearch(v.search);
-                  setExpiredFilter(v.expiredFilter);
-                  table.restore(v.columns, v.sort);
-                }}
-              />
-              {hasFilters && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setExpiredFilter('All');
-                  }}
-                >
-                  Clear filters
-                </button>
-              )}
+              <div className="kpi-card">
+                <div className="kpi-label">Active</div>
+                <div className="kpi-value">{renewalSummary.active}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Due ≤90 days</div>
+                <div className="kpi-value">{renewalSummary.dueSoon}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Expired</div>
+                <div className="kpi-value">{renewalSummary.expired}</div>
+              </div>
             </div>
-            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {table.rows.length} of {rows.length} accounts
-            </span>
-          </div>
+            <RenewalForecastCard />
+            <SavingsSummaryCard />
+            <VendorAuditsPortfolioCard />
+          </section>
 
-          {filtered.length === 0 ? (
-            <div className="empty-state">
-              <BarChart3 size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
-              <p>No report rows match your current filter.</p>
-              {hasFilters && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setExpiredFilter('All');
-                  }}
-                >
-                  Clear filters
-                </button>
+          <section className="card report-filters" aria-label="Renewal filters">
+            <div className="card-body">
+              <div className="toolbar">
+                <div className="toolbar-left">
+                  <div className="search-box">
+                    <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <input
+                      className="input"
+                      aria-label="Filter report by customer or product"
+                      placeholder="Filter customers or products"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                  <Combobox
+                    className="select"
+                    aria-label="Filter by renewal status"
+                    value={expiredFilter}
+                    onChange={(e) => setExpiredFilter(e.target.value as 'All' | 'Expired' | 'Active')}
+                  >
+                    <option value="All">Renewal status: All</option>
+                    <option value="Active">Active</option>
+                    <option value="Expired">Expired</option>
+                  </Combobox>
+                  <FiltersToggle table={table} />
+                  <SavedViews
+                    page="reports"
+                    current={{ search, expiredFilter, columns: table.filters, sort: table.sort }}
+                    onApply={(v) => {
+                      setSearch(v.search);
+                      setExpiredFilter(v.expiredFilter);
+                      table.restore(v.columns, v.sort);
+                    }}
+                  />
+                  {hasFilters && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        setSearch('');
+                        setExpiredFilter('All');
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+                <span className="report-meta" aria-live="polite">
+                  Showing {table.rows.length} of {rows.length} customers
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <section className="card" aria-label="Renewal details">
+            <div className="card-header">
+              <h2>Renewal details</h2>
+              <span className="report-meta">{table.rows.length} shown</span>
+            </div>
+            <div className="card-body">
+              {filtered.length === 0 ? (
+                <div className="empty-state">
+                  <BarChart3 size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+                  <p>No report rows match your current filter.</p>
+                  {hasFilters && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        setSearch('');
+                        setExpiredFilter('All');
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <SortFilterHead table={table} />
+                    <tbody>
+                      {table.rows.map((r) => (
+                        <tr key={r.accountId}>
+                          <td className="cell-name">
+                            <Link to={`/accounts/${r.accountId}`} className="table-link">
+                              {r.accountName}
+                            </Link>
+                            {r.renewalCount > 1 && (
+                              <span className="badge badge-blue" style={{ marginLeft: 8 }}>
+                                {r.renewalCount} renewals
+                              </span>
+                            )}
+                          </td>
+                          <td>{r.productNames}</td>
+                          <td>{r.startDate === '—' ? '—' : formatTableDate(r.startDate)}</td>
+                          <td>{r.endDate === '—' ? '—' : formatTableDate(r.endDate)}</td>
+                          <td>
+                            {r.daysLeft !== null ? (
+                              <span className={`badge ${r.daysLeft <= 30 ? 'badge-red' : r.daysLeft <= 90 ? 'badge-amber' : 'badge-gray'}`}>
+                                {r.daysLeft < 0 ? `${-r.daysLeft}d overdue` : `${r.daysLeft}d`}
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td>{r.billingSchedule}</td>
+                          <td>{r.dealLength}</td>
+                          <td>{r.licenseCount.toLocaleString('en-GB')}</td>
+                          <td>
+                            <span className={`badge ${r.expired ? 'badge-red' : 'badge-green'}`}>
+                              {r.expired ? 'Expired' : 'Active'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <SortFilterHead table={table} />
-                <tbody>
-                  {table.rows.map((r) => (
-                    <tr key={r.accountId}>
-                      <td>
-                        <Link to={`/accounts/${r.accountId}`} className="table-link">
-                          {r.accountName}
-                        </Link>
-                        {r.renewalCount > 1 && (
-                          <span className="badge badge-blue" style={{ marginLeft: 8 }}>
-                            {r.renewalCount} renewals
-                          </span>
-                        )}
-                      </td>
-                      <td>{r.productNames}</td>
-                      <td>{r.startDate}</td>
-                      <td>{r.endDate}</td>
-                      <td>
-                        {r.daysLeft !== null && (
-                          <span className={`badge ${r.daysLeft <= 30 ? 'badge-red' : r.daysLeft <= 90 ? 'badge-amber' : 'badge-gray'}`}>
-                            {r.daysLeft < 0 ? `${-r.daysLeft} overdue` : r.daysLeft}
-                          </span>
-                        )}
-                      </td>
-                      <td>{r.billingSchedule}</td>
-                      <td>{r.dealLength}</td>
-                      <td>{r.licenseCount.toLocaleString()}</td>
-                      <td>
-                        <span className={`badge ${r.expired ? 'badge-red' : 'badge-green'}`}>
-                          {r.expired ? 'Expired' : 'Active'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>}
+          </section>
+        </>
+      )}
     </div>
   );
 };

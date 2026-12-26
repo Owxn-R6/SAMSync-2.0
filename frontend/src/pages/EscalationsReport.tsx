@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
+import { Combobox } from '../components/Combobox';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
@@ -67,12 +69,14 @@ const AckForm: React.FC<{ row: EscalationRow; onDone: () => void; onCancel: () =
     }
   };
   return (
-    <form onSubmit={save}>
+    <form className="report-ack-form" onSubmit={save}>
       <label htmlFor={`ack-${row.id}`}>Note for {row.title}</label>
-      <textarea id={`ack-${row.id}`} required maxLength={1000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-      {error && <p role="alert">{error}</p>}
-      <button type="submit" className="btn btn-sm btn-primary" disabled={saving || !note.trim()}>Acknowledge</button>{' '}
-      <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>
+      <textarea className="textarea" id={`ack-${row.id}`} required maxLength={1000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+      {error && <p role="alert" style={{ color: 'var(--red-fg)', margin: 0 }}>{error}</p>}
+      <div className="report-ack-actions">
+        <button type="submit" className="btn btn-sm btn-primary" disabled={saving || !note.trim()}>Acknowledge</button>
+        <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>
+      </div>
     </form>
   );
 };
@@ -85,6 +89,8 @@ export const EscalationsReport: React.FC = () => {
   const [failed, setFailed] = useState(false);
   const [acking, setAcking] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  const [search, setSearch] = useState('');
+  const [stateFilter, setStateFilter] = useState<'All' | 'Pending' | 'Acknowledged'>('All');
   const reconnects = useReconnectCount();
   useEffect(() => {
     let live = true;
@@ -99,73 +105,183 @@ export const EscalationsReport: React.FC = () => {
       live = false;
     };
   }, [role, reconnects, reloads]);
-  const table = useTableControls(data?.items ?? [], COLUMNS, { key: 'owner', direction: 'asc' }, 'escalations');
+
+  const items = useMemo(() => data?.items ?? [], [data]);
+  const hasFilters = search.trim() !== '' || stateFilter !== 'All';
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return items.filter((r) => {
+      const matchesText =
+        needle === '' ||
+        r.accountName.toLowerCase().includes(needle) ||
+        r.title.toLowerCase().includes(needle) ||
+        r.ownerName.toLowerCase().includes(needle);
+      const isAcked = r.state === 'Acknowledged';
+      const matchesState =
+        stateFilter === 'All' || (stateFilter === 'Acknowledged' && isAcked) || (stateFilter === 'Pending' && !isAcked);
+      return matchesText && matchesState;
+    });
+  }, [items, search, stateFilter]);
+  const table = useTableControls(filtered, COLUMNS, { key: 'owner', direction: 'asc' }, 'escalations');
 
   if (failed) return <p role="alert">Escalations can't be read here right now.</p>;
   if (!data) return <p>Loading escalations...</p>;
   const { p1Hours, p2Hours, p3Hours, p4Hours } = data.thresholds;
+  const acknowledgedCount = items.filter((r) => r.state === 'Acknowledged').length;
+  const pendingCount = items.length - acknowledgedCount;
+  const hotCount = items.filter((r) => r.isHot).length;
 
   return (
-    <div className="card">
-      <div className="card-body">
-        <p className="page-desc">
-          Open ServiceNow cases with no comment or work note from our team within their limit (a customer's own comment doesn't count), in working hours (Monday to Friday, 9:00 to
-          17:30, not bank holidays): P1 {hours(p1Hours)}, P2 {hours(p2Hours)}, P3 {hours(p3Hours)}, P4 {hours(p4Hours)}. HOT customers' cases
-          get half. The Leads of the owner's team are told. Vendor cases are not included.
-        </p>
-        <div className="toolbar">
-          <FiltersToggle table={table} />
-        </div>
-        {data.items.length === 0 ? (
-          <div className="empty-state">
-            <p>No case is past its limit.</p>
+    <div>
+      <section aria-label="Escalations summary">
+        <div className="kpi-grid kpi-compact">
+          <div className="kpi-card">
+            <div className="kpi-label">Escalated cases</div>
+            <div className="kpi-value">{items.length}</div>
           </div>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <SortFilterHead table={table} />
-              <tbody>
-                {table.rows.map((r) => (
-                  <React.Fragment key={r.id}>
-                    <tr>
-                      <td>{r.ownerName}</td>
-                      <td>{r.accountName}</td>
-                      <td>
-                        <Link className="table-link" to={r.link}>{r.title}</Link>
-                      </td>
-                      <td>{r.priority ?? ''}{r.isHot ? ' (HOT)' : ''}</td>
-                      <td>{shownSource(r)}</td>
-                      <td title={r.journalRead ? undefined : "ServiceNow's last update: the case's comments haven't been read yet"}>
-                        {new Date(r.lastResponse).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}{r.journalRead ? '' : '*'}
-                      </td>
-                      <td>{hours(r.hoursQuiet)} of {hours(r.limitHours)}{r.slaPolicy ? ` (${r.slaPolicy} SLA)` : ''}</td>
-                      <td>
-                        {r.state === 'Acknowledged' ? (
-                          <span>Acknowledged by {r.acknowledgedBy}: {r.acknowledgementNote}</span>
-                        ) : (
-                          <>
-                            {r.state}{' '}
-                            {acking !== r.id && (
-                              <button type="button" className="btn btn-sm" onClick={() => setAcking(r.id)}>Acknowledge</button>
-                            )}
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                    {acking === r.id && (
+          <div className="kpi-card">
+            <div className="kpi-label">Needs acknowledgement</div>
+            <div className="kpi-value">{pendingCount}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Acknowledged</div>
+            <div className="kpi-value">{acknowledgedCount}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">HOT customers</div>
+            <div className="kpi-value">{hotCount}</div>
+          </div>
+        </div>
+        <p className="report-note">
+          Open ServiceNow cases with no comment or work note from our team within their working-hours limit (Mon–Fri, 09:00–17:30, excluding bank holidays): P1 {hours(p1Hours)}, P2 {hours(p2Hours)}, P3 {hours(p3Hours)}, P4 {hours(p4Hours)}. HOT customers get half. Team Leads are notified. Vendor cases are excluded.
+        </p>
+      </section>
+
+      <section className="card report-filters" aria-label="Escalation filters">
+        <div className="card-body">
+          <div className="toolbar">
+            <div className="toolbar-left">
+              <div className="search-box">
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                <input
+                  className="input"
+                  aria-label="Filter escalations by customer, case, or owner"
+                  placeholder="Filter escalations"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <Combobox
+                className="select"
+                aria-label="Filter by escalation state"
+                value={stateFilter}
+                onChange={(e) => setStateFilter(e.target.value as 'All' | 'Pending' | 'Acknowledged')}
+              >
+                <option value="All">State: All</option>
+                <option value="Pending">Needs acknowledgement</option>
+                <option value="Acknowledged">Acknowledged</option>
+              </Combobox>
+              <FiltersToggle table={table} />
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch('');
+                    setStateFilter('All');
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+            <span className="report-meta" aria-live="polite">
+              Showing {table.rows.length} of {items.length} escalations
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="card" aria-label="Escalated cases">
+        <div className="card-header">
+          <h2>Escalated cases</h2>
+          {items.some((r) => !r.journalRead) && (
+            <span className="report-meta">* ServiceNow comments not read yet</span>
+          )}
+        </div>
+        <div className="card-body">
+          {items.length === 0 ? (
+            <div className="empty-state">
+              <p>No case is past its limit.</p>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="empty-state">
+              <p>No escalations match your current filter.</p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch('');
+                    setStateFilter('All');
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <SortFilterHead table={table} />
+                <tbody>
+                  {table.rows.map((r) => (
+                    <React.Fragment key={r.id}>
                       <tr>
-                        <td colSpan={8}>
-                          <AckForm row={r} onCancel={() => setAcking(null)} onDone={() => { setAcking(null); setReloads((n) => n + 1); }} />
+                        <td className="cell-name">{r.ownerName}</td>
+                        <td className="cell-name">{r.accountName}</td>
+                        <td>
+                          <Link className="table-link" to={r.link}>{r.title}</Link>
+                        </td>
+                        <td>
+                          {r.priority ?? ''}
+                          {r.isHot ? <> <span className="badge badge-red">(HOT)</span></> : null}
+                        </td>
+                        <td>{shownSource(r)}</td>
+                        <td title={r.journalRead ? undefined : "ServiceNow's last update: the case's comments haven't been read yet"}>
+                          {new Date(r.lastResponse).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}{r.journalRead ? '' : '*'}
+                        </td>
+                        <td>{hours(r.hoursQuiet)} of {hours(r.limitHours)}{r.slaPolicy ? ` (${r.slaPolicy} SLA)` : ''}</td>
+                        <td>
+                          {r.state === 'Acknowledged' ? (
+                            <span>
+                              <span className="badge badge-green">Acknowledged</span> by {r.acknowledgedBy}: {r.acknowledgementNote}
+                            </span>
+                          ) : (
+                            <>
+                              <span className="badge badge-amber">{r.state}</span>{' '}
+                              {acking !== r.id && (
+                                <button type="button" className="btn btn-sm" onClick={() => setAcking(r.id)}>Acknowledge</button>
+                              )}
+                            </>
+                          )}
                         </td>
                       </tr>
-                    )}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                      {acking === r.id && (
+                        <tr>
+                          <td colSpan={8}>
+                            <AckForm row={r} onCancel={() => setAcking(null)} onDone={() => { setAcking(null); setReloads((n) => n + 1); }} />
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 };

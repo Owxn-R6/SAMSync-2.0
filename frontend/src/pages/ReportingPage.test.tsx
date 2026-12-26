@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+import axe from 'axe-core';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption } from '../components/chooseOption';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const today = new Date().toISOString().slice(0, 10);
+const addDays = (days: number) => {
+  const d = new Date(Date.now() + days * 86_400_000);
+  return d.toISOString().slice(0, 10);
+};
+
+const data = {
+  accounts: [
+    { id: 'a1', name: 'Contoso', customerType: 'Platform', platform: 'SAM', platformLocation: 'Cloud', accountManager: '', itxmSpecialist: '' },
+    { id: 'a2', name: 'Fabrikam', customerType: 'Platform', platform: 'Snow', platformLocation: 'Cloud', accountManager: '', itxmSpecialist: '' },
+    { id: 'a3', name: 'Northwind', customerType: 'Platform', platform: 'Flexera', platformLocation: 'On-prem', accountManager: '', itxmSpecialist: '' },
+  ],
+  accountProducts: [
+    { id: 'p1', accountId: 'a1', productName: 'Snow License Manager' },
+    { id: 'p2', accountId: 'a2', productName: 'Flexera One' },
+    { id: 'p3', accountId: 'a3', productName: 'ServiceNow SAM' },
+  ],
+  renewals: [
+    { id: 'r1', accountId: 'a1', startDate: '2026-01-01', endDate: addDays(20), billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 250, expired: false },
+    { id: 'r2', accountId: 'a2', startDate: '2025-01-01', endDate: addDays(180), billingSchedule: 'Quarterly', dealLength: '3 years', licenseCount: 1200, expired: false },
+    { id: 'r3', accountId: 'a3', startDate: '2024-01-01', endDate: today, billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 50, expired: true },
+  ],
+  cases: [],
+};
+
+let perms = new Set<string>(['reporting:export', 'escalations:read', 'consultancy:finance']);
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Lead', user: { id: 'u1' }, can: (p: string) => perms.has(p) }) }));
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('../api/client', () => ({
+  apiJson: () => Promise.resolve([]),
+  fetchWithFallback: () => Promise.resolve({ data: null }),
+}));
+
+const { ReportingPage } = await import('./ReportingPage');
+
+describe('ReportingPage', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  const render = async (url = '/reporting') => {
+    await act(async () =>
+      root.render(
+        <main>
+          <MemoryRouter initialEntries={[url]}>
+            <ReportingPage />
+          </MemoryRouter>
+        </main>
+      )
+    );
+  };
+
+  beforeEach(() => {
+    perms = new Set(['reporting:export', 'escalations:read', 'consultancy:finance']);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('separates key metrics, filters, and detailed results on Renewals', async () => {
+    await render();
+    const summary = container.querySelector('section[aria-label="Renewal summary"]')!;
+    const filters = container.querySelector('section[aria-label="Renewal filters"]')!;
+    const details = container.querySelector('section[aria-label="Renewal details"]')!;
+
+    expect(summary).not.toBeNull();
+    expect(filters).not.toBeNull();
+    expect(details).not.toBeNull();
+
+    const kpis = [...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent);
+    expect(kpis).toEqual(['Customers3', 'Active2', 'Due ≤90 days1', 'Expired1']);
+    expect(details.querySelector('.table-wrap table.data-table')).not.toBeNull();
+  });
+
+  it('preserves filtering, sorting, and role gating', async () => {
+    perms = new Set();
+    await render();
+
+    // Escalations tab hidden and Export disabled without permissions
+    const tabs = [...container.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
+    expect(tabs).toEqual(['Renewals', 'Case analytics']);
+    const exportBtn = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Export CSV')) as HTMLButtonElement;
+    expect(exportBtn.disabled).toBe(true);
+
+    // Filter by search
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="Filter report by customer or product"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'Flexera');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelector('tbody tr')?.textContent).toContain('Fabrikam');
+
+    // Clear filters, then filter by Expired status
+    await act(async () => {
+      ([...container.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters') as HTMLButtonElement).click();
+    });
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
+
+    const status = container.querySelector('input[aria-label="Filter by renewal status"]')!;
+    await act(async () => chooseOption(status, 'Expired'));
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelector('tbody tr')?.textContent).toContain('Northwind');
+
+    // Clear filters and sort by Customer Name descending
+    await act(async () => {
+      ([...container.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters') as HTMLButtonElement).click();
+    });
+    const sortCustomer = container.querySelector<HTMLButtonElement>('button[title="Sort by Customer Name"]')!;
+    await act(async () => sortCustomer.click());
+    expect([...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent)).toEqual(['Contoso', 'Fabrikam', 'Northwind']);
+    await act(async () => sortCustomer.click());
+    expect([...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent)).toEqual(['Northwind', 'Fabrikam', 'Contoso']);
+  });
+
+  it('passes axe WCAG 2.1 AA checks across the reporting page', async () => {
+    await render();
+    const results = await axe.run(container, {
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+      rules: { 'color-contrast': { enabled: false } },
+    });
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([]);
+  });
+});
