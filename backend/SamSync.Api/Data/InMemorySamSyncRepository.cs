@@ -373,7 +373,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         => Task.FromResult(new AdviceCaseResult(409, "ServiceNow case requests need the database."));
 
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers);
+    {
+        var now = DateTimeOffset.UtcNow;
+        return Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers.Select(s => WithStaleness(s, now)).ToList());
+    }
 
     public Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default)
     {
@@ -394,6 +397,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         server.Drives = [];
         server.Services = [];
         server.Automations = [];
+        server.LastTelemetryAt = null;
+        server.MonitorRag = null;
+        server.Folders = null;
+        server.Database = null;
         store.Servers.Add(server);
         return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, server));
     }
@@ -421,8 +428,111 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.Drives = existing.Drives;
         updated.Services = existing.Services;
         updated.Automations = existing.Automations;
+        updated.LastTelemetryAt = existing.LastTelemetryAt;
+        updated.MonitorRag = existing.MonitorRag;
+        updated.Folders = existing.Folders;
+        updated.Database = existing.Database;
         store.Servers[idx] = updated;
-        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, updated));
+        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, WithStaleness(updated, DateTimeOffset.UtcNow)));
+    }
+
+    public Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default)
+    {
+        MasterServer? server = null;
+        if (!string.IsNullOrWhiteSpace(heartbeat.ServerId))
+        {
+            server = store.Servers.FirstOrDefault(s => s.Id == heartbeat.ServerId.Trim());
+            if (server is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NotFound));
+        }
+        else
+        {
+            var name = heartbeat.ServerName.Trim();
+            var accountId = heartbeat.AccountId?.Trim() ?? string.Empty;
+            server = store.Servers.FirstOrDefault(s =>
+                s.AccountId == accountId && s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+            if (server is null)
+            {
+                var account = string.IsNullOrWhiteSpace(accountId)
+                    ? null
+                    : store.Accounts.FirstOrDefault(a => a.Id == accountId);
+                if (account is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
+
+                if (store.Servers.Any(s => s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NameTaken));
+                }
+
+                server = new MasterServer
+                {
+                    Id = $"srv-{Guid.NewGuid():N}"[..12],
+                    ServerName = name,
+                    AccountId = account.Id,
+                    AccountName = account.Name,
+                    Owner = "Softcat Owned",
+                    Purpose = string.IsNullOrWhiteSpace(heartbeat.Purpose) ? "SLM" : heartbeat.Purpose.Trim()
+                };
+                store.Servers.Add(server);
+            }
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var telemetryAt = heartbeat.CheckedAt is { } checkedAt && checkedAt <= now ? checkedAt : now;
+        var ramTotalGb = heartbeat.RamTotalGb is > 0 ? heartbeat.RamTotalGb.Value : server.RamGb;
+        var eval = ServerMonitorRules.Evaluate(heartbeat, ramTotalGb);
+
+        if (!string.IsNullOrWhiteSpace(heartbeat.Purpose)) server.Purpose = heartbeat.Purpose.Trim();
+        if (!string.IsNullOrWhiteSpace(heartbeat.OperatingSystem)) server.OperatingSystem = heartbeat.OperatingSystem.Trim();
+        if (heartbeat.RamTotalGb is > 0) server.RamGb = heartbeat.RamTotalGb.Value;
+
+        server.CpuUsagePercent = heartbeat.CpuUsagePercent;
+        server.RamUsageGb = Math.Round(heartbeat.RamUsageGb, 2);
+        server.Drives = heartbeat.Drives ?? [];
+        server.Services = heartbeat.Services ?? [];
+        server.Folders = eval.Folders;
+        server.Database = eval.Database;
+        server.MonitorRag = eval.MonitorRag;
+        server.LastTelemetryAt = telemetryAt.ToString("O");
+
+        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, WithStaleness(server, now)));
+    }
+
+    private static MasterServer WithStaleness(MasterServer s, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(s.LastTelemetryAt) || !DateTimeOffset.TryParse(s.LastTelemetryAt, out var at))
+        {
+            return s;
+        }
+        return new MasterServer
+        {
+            Id = s.Id,
+            ServerName = s.ServerName,
+            AccountId = s.AccountId,
+            AccountName = s.AccountName,
+            Owner = s.Owner,
+            Purpose = s.Purpose,
+            ApplicationVersion = s.ApplicationVersion,
+            OperatingSystem = s.OperatingSystem,
+            CpuSpec = s.CpuSpec,
+            RamGb = s.RamGb,
+            DiskStorageSummary = s.DiskStorageSummary,
+            BackupMethod = s.BackupMethod,
+            BackupFrequency = s.BackupFrequency,
+            BackupRetentionPeriod = s.BackupRetentionPeriod,
+            HardwareSpecStatus = s.HardwareSpecStatus,
+            HardwareSpecComment = s.HardwareSpecComment,
+            ApplicationVersionStatus = s.ApplicationVersionStatus,
+            ApplicationVersionComment = s.ApplicationVersionComment,
+            CpuUsagePercent = s.CpuUsagePercent,
+            RamUsageGb = s.RamUsageGb,
+            Drives = s.Drives,
+            Services = s.Services,
+            Automations = s.Automations,
+            LastTelemetryAt = s.LastTelemetryAt,
+            MonitorRag = ServerMonitorRules.ApplyStaleness(s.MonitorRag, at, now),
+            Folders = s.Folders,
+            Database = s.Database
+        };
     }
 
     public Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default)

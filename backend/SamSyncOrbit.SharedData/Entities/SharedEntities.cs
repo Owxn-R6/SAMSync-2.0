@@ -728,6 +728,9 @@ public sealed class SamMasterServer
     public string DrivesJson { get; set; } = "[]";
     public string ServicesJson { get; set; } = "[]";
     public string AutomationsJson { get; set; } = "[]";
+    public string FoldersJson { get; set; } = "[]";
+    public string? DatabaseJson { get; set; }
+    public string MonitorRag { get; set; } = "Green";
     public DateTimeOffset? LastTelemetryAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }

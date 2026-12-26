@@ -542,6 +542,22 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
         return ToResult(res, created: false);
     }
 
+    [HttpPost("heartbeat")]
+    [Authorize(Policy = AuthorizationPolicies.ServersWrite)]
+    public async Task<ActionResult<MasterServer>> Heartbeat(
+        [FromBody] ServerHeartbeatRequest heartbeat,
+        [FromServices] ListCache listCache,
+        CancellationToken ct)
+    {
+        if (ServerMonitorRules.Validate(heartbeat) is { } error) return BadRequest(new { error });
+        var res = await repo.RecordServerHeartbeatAsync(heartbeat, ct);
+        if (res.Status == ServerMutationStatus.Success)
+        {
+            listCache.Clear(ListCache.ModeOf(HttpContext.RequestServices));
+        }
+        return ToResult(res, created: false);
+    }
+
     private ActionResult<MasterServer> ToResult(ServerMutationResult res, bool created) => res.Status switch
     {
         ServerMutationStatus.NotFound => NotFound(),
