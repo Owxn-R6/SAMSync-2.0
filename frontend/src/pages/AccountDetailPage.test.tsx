@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,11 +27,16 @@ const data = {
   loadClosedCases: vi.fn(async () => undefined),
   updateAccount: vi.fn(), setAccountRetired: vi.fn(), deleteAccount: vi.fn(), upsertContact: vi.fn(), addAccountProduct: vi.fn(), upsertRenewal: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
 };
+const roleState = { role: 'Admin' };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', can: () => true }) }));
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: roleState.role, can: () => true }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 // Issue #552: tested on its own (ContractHoursCard.test.tsx); this page's apiJson answers [] to everything
 vi.mock('../components/ContractHoursCard', () => ({ ContractHoursCard: () => null }));
+vi.mock('./account/PersonalData', () => ({
+  AccountPersonalData: ({ accountId }: { accountId: string }) => <div data-testid="account-personal-data">Personal data for {accountId}</div>,
+  ContactPersonalData: () => null,
+}));
 vi.mock('../api/client', async (orig) => ({
   ...(await orig()),
   apiJson: async () => [],
@@ -112,4 +117,67 @@ it('says where the device count came from and marks Snow Atlas licence products 
   expect(joined).toContain('from Snow Atlas, ');
   expect(joined).toContain('(Snow Atlas licence)');
   expect(joined).toContain('Ended ');
+});
+
+it('hides personal data by default until Data Privacy is selected (issue #601)', async () => {
+  roleState.role = 'Admin';
+  data.accounts = [account, { ...account, id: 'a2', name: 'Beta' }];
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  let goToAccount!: (path: string) => void;
+  const NavBridge = () => {
+    goToAccount = useNavigate();
+    return null;
+  };
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={['/accounts/a1']}>
+        <NavBridge />
+        <Routes>
+          <Route path="/accounts/:id" element={<AccountDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+  );
+  const privacyBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Data Privacy');
+
+  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('false');
+  expect(el.querySelector('[data-testid="account-personal-data"]')).toBeNull();
+
+  await act(async () => privacyBtn()!.click());
+  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('true');
+  expect(el.querySelector('[data-testid="account-personal-data"]')?.textContent).toBe('Personal data for a1');
+
+  await act(async () => privacyBtn()!.click());
+  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('false');
+  expect(el.querySelector('[data-testid="account-personal-data"]')).toBeNull();
+
+  // Re-open, then navigate to another account inside the same component instance: must reset to hidden
+  await act(async () => privacyBtn()!.click());
+  expect(el.querySelector('[data-testid="account-personal-data"]')).not.toBeNull();
+  await act(async () => goToAccount('/accounts/a2'));
+  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('false');
+  expect(el.querySelector('[data-testid="account-personal-data"]')).toBeNull();
+
+  // Non-Admin roles do not see the Data Privacy button
+  roleState.role = 'Lead';
+  act(() => root.unmount());
+  const root2 = createRoot(el);
+  await act(async () =>
+    root2.render(
+      <MemoryRouter initialEntries={['/accounts/a1']}>
+        <Routes>
+          <Route path="/accounts/:id" element={<AccountDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+  );
+  expect(privacyBtn()).toBeUndefined();
+  expect(el.querySelector('[data-testid="account-personal-data"]')).toBeNull();
+
+  roleState.role = 'Admin';
+  data.accounts = [account];
+  act(() => root2.unmount());
+  el.remove();
 });
