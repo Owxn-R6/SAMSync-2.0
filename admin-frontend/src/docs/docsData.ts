@@ -825,9 +825,9 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
   },
   {
     schema: 'samsync',
-    objectCount: '16 tables',
+    objectCount: '17 tables',
     ownerPurpose: 'Sync only: account profiles and activities, consultancy projects and tasks, SOW history, documents, calendar, HOT history, problem records, lookups and servers.',
-    roleGrants: 'role_samsync_api (RW), role_auto_engine (master_servers upsert; account_profiles device count; problem suggestions), role_admin_api (governance). samsync.sow_lines can only be added to: role_samsync_api reads and adds, role_orbit_api and role_bi_ro read, and a trigger refuses any change or delete',
+    roleGrants: 'role_samsync_api (RW), role_auto_engine (master_servers & server_accounts upsert; account_profiles device count; problem suggestions), role_admin_api (governance). samsync.sow_lines can only be added to: role_samsync_api reads and adds, role_orbit_api and role_bi_ro read, and a trigger refuses any change or delete',
     keyTables: [
       'samsync.account_profiles',
       'samsync.account_activities',
@@ -843,6 +843,7 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
       'samsync.problem_suggestions',
       'samsync.lookup_catalog',
       'samsync.master_servers',
+      'samsync.server_accounts',
     ],
     boundaryRule: 'Zero foreign keys pointing to orbit.*; joins only through shared.accounts or shared.users.',
   },
@@ -938,12 +939,12 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
   },
   {
     platformType: 'SnowSLM',
-    datasetKey: 'health_metrics',
+    datasetKey: 'technical_health',
     direction: 'Inbound',
     stagingTable: 'shared.connector_records',
-    canonicalTargets: 'orbit.platform_checks, orbit.account_metrics_daily, orbit.signals',
-    keyMapping: 'totalDevices -> total_device_count; activeDevices -> active_device_count; staleDevices -> stale_device_count; dujStatus -> detail_json',
-    upsertKey: '(account_id, metric_date, SnowSLM)',
+    canonicalTargets: 'shared.account_identifiers, orbit.platform_checks, orbit.account_metrics_daily, samsync.account_profiles, shared.account_products and account_renewals',
+    keyMapping: 'customerId -> snow_slm_customer_id; whole SLM reading (active/quarantined devices, scan windows, OS families, agent versions, users/apps/licences counts) -> detail_json; old90 -> stale_device_count; quarantined -> quarantine_count; status Unknown; total -> device_count unless typed by hand; licences -> account products when readLicences is enabled',
+    upsertKey: '(account_id, checked_at, SnowSLM)',
   },
   {
     platformType: 'Aternity',

@@ -1,0 +1,125 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="Sync Service Monitor"
+           Manufacturer="Softcat"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="8D4E6E72-8C24-4A6A-B734-9F13E13B5E90"
+           Scope="perMachine"
+           InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Public installer properties editable in the embedded wizard or via msiexec /qn -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="CONFIG_FILE" Value="" />
+    <Property Id="SYNC_BASE_URL" Value="https://" />
+    <Property Id="CLIENT_ID" Value="" />
+    <Property Id="CLIENT_SECRET" Value="" Hidden="yes" />
+    <Property Id="SERVER_NAME" Value="" />
+    <Property Id="SERVER_ID" Value="" />
+    <Property Id="ACCOUNT_ID" Value="" />
+    <Property Id="PURPOSE" Value="SLM" />
+    <Property Id="APPLY_PRESET" Value="1" />
+    <Property Id="ENABLE_DB_PROBE" Value="0" />
+    <Property Id="SQL_SERVER" Value="localhost" />
+    <Property Id="SQL_DATABASES" Value="SnowLicenseManager,SnowInventory" />
+    <Property Id="INTERVAL_SECONDS" Value="300" />
+
+    <!-- Allow Modify in Apps & Features to open the Configurator -->
+    <Property Id="ARPMODIFYPATH" Value="&quot;[INSTALLFOLDER]Sync.ServiceMonitor.Configurator.exe&quot;" />
+
+    <!-- Optional launch after wizard completes -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open Sync Service Monitor Configurator to pick local services and test heartbeat" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#SyncMonitorConfiguratorExe]" />
+
+    <SetProperty Id="SERVER_NAME" Value="[ComputerName]" After="AppSearch" Condition="SERVER_NAME = &quot;&quot;" />
+
+    <!-- Write DPAPI-encrypted config.json in ProgramData before starting the service -->
+    <SetProperty Id="ApplyInstallConfig"
+                 Before="ApplyInstallConfig"
+                 Sequence="execute"
+                 Value="&quot;[INSTALLFOLDER]Sync.ServiceMonitor.Configurator.exe&quot; --apply-install --config &quot;C:\ProgramData\Sync\ServiceMonitor\config.json&quot; --import-file &quot;[CONFIG_FILE]&quot; --sync-url &quot;[SYNC_BASE_URL]&quot; --client-id &quot;[CLIENT_ID]&quot; --client-secret &quot;[CLIENT_SECRET]&quot; --server-name &quot;[SERVER_NAME]&quot; --server-id &quot;[SERVER_ID]&quot; --account-id &quot;[ACCOUNT_ID]&quot; --purpose &quot;[PURPOSE]&quot; --interval &quot;[INTERVAL_SECONDS]&quot; --apply-preset &quot;[APPLY_PRESET]&quot; --enable-db &quot;[ENABLE_DB_PROBE]&quot; --sql-server &quot;[SQL_SERVER]&quot; --sql-databases &quot;[SQL_DATABASES]&quot;" />
+
+    <CustomAction Id="ApplyInstallConfig"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Return="check"
+                  HideTarget="yes"
+                  Impersonate="no" />
+
+    <CustomAction Id="LaunchConfigurator"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixShellExec"
+                  Impersonate="yes" />
+
+    <InstallExecuteSequence>
+      <Custom Action="ApplyInstallConfig" Before="StartServices" Condition="NOT (REMOVE=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Sync Service Monitor" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Sync Service Monitor" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="CoreApplicationComponents" Directory="INSTALLFOLDER">
+      <Component Id="SyncServiceMonitorComponent" Guid="796786D3-6B51-4F76-B5A5-983C5CEB2D91" Bitness="always64">
+        <File Id="SyncServiceMonitorExe" Source="$(var.PublishStageDir)\Sync.ServiceMonitor.exe" KeyPath="yes" />
+        <ServiceInstall Id="SyncServiceMonitorInstall"
+                        Name="SyncServiceMonitor"
+                        DisplayName="Sync Service Monitor"
+                        Description="Reports host resources, Windows services, folder queues, and optional SQL Server health to Sync."
+                        Type="ownProcess"
+                        Start="auto"
+                        ErrorControl="normal"
+                        Vital="yes">
+          <ServiceConfig DelayedAutoStart="yes" OnInstall="yes" OnReinstall="yes" />
+          <util:ServiceConfig FirstFailureActionType="restart"
+                              SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="60"
+                              ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="CtrlSyncServiceMonitor"
+                        Name="SyncServiceMonitor"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="no" />
+      </Component>
+
+      <Component Id="SyncConfiguratorComponent" Guid="B5C1CE9E-8C24-40F1-843D-F8BC4C9A7F10" Bitness="always64">
+        <File Id="SyncMonitorConfiguratorExe" Source="$(var.PublishStageDir)\Sync.ServiceMonitor.Configurator.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ShortcutComponents" Directory="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcut" Guid="A9F84A33-2A5D-4CEB-A2E1-C2E83DFCE042" Bitness="always64">
+        <Shortcut Id="ConfiguratorStartMenuShortcut"
+                  Name="Sync Service Monitor Configurator"
+                  Description="Configure Sync Service Monitor server role, services, folders, database probe, and Sync connection."
+                  Target="[#SyncMonitorConfiguratorExe]"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\Softcat\SyncServiceMonitor"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="ProductFeature" Title="Sync Service Monitor" Level="1">
+      <ComponentGroupRef Id="CoreApplicationComponents" />
+      <ComponentGroupRef Id="ShortcutComponents" />
+      <ComponentGroupRef Id="HarvestedRuntimeFiles" />
+    </Feature>
+
+    <UIRef Id="MonitorWizardUI" />
+  </Package>
+</Wix>

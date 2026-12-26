@@ -30,6 +30,7 @@ export const loadProductReleasesPage = () => import('./pages/ProductReleasesPage
 export const loadProblemsPage = () => import('./pages/ProblemsPage');
 export const loadMailingListPage = () => import('./pages/MailingListPage');
 export const loadHelpPage = () => import('./pages/HelpPage');
+export const loadEstateHealthPage = () => import('./pages/EstateHealthPage');
 
 const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<unknown> }[] = [
   { prefix: '/', exact: true, loader: loadHomePage },
@@ -48,6 +49,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/releases', loader: loadProductReleasesPage },
   { prefix: '/problems', loader: loadProblemsPage },
   { prefix: '/mailing-list', loader: loadMailingListPage },
+  { prefix: '/estate-health', loader: loadEstateHealthPage },
   { prefix: '/help', loader: loadHelpPage },
 ];
 

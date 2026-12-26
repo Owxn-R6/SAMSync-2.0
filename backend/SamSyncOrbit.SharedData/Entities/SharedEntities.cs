@@ -731,12 +731,23 @@ public sealed class SamMasterServer
     public string FoldersJson { get; set; } = "[]";
     public string? DatabaseJson { get; set; }
     public string MonitorRag { get; set; } = "Green";
+    public string HostingType { get; set; } = "Dedicated";
+    public string? SpeEnvironment { get; set; }
+    public string? LastAlertedRag { get; set; }
     public DateTimeOffset? LastTelemetryAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+/// <summary>Many-to-many link between hosted servers and customer accounts (db/144).</summary>
+public sealed class SamServerAccount
+{
+    public Guid ServerId { get; set; }
+    public Guid AccountId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class SamServerPerformanceLog

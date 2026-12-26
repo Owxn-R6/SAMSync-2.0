@@ -717,6 +717,46 @@ export const mockServers: MasterServer[] = [
       { automationName: 'Snowpack Processing', lastRunStatus: 'Failed', lastRunTime: '2026-12-02 05:30' },
     ],
   },
+  {
+    id: 'srv-003',
+    serverName: 'SC-SPE2-SLM01.dev.internal',
+    accountId: '',
+    accountName: '',
+    owner: 'Softcat Owned',
+    purpose: 'SLM',
+    hostingType: 'SPE',
+    speEnvironment: '2',
+    applicationVersion: '9.35.0',
+    operatingSystem: 'Windows Server 2022',
+    cpuSpec: '16 vCPU',
+    ramGb: 64,
+    diskStorageSummary: 'C: 120 GB / D: 1000 GB',
+    backupMethod: 'Druva',
+    backupFrequency: 'Daily',
+    backupRetentionPeriod: '30 Days',
+    hardwareSpecStatus: 'Green',
+    hardwareSpecComment: 'Shared SPE 2 web and update node.',
+    applicationVersionStatus: 'Green',
+    applicationVersionComment: 'Current supported release.',
+    cpuUsagePercent: 61,
+    ramUsageGb: 41.2,
+    monitorRag: 'Amber',
+    lastTelemetryAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+    drives: [
+      { driveName: 'C:\\', totalGb: 120, freeGb: 44 },
+      { driveName: 'D:\\', totalGb: 1000, freeGb: 412 },
+    ],
+    services: [
+      { serviceName: 'SnowLicenseManagerWeb', status: 'Running' },
+      { serviceName: 'SnowLicenseManagerUpdateService', status: 'Running' },
+    ],
+    folders: [
+      { path: 'C:\\Program Files\\Snow Software\\Snow License Manager\\Services\\DataUpdate\\Error', fileCount: 14, oldestFileAgeMinutes: 35, isErrorFolder: true, status: 'Amber' },
+    ],
+    automations: [
+      { automationName: 'SPE 2 Nightly Aggregation', lastRunStatus: 'Warning', lastRunTime: '2026-12-26 02:15' },
+    ],
+  },
 ];
 
 export const mockCases: SupportCase[] = [

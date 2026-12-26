@@ -31,6 +31,7 @@ import {
   SamDocument,
 } from '../types';
 import { mergeDraft, type DocTab } from './documentDetail/shared';
+import { serversForAccount } from '../utils/serverHealth';
 import { useDocumentSnapshots } from './documentDetail/useDocumentSnapshots';
 import { usePublishedTemplates } from './documentDetail/usePublishedTemplates';
 import { DocumentCommandBar } from './documentDetail/DocumentCommandBar';
@@ -59,6 +60,7 @@ export const DocumentDetailPage: React.FC = () => {
   const { can, role } = useRole();
   const { showToast } = useToast();
   const {
+    accounts = [],
     documents,
     servers,
     loadServers,
@@ -199,7 +201,10 @@ export const DocumentDetailPage: React.FC = () => {
     );
   }
 
-  const linkedServers = servers.filter((s) => s.accountId === draft.accountId);
+  const docAccount = accounts.find((a) => a.id === draft.accountId);
+  const linkedServers = docAccount
+    ? serversForAccount(servers, docAccount)
+    : servers.filter((s) => s.accountId === draft.accountId);
   const linkedProducts = accountProducts.filter((p) => p.accountId === draft.accountId);
   const linkedContacts = contacts.filter((c) => c.accountId === draft.accountId);
 

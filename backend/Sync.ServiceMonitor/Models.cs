@@ -49,6 +49,21 @@ public sealed class MonitorOptions
             throw new InvalidOperationException("Monitor:IntervalSeconds must be greater than zero.");
         }
     }
+
+    public bool IsConfigured(out string? reason)
+    {
+        try
+        {
+            Validate();
+            reason = null;
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            reason = ex.Message;
+            return false;
+        }
+    }
 }
 
 public sealed class FolderWatchOptions

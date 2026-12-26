@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, Mail, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, Mail, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { EmailDraftModal } from '../components/EmailDraftModal';
@@ -18,10 +18,13 @@ import { AccountHealthBadge } from '../components/AccountHealthBadge';
 import { useAccountHealth } from '../components/accountHealth';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
+import { SnowSlmCard } from '../components/SnowSlmCard';
+import { useSnowSlm } from '../components/snowSlm';
 import { useTableControls } from '../components/useTableControls';
 import { retiredSummary } from '../data/accountStatus';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 import { localDate } from '../utils/localDate';
+import { describeServerIssues, isServerAlerting, ragBadgeClass, serversForAccount, worstServerStatus } from '../utils/serverHealth';
 import {
   AccountTab,
   accountContactColumns,
@@ -61,6 +64,7 @@ export const AccountDetailPage: React.FC = () => {
     projects,
     documents,
     cases,
+    servers = [],
     loadClosedCases,
     updateAccount,
     setAccountRetired,
@@ -80,6 +84,7 @@ export const AccountDetailPage: React.FC = () => {
   // ORBIT's technical health and engagement for this customer, exactly as ORBIT saved them
   const orbitIndicators = useOrbitIndicators(sourceAccount ? id : undefined, role);
   const snowAtlas = useSnowAtlas(sourceAccount ? id : undefined, role);
+  const snowSlm = useSnowSlm(sourceAccount ? id : undefined, role);
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(sourceAccount);
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -145,6 +150,16 @@ export const AccountDetailPage: React.FC = () => {
   const productTable = useTableControls(tabProducts, productColumns);
   const projectTable = useTableControls(tabProjects, accountProjectColumns);
   const docTable = useTableControls(tabDocs, accountDocColumns);
+  const alertingServers = useMemo(() => {
+    if (!sourceAccount) return [];
+    return serversForAccount(servers, sourceAccount)
+      .filter((s) => isServerAlerting(s))
+      .map((s) => ({
+        server: s,
+        rag: worstServerStatus(s),
+        issues: describeServerIssues(s),
+      }));
+  }, [servers, sourceAccount]);
 
   if (!sourceAccount || !draft) {
     return (
@@ -417,6 +432,53 @@ export const AccountDetailPage: React.FC = () => {
         />
       )}
 
+      {alertingServers.length > 0 && (
+        <div
+          className="card"
+          role="status"
+          data-testid="account-server-alert-banner"
+          style={{ marginBottom: 12 }}
+        >
+          <div className="card-header" style={{ padding: '10px 14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertTriangle size={16} aria-hidden="true" />
+              <strong>
+                Hosted Server Health Alert ({alertingServers.length})
+              </strong>
+            </div>
+            <Link className="btn btn-sm" to={`/estate-health?server=${encodeURIComponent(alertingServers[0].server.id)}`}>
+              Open Estate Health
+            </Link>
+          </div>
+          <div className="card-body" style={{ padding: '10px 14px', display: 'grid', gap: 8 }}>
+            {alertingServers.map(({ server, rag, issues }) => (
+              <div
+                key={server.id}
+                style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                  <span className={`badge ${ragBadgeClass(rag)}`}>{rag}</span>
+                  <strong>{server.serverName}</strong>
+                  {server.hostingType === 'SPE' ? (
+                    <span className="badge badge-blue">
+                      Shared {server.speEnvironment ? `SPE ${server.speEnvironment}` : 'SPE'}
+                    </span>
+                  ) : (
+                    <span className="badge badge-gray">Dedicated</span>
+                  )}
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                    {issues.length > 0 ? issues.join(' · ') : 'Health alert reported'}
+                  </span>
+                </div>
+                <Link className="table-link" to={`/estate-health?server=${encodeURIComponent(server.id)}`}>
+                  View server
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ORBIT's technical health and engagement, on every tab */}
       <OrbitIndicatorsCard data={orbitIndicators} />
 
@@ -553,6 +615,9 @@ export const AccountDetailPage: React.FC = () => {
 
       {/* Snow Atlas: the latest reading the automation engine stored */}
       {tab === 'snowatlas' && <SnowAtlasCard data={snowAtlas} />}
+
+      {/* Snow License Manager (SLM / SPE): the latest reading the automation engine stored */}
+      {tab === 'snowslm' && <SnowSlmCard data={snowSlm} />}
 
       {tab === 'documents' && <AccountDocumentsTab table={docTable} />}
 

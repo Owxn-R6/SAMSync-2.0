@@ -9,6 +9,7 @@ export type AccountTab =
   | 'consultancy'
   | 'intelligence'
   | 'snowatlas'
+  | 'snowslm'
   | 'documents'
   | 'cases'
   | 'hot'

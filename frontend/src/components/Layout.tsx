@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
+  Activity,
   BarChart3,
   BookOpen,
   Briefcase,
@@ -75,6 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Operations & Health',
     items: [
+      { to: '/estate-health', label: 'Estate Health', icon: Activity },
       { to: '/documents', label: 'Documents', icon: FileText },
       { to: '/reporting', label: 'Reporting', icon: BarChart3 },
       { to: '/cases', label: 'Cases', icon: Ticket },

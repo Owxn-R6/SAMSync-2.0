@@ -9,9 +9,12 @@ public static class ServerValidation
     public static readonly IReadOnlyList<string> Owners = ["Softcat Owned", "Customer Owned"];
     public static readonly IReadOnlyList<string> Purposes =
         ["SLM", "Snow Inventory Server", "Snow DB", "Snow Gateway", "SIM", "Snow Extender"];
+    public static readonly IReadOnlyList<string> HostingTypes = ["Dedicated", "SPE"];
+    public static readonly IReadOnlyList<string> SpeEnvironments = ["2", "3", "4", "5"];
 
     private const int MaxNameLength = 200;
     private const int MaxTextLength = 2000;
+    private const int MaxLinkedAccounts = 200;
 
     /// <summary>Returns an error message, or null when the server is valid.</summary>
     public static string? Validate(MasterServer server, bool isCreate)
@@ -25,6 +28,26 @@ public static class ServerValidation
         if (!Purposes.Contains(server.Purpose)) return $"Purpose must be one of: {string.Join(", ", Purposes)}.";
         if (server.RamGb is < 0 or > 65536) return "RAM must be between 0 and 65536 GB.";
 
+        var hostingType = string.IsNullOrWhiteSpace(server.HostingType) ? "Dedicated" : server.HostingType.Trim();
+        if (!HostingTypes.Contains(hostingType))
+        {
+            return $"Hosting type must be one of: {string.Join(", ", HostingTypes)}.";
+        }
+
+        var speEnv = server.SpeEnvironment?.Trim();
+        if (hostingType == "SPE" && !string.IsNullOrEmpty(speEnv) && !SpeEnvironments.Contains(speEnv))
+        {
+            return $"SPE environment must be one of: {string.Join(", ", SpeEnvironments)}.";
+        }
+        if (hostingType == "Dedicated" && !string.IsNullOrEmpty(speEnv))
+        {
+            return "SPE environment can only be set for SPE servers.";
+        }
+        if ((server.LinkedAccountIds?.Count ?? 0) > MaxLinkedAccounts)
+        {
+            return $"Linked accounts must contain {MaxLinkedAccounts} items or fewer.";
+        }
+
         string?[] texts =
         [
             server.ApplicationVersion, server.OperatingSystem, server.CpuSpec, server.DiskStorageSummary,
@@ -35,6 +58,12 @@ public static class ServerValidation
 
         return null;
     }
+
+    public static string NormalizeHostingType(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "Dedicated" : value.Trim();
+
+    public static string? NormalizeSpeEnvironment(string hostingType, string? value)
+        => hostingType == "SPE" && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
 
     /// <summary>The overall RAG is the worse of the spec and version RAGs.</summary>
     public static string WorstRag(string spec, string version)

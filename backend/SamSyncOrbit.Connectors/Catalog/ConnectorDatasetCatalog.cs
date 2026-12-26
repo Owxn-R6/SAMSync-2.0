@@ -144,7 +144,7 @@ public static class ConnectorDatasetCatalog
 
         new ConnectorDatasetDefinition(
             PlatformType: "SnowSLM",
-            DatasetKey: "customers",
+            DatasetKey: SnowSlmDatasets.Customers,
             DisplayName: "Snow SLM Customers & Master Servers",
             Direction: "Inbound",
             TargetSchema: "shared",
@@ -162,23 +162,25 @@ public static class ConnectorDatasetCatalog
 
         new ConnectorDatasetDefinition(
             PlatformType: "SnowSLM",
-            DatasetKey: "health_metrics",
-            DisplayName: "Snow SLM Health & DUJ Metrics",
+            DatasetKey: SnowSlmDatasets.TechnicalHealth,
+            DisplayName: "Snow SLM Technical Health Reading (for ORBIT)",
             Direction: "Inbound",
             TargetSchema: "orbit",
             TargetTable: "platform_checks",
-            AvailableFields: ["customerId", "totalDevices", "activeDevices", "staleDevices", "quarantineCount", "dujStatus", "details", "updatedAt"],
-            DefaultSelectedFields: ["customerId", "totalDevices", "activeDevices", "staleDevices", "quarantineCount", "dujStatus", "details", "updatedAt"],
+            AvailableFields: ["customerId", "customerName", "total", "inactive", "quarantined", "reporting", "reportingDays", "seen", "old90", "newestScan", "agents", "agentSystems", "agentsChecked", "usersCount", "applicationsCount", "licencesCount", "licences", "errors", "steps"],
+            DefaultSelectedFields: ["customerId", "customerName", "total", "inactive", "quarantined", "reporting", "reportingDays", "seen", "old90", "newestScan", "agents", "agentSystems", "agentsChecked", "usersCount", "applicationsCount", "licencesCount", "licences", "errors", "steps"],
             FixedColumnMappings:
             [
-                new("totalDevices", "orbit.account_metrics_daily", "total_device_count"),
-                new("activeDevices", "orbit.account_metrics_daily", "active_device_count"),
-                new("staleDevices", "orbit.platform_checks", "stale_device_count"),
-                new("quarantineCount", "orbit.platform_checks", "quarantine_count"),
-                new("dujStatus", "orbit.platform_checks", "detail_json"),
-                new("details", "orbit.platform_checks", "detail_json"),
+                new("customerId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_slm_customer_id'"),
+                new("snapshot", "orbit.platform_checks", "detail_json", "The whole SLM reading as collected, for ORBIT to score"),
+                new("total / reporting / old90 / quarantined / newestScan / errors", "orbit.platform_checks", "summary_json"),
+                new("old90", "orbit.platform_checks", "stale_device_count"),
+                new("quarantined", "orbit.platform_checks", "quarantine_count"),
+                new("(not scored)", "orbit.platform_checks", "status", "Always Unknown: ORBIT decides the health"),
+                new("total", "samsync.account_profiles", "device_count", "Only when empty or filled from SnowSLM before: a count typed by hand wins"),
+                new("licences", "shared.account_products", "source_ref", "Only when readLicences is switched on"),
             ],
-            NaturalKey: "(account_id, metric_date, source_platform='SnowSLM')"),
+            NaturalKey: "(account_id, checked_at, source_platform='SnowSLM')"),
 
         new ConnectorDatasetDefinition(
             PlatformType: "Aternity",
