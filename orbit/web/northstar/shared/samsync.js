@@ -28,7 +28,7 @@ const FLAME = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#ffd36b" 
 const hotPill = (c) => { const h = hotOf(c); return h ? `<span class="hotbadge ${hotRag(h)}" title="${E(hotSays(h))}">${FLAME}HOT${h.since ? `<small>${ago(h.since).replace(' ago', '')}</small>` : ''}</span>` : ''; };
 // The ember glow along the top of a HOT customer's page, in SAMSync's colour. Nothing for everybody else
 const emberTop = (c) => { const h = hotOf(c); return h ? `<div class="ember ${hotRag(h)}" aria-hidden="true"></div>` : ''; };
-// The sparks drifting up the HOT customers door. Where each one starts, and when, is in styles/14-customer-page.css
+// The sparks drifting up the HOT button on Customers. Where each one starts, and when, is in styles/14-customer-page.css
 const SPARKS = `<span class="sparks" aria-hidden="true">${'<i></i>'.repeat(9)}</span>`;
 const hotCust = () => allCust().filter(hotOf);
 const samActive = () => (SAMFEED ? SAMFEED.customers.filter((r) => r.active && r.n) : []);

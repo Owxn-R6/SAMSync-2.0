@@ -1091,7 +1091,7 @@ a.plat-item:focus-visible {
 
 .combobox-list {
   position: absolute;
-  z-index: 60;
+  z-index: 1200;
   top: calc(100% + 4px);
   left: 0;
   min-width: 100%;

@@ -3,7 +3,7 @@
 // S is everything about what's on screen. Change it, then draw(), and the page matches. It's forgotten when ORBIT closes; anything worth keeping goes through keep() in saving.js
 //   Where you are:  in signed in · home the team page was opened from Home, so it has a way back · view which page · team which team's page · cust the open customer · set the customer whose settings are open ('__new' = adding one) · mode 'conn' = their connections
 //   Sign-in:        gate in, setup or change · gmsg its message
-//   Customers:      cq search · cp the door you're in (custPlace in pages/customers.js) · cs column sorted by · call everybody is showing, not just who to look at first
+//   Customers:      cq search · cp the filter you're on (custPlace in pages/customers.js) · call everybody is showing, not just the first cards
 //   SAM Technical:  tp the Flexera platform · tf filter · tv list or table · tq search · tok healthy ones unfolded · tall all of them showing · tnone all of those with no score showing · pm only my projects · dok DUJs unfolded
 //   Under a team:   tt which of its pages (every-team/team-menu.js) · lf filter · lq search · lok green ones unfolded · ep the Engagement platform · tw which of its three lists is showing (teamView in every-team/team-page.js)
 //   Team actions:   mine only mine · more lists opened in full

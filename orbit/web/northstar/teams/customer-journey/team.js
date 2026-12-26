@@ -3,8 +3,8 @@
 // Unlike the other teams it has pages of its own, so there are no numbers, lists or columns here: journey.js works everything out and journey-pages.js draws it
 const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8', c2: '#ff7a59',
   job: 'Looks after every customer from the day they join: their calls, their reviews and their renewal.',
-  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
-  how: { line: 'Engagement, renewals, QBRs, and what stage each project is at', feeds: ['atlas', 'aternity', 'snow', 'samsync'], does: ['Update the customer', 'and take the report to the QBR'] },
+  // How ORBIT works: what the heading says when you point at this team, and the sources that feed it
+  how: { says: 'sees every renewal and its health', feeds: ['atlas', 'aternity', 'snow', 'samsync'] },
   // The choices under its name in the menu (every-team/team-menu.js). main is the one its name opens, and every one is drawn by jnPage in journey-pages.js
   menu: ['cj', 'todo', 'ren', 'eng'], main: 'cj', page: (T) => jnPage('cj')(T),
   pages: Object.fromEntries(['cj', 'todo', 'ren', 'eng'].map((k) => [k, (T) => jnPage(k)(T)])),

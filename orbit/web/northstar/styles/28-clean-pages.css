@@ -19,8 +19,7 @@
 .cl-bar { display: flex; align-items: center; gap: 12px; } .cl-bar .hbar { flex: none; width: 56px; margin: 0; } .cl-row .cl-bar { gap: 18px; } .cl-row .cl-bar .hbar { width: clamp(70px, 11vw, 150px); }
 @media (max-width: 760px) { .cl-row .cl-bar .hbar { display: none; } }
 .cl-more { display: block; width: 100%; margin-top: 2px; padding: 15px; border-radius: 14px; font-weight: 600; text-align: center; color: var(--text-2); } .cl-more:hover { background: var(--hover); color: var(--text); }
-.cl-back { padding: 14px 16px; font-weight: 600; color: var(--text-2); } .cl-back:hover { color: var(--text); } :is(.cl-more, .cl-back):focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; border-radius: 14px; }
-.cl-calm { text-align: center; } .cl-calm h2 { padding-top: 34px; font-size: 21px; } .cl-calm > p { margin: 8px auto 22px; max-width: 460px; text-wrap: balance; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.cl-more:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; border-radius: 14px; }
 
 /* ---------- Home's search bar: the answer in a sentence, then the few customers behind it ---------- */
 .cl-a { margin: 0; padding: 10px 14px 0; font-size: 22px; font-weight: 650; line-height: 1.28; text-wrap: balance; } .cl-b { margin: 0; padding: 7px 14px 8px; font-size: 15px; line-height: 1.45; color: var(--text-2); } .cl-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 14px 12px; }
