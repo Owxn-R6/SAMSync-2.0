@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Auth;
+using SamSync.Api.Data;
 using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Auth;
@@ -26,7 +27,14 @@ namespace SamSync.Api.Controllers;
 [Authorize]
 public sealed class MailingListController(IServiceProvider services, IConfiguration config) : ControllerBase
 {
-    public sealed record ListFilter(string? Search, bool LeadOnly = false);
+    public sealed record ListFilter(
+        string? Search,
+        bool LeadOnly = false,
+        string? Platform = null,
+        string? AgentVersion = null,
+        string? PlatformLocation = null,
+        string? CustomerType = null,
+        bool ManagedServiceOnly = false);
     public sealed record UnsubscribeInput(string? Token, string? Email);
     public sealed record OptOutInput(string? Channel, string? Note);
     public sealed record RemoveOptOutInput(string? Reason);
@@ -40,10 +48,44 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
     public const string UnsubscribeAnswer =
         "Done. If that address was on the mailing list this link came with, it won't be on any Sync mailing list again.";
 
-    public sealed record Row(Guid ContactId, string Name, string? Email, string AccountName);
+    public sealed record Row(Guid ContactId, string Name, string? Email, string AccountName, string Platform = "");
 
     private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private PlatformDbContext? RefDb => services.GetReferencePlatformDb() ?? Db;
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+
+    /// <summary>Distinct non-empty filter values present across active accounts.</summary>
+    [HttpGet("filters")]
+    [Authorize(Policy = AuthorizationPolicies.MailingListsExport)]
+    public async Task<IActionResult> Filters(CancellationToken ct)
+    {
+        if (Db is not { } db) return Conflict(new { error = "Mailing lists need the database." });
+        var activeIds = await db.Accounts.AsNoTracking()
+            .Where(a => a.ArchivedAt == null && a.RetiredAt == null)
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        if (activeIds.Count == 0)
+            return Ok(new { platforms = Array.Empty<string>(), agentVersions = Array.Empty<string>(), platformLocations = Array.Empty<string>(), customerTypes = Array.Empty<string>() });
+
+        var profiles = await db.AccountProfiles.AsNoTracking()
+            .Where(p => p.ArchivedAt == null && activeIds.Contains(p.AccountId))
+            .Select(p => new { p.PlatformLookupId, p.PlatformLocationLookupId, p.CustomerType })
+            .ToListAsync(ct);
+
+        var lookupIds = profiles.SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId }).OfType<Guid>().Distinct().ToList();
+        var lookups = lookupIds.Count == 0
+            ? []
+            : await (RefDb ?? db).LookupCatalog.AsNoTracking()
+                .Where(l => lookupIds.Contains(l.Id))
+                .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
+
+        var platforms = DistinctSorted(profiles.Select(p => p.PlatformLookupId is Guid id && lookups.TryGetValue(id, out var v) ? v : null));
+        var platformLocations = DistinctSorted(profiles.Select(p => p.PlatformLocationLookupId is Guid id && lookups.TryGetValue(id, out var v) ? v : null));
+        var customerTypes = DistinctSorted(profiles.Select(p => p.CustomerType));
+        var agentVersions = DistinctSorted((await AgentVersionsByAccountAsync(db, activeIds, ct)).Values.SelectMany(v => v));
+
+        return Ok(new { platforms, agentVersions, platformLocations, customerTypes });
+    }
 
     /// <summary>Who would be on the list, and who is left out and why. Excluded rows never show an address.</summary>
     [HttpPost("preview")]
@@ -51,10 +93,10 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
     public async Task<IActionResult> Preview([FromBody] ListFilter filter, CancellationToken ct)
     {
         if (Db is not { } db) return Conflict(new { error = "Mailing lists need the database." });
-        var (recipients, excluded) = await BuildAsync(db, filter, ct);
+        var (recipients, excluded) = await BuildAsync(db, filter, ct, RefDb);
         return Ok(new
         {
-            recipients = recipients.Select(r => new { contactId = r.ContactId, name = r.Name, email = r.Email, accountName = r.AccountName }),
+            recipients = recipients.Select(r => new { contactId = r.ContactId, name = r.Name, email = r.Email, accountName = r.AccountName, platform = r.Platform }),
             excluded = excluded.Select(x => new { contactId = x.Row.ContactId, name = x.Row.Name, accountName = x.Row.AccountName, reason = x.Reason }),
             maxRecipients = MaxRecipients,
         });
@@ -77,7 +119,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         if (actorId is null || recent >= ExportsPerHour)
             return StatusCode(StatusCodes.Status429TooManyRequests, new { error = $"You can export {ExportsPerHour} mailing lists an hour. Try again later." });
 
-        var (recipients, excluded) = await BuildAsync(db, filter, ct);
+        var (recipients, excluded) = await BuildAsync(db, filter, ct, RefDb);
         if (recipients.Count == 0) return BadRequest(new { error = "Nobody on this list can be emailed." });
         if (recipients.Count > MaxRecipients)
             return BadRequest(new { error = $"That's {recipients.Count} people. Narrow the list to {MaxRecipients} or fewer." });
@@ -246,7 +288,8 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
     };
 
     /// <summary>Active contacts on active accounts, deduplicated by address; suppressed, missing and bad addresses are excluded.</summary>
-    public static async Task<(List<Row> Recipients, List<(Row Row, string Reason)> Excluded)> BuildAsync(PlatformDbContext db, ListFilter filter, CancellationToken ct)
+    public static async Task<(List<Row> Recipients, List<(Row Row, string Reason)> Excluded)> BuildAsync(
+        PlatformDbContext db, ListFilter filter, CancellationToken ct, PlatformDbContext? refDb = null)
     {
         var search = filter.Search?.Trim().ToLower();
         var query = from c in db.Contacts.AsNoTracking()
@@ -257,8 +300,52 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         if (!string.IsNullOrEmpty(search))
             query = query.Where(x => x.c.FullName.ToLower().Contains(search) || (x.c.Email != null && x.c.Email.ToLower().Contains(search))
                 || x.a.Name.ToLower().Contains(search));
-        var rows = await query.OrderBy(x => x.a.Name).ThenBy(x => x.c.FullName)
-            .Select(x => new Row(x.c.Id, x.c.FullName, x.c.Email, x.a.Name)).ToListAsync(ct);
+        var candidates = await query.OrderBy(x => x.a.Name).ThenBy(x => x.c.FullName)
+            .Select(x => new { x.c.Id, x.c.FullName, x.c.Email, AccountId = x.a.Id, AccountName = x.a.Name }).ToListAsync(ct);
+
+        if (candidates.Count == 0) return ([], []);
+
+        var accountIds = candidates.Select(x => x.AccountId).Distinct().ToList();
+        var profiles = await db.AccountProfiles.AsNoTracking()
+            .Where(p => p.ArchivedAt == null && accountIds.Contains(p.AccountId))
+            .Select(p => new { p.AccountId, p.PlatformLookupId, p.PlatformLocationLookupId, p.CustomerType, p.IsManagedService })
+            .ToDictionaryAsync(p => p.AccountId, ct);
+
+        var lookupIds = profiles.Values
+            .SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId })
+            .OfType<Guid>()
+            .Distinct()
+            .ToList();
+        var lookups = lookupIds.Count == 0
+            ? []
+            : await (refDb ?? db).LookupCatalog.AsNoTracking()
+                .Where(l => lookupIds.Contains(l.Id))
+                .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
+
+        var platformFilter = filter.Platform?.Trim();
+        var locationFilter = filter.PlatformLocation?.Trim();
+        var customerTypeFilter = filter.CustomerType?.Trim();
+        var agentFilter = filter.AgentVersion?.Trim();
+        var agentVersions = string.IsNullOrEmpty(agentFilter)
+            ? null
+            : await AgentVersionsByAccountAsync(db, accountIds, ct);
+
+        var rows = new List<Row>();
+        foreach (var item in candidates)
+        {
+            profiles.TryGetValue(item.AccountId, out var profile);
+            var platform = profile?.PlatformLookupId is Guid plId && lookups.TryGetValue(plId, out var pl) ? pl.Trim() : string.Empty;
+            var location = profile?.PlatformLocationLookupId is Guid locId && lookups.TryGetValue(locId, out var loc) ? loc.Trim() : string.Empty;
+            var customerType = profile?.CustomerType?.Trim() ?? string.Empty;
+
+            if (!string.IsNullOrEmpty(platformFilter) && !string.Equals(platform, platformFilter, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.IsNullOrEmpty(locationFilter) && !string.Equals(location, locationFilter, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.IsNullOrEmpty(customerTypeFilter) && !string.Equals(customerType, customerTypeFilter, StringComparison.OrdinalIgnoreCase)) continue;
+            if (filter.ManagedServiceOnly && profile?.IsManagedService != true) continue;
+            if (!string.IsNullOrEmpty(agentFilter) && (agentVersions is null || !agentVersions.TryGetValue(item.AccountId, out var versions) || !versions.Contains(agentFilter))) continue;
+
+            rows.Add(new Row(item.Id, item.FullName, item.Email, item.AccountName, platform));
+        }
 
         var addresses = rows.Where(r => r.Email != null).Select(r => r.Email!.Trim().ToLower()).Distinct().ToList();
         var suppressed = await SuppressedAsync(db, addresses, ct);
@@ -290,6 +377,55 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         var keys = addresses.Concat(hashes.Keys).ToList();
         var found = await db.ContactSuppressions.AsNoTracking().Where(s => keys.Contains(s.Email)).Select(s => s.Email).ToListAsync(ct);
         return found.Select(f => hashes.GetValueOrDefault(f, f)).ToHashSet();
+    }
+
+    private static string[] DistinctSorted(IEnumerable<string?> values) =>
+        values.Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(v => v, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    /// <summary>Agent versions from each account's latest platform check per source; empty when orbit.platform_checks isn't set up.</summary>
+    private static async Task<Dictionary<Guid, HashSet<string>>> AgentVersionsByAccountAsync(
+        PlatformDbContext db, IReadOnlyCollection<Guid> accountIds, CancellationToken ct)
+    {
+        if (accountIds.Count == 0) return [];
+        try
+        {
+            await using var orbit = OrbitDbContext.On(db);
+            var latestIds = (await orbit.PlatformChecks.AsNoTracking()
+                    .Where(c => accountIds.Contains(c.AccountId))
+                    .Select(c => new { c.Id, c.AccountId, c.SourcePlatform, c.CheckedAt })
+                    .ToListAsync(ct))
+                .GroupBy(c => (c.AccountId, c.SourcePlatform))
+                .Select(g => g.OrderByDescending(c => c.CheckedAt).First().Id)
+                .ToList();
+            if (latestIds.Count == 0) return [];
+
+            var checks = await orbit.PlatformChecks.AsNoTracking()
+                .Where(c => latestIds.Contains(c.Id))
+                .Select(c => new { c.AccountId, c.CheckedAt, c.DetailJson })
+                .ToListAsync(ct);
+
+            var result = new Dictionary<Guid, HashSet<string>>();
+            foreach (var check in checks)
+            {
+                var reading = SnowAtlasReader.Map(new OrbitPlatformCheck { CheckedAt = check.CheckedAt, DetailJson = check.DetailJson }, null);
+                if (reading.Agents.Count == 0) continue;
+                if (!result.TryGetValue(check.AccountId, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    result[check.AccountId] = set;
+                }
+                foreach (var agent in reading.Agents) set.Add(agent.Version);
+            }
+            return result;
+        }
+        catch (Exception e) when (SnowAtlasReader.NotSetUp(e))
+        {
+            return [];
+        }
     }
 
     // No expiry: a link in a sent email has to keep working for as long as someone might open it

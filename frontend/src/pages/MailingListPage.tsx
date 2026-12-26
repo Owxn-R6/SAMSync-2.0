@@ -1,15 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Copy } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
+import { Combobox } from '../components/Combobox';
 import { useToast } from '../context/ToastContext';
 
 interface Preview {
-  recipients: { contactId: string; name: string; email: string; accountName: string }[];
+  recipients: { contactId: string; name: string; email: string; accountName: string; platform?: string }[];
   excluded: { contactId: string; name: string; accountName: string; reason: string }[];
   maxRecipients: number;
 }
+
+interface FilterOptions {
+  platforms: string[];
+  agentVersions: string[];
+  platformLocations: string[];
+  customerTypes: string[];
+}
+
+const EMPTY_OPTIONS: FilterOptions = {
+  platforms: [],
+  agentVersions: [],
+  platformLocations: [],
+  customerTypes: [],
+};
 
 interface Exported {
   count: number;
@@ -21,24 +36,86 @@ interface Exported {
 export const MailingListPage: React.FC = () => {
   const { role, can } = useRole();
   const { showToast } = useToast();
+  const canExport = can('mailing:export');
   const [search, setSearch] = useState('');
   const [leadOnly, setLeadOnly] = useState(false);
+  const [platform, setPlatform] = useState('');
+  const [agentVersion, setAgentVersion] = useState('');
+  const [platformLocation, setPlatformLocation] = useState('');
+  const [customerType, setCustomerType] = useState('');
+  const [managedServiceOnly, setManagedServiceOnly] = useState(false);
+  const [options, setOptions] = useState<FilterOptions>(EMPTY_OPTIONS);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [exported, setExported] = useState<Exported | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (!can('mailing:export')) return <Navigate to="/" replace />;
+  useEffect(() => {
+    if (!canExport) return;
+    let cancelled = false;
+    apiJson<Partial<FilterOptions>>('/mailing-list/filters', role)
+      .then((d) => {
+        if (cancelled || !d) return;
+        setOptions({
+          platforms: Array.isArray(d.platforms) ? d.platforms : [],
+          agentVersions: Array.isArray(d.agentVersions) ? d.agentVersions : [],
+          platformLocations: Array.isArray(d.platformLocations) ? d.platformLocations : [],
+          customerTypes: Array.isArray(d.customerTypes) ? d.customerTypes : [],
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [canExport, role]);
 
-  const run = async <T,>(path: string, done: (r: T) => void) => {
+  if (!canExport) return <Navigate to="/" replace />;
+
+  const currentFilter = () => ({
+    search,
+    leadOnly,
+    platform: platform || null,
+    agentVersion: agentVersion || null,
+    platformLocation: platformLocation || null,
+    customerType: customerType || null,
+    managedServiceOnly,
+  });
+
+  const run = async <T,>(path: string, done: (r: T) => void, body = currentFilter()) => {
     setBusy(true);
     setError('');
     try {
-      done(await apiJson<T>(path, role, { method: 'POST', body: { search, leadOnly } }));
+      done(await apiJson<T>(path, role, { method: 'POST', body }));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unknown error');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const hasFilters = Boolean(
+    search || leadOnly || platform || agentVersion || platformLocation || customerType || managedServiceOnly
+  );
+
+  const clearFilters = () => {
+    setSearch('');
+    setLeadOnly(false);
+    setPlatform('');
+    setAgentVersion('');
+    setPlatformLocation('');
+    setCustomerType('');
+    setManagedServiceOnly(false);
+    setExported(null);
+    if (preview) {
+      void run<Preview>('/mailing-list/preview', setPreview, {
+        search: '',
+        leadOnly: false,
+        platform: null,
+        agentVersion: null,
+        platformLocation: null,
+        customerType: null,
+        managedServiceOnly: false,
+      });
     }
   };
 
@@ -50,6 +127,13 @@ export const MailingListPage: React.FC = () => {
       showToast('Could not copy. Select the text and copy it by hand.', 'error');
     }
   };
+
+  const selectFilters = [
+    { id: 'mailing-platform', label: 'Platform', value: platform, set: setPlatform, items: options.platforms },
+    { id: 'mailing-agent-version', label: 'Agent version', value: agentVersion, set: setAgentVersion, items: options.agentVersions },
+    { id: 'mailing-location', label: 'Location', value: platformLocation, set: setPlatformLocation, items: options.platformLocations },
+    { id: 'mailing-customer-type', label: 'Customer type', value: customerType, set: setCustomerType, items: options.customerTypes },
+  ];
 
   const tooMany = preview ? preview.recipients.length > preview.maxRecipients : false;
 
@@ -75,13 +159,68 @@ export const MailingListPage: React.FC = () => {
         <div className="card-body" style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div className="form-group">
             <label htmlFor="mailing-search">Contact, email or customer</label>
-            <input id="mailing-search" className="input" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input
+              id="mailing-search"
+              className="input"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setExported(null);
+              }}
+            />
           </div>
-          <label>
-            <input type="checkbox" checked={leadOnly} onChange={(e) => setLeadOnly(e.target.checked)} /> Lead contacts only
+          {selectFilters.map((f) => (
+            <div key={f.id} className="form-group">
+              <label htmlFor={f.id}>{f.label}</label>
+              <Combobox
+                id={f.id}
+                className="select"
+                aria-label={f.label}
+                disabled={f.items.length === 0}
+                value={f.value}
+                onChange={(e) => {
+                  f.set(e.target.value);
+                  setExported(null);
+                }}
+              >
+                <option value="">All</option>
+                {f.items.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </Combobox>
+            </div>
+          ))}
+          <label htmlFor="mailing-lead-only" style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36 }}>
+            <input
+              id="mailing-lead-only"
+              type="checkbox"
+              checked={leadOnly}
+              onChange={(e) => {
+                setLeadOnly(e.target.checked);
+                setExported(null);
+              }}
+            />{' '}
+            Lead contacts only
+          </label>
+          <label htmlFor="mailing-managed-only" style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36 }}>
+            <input
+              id="mailing-managed-only"
+              type="checkbox"
+              checked={managedServiceOnly}
+              onChange={(e) => {
+                setManagedServiceOnly(e.target.checked);
+                setExported(null);
+              }}
+            />{' '}
+            Managed service only
           </label>
           <button type="submit" className="btn btn-primary" disabled={busy}>
             Show list
+          </button>
+          <button type="button" className="btn" disabled={!hasFilters || busy} onClick={clearFilters}>
+            Clear filters
           </button>
         </div>
       </form>
@@ -132,6 +271,7 @@ export const MailingListPage: React.FC = () => {
                   <tr>
                     <th>Name</th>
                     <th>Customer</th>
+                    <th>Platform</th>
                     <th>Email</th>
                   </tr>
                 </thead>
@@ -140,6 +280,7 @@ export const MailingListPage: React.FC = () => {
                     <tr key={r.contactId}>
                       <td>{r.name}</td>
                       <td>{r.accountName}</td>
+                      <td>{r.platform || '—'}</td>
                       <td>{r.email}</td>
                     </tr>
                   ))}
