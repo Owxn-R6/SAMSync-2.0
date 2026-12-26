@@ -1,92 +1,111 @@
-// Customers: a panel for each vendor with its platforms inside, who to look at first in each, the search and the full list
-/* ============================================================ other pages */
-/* ============================================================ CUSTOMERS: pick a vendor or a platform, and see the few customers to look at first (22 Dec 2026: "clean, not messy").
-   Everybody is one click further on, in the address book: search it, or sort any column up or down. The search looks at the customer, its contacts, the account manager and the platform. */
-// The columns: [key, heading, what to sort by]. A new one also needs its value in the row below and its width in .crow (styles/17-sources.css)
-const CCOLS = [['n', 'Customer', (c) => c.n], ['contact', 'Contact', (c) => (c.contacts[0] || [''])[0]], ['am', 'Account manager', (c) => c.am], ['health', 'Health', (c) => (scored(c) ? String(c.th.score).padStart(3, '0') : '')], ['plat', 'Platforms', (c) => c.plats.join()]];
-function custList() {
-  // Every word typed has to match something, in any order, so "jones contoso" finds Sarah Jones at Contoso
-  const words = (S.cq || '').trim().toLowerCase().split(/\s+/).filter(Boolean), has = (s) => words.some((w) => s.toLowerCase().includes(w));
-  const place = custPlace(), here = place && new Set(place.list);
-  // Health is only a column where ORBIT has measured somebody. Anybody it hasn't is at the bottom, whichever way it's sorted, so no score never looks like the worst or the best
-  const lit = (place ? place.list : allCust()).some(scored), cols = CCOLS.filter(([k]) => k !== 'health' || lit), [key, dir] = S.cs && cols.some(([k]) => k === S.cs[0]) ? S.cs : ['n', 1], val = CCOLS.find((x) => x[0] === key)[2];
-  const hit = allCust().filter((c) => { const s = [c.n, ...c.plats, c.am, ...c.contacts.flat(), hotOf(c) ? 'hot' : ''].join(' ').toLowerCase(); return (!here || here.has(c)) && words.every((w) => s.includes(w)); })
-    .sort((a, b) => (words.length && !S.cs ? has(b.n) - has(a.n) : 0) || (key === 'health' ? scored(b) - scored(a) : 0) || dir * val(a).localeCompare(val(b)) || a.n.localeCompare(b.n));
-  const row = lit ? 'crow lit' : 'crow', way = (k) => { const back = k === key && dir === 1; return k === 'health' ? (back ? 'Best first' : 'Worst first') : `Sort ${back ? 'Z to A' : 'A to Z'}`; }; const head = `<div class="${row} chead2">${cols.map(([k, l]) => `<button data-csort="${k}" class="${k === key ? 'on' : ''}" title="${way(k)}">${l}<i>${k === key ? (dir === 1 ? '↑' : '↓') : '↕'}</i></button>`).join('')}<span></span></div>`;
-  if (!hit.length) return `<p class="tnone">${S.cq ? `No ${PLAT[S.cp] || vendorIn() ? place.n + ' ' : ''}customers match that search.` : 'No customers here yet.'}</p>`;
-  // Show the contact that matched, or the main one
-  return head + hit.map((c) => { const p = (words.length && c.contacts.find((x) => has(x[0]))) || c.contacts[0]; return `<button class="${row}" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1"><span class="cname">${custBadge(c)}<b>${E(c.n)}</b>${hotTag(c)}</span><span>${p ? `${E(p[0])}<small>${E(p[1] || '')}</small>` : ''}</span><span>${E(c.am || 'Not set')}</span>${lit ? `<span>${scoreBar(c) || '<small>Not measured</small>'}</span>` : ''}<span class="cplats">${platPills(c)}</span><span class="chev">›</span></button>`; }).join('');
-}
-/* Customers opens with a panel for each vendor (VENDORS in shared/platforms.js) and a door inside it for each of that vendor's platforms. S.cp is the door you're in:
-   null the doors · one platform's name · 'v:' and a vendor's name, for everybody on any of its platforms · 'all' everyone · 'mine' the ones you look after ·
-   'unassigned' SAMSync customers with nobody set (both briefing.js) · 'hot' the ones SAMSync has made HOT (samsync.js). Searching from the doors looks through everyone */
+// Customers: everybody as a card. Search, or pick HOT, a vendor or one of its platforms, and click a card to open them
+/* ============================================================ CUSTOMERS (26 Dec 2026, from the mock-up Rob chose)
+   One page: the search, a row of filters, and a card for everybody who matches. Choosing a filter or typing changes the cards where they are, so it's never a new page.
+   S.cq is what's typed: a customer, a contact, an account manager or a platform. S.call is 1 once Show all has been pressed. S.cp is the filter:
+     null or 'all' everyone · one platform's name · 'v:' and a vendor's name, for everybody on any of its platforms · 'hot' the ones Sync has made HOT ·
+     'mine' the ones you look after · 'unassigned' Sync customers with nobody set (both briefing.js). Other pages open it on any of these with data-view and data-cp (start.js) */
 const onPlat = (p) => allCust().filter((c) => c.plats.includes(p));
 // A customer on two of a vendor's platforms counts once
 const onVendor = (v) => allCust().filter((c) => c.plats.some((p) => v[3].includes(p)));
-const vendorIn = () => VENDORS.find((v) => S.cp === 'v:' + v[0]);
-const custs = (n) => `${n} customer${n === 1 ? '' : 's'}`;
-// The door you're in: its name, what's under the heading, who's in it, and its colour. Nothing on the doors themselves
+const vendorIn = () => VENDORS.find((v) => S.cp === 'v:' + v[0]) || (PLAT[S.cp] && vendorOf(S.cp)) || null;
+// What a vendor's button sets: a vendor with one platform is just that platform
+const vendorKey = (v) => (v[3].length === 1 ? v[3][0] : 'v:' + v[0]);
+// The filter you're on: what it's called, and who's in it. Its name is also what a customer's page says to go back to (backTo)
 function custPlace() {
-  const v = vendorIn(), p = PLAT[S.cp] ? S.cp : ''; let list;
-  if (v) { list = onVendor(v); return { n: v[0], list, col: v[2], say: `${v[1]} · ${custs(list.length)}` }; }
-  if (p) { list = onPlat(p); const own = vendorOf(p); return { n: own[3].length === 1 ? own[0] : p, list, col: PLAT[p], say: `${PLAT_WHAT[p]} · ${custs(list.length)}` }; }
-  if (S.cp === 'mine') { list = mine(); return { n: 'Your customers', list, say: `${custs(list.length)} you look after` }; }
-  if (S.cp === 'unassigned') { list = unassigned(); return { n: 'Unassigned customers', list, say: `${custs(list.length)} with nobody set to look after them` }; }
-  if (S.cp === 'hot') { list = hotCust(); return { n: 'HOT customers', list, say: `${custs(list.length)} Sync has made HOT` }; }
-  if (S.cp) { list = allCust(); return { n: 'All customers', list, say: `${custs(list.length)}, on any platform` }; }
-  return null;
+  const v = vendorIn();
+  if (S.cp === 'hot') return { n: 'HOT customers', list: hotCust() };
+  if (S.cp === 'mine') return { n: 'Your customers', list: mine() };
+  if (S.cp === 'unassigned') return { n: 'Unassigned customers', list: unassigned() };
+  if (PLAT[S.cp]) return { n: v[3].length === 1 ? v[0] : S.cp, list: onPlat(S.cp) };
+  return v ? { n: v[0], list: onVendor(v) } : { n: 'Customers', list: allCust() };
 }
-function custDoors() {
-  // How many, and how many of those are still being set up. keys: the platforms the door is for, or nothing for everybody
-  const num = (list, keys) => { const s = list.filter((c) => inSetup(c) && (!keys || (c.added && !c.ss) || keys.includes((projOf(c) || {}).p || c.plat))).length; return `<span class="dnum"><b class="display">${list.length}</b><small>${list.length === 1 ? 'customer' : 'customers'}${s ? ` · ${s} in setup` : ''}</small></span>`; };
-  const door = (key, name, what, list, col, cls, keys) => `<button class="door ${cls || ''}" style="--tc:${col}" data-cp="${E(key)}">${key === 'hot' ? SPARKS : '<u></u>'}<span class="dn"><b class="display">${E(name)}</b><small>${what}</small></span>${num(list, keys)}${cls === 'kid' ? '' : '<span class="chev">›</span>'}</button>`;
-  const vendor = (v) => (v[3].length === 1 ? door(v[3][0], v[0], v[1], onPlat(v[3][0]), v[2], '', v[3])
-    : `<section class="vendor" style="--tc:${v[2]}" aria-label="${v[0]}"><button class="vhead" style="--tc:${v[2]}" data-cp="v:${v[0]}" title="Everyone on any ${v[0]} platform"><span class="dn"><b class="display">${v[0]}</b><small>${v[1]}</small></span>${num(onVendor(v), v[3])}<span class="chev">›</span></button>
-      <div class="vkids">${v[3].map((p) => door(p, p, PLAT_WHAT[p], onPlat(p), PLAT[p], 'kid', [p])).join('')}</div></section>`);
-  const more = [['all', 'All customers', 'Everyone, on any platform', allCust(), '#F06BC8'], ['mine', 'Your customers', 'The ones you look after', mine(), '#A06BFF'], ['unassigned', 'Unassigned customers', 'Nobody set to look after them yet', unassigned(), '#7d8499']].filter(([k, , , l]) => k === 'all' || l.length);
-  return `${hotCust().length ? `<div class="vendors">${door('hot', 'HOT customers', 'Made HOT in Sync: the ones to watch closest', hotCust(), 'var(--red)', 'wide hotdoor')}</div>` : ''}<div class="vendors">${VENDORS.map(vendor).join('')}</div>
-    <div class="vendors">${more.map((m, i) => door(...m, more.length % 2 && i === more.length - 1 ? 'wide' : '')).join('')}</div>`;
+// HOT first and the hottest of those at the top, then the lowest score, then anybody with no score yet, with the ones still being set up last
+const custRank = (c) => (hotOf(c) ? 0 : scored(c) ? 1 : inSetup(c) ? 3 : 2);
+const custOrder = (a, b) => custRank(a) - custRank(b) || (hotOf(a) ? HOT_RANK[hotRag(hotOf(a))] - HOT_RANK[hotRag(hotOf(b))] : 0) || worstFirst(a, b);
+// Every word typed has to match something, in any order, so "jones contoso" finds Sarah Jones at Contoso
+const custWords = () => (S.cq || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+function custHits() {
+  const words = custWords(), has = (c) => { const s = [c.n, ...c.plats, c.am, ...c.contacts.flat(), hotOf(c) ? 'hot' : ''].join(' ').toLowerCase(); return words.every((w) => s.includes(w)); };
+  // While you're typing, a match in the name comes before one anywhere else
+  const named = (c) => words.some((w) => c.n.toLowerCase().includes(w));
+  return custPlace().list.filter(has).sort((a, b) => (words.length ? named(b) - named(a) : 0) || custOrder(a, b));
 }
-// The doors that start with a short list. The others are lists somebody looks things up in, so they open in full
-const custShort = () => !!(PLAT[S.cp] || vendorIn() || S.cp === 'mine' || S.cp === 'hot');
-/* Who to look at first: about five customers, each with one reason and one number, worst first (lookFirst in pages/customer/fixes.js).
-   Gives back nothing when ORBIT hasn't measured anybody here and nobody is HOT. It would only be guessing, so the full list opens instead */
-function custFirst() {
-  const { list } = custPlace(), l = lookFirst(list), hot = S.cp === 'hot', show = few(l.rows), n = list.length;
-  const all = n > show.length ? `<button class="cl-more" data-call="1">Show all ${n}</button>` : '';
-  if (!l.rows.length) return l.ok ? `<section class="card cl-list cl-calm"><h2>Nothing needs you here</h2><p>${l.ok === n ? (n === 1 ? 'This customer is healthy' : `All ${n} customers are healthy`) : `${l.ok === 1 ? 'The one customer' : `All ${l.ok} customers`} ORBIT has measured ${l.ok === 1 ? 'is' : 'are'} healthy. ${l.rest} ${l.rest === 1 ? "isn't" : "aren't"} measured yet`}.</p>${few(list.filter(scored).sort(worstFirst)).map((c) => fewRow(c)).join('')}${all}</section>` : '';   // the healthy ones, lowest first: who to keep an eye on, and proof they've been looked at
-  // Said out loud, so nobody thinks a short list means everybody else was checked and is fine
-  const say = hot ? '' : [l.bad.length && `${l.bad.length} need${l.bad.length === 1 ? 's' : ''} attention`, l.hot.length && `${l.hot.length} ${l.bad.length ? 'more ' : ''}${l.hot.length === 1 ? 'is' : 'are'} HOT`, l.rest && `${l.rest} not measured yet`].filter(Boolean).join(' · ');
-  return `<section class="card cl-list"><header><h2>${hot && show.length === n ? 'Hottest first' : 'Look at these first'}</h2><small>${say}</small></header>${show.map((c) => fewRow(c, whyThem(c, hot))).join('')}${all}</section>`;
+// Their name, with what you typed picked out
+function custName(n, words) {
+  const low = n.toLowerCase(), w = words.filter((x) => low.includes(x)).sort((a, b) => b.length - a.length)[0]; if (!w) return E(n);
+  const i = low.indexOf(w); return `${E(n.slice(0, i))}<mark>${E(n.slice(i, i + w.length))}</mark>${E(n.slice(i + w.length))}`;
 }
-// The doors when nothing is chosen or typed, then the short list, then everybody. S.call: "Show all" has been pressed
+// The small line under a name: the contact or account manager you searched for, or else the one thing most worth knowing
+function custLine(c, words) {
+  const far = words.filter((w) => !c.n.toLowerCase().includes(w)), hit = (s) => far.some((w) => (s || '').toLowerCase().includes(w)), p = far.length && c.contacts.find((x) => hit(x[0]));
+  if (p) return `${E(p[0])}${p[1] ? `, ${E(p[1])}` : ''}`;
+  if (far.length && hit(c.am)) return `Account manager ${E(c.am)}`;
+  if (hotOf(c)) return hpHot(c);
+  return inSetup(c) ? 'Being set up' : c.plats.length > 1 ? plural(c.plats.length, 'platform') : c.plats.length ? E(c.plats[0]) : 'No platform set';
+}
+const custRing = (c) => (scored(c) ? miniRing(c.th.score, thBand(c.th)) : '');
+const custCard = (c, words) => `<button class="cu ${(scored(c) && thBand(c.th)) || 'n'} ${hotOf(c) ? 'hot' : ''}" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1">${custBadge(c)}<span class="cu-t"><b>${custName(c.n, words)}</b><small>${custLine(c, words)}</small></span>${custRing(c)}</button>`;
+/* A HOT customer, on the HOT filter: why Sync made them HOT, when they renew, and the biggest things ORBIT can see to fix.
+   Anything ORBIT doesn't know is left out, so there's never a dash or a guess */
+function hotCard(c, words) {
+  const h = hotOf(c), days = h.since ? Math.floor((Date.now() - Date.parse(h.since)) / 864e5) : null, d = renewsIn(c), jobs = scored(c) ? toFix(c.th) : [];
+  return `<button class="cu-h" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1"><span class="cu-hh">${custBadge(c)}<span class="cu-t"><b>${custName(c.n, words)}</b><small>${days > 0 ? `HOT for ${plural(days, 'day')}` : 'HOT'}</small></span>${custRing(c)}</span>
+    <span class="cu-w">${E(h.why || 'Made HOT in Sync')}</span>${d != null && d >= 0 ? `<span class="cu-r ${d <= 30 ? 'r' : d <= 60 ? 'a' : ''}"><b class="display">${plural(d, 'day')}</b> until they renew</span>` : ''}
+    ${jobs.length ? `<span class="cu-j"><small>To fix <b>${jobs.length}</b></small>${jobs.slice(0, 3).map((f) => `<span><i class="dot ${f.level === 'red' ? 'r' : f.level === 'info' ? 'off' : 'a'}"></i>${E(fixWrong(f, c.th))}</span>`).join('')}</span>` : ''}</button>`;
+}
+// SPEED: this many cards to start with, so a book of a thousand customers opens and searches as quickly as one of fifty
+const CUST_FIRST = 120;
 function custBody() {
-  const typed = !!(S.cq || '').trim(); if (!S.cp && !typed) return custDoors();
-  const first = !typed && custShort() ? custFirst() : ''; if (first && !S.call) return first;
-  return `<div class="card wcard">${first ? '<button class="cl-back" data-call="">‹ Just the ones to look at first</button>' : ''}${custList()}</div>`;
+  const words = custWords(), l = custHits(), hot = S.cp === 'hot', show = S.call ? l : l.slice(0, CUST_FIRST);
+  if (!l.length) return `<p class="cu-none" role="status">${words.length ? `No customer matches “${E(S.cq.trim())}”${S.cp && S.cp !== 'all' ? ' here' : ''}.` : hot ? 'Nobody is HOT.' : 'No customers here yet.'}</p>`;
+  return `<div class="${hot ? 'cu-hot' : 'cu-g'}">${show.map((c) => (hot ? hotCard : custCard)(c, words)).join('')}</div>${show.length < l.length ? `<button class="cl-more" data-call="1">Show all ${l.length}</button>` : ''}`;
 }
-// Only the list is redrawn while typing. Redrawing the whole page would move the cursor out of the search box
-const redrawCust = () => { document.getElementById('clist').innerHTML = custBody(); };
-// Inside a vendor with several platforms, or one of its platforms: a pill for each, so you can hop between them
-function vendorPills() {
-  const v = vendorIn() || (PLAT[S.cp] && vendorOf(S.cp)); if (!v || v[3].length < 2) return '';
-  const pill = (key, name, n, col) => `<button data-cp="${E(key)}" class="${S.cp === key ? 'on' : ''}" aria-pressed="${S.cp === key}" style="--pc:${col}"><i></i>${E(name)}<small>${n}</small></button>`;
-  return `<div class="vpills reveal" style="--i:1" role="group" aria-label="${v[0]} platforms">${pill('v:' + v[0], 'All ' + v[0], onVendor(v).length, v[2])}${v[3].map((p) => pill(p, p, onPlat(p).length, PLAT[p])).join('')}</div>`;
+// The filters: HOT, then the vendors, then your own and the ones nobody has, when there are any. A vendor with several platforms drops them down in a second row
+function custFilters() {
+  const at = vendorIn(), cp = S.cp && S.cp !== 'all' ? S.cp : '', hot = hotCust().length, btn = (key, name, n, on) => `<button data-cpick="${E(key)}" class="${on ? 'on' : ''}" aria-pressed="${on}">${E(name)}<small>${n}</small></button>`;
+  const own = [['mine', 'Yours', mine().length], ['unassigned', 'Nobody set', unassigned().length]].filter((x) => x[2] || cp === x[0]);
+  return `${hot || cp === 'hot' ? `<button class="hot-p ${cp === 'hot' ? 'on' : ''} ${hot ? '' : 'out'}" data-cpick="hot" aria-pressed="${cp === 'hot'}" title="Made HOT in Sync">${hot ? SPARKS : ''}${FLAME}<span>HOT</span><b>${hot}</b></button>` : ''}
+    <div class="seg" role="group" aria-label="Vendor">${btn('', 'Everyone', allCust().length, !cp)}${VENDORS.map((v) => btn(vendorKey(v), v[0], onVendor(v).length, at === v)).join('')}</div>
+    ${own.length ? `<div class="seg" role="group" aria-label="Who looks after them">${own.map(([k, n, x]) => btn(k, n, x, cp === k)).join('')}</div>` : ''}
+    ${at && at[3].length > 1 ? `<div class="seg kids" role="group" aria-label="${at[0]} platforms">${at[3].map((p) => btn(p, p, onPlat(p).length, cp === p)).join('')}</div>` : ''}`;
 }
 function customers() {
-  const at = custPlace(), p = PLAT[S.cp] ? S.cp : '', v = p && vendorOf(p), add = ME.admin && !BESIDE_SAMSYNC ? `<button class="btn q sp" data-act="conn">＋ Add a customer</button>` : '';
-  return `<div class="wpage cpage">${at ? `<div class="crumb"><button data-cp="">Customers</button> / ${v && v[3].length > 1 ? `<button data-cp="v:${v[0]}">${v[0]}</button> / ` : ''}${E(at.n)}</div>` : ''}
-    <div class="ph reveal"><div><h1 class="display">${at ? E(at.n) : 'Customers'}</h1><p>${at ? at.say : 'Choose a vendor or one of its platforms, or search everyone'}</p></div>${add}</div>${vendorPills()}
-    <label class="csearch reveal" style="--i:1">${ic('search')}<input id="cq" type="search" autocomplete="off" spellcheck="false" placeholder="${at && at.col ? `Search ${E(at.n)} customers…` : 'Customer, contact or account manager…'}" aria-label="Find a customer" value="${E(S.cq || '')}"></label>
+  return `<div class="wpage cpage"><div class="cu-top reveal"><h1 class="display">Customers</h1><label class="csearch">${ic('search')}<input id="cq" type="search" autocomplete="off" spellcheck="false" placeholder="Search for a customer" title="Search for a customer, a contact or an account manager" aria-label="Search for a customer, a contact or an account manager" value="${E(S.cq || '')}"></label>${ME.admin && !BESIDE_SAMSYNC ? '<button class="btn q" data-act="conn">＋ Add a customer</button>' : ''}</div>
+    <div id="cfilt" class="cu-v reveal" style="--i:1">${custFilters()}</div>
     <div id="clist" class="reveal" style="--i:2">${custBody()}</div></div>`;
 }
-document.addEventListener('input', (e) => { if (e.target.id === 'cq') { S.cq = e.target.value; redrawCust(); } });
+/* Only the cards are redrawn while typing, because redrawing the page would move the cursor out of the search box. The cards that stay glide to their new places, and new ones fade in.
+   SPEED: only position and see-through-ness move, and only for cards on the screen */
+function redrawCust() {
+  const box = document.getElementById('clist'), cards = () => [...box.querySelectorAll('[data-c]')].slice(0, 40), was = calm() ? null : new Map(cards().map((el) => [el.dataset.c, el.getBoundingClientRect()]));
+  box.classList.remove('reveal'); box.innerHTML = custBody(); if (!was) return;
+  // Every place is read before anything moves, so the browser works the layout out once
+  cards().map((el) => [el, was.get(el.dataset.c), el.getBoundingClientRect()]).forEach(([el, a, b]) => {
+    if (b.top > innerHeight || b.bottom < 0) return;
+    if (!a || a.width !== b.width) el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
+    else if (Math.abs(a.top - b.top) + Math.abs(a.left - b.left) > 1) el.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: 280, easing: EASE });
+  });
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'cq') { S.cq = e.target.value; S.call = false; redrawCust(); } });
 document.addEventListener('click', (e) => {
-  const s = e.target.closest('[data-csort]'), p = e.target.closest('[data-cp]'), a = e.target.closest('[data-call]');
-  if (s) { const [k, d] = S.cs || ['n', 1]; S.cs = [s.dataset.csort, k === s.dataset.csort ? -d : 1]; redrawCust(); document.querySelector(`[data-csort="${S.cs[0]}"]`)?.focus({ preventScroll: true }); }
-  if (a) { S.call = !!a.dataset.call; redrawCust(); document.querySelector(S.call ? '.cl-back' : '.cl-more')?.focus({ preventScroll: true }); }
-  // A door from another page (data-view, start.js) brings its own cp with it
-  if (p && !p.dataset.view) go(() => { S.cp = p.dataset.cp || null; S.cq = ''; S.cs = null; S.call = false; });
+  const p = e.target.closest('[data-cpick]');
+  if (p) {
+    // Choosing the one you're on lets it go: a platform goes back to its vendor, and anything else to everyone
+    const k = p.dataset.cpick, v = vendorIn(); S.cp = k !== S.cp ? k || null : v && v[3].length > 1 && PLAT[k] ? 'v:' + v[0] : null; S.call = false;
+    document.getElementById('cfilt').innerHTML = custFilters(); redrawCust(); document.querySelector(`[data-cpick="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); return;
+  }
+  if (e.target.closest('[data-call]')) { S.call = true; redrawCust(); document.querySelectorAll('#clist [data-c]')[CUST_FIRST]?.focus({ preventScroll: true }); }
 });
-// Enter opens the top match
-document.addEventListener('keydown', (e) => { if (e.target.id === 'cq' && e.key === 'Enter' && S.cq && S.cq.trim()) document.querySelector('#clist .crow[data-open]')?.click(); });
+// Enter opens the first one, the arrows move through them, and Escape clears the search. Escape again lets go of the filter (stepBack in motion.js)
+document.addEventListener('keydown', (e) => {
+  const q = e.target.id === 'cq' ? e.target : null, card = !q && e.target.closest && e.target.closest('#clist [data-c]'); if (!q && !card) return;
+  const l = [...document.querySelectorAll('#clist [data-c]')];
+  if (q) {
+    if (e.key === 'Enter' && q.value.trim()) l[0]?.click();
+    else if (e.key === 'ArrowDown' && l[0]) { e.preventDefault(); l[0].focus(); }
+    else if (e.key === 'Escape' && q.value) { e.preventDefault(); S.cq = q.value = ''; redrawCust(); }
+    return;
+  }
+  const wide = l.filter((x) => x.offsetTop === l[0].offsetTop).length, d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: wide, ArrowUp: -wide }[e.key]; if (!d) return;
+  e.preventDefault(); const i = l.indexOf(card) + d; if (i < 0) document.getElementById('cq').focus(); else l[i]?.focus();
+});

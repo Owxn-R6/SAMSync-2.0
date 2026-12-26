@@ -23,32 +23,29 @@ html[data-light="css"] body { background: radial-gradient(52% 62% at 92% 6%, col
 /* ---------- the glass ---------- */
 .canvas, .ghost { --surface: var(--glass-c); --surface-2: var(--glass-c2); }
 .canvas { background: none; border: 0; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line); padding-top: 62px; }   /* 62px leaves room for the live pill (25-live-pill.css) */
-:is(.canvas, .ghost) :is(.card, .door, .csearch, .dsum > div, .dujstrip, .node) { background: var(--glass); border-color: transparent; box-shadow: var(--edge); }
+:is(.canvas, .ghost) :is(.card, .door, .csearch, .dsum > div, .dujstrip) { background: var(--glass); border-color: transparent; box-shadow: var(--edge); }
 :is(.canvas, .ghost) :is(.card, .door) { border-radius: 20px; }
 :is(.canvas, .ghost) .csearch:focus-within { box-shadow: var(--edge), 0 0 0 4px rgba(var(--pink-rgb), .22); }
-:is(.canvas, .ghost) .node.soon { border-color: color-mix(in srgb, var(--text) 24%, transparent); box-shadow: none; }
-:is(.canvas, .ghost) .node.hot { border-color: rgba(var(--pink-rgb), .6); }
 :is(.canvas, .ghost) .teampage .kpi { border-top: 0; }
 .navpill { background: var(--glass); box-shadow: var(--edge); border-radius: 11px; }
 /* Tinted cards keep their tint, on glass */
 :is(.canvas, .ghost) .ew { background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--green) calc(13% * var(--glow)), transparent), transparent 60%), var(--glass); }
-:is(.canvas, .ghost) .door.hotdoor { background: linear-gradient(0deg, rgba(255,110,40,.2), rgba(229,72,77,.07) 75%), var(--glass); }
 /* Everywhere but Home has small words and tables, so the glass is denser there and the light behind it softer (lightMood in light.js). Checked with the brightest fold right behind the words */
 [data-theme="dark"] .busy { --glass: linear-gradient(155deg, rgba(255,255,255,.075), rgba(255,255,255,.02) 55%), rgba(17,14,25,.84); --glass-c: rgba(22,18,32,.84); --muted: #aaa4b9; }
 [data-theme="light"] .busy { --glass: linear-gradient(155deg, rgba(255,255,255,.95), rgba(255,255,255,.8)); --glass-c: rgba(255,255,255,.86); }
-.busy .col h5, .busy .col h5 small { color: var(--text-2); } [data-theme="light"] .cplat { color: color-mix(in srgb, var(--pc) 45%, #1a1026); }
+[data-theme="light"] .cplat { color: color-mix(in srgb, var(--pc) 45%, #1a1026); }
 .busy .seg { background: var(--glass-c); } .busy .seg button:not(.on) { color: var(--text-2); }
 /* Small floating things inside the page have to stay solid, or the words behind them show through */
 .er-tip { --surface: var(--solid); } .er-plot { --surface-2: color-mix(in srgb, var(--solid) 82%, transparent); } .er-x .er-axis { background: none; }
 
 /* The edge of a panel lights up under the pointer, and its inside glows a little. --mx and --my are where the pointer is (light.js).
    KEEP IN STEP: LIT in shared/light.js */
-:is(.door, button.kpi, .vhead) { position: relative; }
-:is(.door, button.kpi, .vhead)::before, :is(.door, button.kpi, .vhead)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s; }
-:is(.door, button.kpi, .vhead)::before { z-index: 2; padding: 1.5px; background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tc, var(--pink)) 55%, #fff), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-[data-theme="light"] :is(.door, button.kpi, .vhead)::before { background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--tc, var(--pink)), transparent 70%); }
-:is(.door, button.kpi, .vhead)::after { background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tc, var(--pink)) 20%, transparent), transparent 70%); }
-:is(.door, button.kpi, .vhead):hover::before, :is(.door, button.kpi, .vhead):hover::after { opacity: 1; }
+:is(.door, button.kpi) { position: relative; }
+:is(.door, button.kpi)::before, :is(.door, button.kpi)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s; }
+:is(.door, button.kpi)::before { z-index: 2; padding: 1.5px; background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tc, var(--pink)) 55%, #fff), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+[data-theme="light"] :is(.door, button.kpi)::before { background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--tc, var(--pink)), transparent 70%); }
+:is(.door, button.kpi)::after { background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--tc, var(--pink)) 20%, transparent), transparent 70%); }
+:is(.door, button.kpi):hover::before, :is(.door, button.kpi):hover::after { opacity: 1; }
 :is(.canvas, .ghost) .door:hover { transform: translateY(-3px); }
 /* The soft patch of the team's or platform's colour in a door's corner. It fills the door instead of being cut off by it, so a name can fly out of the door or back in (flights in motion.js) */
 .door > u { position: absolute; z-index: 0; inset: 0; border-radius: inherit; pointer-events: none; text-decoration: none; opacity: .84; transition: opacity .3s; background: radial-gradient(circle var(--ur, 150px) at calc(100% - var(--ux, 45px)) var(--uy, 25px), color-mix(in srgb, var(--tc) 62%, transparent), transparent 70%); }
@@ -61,23 +58,8 @@ h1.hello { font-size: clamp(38px, 4.6vw, 60px); line-height: 1.04; margin: 8px 0
 .kpi b { font-size: clamp(34px, 3.4vw, 46px); line-height: 1.02; margin: 10px 0 6px; } .bh-score > b { font-size: 60px; } .tsum button b { font-size: 36px; }
 .kpi span, .kpi em:not(.up, .good) { color: var(--text-2); } .kpi { padding: 20px 22px; }
 
-/* ---------- Customers: a panel for each vendor, with its platforms inside (pages/customers.js) ---------- */
-.wpage.cpage { max-width: 1040px; }
-.vendors { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
-.vendor { grid-column: 1 / -1; padding: 8px 14px 14px; border-radius: 22px; background: linear-gradient(120deg, color-mix(in srgb, var(--tc) 17%, transparent), transparent 55%), var(--glass); box-shadow: var(--edge); }
-.vhead { display: flex; align-items: center; gap: 15px; width: 100%; padding: 16px 12px 16px; border-radius: 16px; text-align: left; } .vhead .dn { flex: 1; min-width: 0; } .vhead .dn b { font-size: 26px; font-weight: 650; line-height: 1.1; } .vhead small { display: block; margin-top: 4px; font-size: 13.5px; color: var(--text-2); }
-.vhead .dnum { text-align: right; white-space: nowrap; } .vhead .dnum b { font-size: 26px; font-weight: 650; } .vhead:focus-visible { outline: 2px solid var(--tc); outline-offset: -2px; }
-.vkids { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.vkids .door.door { display: grid; align-content: space-between; gap: 12px; min-height: 142px; padding: 16px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255,255,255,.08); }
-[data-theme="light"] .vkids .door.door { background: rgba(255,255,255,.62); box-shadow: inset 0 0 0 1px var(--line); }
-.vkids .dn b { font-size: 15.5px; } .vkids .dn small { margin-top: 3px; font-size: 12.5px; line-height: 1.35; } .vkids .door .dnum { display: flex; align-items: baseline; gap: 6px; text-align: left; white-space: normal; } .vkids .door .dnum b { font-size: 26px; line-height: 1; } .vkids .door .dnum small { margin: 0; } .vkids .door { --ur: 125px; --ux: 20px; --uy: 0px; }
-.vendors > .door b { font-size: 20px; } .door .dn small, .door .dnum small { color: var(--text-2); }
-/* Inside a vendor: its platforms, one click apart */
-.vpills { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 20px; }
-.vpills button { display: flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 99px; font-weight: 600; font-size: 13px; color: var(--text-2); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line-2); transition: color .15s, box-shadow .15s; }
-.vpills button i { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 calc(10px * var(--glow)) 1px color-mix(in srgb, var(--pc) 75%, transparent); } .vpills button small { color: var(--muted); font-weight: 500; } .vpills button:hover { color: var(--text); }
-.vpills button.on { color: var(--text); background: color-mix(in srgb, var(--pc) 24%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pc) 75%, transparent), 0 0 calc(22px * var(--glow)) color-mix(in srgb, var(--pc) 50%, transparent); } .vpills button:focus-visible { outline: 2px solid var(--pc); outline-offset: 2px; }
-@media (max-width: 1100px) { .vkids { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @media (max-width: 760px) { .vendors, .vkids { grid-template-columns: 1fr 1fr; } }
+.wpage.cpage { max-width: 1180px; }
+.door .dn small, .door .dnum small { color: var(--text-2); }
 
 /* ---------- a panel opening up to become the page (motion.js) ---------- */
 /* The way back at the top of a page opened from Home. Esc does the same */

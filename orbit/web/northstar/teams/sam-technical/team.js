@@ -6,10 +6,10 @@
 // Uses: checkin, avg, bar and hasCase from every-team/team-numbers.js, and Team actions from technical-actions.js
 const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', short: 'Technical', c: '#3aa0ff', c2: '#3b3bff',
   job: "Implements every platform for customers, then keeps the data flowing: check-ins, connectors, Extenders and agents, fixed before anyone else notices.",
-  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
-  how: { line: 'Implements every platform, then keeps it healthy', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'], does: ['Implement the platforms', 'then raise and fix cases'] },
+  // How ORBIT works: what the heading says when you point at this team, and the sources that feed it
+  how: { says: 'sees what broke, and who to call', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  main: 'health', menu: ['todo', 'health', 'impl', 'eng'], words: { health: 'Technical health' }, eng: ['Snow Atlas', 'SLM / SPE', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
+  main: 'health', menu: ['todo', 'health', 'eng', 'impl'], words: { health: 'Technical health' }, eng: ['Snow Atlas', 'SLM / SPE', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
   kpis: () => { const all = averages(CUST, checkin), low = counts(CUST.filter((c) => checkin(c) < 70), checkin, 'pct'), bad = adds(CUST, (c) => c.err.length); return [['Average check-in', total(all), 'pct', 'target 70%', 'good', all], ['Below check-in target', total(low), '', 'customers', '', low], ['Connector & Extender problems', total(bad), '', 'across every customer', 'up', bad], ['Open cases', CASES.length, '', `${CASES.filter((k) => k.you).length} need you`]]; },
   areas: () => [
     ['Below check-in target', 'fewer than 70% of devices checking in', CUST.filter((c) => checkin(c) < 70).sort((a, b) => checkin(a) - checkin(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, checkin(c) + '%', 'r'])],

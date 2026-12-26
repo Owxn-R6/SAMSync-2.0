@@ -51,10 +51,6 @@
 .hottag { display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 99px; font-family: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; vertical-align: 2px; color: #fff; background: var(--red); }
 .hottag.a { background: var(--amber); } .hottag.g { background: var(--green); }
 .hottag.r { box-shadow: 0 0 0 1px rgba(229,72,77,.35), 0 0 12px rgba(229,72,77,.35); } .hottag.a { box-shadow: 0 0 0 1px rgba(255,176,46,.4), 0 0 13px rgba(255,140,40,.5); } .hottag.g { box-shadow: 0 0 10px rgba(47,163,107,.4); }
-.door.hotdoor { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
-/* The door has warm light along the bottom, and sparks that drift up and go out. Only position and see-through-ness move, so it costs a laptop nothing */
-.door.hotdoor { position: relative; overflow: hidden; background: linear-gradient(0deg, rgba(255,110,40,.13), rgba(229,72,77,.04) 70%), var(--surface); }
-.door.hotdoor:hover { background: linear-gradient(0deg, rgba(255,110,40,.2), rgba(229,72,77,.07) 75%), var(--hover); } .door.hotdoor > :not(.sparks) { position: relative; }
 .sparks { position: absolute; inset: 0; pointer-events: none; }
 .sparks i { position: absolute; bottom: -6px; left: var(--x); width: var(--z, 4px); height: var(--z, 4px); border-radius: 50%; opacity: 0; background: #ffb056; box-shadow: 0 0 9px 2px rgba(255,122,26,.8); }
 .sparks i:nth-child(1) { --x: 7%; --d: 0s; --t: 3.6s; --w: 14px; } .sparks i:nth-child(2) { --x: 18%; --d: -1.9s; --t: 4.4s; --w: -10px; --z: 3px; } .sparks i:nth-child(3) { --x: 29%; --d: -3.1s; --t: 3.9s; --w: 18px; }

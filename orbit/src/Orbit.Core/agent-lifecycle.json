@@ -12,7 +12,14 @@
   "warnDays": 180,
 
   "latestAgent": "26.2",
-  "_olderSystems": "The last agent made for systems Flexera no longer supports. A system that isn't here can run the newest. An empty agent means Flexera lists none for it. Source: https://docs.flexera.com/snow-inventory-agents/compatibility-matrix, the Legacy tables",
+  "_newestSystems": "The systems the newest agent runs on. One that's here and in olderSystems takes the older agent. One in neither is shown as not known, so nobody is told to install a guess. AIX also needs a recent enough technology level: 7.2 TL5, or 7.3 TL2. Source: the same page, the tables at the top",
+  "newestSystems": [
+    "Windows 10", "Windows 11", "Windows Server 2016", "Windows Server 2019", "Windows Server 2022", "Windows Server 2025",
+    "macOS 13", "macOS 14", "macOS 15", "macOS 26", "macOS 27", "AIX 7.2", "AIX 7.3", "Solaris 10", "Solaris 11",
+    "Amazon Linux 2", "Amazon Linux 2023", "CentOS 9", "CentOS 10", "Debian 11", "Debian 12", "Debian 13", "Oracle Linux 7", "Oracle Linux 8", "Oracle Linux 9", "Oracle Linux 10", "Red Hat 7", "Red Hat 8", "Red Hat 9", "Red Hat 10",
+    "SUSE 12.5", "SUSE 15.3", "SUSE 15.4", "SUSE 15.5", "SUSE 15.6", "SUSE 15.7", "SUSE 16", "Ubuntu 16.04", "Ubuntu 18.04", "Ubuntu 20.04", "Ubuntu 22.04", "Ubuntu 24.04", "Ubuntu 24.10", "Ubuntu 25.04", "Ubuntu 25.10", "Ubuntu 26.04", "Ubuntu 26.10"
+  ],
+  "_olderSystems": "The last agent made for systems Flexera no longer supports. An empty agent means Flexera lists none for it. Source: https://docs.flexera.com/snow-inventory-agents/compatibility-matrix, the Legacy tables",
   "olderSystems": [
     { "name": "Windows XP", "agent": "" }, { "name": "Windows Vista", "agent": "" }, { "name": "Windows 7", "agent": "7.5" }, { "name": "Windows 8", "agent": "7.5" },
     { "name": "Windows Server 2003", "agent": "" }, { "name": "Windows Server 2008", "agent": "" }, { "name": "Windows Server 2008 R2", "agent": "7.5" }, { "name": "Windows Server 2012", "agent": "7.5" },

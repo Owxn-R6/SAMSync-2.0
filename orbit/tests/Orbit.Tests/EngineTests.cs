@@ -85,6 +85,9 @@ static class EngineTests
         var life = ReadLife();
         Check("and the newest agent it can run, or none when that isn't known", string.Join("|", new[] { "Windows 11", "Windows Server 2012 R2", "Windows Server 2008", "macOS 10.15", "Red Hat 6", "Ubuntu 22.04", "Ubuntu 22.10", "SUSE 15.2", "AIX 7.1", "Windows Server", "Not known" }.Select(n => AgentSystems.Best(n, life) ?? "?")) == "26.2|7.5||7.3|7.4|26.2|7.4|7.4|8.3|?|?");
 
+        Check("a system Flexera doesn't list isn't told to take the newest agent, and every one it does list is", new[] { "Red Hat 5", "Solaris 9", "AIX 6.1", "SUSE 11.4", "SUSE 15", "Ubuntu 12.04", "Amazon Linux 2018", "Windows Server 2028" }.All(n => AgentSystems.Best(n, life) == null)
+            && new[] { "Windows 10", "Windows Server 2016", "macOS 13", "AIX 7.2", "Solaris 10", "Amazon Linux 2", "CentOS 9", "Debian 11", "Oracle Linux 7", "Red Hat 7", "SUSE 12.5", "SUSE 16.0", "Ubuntu 16.04" }.All(n => AgentSystems.Best(n, life) == "26.2"));
+
         // 60 on Windows 11 are fine, and 20 can go to 26.2. The old server can only have 7.5: 10 are there already, and 10 aren't
         var agents = With("26.2", 60, "7.5", 10, "7.2", 30); var systems = With("Windows 11", With("26.2", 60, "7.2", 20), "Windows Server 2012 R2", With("7.5", 10, "7.2", 10)); var now = new DateTime(2026, 12, 12, 0, 0, 0, DateTimeKind.Utc);
         var credit = TechHealth.Judge(new[] { With("26.2", 60, "26.1", 40) }); var snap = With("total", 100, "reporting", 100, "agents", agents, "agentSystems", systems);

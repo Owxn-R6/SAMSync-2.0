@@ -1,8 +1,3 @@
-/* How ORBIT works: a team's box that can be clicked */
-.node.team { cursor: pointer; }
-.node.team .go-arrow { display: inline-block; opacity: 0; transform: translateX(-4px); transition: opacity .2s, transform .2s; vertical-align: -2px; }
-.node.team .go-arrow .i { width: 13px; height: 13px; }
-.node.team:hover .go-arrow { opacity: 1; transform: none; }
 /* The Windows buttons at the bottom of the menu, then the rest of the sign-in page */
 .winbtns { display: flex; gap: 4px; }
 .winbtns button { flex: 1; display: grid; place-items: center; padding: 6px 0; border-radius: 8px; color: var(--muted); }
