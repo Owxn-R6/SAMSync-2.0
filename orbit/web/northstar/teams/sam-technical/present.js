@@ -1,16 +1,19 @@
 // SAM Technical: Present, full-screen slides for the stand-up, started from the Technical health card (book-health.js).
 /* 15 Dec 2026: brought over from the old ORBIT, redesigned in ORBIT's new look. Four slides:
    Today (the book's score and who changed band), Most improved (this week, then this month), ServiceNow cases (this month, then this week)
-   One fix, many customers, and Engagement (today, then the renewal radar). → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves. */
+   One fix, many customers, Agents by operating system, and Engagement (today, then the renewal radar). → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves.
+   26 Dec 2026: the new look. ORBIT's moving light is behind every slide, with Back and Next at the bottom, as on Team Day. A customer's slides follow the mock-up: their name, one thing at a time, nothing else. */
 
 // deck: the slides being shown, the team's (PR_SLIDES), one customer's (present-customer.js) or Team Day's (team-day.js). day: true for Team Day, where only its own buttons and the keys change the slide
-const PR = { deck: [], day: false, open: false, i: 0, step: 0, anon: false, full: false, back: null };
+// who: the customer whose slides they are, or ''
+const PR = { deck: [], day: false, who: '', open: false, i: 0, step: 0, anon: false, full: false, back: null };
 // Each slide: k (its look), t (its name in the footer), steps (→ goes through these first), html(step)
 const PR_SLIDES = [
   { k: 'today', t: 'Today', steps: 1, html: () => psToday() },
   { k: 'up', t: 'Most improved', steps: 2, html: (s) => psImproved(s) },
   { k: 'cases', t: 'ServiceNow cases', steps: 2, html: (s) => psCases(s) },
   { k: 'fix', t: 'One fix, many customers', steps: 1, html: () => psFix() },
+  { k: 'agents', t: 'Agents', steps: 1, html: () => psAgents() },
   { k: 'eng', t: 'Engagement', steps: 2, html: (s) => psEng(s) }];
 
 // A customer's name, or Customer A, B ... AA when names are hidden. Letters follow the names in A to Z order, so a customer keeps its letter
@@ -103,7 +106,22 @@ function psFix() {
     ${devices ? `<div class="card ps-eos"><b class="display" data-count="${devices}">0</b><div><span>devices on Snow agents at or past end of support</span><small>across ${eos.length} customer${eos.length === 1 ? '' : 's'}</small></div></div>` : ''}`;
 }
 
-// 5. Engagement (eng-view.js): step 0 the platform's engagement today, step 1 the renewal radar, full size.
+// 5. Agents: every customer's devices together, a line for each operating system, the ones with most to upgrade first. The words and colours are the ones on a customer's page (health-parts.js)
+function prSystems(list) {
+  const by = new Map(); let who = 0;
+  list.filter((x) => (x.agentSystems || []).length).forEach((x) => { who++; hpAgents(x).l.forEach((s) => { const e = by.get(s.name) || { name: s.name, best: s.best, n: 0, move: 0, d: {} }; e.n += s.n; e.move += s.move; s.vs.forEach((v) => { e.d[v.k] = (e.d[v.k] || 0) + v.d; }); by.set(s.name, e); }); });
+  const l = [...by.values()].sort((a, b) => b.move - a.move || b.n - a.n || a.name.localeCompare(b.name));
+  return { who, l, n: l.reduce((s, e) => s + e.n, 0), move: l.reduce((s, e) => s + e.move, 0) };
+}
+function psAgents() {
+  const a = prSystems(TH.customers), num = (v) => v.toLocaleString('en-GB'), show = a.l.slice(0, 6), rest = a.l.length - show.length;
+  if (!a.l.length) return `${psHead('Snow agents', 'Agents by operating system')}<div class="card ps-list"><p class="ps-none">ORBIT hasn't read which operating systems the devices are on yet.</p></div>`;
+  return `${psHead('Snow agents', 'Agents by operating system', `<span class="ps-since">${a.move ? `${num(a.move)} of ${num(a.n)} devices to upgrade` : `All ${num(a.n)} devices are where they should be`}, across ${plural(a.who, 'customer')}</span>`)}
+    <div class="card ps-list ps-agents"><ol>${show.map((e, i) => `<li style="--i:${i}"><div><b>${E(e.name)}</b>${e.best ? `<small>Newest it can run: ${E(e.best)}</small>` : ''}</div>${hpSplit(HP_KEY.map(([k]) => [k, e.d[k] || 0]).filter((v) => v[1]))}<span class="${e.move ? 'a' : 'g'}">${e.move ? `${num(e.move)} to upgrade` : 'All good'}</span></li>`).join('')}</ol>
+      <p class="ps-key">${HP_KEY.map(([k, t]) => `<span><i class="k-${k}"></i>${t}</span>`).join('')}${rest ? `<em>${plural(rest, 'more system')} with less to do</em>` : ''}</p></div>`;
+}
+
+// 6. Engagement (eng-view.js): step 0 the platform's engagement today, step 1 the renewal radar, full size.
 // The platform is the one picked on SAM Technical's Engagement page, or Snow Atlas
 const prEngPlat = () => { const T = TEAMS.find((t) => t.k === 'tech'); return T && T.eng.includes(S.ep) && ENG_HOW[S.ep] ? S.ep : 'Snow Atlas'; };
 function psEng(step) {
@@ -139,8 +157,22 @@ function prDraw(dir = 1) {
   st.innerHTML = `<div class="ps ps-${s.k}" style="--dir:${dir}">${s.html(PR.step)}</div>`;
   document.querySelectorAll('[data-prgo]').forEach((b) => b.classList.toggle('on', +b.dataset.prgo === PR.i));
   document.getElementById('prn').textContent = `${PR.i + 1} / ${PR.deck.length}`;
-  prCount(st); if (PR.day) tdDrawn(dir);
+  prCount(st); if (PR.day) tdDrawn(dir); else prDrawn(dir);
 }
+const prLast = () => PR.i === PR.deck.length - 1 && PR.step === PR.deck[PR.i].steps - 1;
+// After every slide that isn't Team Day's: where they are, what the two buttons say, and the light. The buttons are never drawn again, so the keyboard stays where it was
+function prDrawn(dir) {
+  const w = document.getElementById('present'), back = w.querySelector('[data-prback]'), next = w.querySelector('[data-prnext]'), at = document.activeElement;
+  w.querySelectorAll('.pr-nav button').forEach((b, i) => { b.classList.toggle('done', i < PR.i); if (i === PR.i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  back.disabled = !PR.i && !PR.step; next.textContent = prLast() ? 'Finish' : 'Next'; if (at === back && back.disabled) next.focus();
+  if (PR.who) w.querySelector('.pr-who').innerHTML = prWho(PR.who);   // hiding names hides this one too
+  tdLight(true); if (dir) { const r = (dir > 0 ? next : back).getBoundingClientRect(); lightRipple(r.left + r.width / 2, r.top); }
+}
+// The light behind these slides: the team's two colours, or ORBIT's own for a customer. CAREFUL: never a customer's health colour, because they'd see how they score
+const prMood = () => { const T = teamOf('tech'); return PR.who ? { a: LIGHT.a, b: LIGHT.b, k: .4, sh: .5 + PR.i * .3, fr: LIGHT_SHAPES[0][1], mv: 1 } : { a: T.c, b: T.c2, k: .5, sh: .5 + PR.i * .3, fr: LIGHT_SHAPES[T.fl][1], mv: LIGHT_MOVES[T.sp][1] }; };
+// The top and the bottom. A customer sees their own name, not ours, and a dot for each slide
+const prTop = (who) => (who ? '<span class="pr-who"></span>' : `${wm()}<span class="pr-t">SAM Technical<small>Technical health and engagement${TH && TH.demo ? ' · sample data' : ''}</small></span>`);
+const prFoot = (who) => { const nav = `<nav class="pr-nav ${who ? 'pr-dots' : 'td-steps'}" aria-label="Slides">${PR.deck.map((s, i) => `<button data-prgo="${i}" title="${E(s.t)}" aria-label="${E(s.t)}">${who ? '' : s.t}</button>`).join('')}</nav>`, back = '<button class="btn q pr-go" data-prback="1">Back</button>', next = '<button class="btn pr-go" data-prnext="1">Next</button>', n = `<span class="pr-n${who ? ' sr' : ''}" id="prn"></span>`; return who ? back + nav + n + next : nav + n + back + next; };
 function prNext() { const s = PR.deck[PR.i]; if (PR.step < s.steps - 1) PR.step++; else if (PR.i < PR.deck.length - 1) { PR.i++; PR.step = 0; } else return; prDraw(1); }
 function prPrev() { if (PR.step > 0) PR.step--; else if (PR.i > 0) { PR.i--; PR.step = PR.deck[PR.i].steps - 1; } else return; prDraw(-1); }
 function prAnon() { PR.anon = !PR.anon; const b = document.querySelector('[data-pranon]'); if (b) b.setAttribute('aria-pressed', PR.anon); prDraw(0); }
@@ -150,20 +182,20 @@ function openPresent(from, who) {
   if (PR.open || (who ? !find(who) : !TH)) return;
   const day = from === 'day'; if (day) tdLoad();   // starts reading its numbers. The first slide shows while they're on their way
   PR.deck = day ? tdDeck() : who ? customerDeck(who) : PR_SLIDES;
-  Object.assign(PR, { open: true, day, i: Math.max(0, PR.deck.findIndex((s) => s.k === from)), step: 0, back: document.activeElement });
+  Object.assign(PR, { open: true, day, who: who || '', i: Math.max(0, PR.deck.findIndex((s) => s.k === from)), step: 0, back: document.activeElement });
   const w = document.createElement('div');
-  w.id = 'present'; w.className = day ? 'pr td' : 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', who ? 'Present: ' + who : day ? 'Team Day: SAM Technical' : 'Present: SAM Technical');
+  w.id = 'present'; w.className = day ? 'pr td' : `pr px${who ? ' to' : ''}`; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', who ? 'Present: ' + who : day ? 'Team Day: SAM Technical' : 'Present: SAM Technical');
   const T = TEAMS.find((t) => t.k === 'tech'); if (T) w.style.setProperty('--tc', T.c);
-  w.innerHTML = `<header class="pr-top">${day ? tdDuo() : wm()}<span class="pr-t">SAM Technical<small>${day ? 'Team Day' : `${who ? 'Snow Atlas' : 'Technical health and engagement'}${TH && TH.demo ? ' · sample data' : ''}`}</small></span>${day ? tdPeriod() : ''}
-      <button class="btn q sm pr-anon" data-pranon="1" aria-pressed="${PR.anon}">Hide names<kbd>A</kbd></button>${who ? packBtn(find(who), 'btn sm') : ''}<button class="btn q sm pr-x" data-prclose="1" aria-label="Leave Present">${ic('x')}</button></header>
+  w.innerHTML = `<header class="pr-top">${day ? `${tdDuo()}<span class="pr-t">SAM Technical<small>Team Day</small></span>${tdPeriod()}` : prTop(who)}
+      <button class="btn q sm pr-anon" data-pranon="1" aria-pressed="${PR.anon}">Hide names<kbd>A</kbd></button>${who ? packBtn(find(who), 'btn q sm') : ''}<button class="btn q sm pr-x" data-prclose="1" aria-label="Leave Present">${ic('x')}</button></header>
     <main class="pr-stage" id="prstage" aria-live="polite"></main>
-    <footer class="pr-foot">${day ? tdFoot() : `<nav class="seg" aria-label="Slides">${PR.deck.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span>`}</footer>`;
+    <footer class="pr-foot">${day ? tdFoot() : prFoot(who)}</footer>`;
   document.body.appendChild(w); document.body.classList.add('pr-open');
   if (w.requestFullscreen) w.requestFullscreen().then(() => { PR.full = true; }).catch(() => {});
-  prDraw(); if (day) w.tabIndex = -1; (day ? w : w.querySelector('.pr-x')).focus();   // Team Day moves on to its Next button once there's somewhere to go (tdDrawn)
+  prDraw(); if (day) w.tabIndex = -1; (day ? w : w.querySelector('[data-prnext]')).focus();   // Team Day moves on to its Next button once there's somewhere to go (tdDrawn)
 }
 function closePresent() {
-  if (!PR.open) return; PR.open = false; if (PR.day) tdLight(false);   // the light goes back behind ORBIT
+  if (!PR.open) return; PR.open = false; tdLight(false);   // the light goes back behind ORBIT
   document.getElementById('present')?.remove(); document.body.classList.remove('pr-open');
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   PR.full = false; if (PR.back && PR.back.isConnected) PR.back.focus();
@@ -175,6 +207,8 @@ document.addEventListener('click', (e) => {
   if (!PR.open || !t.closest('#present')) return;
   const go = t.closest('[data-prgo]'); if (go) { const to = +go.dataset.prgo; const dir = to >= PR.i ? 1 : -1; PR.i = to; PR.step = 0; prDraw(dir); return; }
   const st = t.closest('[data-prstep]'); if (st) { const to = +st.dataset.prstep; const dir = to >= PR.step ? 1 : -1; PR.step = to; prDraw(dir); return; }
+  if (t.closest('[data-prback]')) { prPrev(); return; }
+  if (t.closest('[data-prnext]')) { if (prLast()) closePresent(); else prNext(); return; }
   if (t.closest('[data-pranon]')) { prAnon(); return; }
   if (t.closest('[data-prclose]')) { closePresent(); return; }
   if (t.closest('#prstage') && !PR.day) prNext();

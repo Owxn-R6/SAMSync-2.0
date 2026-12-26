@@ -34,6 +34,14 @@ const TD_SEE = [
   ["What's going wrong", 'Spotted early, with the case already written.', 'o'],
   ['Every case they have', 'Ours and theirs, in one place.', 's'],
   ["Who's doing what", 'Their projects, their people, our team.', 's']];
+// What's new in ORBIT, the pages people will find when they open it: [whose, a few words, one short line], six at most. Only what's there today
+const TD_NEW = [
+  ['o', 'Customers', 'Everybody on one page, with HOT first.'],
+  ['o', 'Technical health', 'Devices, Extenders, connectors and agents, together.'],
+  ['o', 'Agents by system', 'What each operating system is on, and the newest it can run.'],
+  ['b', 'What was agreed', 'The SOW, what was left out, and why.'],
+  ['o', 'Service score', 'Who renews next, and what they need first.'],
+  ['o', 'Licence positions', 'Which ones are due, and what each one needs.']];
 // How long the morning checks took before ORBIT, in hours, for SAM Technical alone (Rob, 23 Dec 2026: opening the Snow Atlas and Flexera customers one by one to make sure everything was running).
 // The week and the year on the slide are worked out from it: 5 mornings, and about 252 working days
 const TD_HOURS = 2, TD_WORDS = ['No', 'One', 'Two', 'Three', 'Four'];
@@ -321,6 +329,8 @@ function tdMornings(n) {
   return `${tdHead(`${TD_WORDS[TD_HOURS] || TD_HOURS} ${h} back. Every morning.`, '', false, 'What it gives us')}<div class="td-pair wide">${tdBig(TD_HOURS, `${h} of checks, every single morning.`, 'That was before ORBIT, and that was SAM Technical alone.', 'orbit')}
     <section class="td-panel orbit td-see alone" style="--i:3"><h3>${wm()}<span>has already done it.</span></h3><ol>${l.map(([w, say], i) => `<li style="--i:${i}"><b>${E(w)}</b><span>${E(say)}</span></li>`).join('')}</ol></section></div>`;
 }
+// What's new: a panel for each page
+const tdNew6 = () => `${tdHead("What's new in ORBIT", '', true, "What we've built")}<ol class="td-new">${TD_NEW.map(([k, t, say], i) => `<li class="td-panel orbit" style="--i:${i}">${tdMark(k)}<b class="display">${E(t)}</b><span>${E(say)}</span></li>`).join('')}</ol>`;
 // A short list, one line each: what's coming next, and what else the team has been doing
 const tdPlans = (title, l) => `${tdHead(title, '', true, 'SAM Technical')}<ol class="td-list lines">${l.map(([t, say], i) => `<li style="--i:${i}"><b>${E(t)}</b><span>${E(say)}</span></li>`).join('')}</ol>`;
 const TD_IMPROVED = 'improvements we built into ORBIT';
@@ -350,7 +360,7 @@ function tdPlan(d) {
     ['td-found', 'Found first', 'who spotted it first', found, () => tdFirstUs(s.found, TD_STORY.includes('td-orbit') ? 0 : s.orbit.done)], ['td-orbit', 'Raised and gone', 'cases ORBIT raised', orbit, () => tdFlow(s.orbit)], ['td-kinds', 'What we fixed', 'problems ORBIT found', d.why.problems || few(s.kinds.found), () => tdFixes(s.kinds)],
     ['td-tide', 'The tide', 'the turning tide', found || cust, () => tdTurn(s.tide)], ['td-cust', "Customers' cases", "customers' cases", cust, () => tdCust(s.cust)], ['td-health', 'Healthier', 'customer health', health, () => tdHealth(h)], ['td-story', 'One story', "one customer's turnaround", health || (s.story ? '' : "nobody's score has gone up by 5 or more"), () => tdOne(s.story)],
     ['td-first', 'Implementations', 'new implementations', first, () => tdFirst(s.first, d)],
-    ['td-built', "What we've built", '', '', () => tdMadeIt(s.built)],
+    ['td-built', "What we've built", '', '', () => tdMadeIt(s.built)], ['td-new', "What's new", '', '', tdNew6],
     // Only true once ORBIT really does the checks, so it waits for enough customers to have a score
     ['td-back', 'Time back', 'the time we get back every morning', d.health.length >= TD_FEW ? '' : d.health.length ? `ORBIT only checks ${plural(d.health.length, 'customer')} so far` : "ORBIT isn't checking any customers yet", () => tdMornings(d.health.length)], ['td-next', "What's next", '', '', () => (TD_NEXT.length ? tdPlans("What's coming next", TD_NEXT) : '')]];
   all.push(...TD_MORE.map((f) => f(d, s)));
@@ -373,8 +383,8 @@ const tdPeriod = () => `<div class="seg td-for" role="group" aria-label="Period"
 const tdFoot = () => '<nav class="td-steps" id="tdnav" aria-label="Slides"></nav><span class="pr-n" id="prn"></span><button class="btn q td-go" data-tdback="1">Back</button><button class="btn td-go" data-tdnext="1">Next</button>';
 /* The light behind ORBIT (shared/light.js) comes along behind the slides: the team's colours, ORBIT's own for what ORBIT found, SAMSync's for what it has a part in, green for what got better. Its folds turn a little with every slide, in the shape and at the speed an admin picked for the team (pages/team-colours.js).
    Full screen only shows what's inside Present, so the light itself moves in there, and back again when it closes */
-const TD_GREEN = ['td-kinds', 'td-health', 'td-story'], TD_OURS = ['td-found', 'td-orbit', 'td-tide', 'td-built', 'td-back'], TD_THEIRS = ['td-path', 'td-first', 'td-cust'];
-const tdMood = () => { const T = teamOf('tech'), k = (PR.deck[PR.i] || {}).k, [a, b] = TD_GREEN.includes(k) ? LIGHT_HEALTH.g : TD_OURS.includes(k) ? [LIGHT.a, LIGHT.b] : TD_THEIRS.includes(k) ? ['#7d4dff', '#e052b3'] : [T.c, T.c2]; return { a, b, k: k === 'td-open' || k === 'td-all' ? .9 : k === 'td-found' ? .78 : .62, sh: .5 + PR.i * .42, fr: LIGHT_SHAPES[T.fl][1], mv: LIGHT_MOVES[T.sp][1] }; };
+const TD_GREEN = ['td-kinds', 'td-health', 'td-story'], TD_OURS = ['td-found', 'td-orbit', 'td-tide', 'td-built', 'td-new', 'td-back'], TD_THEIRS = ['td-path', 'td-first', 'td-cust'];
+const tdMood = () => { if (!PR.day) return prMood(); const T = teamOf('tech'), k = (PR.deck[PR.i] || {}).k, [a, b] = TD_GREEN.includes(k) ? LIGHT_HEALTH.g : TD_OURS.includes(k) ? [LIGHT.a, LIGHT.b] : TD_THEIRS.includes(k) ? ['#7d4dff', '#e052b3'] : [T.c, T.c2]; return { a, b, k: k === 'td-open' || k === 'td-all' ? .9 : k === 'td-found' ? .78 : .62, sh: .5 + PR.i * .42, fr: LIGHT_SHAPES[T.fl][1], mv: LIGHT_MOVES[T.sp][1] }; };
 function tdLight(on) { const w = on ? document.getElementById('present') : document.body; document.body.classList.toggle('td-on', on); if (lightGL && w && lightCV.parentNode !== w) w.prepend(lightCV); setLight(); }
 // Draws a line or the tide at the size of the space it has, so its words and its line are never stretched. quiet: without drawing it in again, when only the window changed
 function tdFit(quiet) {

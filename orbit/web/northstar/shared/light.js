@@ -65,7 +65,7 @@ function lightStart() {
 // Tries again after it was taken away. Five times, so a graphics chip that keeps failing is left alone, and the count starts again once the light has lasted ten minutes. On Team Day it goes back behind the slides (tdLight in team-day.js)
 function lightBack() { if (lightGL) return; lightStart(); if (!lightGL) return; if (!document.querySelector('.lightb')) document.querySelector('.theme')?.insertAdjacentHTML('beforeend', lightBtn()); setLight(); }
 function lightFit() { if (!lightGL) return; const size = LIGHT_SIZE[+lightSoft]; lightCV.width = Math.max(1, Math.round(innerWidth * size)); lightCV.height = Math.max(1, Math.round(innerHeight * size)); lightGL.viewport(0, 0, lightCV.width, lightCV.height); }
-// Is there anybody to see it? Present and a review pack cover the whole screen, but Team Day has the light behind it (tdLight in team-day.js)
+// Is there anybody to see it? A review pack and workshop mode cover the whole screen, but Present and Team Day have the light behind them (tdLight in team-day.js)
 const lightSeen = () => !!lightGL && S.in && !document.hidden && (!document.body.matches('.pr-open, .pack-open') || document.body.matches('.td-on'));
 // Starts it again after anything that stopped it. Safe to call as often as you like
 function lightWake() { lightUsed = Date.now(); if (lightOn || !lightSeen()) return; lightOn = true; lightLast = 0; requestAnimationFrame(lightDraw); }
