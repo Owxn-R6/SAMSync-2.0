@@ -227,7 +227,47 @@ export const DocumentsPage: React.FC = () => {
     return matchesText && matchesStatus;
   });
 
-  const table = useTableControls(filtered, documentColumns, null, 'documents');
+  const table = useTableControls(filtered, documentColumns, null, 'documents', { viewKey: 'documents', userKey: user?.id ?? role });
+
+  const documentCell = (key: string, doc: SamDocument): React.ReactNode => {
+    switch (key) {
+      case 'name':
+        return (
+          <td key={key}>
+            <Link to={`/documents/${doc.id}`} className="table-link">
+              {doc.documentName}
+            </Link>
+          </td>
+        );
+      case 'date':
+        return <td key={key}>{doc.documentDate}</td>;
+      case 'customer':
+        return <td key={key}>{doc.accountName}</td>;
+      case 'project':
+        return <td key={key}>{doc.projectName}</td>;
+      case 'consultant':
+        return <td key={key}>{doc.consultant}</td>;
+      case 'format':
+        return <td key={key}>{doc.format}</td>;
+      case 'status':
+        return (
+          <td key={key}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className={`badge ${doc.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
+                {doc.status}
+              </span>
+              {doc.frozenSnapshotId && (
+                <span className="badge badge-blue" title="Frozen at Final immutable snapshot">
+                  <Lock size={11} style={{ marginRight: 3 }} aria-hidden="true" /> Frozen
+                </span>
+              )}
+            </div>
+          </td>
+        );
+      default:
+        return <td key={key} />;
+    }
+  };
 
   const openCreateModal = () => {
     const defaultAccount = accounts[0];
@@ -381,30 +421,7 @@ export const DocumentsPage: React.FC = () => {
                 <tbody>
                   {table.rows.map((doc) => (
                     <tr key={doc.id}>
-                      <td>
-                        <Link to={`/documents/${doc.id}`} className="table-link">
-                          {doc.documentName}
-                        </Link>
-                      </td>
-                      <td>{doc.documentDate}</td>
-                      <td>{doc.accountName}</td>
-                      <td>{doc.projectName}</td>
-                      <td>{doc.consultant}</td>
-                      <td>{doc.format}</td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span
-                            className={`badge ${doc.status === 'Final' ? 'badge-green' : 'badge-amber'}`}
-                          >
-                            {doc.status}
-                          </span>
-                          {doc.frozenSnapshotId && (
-                            <span className="badge badge-blue" title="Frozen at Final immutable snapshot">
-                              <Lock size={11} style={{ marginRight: 3 }} aria-hidden="true" /> Frozen
-                            </span>
-                          )}
-                        </div>
-                      </td>
+                      {table.columns.map((c) => documentCell(c.key, doc))}
                     </tr>
                   ))}
                 </tbody>
