@@ -206,4 +206,78 @@ describe('Combobox (issue #490)', () => {
       expect(field().value).toBe('sKiwi');
     });
   });
+
+  describe('viewport positioning and clipping (issue #599)', () => {
+    it('positions the list fixed below the field when there is room below', () => {
+      const origH = window.innerHeight;
+      const origW = window.innerWidth;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
+      try {
+        act(() => root.render(<Fruit />));
+        const box = container.querySelector<HTMLElement>('.combobox')!;
+        vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({
+          top: 100, bottom: 136, left: 200, right: 380, width: 180, height: 36, x: 200, y: 100, toJSON: () => ({}),
+        });
+        act(() => field().click());
+        const list = container.querySelector<HTMLUListElement>('[role="listbox"]')!;
+        expect(list.style.position).toBe('fixed');
+        expect(list.style.top).toBe('140px');
+        expect(list.style.bottom).toBe('auto');
+        expect(list.style.left).toBe('200px');
+        expect(list.style.minWidth).toBe('180px');
+        expect(list.style.maxHeight).toBe('260px');
+      } finally {
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+      }
+    });
+
+    it('flips the list above the field and clamps maxHeight near the bottom edge', () => {
+      const origH = window.innerHeight;
+      const origW = window.innerWidth;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 500 });
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 });
+      try {
+        act(() => root.render(<Fruit />));
+        const box = container.querySelector<HTMLElement>('.combobox')!;
+        vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({
+          top: 420, bottom: 456, left: 320, right: 500, width: 180, height: 36, x: 320, y: 420, toJSON: () => ({}),
+        });
+        act(() => field().click());
+        const list = container.querySelector<HTMLUListElement>('[role="listbox"]')!;
+        expect(list.style.position).toBe('fixed');
+        expect(list.style.top).toBe('auto');
+        expect(list.style.bottom).toBe('84px');
+        expect(list.style.maxHeight).toBe('260px');
+        expect(list.style.left).toBe('212px');
+      } finally {
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+      }
+    });
+
+    it('reaches every option with keyboard navigation in a long list', () => {
+      const items = Array.from({ length: 12 }, (_, i) => `Cadence ${i + 1}`);
+      act(() =>
+        root.render(
+          <Combobox aria-label="Cadence" value="Cadence 1" onChange={(e) => changed(e.target.value)}>
+            {items.map((label) => (
+              <option key={label} value={label}>{label}</option>
+            ))}
+          </Combobox>
+        )
+      );
+      act(() => field().click());
+      for (let i = 1; i < items.length; i++) key('ArrowDown');
+      const activeId = field().getAttribute('aria-activedescendant')!;
+      expect(document.getElementById(activeId)?.textContent).toBe('Cadence 12');
+      key('Home');
+      expect(document.getElementById(field().getAttribute('aria-activedescendant')!)?.textContent).toBe('Cadence 1');
+      key('End');
+      expect(document.getElementById(field().getAttribute('aria-activedescendant')!)?.textContent).toBe('Cadence 12');
+      key('Enter');
+      expect(changed).toHaveBeenLastCalledWith('Cadence 12');
+    });
+  });
 });
