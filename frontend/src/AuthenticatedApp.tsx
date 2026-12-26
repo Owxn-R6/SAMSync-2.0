@@ -24,6 +24,7 @@ import {
   loadProductReleasesPage,
   loadProblemsPage,
   loadMailingListPage,
+  loadHelpPage,
 } from './routePrefetch';
 
 const HomePage = lazy(() => loadHomePage().then((m) => ({ default: m.HomePage })));
@@ -70,6 +71,7 @@ const ProblemsPage = lazy(() => loadProblemsPage().then((m) => ({ default: m.Pro
 const ProblemDetailPage = lazy(() => loadProblemsPage().then((m) => ({ default: m.ProblemDetailPage })));
 const MailingListPage = lazy(() => loadMailingListPage().then((m) => ({ default: m.MailingListPage })));
 const DataQualityPage = lazy(() => loadDataQualityPage().then((m) => ({ default: m.DataQualityPage })));
+const HelpPage = lazy(() => loadHelpPage().then((m) => ({ default: m.HelpPage })));
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
@@ -103,6 +105,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/releases/capture" element={<ReleaseCapturePage />} />
               <Route path="/releases" element={<ProductReleasesPage />} />
               <Route path="/releases/:slug" element={<ProductReleaseDetailPage />} />
+              <Route path="/help" element={<HelpPage />} />
               <Route path="/custom/:slug" element={<CustomPageView />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

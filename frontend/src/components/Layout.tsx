@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   BarChart3,
+  BookOpen,
   Briefcase,
   Building2,
   Calendar,
@@ -87,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
       { to: '/data-quality', label: 'Data quality', icon: ClipboardCheck },
       { to: '/mailing-list', label: 'Mailing list', icon: Mail },
+      { to: '/help', label: 'Help', icon: BookOpen },
     ],
   },
 ];
@@ -385,7 +387,7 @@ export const Layout: React.FC = () => {
             title="Shortcuts & Glossary"
           >
             <HelpCircle size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span className="nav-label">Help</span>
+            <span className="nav-label">Quick help</span>
             <span
               className="status-inline nav-label sidebar-live"
               title={dataSource === 'demo' ? 'Demo data' : apiConnected ? 'Connected to API' : 'Offline demo mode'}
