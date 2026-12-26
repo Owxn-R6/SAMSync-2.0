@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, X } from 'lucide-react';
+import { Copy, Send, X } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
@@ -19,6 +19,44 @@ export interface EmailDraftContext {
   platform?: string;
   contactName?: string;
   date?: string;
+}
+
+export interface MailingRecipientOption {
+  contactId: string;
+  name: string;
+  email: string;
+  accountName: string;
+}
+
+interface AccountRecipientContact {
+  contactId: string;
+  fullName: string;
+  email: string | null;
+  hasValidEmail: boolean;
+  isSuppressed: boolean;
+  isLeadContact: boolean;
+  applicationRole?: string | null;
+}
+
+interface StaffUserOption {
+  id: string;
+  fullName: string;
+  email: string;
+}
+
+interface CustomerEmailStatus {
+  canSend: boolean;
+  smtpConfigured: boolean;
+  isDemo: boolean;
+  reason?: string | null;
+}
+
+interface SendCustomerEmailResult {
+  sentAccountCount: number;
+  sentRecipientCount: number;
+  activityIds: string[];
+  skipped: { contactId?: string | null; name: string; reason: string }[];
+  failed: { accountId: string; accountName: string; reason: string }[];
 }
 
 const CATEGORIES: { value: '' | EmailTemplateCategory; label: string }[] = [
@@ -56,14 +94,23 @@ function findUnfilledPlaceholders(subject: string, body: string): string[] {
 
 interface EmailDraftModalProps {
   context?: EmailDraftContext;
+  accountId?: string;
+  mailingRecipients?: MailingRecipientOption[];
+  onSent?: () => void;
   onClose: () => void;
 }
 
 /**
- * Issue #595: browse shared email templates, auto-fill known customer fields, edit locally,
- * and copy Subject/Body to clipboard. Sync creates drafts only and never sends email.
+ * Browse shared email templates, auto-fill known customer fields, edit locally,
+ * copy Subject/Body to clipboard, or send plain-text email directly and log it to account activities.
  */
-export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClose }) => {
+export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
+  context,
+  accountId,
+  mailingRecipients,
+  onSent,
+  onClose,
+}) => {
   const { role } = useRole();
   const { showToast } = useToast();
 
@@ -77,6 +124,9 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
     [context?.customerName, context?.platform, context?.contactName, context?.date]
   );
 
+  const isMailingMode = Boolean(mailingRecipients);
+  const hasRecipientPicker = Boolean(accountId || mailingRecipients);
+
   const [templates, setTemplates] = useState<EmailTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -84,6 +134,31 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
   const [selectedId, setSelectedId] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+
+  const [status, setStatus] = useState<CustomerEmailStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+
+  const [accountContacts, setAccountContacts] = useState<AccountRecipientContact[]>([]);
+  const [staffUsers, setStaffUsers] = useState<StaffUserOption[]>([]);
+  const [recipientsLoading, setRecipientsLoading] = useState(Boolean(accountId && !mailingRecipients));
+  const [recipientsError, setRecipientsError] = useState('');
+
+  const [selectedToIds, setSelectedToIds] = useState<string[]>([]);
+  const [selectedCcIds, setSelectedCcIds] = useState<string[]>([]);
+  const [ccStaffEnabled, setCcStaffEnabled] = useState(false);
+  const [selectedStaffUserId, setSelectedStaffUserId] = useState('');
+  const [additionalEmailInput, setAdditionalEmailInput] = useState('');
+  const [replyToSender, setReplyToSender] = useState(true);
+  const [includeUnsubscribeLink, setIncludeUnsubscribeLink] = useState(false);
+
+  const [mailingFilter, setMailingFilter] = useState('');
+  const [selectedMailingIds, setSelectedMailingIds] = useState<string[]>(() =>
+    mailingRecipients ? mailingRecipients.map((r) => r.contactId) : []
+  );
+
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [failedAccounts, setFailedAccounts] = useState<SendCustomerEmailResult['failed']>([]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -116,10 +191,125 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
     };
   }, [role, ctx]);
 
+  useEffect(() => {
+    let cancelled = false;
+    apiJson<CustomerEmailStatus>('/customer-emails/status', role)
+      .then((res) => {
+        if (!cancelled) setStatus(res);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStatus({
+            canSend: false,
+            smtpConfigured: false,
+            isDemo: false,
+            reason: 'Could not check direct email status.',
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setStatusLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
+
+  useEffect(() => {
+    if (!accountId || mailingRecipients) return;
+    let cancelled = false;
+    apiJson<{ contacts: AccountRecipientContact[]; staffUsers: StaffUserOption[] }>(
+      `/customer-emails/recipients?accountId=${encodeURIComponent(accountId)}`,
+      role
+    )
+      .then((res) => {
+        if (cancelled) return;
+        setAccountContacts(res.contacts);
+        setStaffUsers(res.staffUsers);
+        setSelectedToIds(
+          res.contacts
+            .filter((c) => c.isLeadContact && c.hasValidEmail && !c.isSuppressed)
+            .map((c) => c.contactId)
+        );
+        setSelectedCcIds([]);
+        if (res.staffUsers.length > 0) {
+          setSelectedStaffUserId(res.staffUsers[0].id);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setRecipientsError(err instanceof Error ? err.message : 'Unable to load account recipients.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRecipientsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, mailingRecipients, role]);
+
   const filteredTemplates = useMemo(
     () => (categoryFilter ? templates.filter((t) => t.category === categoryFilter) : templates),
     [templates, categoryFilter]
   );
+
+  const parsedAdditionalEmails = useMemo(
+    () =>
+      additionalEmailInput
+        .split(/[;,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [additionalEmailInput]
+  );
+
+  const filteredMailingRecipients = useMemo(() => {
+    if (!mailingRecipients) return [];
+    const q = mailingFilter.trim().toLowerCase();
+    if (!q) return mailingRecipients;
+    return mailingRecipients.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.accountName.toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q)
+    );
+  }, [mailingRecipients, mailingFilter]);
+
+  const selectedMailingSet = useMemo(() => new Set(selectedMailingIds), [selectedMailingIds]);
+
+  const distinctMailingAccounts = useMemo(
+    () =>
+      new Set(
+        (mailingRecipients ?? [])
+          .filter((r) => selectedMailingSet.has(r.contactId))
+          .map((r) => r.accountName)
+      ).size,
+    [mailingRecipients, selectedMailingSet]
+  );
+
+  const isMultiAccountMailing = isMailingMode && distinctMailingAccounts > 1;
+  const effectiveIncludeUnsubscribe = isMultiAccountMailing ? true : includeUnsubscribeLink;
+  const totalSelectedToCount = isMailingMode
+    ? selectedMailingIds.length
+    : selectedToIds.length + parsedAdditionalEmails.length;
+
+  const canClickSend =
+    Boolean(status?.canSend) &&
+    hasRecipientPicker &&
+    totalSelectedToCount > 0 &&
+    Boolean(subject.trim()) &&
+    Boolean(body.trim()) &&
+    !sending &&
+    !loading &&
+    !statusLoading;
+
+  const sendDisabledHint = useMemo(() => {
+    if (statusLoading) return '';
+    if (!status?.canSend) return status?.reason || 'Direct email sending is unavailable.';
+    if (!hasRecipientPicker) return 'Preview a mailing list or open Email draft from an account to send directly.';
+    if (totalSelectedToCount === 0) return 'Select at least one To recipient to send.';
+    return '';
+  }, [statusLoading, status, hasRecipientPicker, totalSelectedToCount]);
 
   const applyTemplate = (tpl: EmailTemplate) => {
     setSelectedId(tpl.id);
@@ -140,12 +330,99 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
     if (found) applyTemplate(found);
   };
 
+  const toggleToContact = (contactId: string) => {
+    setSelectedToIds((prev) =>
+      prev.includes(contactId) ? prev.filter((id) => id !== contactId) : [...prev, contactId]
+    );
+    setSelectedCcIds((prev) => prev.filter((id) => id !== contactId));
+  };
+
+  const toggleCcContact = (contactId: string) => {
+    setSelectedCcIds((prev) =>
+      prev.includes(contactId) ? prev.filter((id) => id !== contactId) : [...prev, contactId]
+    );
+    setSelectedToIds((prev) => prev.filter((id) => id !== contactId));
+  };
+
+  const selectAllContacts = () => {
+    setSelectedToIds(
+      accountContacts
+        .filter((c) => c.hasValidEmail && !c.isSuppressed)
+        .map((c) => c.contactId)
+    );
+    setSelectedCcIds([]);
+  };
+
+  const selectLeadContactsOnly = () => {
+    setSelectedToIds(
+      accountContacts
+        .filter((c) => c.isLeadContact && c.hasValidEmail && !c.isSuppressed)
+        .map((c) => c.contactId)
+    );
+    setSelectedCcIds([]);
+  };
+
+  const toggleMailingRecipient = (contactId: string) => {
+    setSelectedMailingIds((prev) =>
+      prev.includes(contactId) ? prev.filter((id) => id !== contactId) : [...prev, contactId]
+    );
+  };
+
   const copyText = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value);
       showToast(`Copied ${label}`);
     } catch {
       showToast('Could not copy. Select the text and copy it by hand.', 'error');
+    }
+  };
+
+  const handleSend = async () => {
+    if (!canClickSend) return;
+    setSending(true);
+    setSendError('');
+    setFailedAccounts([]);
+    try {
+      const result = await apiJson<SendCustomerEmailResult>('/customer-emails/send', role, {
+        method: 'POST',
+        body: {
+          accountId: accountId ?? null,
+          toContactIds: isMailingMode ? selectedMailingIds : selectedToIds,
+          ccContactIds: isMailingMode ? [] : selectedCcIds,
+          ccUserIds: !isMailingMode && ccStaffEnabled && selectedStaffUserId ? [selectedStaffUserId] : [],
+          additionalToEmails: !isMailingMode ? parsedAdditionalEmails : [],
+          subject: subject.trim(),
+          body: body.trim(),
+          templateId: selectedId || null,
+          replyToSender,
+          includeUnsubscribeLink: effectiveIncludeUnsubscribe,
+        },
+      });
+
+      if (result.sentAccountCount > 0) {
+        onSent?.();
+      }
+
+      if (result.failed.length > 0) {
+        setFailedAccounts(result.failed);
+        showToast(
+          result.sentAccountCount > 0
+            ? `Sent to ${result.sentAccountCount} account(s), ${result.failed.length} failed.`
+            : 'Email delivery failed.',
+          'error'
+        );
+        return;
+      }
+
+      const skipNote = result.skipped.length > 0 ? ` (${result.skipped.length} skipped)` : '';
+      showToast(
+        `Sent email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} account${result.sentAccountCount === 1 ? '' : 's'}${skipNote}.`
+      );
+      onClose();
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Unable to send email.');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -158,7 +435,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
         role="dialog"
         aria-modal="true"
         aria-labelledby="email-draft-title"
-        style={{ maxWidth: 680, width: '95%' }}
+        style={{ maxWidth: 740, width: '95%' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -170,7 +447,9 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
 
         <div className="modal-body" style={{ display: 'grid', gap: 12 }}>
           <div className="alert-info" role="note" style={{ marginBottom: 0 }}>
-            Sync creates drafts only and never sends email. Edit the text below for your own mail client without changing the shared template.
+            {status?.canSend
+              ? 'Edit the text below for this send without changing the shared template. Sent emails are logged automatically as an Email activity.'
+              : `${status?.reason ? `${status.reason} ` : ''}Edit the text below and copy it into your own mail client without changing the shared template.`}
           </div>
 
           {error && (
@@ -245,12 +524,220 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
                 <textarea
                   id="draft-body"
                   className="input"
-                  rows={10}
+                  rows={8}
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                 />
               </div>
+
+              {accountId && !mailingRecipients && (
+                <div style={{ display: 'grid', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <strong>Recipients</strong>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="btn btn-sm" onClick={selectAllContacts} disabled={recipientsLoading}>
+                        Select all
+                      </button>
+                      <button type="button" className="btn btn-sm" onClick={selectLeadContactsOnly} disabled={recipientsLoading}>
+                        Lead only
+                      </button>
+                    </div>
+                  </div>
+
+                  {recipientsError && (
+                    <div className="alert-error" role="alert">
+                      {recipientsError}
+                    </div>
+                  )}
+
+                  {recipientsLoading ? (
+                    <p className="page-desc">Loading recipients...</p>
+                  ) : accountContacts.length === 0 ? (
+                    <p className="page-desc">No active contacts on this account.</p>
+                  ) : (
+                    <div style={{ maxHeight: 170, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 6, padding: 8, display: 'grid', gap: 6 }}>
+                      {accountContacts.map((c) => {
+                        const disabled = !c.hasValidEmail || c.isSuppressed;
+                        return (
+                          <div key={c.contactId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`To ${c.fullName}`}
+                                  disabled={disabled}
+                                  checked={selectedToIds.includes(c.contactId)}
+                                  onChange={() => toggleToContact(c.contactId)}
+                                />
+                                To
+                              </label>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Cc ${c.fullName}`}
+                                  disabled={disabled}
+                                  checked={selectedCcIds.includes(c.contactId)}
+                                  onChange={() => toggleCcContact(c.contactId)}
+                                />
+                                CC
+                              </label>
+                              <span>{c.fullName}</span>
+                              {c.isLeadContact && <span className="badge badge-blue">Lead</span>}
+                              {c.applicationRole && <span style={{ color: 'var(--muted)', fontSize: 12 }}>{c.applicationRole}</span>}
+                              {c.email && <span style={{ color: 'var(--muted)', fontSize: 12 }}>{c.email}</span>}
+                            </div>
+                            {c.isSuppressed ? (
+                              <span className="badge badge-amber">Opted out</span>
+                            ) : !c.hasValidEmail ? (
+                              <span className="badge badge-gray">No email</span>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {staffUsers.length > 0 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={ccStaffEnabled}
+                          onChange={(e) => setCcStaffEnabled(e.target.checked)}
+                        />
+                        CC Sync colleague
+                      </label>
+                      {ccStaffEnabled && (
+                        <select
+                          id="draft-staff-cc"
+                          aria-label="Sync colleague"
+                          className="input"
+                          style={{ width: 'auto', minWidth: 220 }}
+                          value={selectedStaffUserId}
+                          onChange={(e) => setSelectedStaffUserId(e.target.value)}
+                        >
+                          {staffUsers.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.fullName} ({u.email})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="form-group full">
+                    <label htmlFor="draft-additional-email">Additional recipient email</label>
+                    <input
+                      id="draft-additional-email"
+                      className="input"
+                      placeholder="name@customer.com"
+                      value={additionalEmailInput}
+                      onChange={(e) => setAdditionalEmailInput(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {mailingRecipients && (
+                <div style={{ display: 'grid', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <strong>
+                      {selectedMailingIds.length} contact{selectedMailingIds.length === 1 ? '' : 's'} across{' '}
+                      {distinctMailingAccounts} account{distinctMailingAccounts === 1 ? '' : 's'} selected
+                    </strong>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setSelectedMailingIds(mailingRecipients.map((r) => r.contactId))}
+                      >
+                        Select all
+                      </button>
+                      <button type="button" className="btn btn-sm" onClick={() => setSelectedMailingIds([])}>
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <input
+                    id="draft-mailing-filter"
+                    aria-label="Filter recipients"
+                    className="input"
+                    placeholder="Filter by name, customer or email"
+                    value={mailingFilter}
+                    onChange={(e) => setMailingFilter(e.target.value)}
+                  />
+
+                  <div style={{ maxHeight: 170, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 6, padding: 8, display: 'grid', gap: 6 }}>
+                    {filteredMailingRecipients.length === 0 ? (
+                      <p className="page-desc">No recipients match this filter.</p>
+                    ) : (
+                      filteredMailingRecipients.map((r) => (
+                        <label key={r.contactId} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${r.name}`}
+                            checked={selectedMailingSet.has(r.contactId)}
+                            onChange={() => toggleMailingRecipient(r.contactId)}
+                          />
+                          <span>{r.name}</span>
+                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>({r.accountName})</span>
+                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>{r.email}</span>
+                        </label>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {hasRecipientPicker && (
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={replyToSender}
+                      onChange={(e) => setReplyToSender(e.target.checked)}
+                    />
+                    Reply-To my email
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={effectiveIncludeUnsubscribe}
+                      disabled={isMultiAccountMailing}
+                      onChange={(e) => setIncludeUnsubscribeLink(e.target.checked)}
+                    />
+                    Include unsubscribe link{isMultiAccountMailing ? ' (required for multi-account sends)' : ''}
+                  </label>
+                </div>
+              )}
             </>
+          )}
+
+          {sendError && (
+            <div className="alert-error" role="alert">
+              {sendError}
+            </div>
+          )}
+
+          {failedAccounts.length > 0 && (
+            <div className="alert-error" role="alert">
+              <strong>Some emails could not be sent:</strong>
+              <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
+                {failedAccounts.map((f) => (
+                  <li key={f.accountId}>
+                    {f.accountName}: {f.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {sendDisabledHint && (
+            <div style={{ color: 'var(--muted)', fontSize: 12.5 }} role="status">
+              {sendDisabledHint}
+            </div>
           )}
         </div>
 
@@ -264,16 +751,26 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({ context, onClo
             </button>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn"
               disabled={loading || (!subject && !body)}
               onClick={() => void copyText(`Subject: ${subject}\n\n${body}`, 'email draft')}
             >
               <Copy size={14} aria-hidden="true" /> Copy all
             </button>
           </div>
-          <button type="button" className="btn" onClick={onClose}>
-            Close
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!canClickSend}
+              onClick={() => void handleSend()}
+            >
+              <Send size={14} aria-hidden="true" /> {sending ? 'Sending...' : 'Send & log to account(s)'}
+            </button>
+            <button type="button" className="btn" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

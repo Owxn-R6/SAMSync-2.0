@@ -92,6 +92,7 @@ export const AccountDetailPage: React.FC = () => {
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
+  const [activityVersion, setActivityVersion] = useState(0);
 
   const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
@@ -473,7 +474,7 @@ export const AccountDetailPage: React.FC = () => {
       </div>
 
       {tab === 'timeline' && (
-        <AccountTimeline key={sourceAccount.id} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
+        <AccountTimeline key={`${sourceAccount.id}-${activityVersion}`} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
       )}
 
       {tab === 'plan' && (
@@ -493,6 +494,7 @@ export const AccountDetailPage: React.FC = () => {
           canWrite={canWrite}
           canBulkEdit={can('bulk:data')}
           contactTable={contactTable}
+          activityVersion={activityVersion}
           onHotChange={setHotDialog}
           onAddContact={startNewContact}
           onEditContact={(c) => setEditingContact({ ...c })}
@@ -587,12 +589,14 @@ export const AccountDetailPage: React.FC = () => {
 
       {draftModalOpen && (
         <EmailDraftModal
+          accountId={sourceAccount.id}
           context={{
             customerName: draft.name,
             platform: draft.platform,
             contactName: draftContact?.fullName,
             date: localDate(),
           }}
+          onSent={() => setActivityVersion((v) => v + 1)}
           onClose={() => setDraftModalOpen(false)}
         />
       )}

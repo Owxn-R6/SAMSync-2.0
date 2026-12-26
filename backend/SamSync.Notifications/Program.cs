@@ -201,6 +201,86 @@ app.MapPost("/api/account-email", async (AccountEmailRequest req, IEnumerable<IN
     return Results.Ok(new { status = log.Status, configured = true, detail = log.Detail });
 });
 
+app.MapGet("/api/customer-email", async (IEnumerable<INotificationChannel> channels, CancellationToken ct) =>
+    Results.Ok(new { configured = await channels.OfType<SmtpNotificationChannel>().Single().SettingsAsync(ct) is not null }));
+
+app.MapPost("/api/customer-email", async (CustomerEmailDispatchRequest req, IEnumerable<INotificationChannel> channels, CancellationToken ct) =>
+{
+    if (!TryNormalizeAddresses(req.To, minCount: 1, maxCount: 50, out var to) ||
+        !TryNormalizeAddresses(req.Cc ?? [], minCount: 0, maxCount: 20, out var cc))
+    {
+        return Results.BadRequest(new { error = "Between 1 and 50 valid To addresses and up to 20 valid Cc addresses are required." });
+    }
+
+    string? replyTo = null;
+    if (!string.IsNullOrWhiteSpace(req.ReplyTo))
+    {
+        if (!TryNormalizeAddress(req.ReplyTo, out replyTo))
+        {
+            return Results.BadRequest(new { error = "ReplyTo must be a valid email address." });
+        }
+    }
+
+    var subject = req.Subject?.Trim() ?? string.Empty;
+    if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200 || subject.Contains('\r') || subject.Contains('\n'))
+    {
+        return Results.BadRequest(new { error = "Subject is required and must be 200 characters or fewer." });
+    }
+
+    var text = req.Text ?? string.Empty;
+    if (string.IsNullOrWhiteSpace(text) || text.Length > 12000)
+    {
+        return Results.BadRequest(new { error = "Text is required and must be 12000 characters or fewer." });
+    }
+
+    var smtp = channels.OfType<SmtpNotificationChannel>().Single();
+    if (await smtp.SettingsAsync(ct) is null)
+    {
+        return Results.Ok(new { status = "Skipped", configured = false, detail = "No email connection in the Admin console" });
+    }
+
+    ChannelDeliveryLog log = null!;
+    for (var attempt = 1; attempt <= 3; attempt++)
+    {
+        log = await smtp.SendDirectEmailAsync(to, cc, replyTo, subject, text, ct);
+        if (log.Status != "Failed" || !log.Retryable || attempt == 3) break;
+        await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+    }
+    return Results.Ok(new { status = log.Status, configured = true, detail = log.Detail });
+});
+
+static bool TryNormalizeAddress(string? raw, out string normalized)
+{
+    normalized = string.Empty;
+    var trimmed = raw?.Trim();
+    if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length > 320 || trimmed.Any(char.IsControl))
+    {
+        return false;
+    }
+    if (!System.Net.Mail.MailAddress.TryCreate(trimmed, out var parsed) ||
+        !string.Equals(parsed.Address, trimmed, StringComparison.OrdinalIgnoreCase))
+    {
+        return false;
+    }
+    normalized = parsed.Address;
+    return true;
+}
+
+static bool TryNormalizeAddresses(IReadOnlyList<string>? rawList, int minCount, int maxCount, out List<string> normalized)
+{
+    normalized = [];
+    if (rawList is null || rawList.Count < minCount || rawList.Count > maxCount)
+    {
+        return false;
+    }
+    foreach (var raw in rawList)
+    {
+        if (!TryNormalizeAddress(raw, out var addr)) return false;
+        normalized.Add(addr);
+    }
+    return true;
+}
+
 app.MapPost("/api/notifications/test", async (TestNotificationRequest? req, IServiceProvider sp, CancellationToken ct) =>
 {
     if (!dbConfigured)
@@ -447,6 +527,13 @@ public sealed record TestNotificationRequest(
     string[]? Channels);
 
 public sealed record AccountEmailRequest(string? To, string? Subject, string? Text);
+
+public sealed record CustomerEmailDispatchRequest(
+    IReadOnlyList<string>? To,
+    IReadOnlyList<string>? Cc,
+    string? ReplyTo,
+    string? Subject,
+    string? Text);
 
 public sealed record SendNotificationRequest(
     string Audience,
