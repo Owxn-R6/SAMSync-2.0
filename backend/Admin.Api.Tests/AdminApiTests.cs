@@ -99,6 +99,17 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         Assert.Equal(["status"], body!.Select(p => p.Key));
     }
 
+    [Fact]
+    public async Task Notification_outbox_needs_the_database_and_retry_says_so_in_demo_mode()
+    {
+        // Issue #28
+        var client = factory.CreateBrowserClient();
+        var body = await client.GetFromJsonAsync<JsonObject>("/api/notification-outbox");
+        Assert.False((bool)body!["available"]!);
+        var retry = await client.PostAsync($"/api/notification-outbox/{Guid.NewGuid()}/retry", null);
+        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
+    }
+
     [Theory]
     [InlineData("/health/live")]
     [InlineData("/health/ready")]
@@ -117,6 +128,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [InlineData("/api/connections")]
     [InlineData("/api/audit")]
     [InlineData("/api/retention")]
+    [InlineData("/api/notification-outbox")]
     public async Task NonAdmin_role_receives_403_across_admin_endpoints(string path)
     {
         var client = factory.CreateBrowserClient();

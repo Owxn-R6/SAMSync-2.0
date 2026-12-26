@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
-using System.Net.Mail;
 using System.Text.Json;
+using MailKit;
+using MailKit.Net.Smtp;
+using MailKit.Security;
+using MimeKit;
 using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Secrets;
@@ -78,18 +81,30 @@ public static class DeliveryFailures
     /// <summary>SMTP 4xx replies are temporary by definition (RFC 5321); 5xx are permanent.</summary>
     public static bool IsTransient(SmtpStatusCode status) => (int)status >= 400 && (int)status < 500;
 
-    /// <summary>Network trouble and timeouts are worth trying again; anything else (bad address, bad config) isn't.</summary>
+    /// <summary>Network trouble and timeouts are worth trying again; anything else (bad address, bad config, sign-in refused) isn't.</summary>
     public static bool IsTransient(Exception ex) => ex switch
     {
-        SmtpFailedRecipientException r => IsTransient(r.StatusCode),
-        SmtpException s => s.StatusCode == SmtpStatusCode.GeneralFailure || IsTransient(s.StatusCode) ||
-                           s.InnerException is IOException or System.Net.Sockets.SocketException,
+        SmtpCommandException c => IsTransient(c.StatusCode),
+        SmtpProtocolException => true,
+        ServiceNotConnectedException => true,
+        AuthenticationException => false,
+        SslHandshakeException => false,
         HttpRequestException => true,
         TaskCanceledException => true, // HttpClient timeout
         TimeoutException => true,
         IOException => true,
         System.Net.Sockets.SocketException => true,
         _ => false,
+    };
+
+    /// <summary>What went wrong, in fixed words: never the server's own message, which can carry an address or a secret.</summary>
+    public static string Describe(Exception ex) => ex switch
+    {
+        SmtpCommandException c => $"The email server refused it (SMTP {(int)c.StatusCode})",
+        AuthenticationException => "The email server refused the sign-in",
+        SslHandshakeException => "The secure connection to the email server failed",
+        ParseException => "An address isn't valid",
+        _ => $"Couldn't reach the email server ({ex.GetType().Name})",
     };
 }
 
@@ -181,6 +196,11 @@ public sealed class WebhookNotificationChannel(
             return new ChannelDeliveryLog(ChannelName, "Skipped", now, "No webhook connection in the Admin console");
         }
 
+        if (NotificationTargets.IsServiceNow(url))
+        {
+            return new ChannelDeliveryLog(ChannelName, "Failed", now, NotificationTargets.ServiceNowRefused);
+        }
+
         var explicitlyRequested = ctx.ExplicitChannels is not null &&
                                   (ctx.ExplicitChannels.Contains("webhook") || ctx.ExplicitChannels.Contains("teams"));
         if (!explicitlyRequested && !ctx.Preferences.Teams)
@@ -239,13 +259,19 @@ public sealed class WebhookNotificationChannel(
 
 public sealed record SmtpSettings(string Host, int Port, string? User, string? Password, string From, bool UseSsl);
 
+/// <summary>
+/// Email through MailKit, only with the Admin console's email connection: with none switched on, nothing is sent (issue #28).
+/// One connection is kept open and reused between emails, and opened again when the server has dropped it or the settings change.
+/// </summary>
 public sealed class SmtpNotificationChannel(
-    IConfiguration configuration,
     ILogger<SmtpNotificationChannel> logger,
-    IServiceScopeFactory? scopes = null) : INotificationChannel
+    IServiceScopeFactory? scopes = null,
+    Func<ISmtpClient>? clientFactory = null) : INotificationChannel, IDisposable
 {
     private const string DefaultFrom = "samsync-dev@localhost";
-    private bool _warned;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private ISmtpClient? _client;
+    private SmtpSettings? _clientSettings;
 
     public string ChannelName => "smtp";
 
@@ -261,41 +287,24 @@ public sealed class SmtpNotificationChannel(
         }
     }
 
-    /// <summary>The Admin console connection; the SMTP_* variables only while none has been added there.</summary>
+    /// <summary>The Admin console's switched-on email connection, or null. The old SMTP_* variables are no longer read.</summary>
     public async Task<SmtpSettings?> SettingsAsync(CancellationToken ct = default)
     {
-        if (scopes is not null)
-        {
-            using var scope = scopes.CreateScope();
-            var admin = await AdminConnections.FindAsync(scope.ServiceProvider, SmtpConnectorAdapter.Platform, ct: ct);
-            if (admin is not null)
-            {
-                var c = admin.Connection;
-                if (!c.IsEnabled || !Uri.TryCreate(c.BaseUrl, UriKind.Absolute, out var uri)) return null;
-                var useSsl = true;
-                using (var meta = JsonDocument.Parse(string.IsNullOrWhiteSpace(c.MetadataJson) ? "{}" : c.MetadataJson))
-                {
-                    if (meta.RootElement.TryGetProperty("useSsl", out var v) && v.ValueKind == JsonValueKind.False) useSsl = false;
-                }
-                return new SmtpSettings(uri.Host, uri.Port > 0 ? uri.Port : 587, admin.Credentials?.Username,
-                    admin.Credentials?.Password, c.TenantOrSiteKey ?? DefaultFrom, useSsl);
-            }
-        }
+        if (scopes is null) return null;
 
-        var host = configuration["SMTP_HOST"]?.Trim();
-        if (string.IsNullOrWhiteSpace(host)) return null;
-        if (!_warned)
+        using var scope = scopes.CreateScope();
+        var admin = await AdminConnections.FindAsync(scope.ServiceProvider, SmtpConnectorAdapter.Platform, ct: ct);
+        if (admin is null) return null;
+
+        var c = admin.Connection;
+        if (!c.IsEnabled || !Uri.TryCreate(c.BaseUrl, UriKind.Absolute, out var uri)) return null;
+        var useSsl = true;
+        using (var meta = JsonDocument.Parse(string.IsNullOrWhiteSpace(c.MetadataJson) ? "{}" : c.MetadataJson))
         {
-            _warned = true;
-            logger.LogWarning("The SMTP_* settings are deprecated: add the email server in the Admin console (Connections).");
+            if (meta.RootElement.TryGetProperty("useSsl", out var v) && v.ValueKind == JsonValueKind.False) useSsl = false;
         }
-        return new SmtpSettings(
-            host,
-            int.TryParse(configuration["SMTP_PORT"], out var p) && p > 0 ? p : 587,
-            configuration["SMTP_USER"]?.Trim(),
-            configuration["SMTP_PASS"],
-            string.IsNullOrWhiteSpace(configuration["SMTP_FROM"]) ? DefaultFrom : configuration["SMTP_FROM"]!.Trim(),
-            !bool.TryParse(configuration["SMTP_USE_SSL"], out var ssl) || ssl);
+        return new SmtpSettings(uri.Host, uri.Port > 0 ? uri.Port : 587, admin.Credentials?.Username,
+            admin.Credentials?.Password, c.TenantOrSiteKey ?? DefaultFrom, useSsl);
     }
 
     public async Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct)
@@ -329,41 +338,122 @@ public sealed class SmtpNotificationChannel(
             return new ChannelDeliveryLog(ChannelName, "Skipped", now, "Recipient email address is empty");
         }
 
+        // ServiceNow turns email it receives into records, so neither its mail servers nor its addresses are ever used
+        if (NotificationTargets.IsServiceNow(smtp.Host) || NotificationTargets.IsServiceNow(ctx.Recipient.Email))
+        {
+            return new ChannelDeliveryLog(ChannelName, "Failed", now, NotificationTargets.ServiceNowRefused);
+        }
+
         try
         {
-            using var client = new SmtpClient(smtp.Host, smtp.Port)
+            using var mail = new MimeMessage();
+            mail.From.Add(MailboxAddress.Parse(smtp.From));
+            mail.To.Add(MailboxAddress.Parse(ctx.Recipient.Email));
+            mail.Subject = $"[Sync] {ctx.Notification.Title}";
+            mail.Body = new BodyBuilder
             {
-                EnableSsl = smtp.UseSsl,
-                DeliveryMethod = SmtpDeliveryMethod.Network,
-                Timeout = 10_000
-            };
-
-            if (!string.IsNullOrWhiteSpace(smtp.User))
-            {
-                client.Credentials = new NetworkCredential(smtp.User, smtp.Password ?? string.Empty);
-            }
-
-            using var mail = new MailMessage(smtp.From, ctx.Recipient.Email)
-            {
-                Subject = $"[Sync] {ctx.Notification.Title}",
-                Body = ctx.EmailText ?? (string.IsNullOrWhiteSpace(ctx.Notification.DeepLinkUrl)
+                TextBody = ctx.EmailText ?? (string.IsNullOrWhiteSpace(ctx.Notification.DeepLinkUrl)
                     ? ctx.Notification.Message
                     : $"{ctx.Notification.Message}\n\nLink: {ctx.Notification.DeepLinkUrl}"),
-                IsBodyHtml = false
-            };
-            if (ctx.EmailHtml is not null)
+                HtmlBody = ctx.EmailHtml,
+            }.ToMessageBody();
+
+            await _gate.WaitAsync(ct);
+            try
             {
-                mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(ctx.EmailHtml, null, "text/html"));
+                var client = await ConnectedAsync(smtp, ct);
+                await client.SendAsync(mail, ct);
+            }
+            catch
+            {
+                Drop(); // the next email starts on a fresh connection
+                throw;
+            }
+            finally
+            {
+                _gate.Release();
             }
 
-            await client.SendMailAsync(mail, ct);
-            return new ChannelDeliveryLog(ChannelName, "Delivered", DateTimeOffset.UtcNow, $"Sent to {ctx.Recipient.Email}");
+            return new ChannelDeliveryLog(ChannelName, "Delivered", DateTimeOffset.UtcNow, "Sent");
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "SMTP notification delivery failed for notification {NotificationId}", ctx.Notification.Id);
-            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, ex.Message,
-                Retryable: DeliveryFailures.IsTransient(ex));
+            // The server's own words can repeat the address, so only a fixed description is kept and logged
+            var detail = DeliveryFailures.Describe(ex);
+            logger.LogWarning("Email delivery failed for notification {NotificationId}: {Detail}", ctx.Notification.Id, detail);
+            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, detail, Retryable: DeliveryFailures.IsTransient(ex));
         }
+    }
+
+    private async Task<ISmtpClient> ConnectedAsync(SmtpSettings smtp, CancellationToken ct)
+    {
+        if (_client is { IsConnected: true } && _clientSettings == smtp)
+        {
+            try
+            {
+                await _client.NoOpAsync(ct);
+                return _client;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // Servers close idle connections: open a new one below
+            }
+        }
+
+        Drop();
+        var client = clientFactory?.Invoke() ?? new SmtpClient();
+        try
+        {
+            client.Timeout = 10_000;
+            // Port 465 is TLS from the start; otherwise STARTTLS, required unless the connection turns SSL off
+            var security = !smtp.UseSsl ? SecureSocketOptions.StartTlsWhenAvailable
+                : smtp.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
+            await client.ConnectAsync(smtp.Host, smtp.Port, security, ct);
+            if (!string.IsNullOrWhiteSpace(smtp.User))
+            {
+                await client.AuthenticateAsync(smtp.User, smtp.Password ?? string.Empty, ct);
+            }
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+
+        _client = client;
+        _clientSettings = smtp;
+        return client;
+    }
+
+    private void Drop()
+    {
+        // Closed without the QUIT round trip: it's either broken already or being replaced
+        _client?.Dispose();
+        _client = null;
+        _clientSettings = null;
+    }
+
+    public void Dispose()
+    {
+        Drop();
+        _gate.Dispose();
+    }
+}
+
+/// <summary>Owner rule: Sync never sends anything to ServiceNow, so no notification goes to one of its hosts or addresses.</summary>
+public static class NotificationTargets
+{
+    public const string ServiceNowRefused = "Refused: Sync never sends to ServiceNow";
+
+    /// <summary>True for a ServiceNow host, URL or email address.</summary>
+    public static bool IsServiceNow(string? hostUrlOrEmail)
+    {
+        var value = hostUrlOrEmail?.Trim() ?? string.Empty;
+        var host = Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host) ? uri.Host
+            : value[(value.LastIndexOf('@') + 1)..];
+        host = host.TrimEnd('.').ToLowerInvariant();
+        return host.EndsWith("service-now.com", StringComparison.Ordinal) ||
+               host.EndsWith("servicenow.com", StringComparison.Ordinal) ||
+               host.EndsWith("servicenowservices.com", StringComparison.Ordinal);
     }
 }

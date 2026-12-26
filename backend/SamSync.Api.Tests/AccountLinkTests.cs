@@ -164,7 +164,7 @@ public sealed class AccountLinkTests
         Assert.Contains("https://sync.example.test/set-password#token=", text);
         var token = text.Split("#token=")[1].Split('\n')[0];
         Assert.Equal(AccountLinks.Hash(token), (await db.PasswordLinks.SingleAsync()).TokenHash);
-        Assert.Empty(await db.Notifications.ToListAsync());
+        Assert.Empty(await db.OutboxEvents.ToListAsync());
         Assert.True(await db.AuditLogs.AnyAsync(a => a.Action == "PasswordLinkEmailed" && a.EntityId == user.Id));
         Assert.DoesNotContain(await db.AuditLogs.Select(a => a.DiffJson).ToListAsync(), d => d.Contains(token));
     }
@@ -182,7 +182,7 @@ public sealed class AccountLinkTests
         Assert.Empty(engine.Sent);
         Assert.Empty(await db.PasswordLinks.ToListAsync());
         Assert.Empty(await db.AuditLogs.ToListAsync());
-        Assert.Empty(await db.Notifications.ToListAsync());
+        Assert.Empty(await db.OutboxEvents.ToListAsync());
     }
 
     [Fact]
@@ -191,14 +191,18 @@ public sealed class AccountLinkTests
         await using var provider = Services(new FakeEngine(status: "Skipped", configured: false));
         var db = provider.GetRequiredService<PlatformDbContext>();
         var user = await Seed(db, Person());
-        var admin = await Seed(db, Person(Roles.Admin));
+        await Seed(db, Person(Roles.Admin));
 
         await AccountLinks.ForgotPasswordAsync(provider, user.Email, "samsync", default);
 
-        var note = Assert.Single(await db.Notifications.ToListAsync());
-        Assert.Equal(admin.Id, note.RecipientUserId);
-        Assert.Contains("No email connection", note.Message);
-        Assert.DoesNotContain("token", note.Message);
+        // Issue #28: through the outbox, to the Admins, in-app only; the engine writes the notifications
+        Assert.Empty(await db.Notifications.ToListAsync());
+        var evt = Assert.Single(await db.OutboxEvents.ToListAsync());
+        Assert.Equal(("PasswordResetRequested", "Pending"), (evt.EventType, evt.Status));
+        Assert.Contains("\"recipientRoles\":[\"Admin\"]", evt.PayloadJson);
+        Assert.Contains("\"inAppOnly\":true", evt.PayloadJson);
+        Assert.Contains("No email connection", evt.PayloadJson);
+        Assert.DoesNotContain("token", evt.PayloadJson);
         Assert.True(await db.AuditLogs.AnyAsync(a => a.Action == "PasswordLinkEmailFailed"));
     }
 

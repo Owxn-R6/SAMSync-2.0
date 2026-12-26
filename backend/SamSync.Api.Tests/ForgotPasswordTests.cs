@@ -13,7 +13,7 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Issue #148: "forgot password" needs no sign-in, so it answers the same whether or not the email has an account, and does the
-/// work afterwards. With no email set up (no notification engine here), the Admins are told, without the link.
+/// work afterwards. With no email set up (no notification engine here), the Admins are told through the outbox, without the link.
 /// </summary>
 public sealed class ForgotPasswordTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
@@ -52,10 +52,11 @@ public sealed class ForgotPasswordTests(WebApplicationFactory<Program> factory) 
         // The work happens after the answer, so wait for it
         using var scopeAfter = app.Services.CreateScope();
         var after = scopeAfter.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        for (var i = 0; i < 50 && await after.Notifications.CountAsync() < 2; i++) await Task.Delay(100);
-        var notes = await after.Notifications.Where(n => n.EventType == "PasswordResetRequested").ToListAsync();
-        Assert.Equal(2, notes.Count);
-        Assert.All(notes, n => Assert.DoesNotContain("set-password", n.Message));
+        for (var i = 0; i < 50 && await after.OutboxEvents.CountAsync() < 1; i++) await Task.Delay(100);
+        // Issue #28: one outbox event for the Admins; the notification engine turns it into their notifications
+        var evt = await after.OutboxEvents.SingleAsync(e => e.EventType == "PasswordResetRequested");
+        Assert.Contains("\"recipientRoles\":[\"Admin\"]", evt.PayloadJson);
+        Assert.DoesNotContain("set-password", evt.PayloadJson);
         Assert.Equal(1, await after.AuditLogs.CountAsync(l => l.Action == "PasswordResetRequested"));
     }
 }
