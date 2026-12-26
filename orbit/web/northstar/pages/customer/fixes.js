@@ -43,11 +43,6 @@ function scoreWith(x, keys) {
 const scored = (c) => !!(c.th && c.th.score != null);
 const HOT_RANK = { r: 0, a: 1, g: 2 };
 const worstFirst = (a, b) => (scored(a) ? a.th.score : 999) - (scored(b) ? b.th.score : 999) || a.n.localeCompare(b.n);
-// Splits a list into who needs a look and who doesn't. bad: measured, and red or amber. hot: made HOT in SAMSync and not already in bad. ok: measured and healthy. rest: how many have no score
-function lookFirst(list) {
-  const bad = list.filter((c) => scored(c) && thBand(c.th) !== 'g').sort(worstFirst), hot = list.filter((c) => hotOf(c) && !bad.includes(c)).sort((a, b) => HOT_RANK[hotRag(hotOf(a))] - HOT_RANK[hotRag(hotOf(b))] || worstFirst(a, b));
-  return { bad, hot, rows: bad.concat(hot), ok: list.filter((c) => scored(c) && thBand(c.th) === 'g').length, rest: list.filter((c) => !scored(c)).length };
-}
 // Why they're on the list: their biggest problem, or why SAMSync made them HOT. hot: HOT comes first
 function whyThem(c, hot) {
   const h = hotOf(c), f = scored(c) && topFix(c.th), say = h && (h.why || 'Made HOT in Sync');

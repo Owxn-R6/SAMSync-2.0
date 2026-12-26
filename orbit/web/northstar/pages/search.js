@@ -23,7 +23,7 @@ function askGuess(text) {
   const has = (n) => n.toLowerCase().startsWith(w) || n.toLowerCase().split(' ').some((x) => x.startsWith(w)), first = (n) => (n.toLowerCase().startsWith(w) ? 0 : 1);
   const cs = allCust().filter((c) => has(c.n)).sort((a, b) => first(a.n) - first(b.n) || a.n.localeCompare(b.n)).slice(0, 4).map((c) => ({ t: c.n, s: 'Customer', c: c.n, x: scored(c) ? thScore(c.th) : '' }));
   const ts = seen().filter((T) => has(menuName(T))).map((T) => ({ t: menuName(T), s: 'Team', go: T.k }));
-  const ps = w.length < 3 ? [] : seen().sort((a, b) => (b.k === ME.home) - (a.k === ME.home)).flatMap((T) => T.menu.filter((k) => has(TEAM_MENU[k])).map((k) => ({ t: TEAM_MENU[k], s: menuName(T), go: T.k, tt: k }))).slice(0, 2);
+  const ps = w.length < 3 ? [] : seen().sort((a, b) => (b.k === ME.home) - (a.k === ME.home)).flatMap((T) => T.menu.filter((k) => has(menuWord(T, k))).map((k) => ({ t: menuWord(T, k), s: menuName(T), go: T.k, tt: k }))).slice(0, 2);
   const vs = [['customers', 'Customers'], ['platform', 'How ORBIT works']].filter((v) => v[1].toLowerCase().startsWith(w)).map(([view, t]) => ({ t, s: 'Page', view }));
   return [...cs, ...ts, ...ps, ...vs].slice(0, 4).concat({ t: text.trim(), s: 'Ask', ask: text.trim() });
 }

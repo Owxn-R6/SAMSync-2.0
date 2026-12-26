@@ -73,7 +73,7 @@ function jnOwe(c) {
 }
 
 /* ---------- where they are ---------- */
-const JN_STAGES = [['set', 'Being set up'], ['new', 'First 90 days'], ['on', 'Settled'], ['ren', 'Renewing']];
+const JN_STAGES = [['set', 'Being set up'], ['new', 'First 90 days'], ['on', 'Settled'], ['ren', 'Renewing']]; // KEEP IN STEP: CustomerJourneyStage in backend/SamSync.Api/Data/CustomerJourneyStage.cs
 // How many days ago SAM Technical had them signed off, or null
 const jnLive = (c) => { const p = ((c.ss && c.ss.projects) || []).filter((x) => !x.open && x.finished && !NOT_SETUP.test(x.work || '')).map((x) => -jnD(x.finished)).sort((a, b) => a - b)[0]; return p == null ? null : p; };
 const jnStage = (c) => { const live = jnLive(c), e = jnEnds(c)[0]; return inSetup(c) ? 'set' : live != null && live < JN.fresh ? 'new' : e && e.at <= JN.renewing && !e.ok ? 'ren' : 'on'; };
