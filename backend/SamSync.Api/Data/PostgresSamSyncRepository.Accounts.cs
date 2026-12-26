@@ -386,8 +386,75 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default)
     {
         if (!Guid.TryParse(accountId, out var id)) return null;
-        if (!await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == id && a.ArchivedAt == null, ct)) return null;
-        return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), id, ct);
+        var account = await db.Accounts.AsNoTracking()
+            .Where(a => a.Id == id && a.ArchivedAt == null)
+            .Select(a => new { a.IsActive, a.IsLapsed, a.RetiredAt })
+            .FirstOrDefaultAsync(ct);
+        if (account is null) return null;
+        var indicators = await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), id, ct);
+        if (indicators.Status != OrbitIndicatorReader.Unavailable && account.IsActive && !account.IsLapsed && account.RetiredAt is null)
+        {
+            indicators.CustomerJourneyStage = await ComputeJourneyStageAsync(id, indicators.TechnicalHealth is not null, ct);
+        }
+        return indicators;
+    }
+
+    private async Task<OrbitCustomerJourneyStage?> ComputeJourneyStageAsync(Guid accountId, bool hasHealth, CancellationToken ct)
+    {
+        try
+        {
+            var todayUk = CustomerJourneyStage.UkToday(DateTimeOffset.UtcNow);
+            var cutoff = todayUk.AddDays(-CustomerJourneyStage.RenewingDays);
+
+            var projects = (await db.ConsultancyProjects.AsNoTracking()
+                    .Where(p => p.AccountId == accountId && p.ArchivedAt == null)
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Select(p => new { p.StatusCode, p.WorkTypeCode, p.CompletedAt })
+                    .ToListAsync(ct))
+                .Select(p => new CustomerJourneyStage.ProjectInput(
+                    p.StatusCode,
+                    p.WorkTypeCode,
+                    p.CompletedAt is { } done ? CustomerJourneyStage.UkDate(done) : null))
+                .ToList();
+
+            var renewals = await db.AccountRenewals.AsNoTracking()
+                .Where(r => r.AccountId == accountId && r.ArchivedAt == null && !r.IsExpired && r.EndDate >= cutoff)
+                .OrderBy(r => r.EndDate).ThenBy(r => r.Id)
+                .Take(12)
+                .Select(r => new { r.Id, r.EndDate, r.ServiceId, r.ToldOn, r.Answer })
+                .ToListAsync(ct);
+
+            var serviceIds = renewals.Select(r => r.ServiceId).OfType<Guid>().Distinct().ToList();
+            var services = serviceIds.Count == 0
+                ? []
+                : await db.Services.AsNoTracking()
+                    .Where(s => s.ArchivedAt == null && serviceIds.Contains(s.Id))
+                    .ToDictionaryAsync(s => s.Id, ct);
+
+            var deals = renewals.Select(r =>
+            {
+                var svc = r.ServiceId is Guid sid && services.TryGetValue(sid, out var found) ? found : null;
+                return new CustomerJourneyStage.DealInput(
+                    r.Id.ToString(),
+                    r.EndDate,
+                    svc?.Id.ToString(),
+                    svc?.IfSilent,
+                    svc is null ? null : CustomerJourneyStage.DecideBy(r.EndDate, svc.NoticeAmount, svc.NoticeUnit),
+                    r.ToldOn,
+                    r.Answer);
+            }).ToList();
+
+            var accountRenewal = await db.AccountProfiles.AsNoTracking()
+                .Where(p => p.AccountId == accountId)
+                .Select(p => p.NextRenewalDate)
+                .FirstOrDefaultAsync(ct);
+
+            return CustomerJourneyStage.Compute(hasHealth, projects, deals, accountRenewal, todayUk);
+        }
+        catch (Exception e) when (SnowAtlasReader.NotSetUp(e))
+        {
+            return null;
+        }
     }
 
     public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)

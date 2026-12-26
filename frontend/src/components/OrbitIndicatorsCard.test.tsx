@@ -124,6 +124,38 @@ describe('OrbitIndicatorsCard', () => {
     expect(container.querySelector('.score-ring-tip')).toBeNull();
     expect(container.querySelector('.score-ring-groove')).not.toBeNull();
   });
+
+  it.each([
+    ['set', 'Being set up', 'badge-gray'],
+    ['new', 'First 90 days', 'badge-blue'],
+    ['on', 'Settled', 'badge-green'],
+    ['ren', 'Renewing', 'badge-amber'],
+  ] as const)('shows the Customer Journey stage %s (%s)', (code, label, badgeClass) => {
+    render({ status: 'ok', technicalHealth: health, engagement: null, customerJourneyStage: { code, label } });
+    const stage = container.querySelector('[data-testid="orbit-journey-stage"]')!;
+    expect(stage.textContent).toContain('Customer journey');
+    expect(stage.textContent).toContain(label);
+    expect(stage.querySelector('.badge')!.className).toContain(badgeClass);
+  });
+
+  it('shows Being set up even before ORBIT has a score, without adding tiles or rings', () => {
+    render({ status: 'not-in-orbit', technicalHealth: null, engagement: null, customerJourneyStage: { code: 'set', label: 'Being set up' } });
+    expect(container.querySelector('.orbit-tile, .score-ring, a')).toBeNull();
+    expect(container.querySelector('[data-testid="orbit-journey-stage"]')!.textContent).toContain('Being set up');
+    expect(container.querySelector('.orbit-empty')!.textContent).toBe("ORBIT hasn't scored this customer yet.");
+  });
+
+  it('shows Not available when stage is null with scores, and omits any stage when unavailable or loading', () => {
+    render({ status: 'ok', technicalHealth: health, engagement: null, customerJourneyStage: null });
+    expect(container.querySelector('[data-testid="orbit-journey-stage"]')!.textContent).toContain('Not available');
+
+    render({ status: 'unavailable', technicalHealth: null, engagement: null, customerJourneyStage: { code: 'on', label: 'Settled' } });
+    expect(container.querySelector('[data-testid="orbit-journey-stage"]')).toBeNull();
+    expect(container.textContent).not.toContain('Settled');
+
+    render(null);
+    expect(container.querySelector('[data-testid="orbit-journey-stage"]')).toBeNull();
+  });
 });
 
 describe('orbitDate', () => {

@@ -185,7 +185,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
         if (account is null) return Task.FromResult<OrbitIndicators?>(null);
         if (store.OrbitIndicatorRows is not { } rows) return Task.FromResult<OrbitIndicators?>(new OrbitIndicators { Status = OrbitIndicatorReader.Unavailable });
-        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(OrbitIndicatorReader.ById(rows)(account.Id), store.OrbitScoreHistory.GetValueOrDefault(account.Id)));
+        var result = OrbitIndicatorReader.Map(OrbitIndicatorReader.ById(rows)(account.Id), store.OrbitScoreHistory.GetValueOrDefault(account.Id));
+        result.CustomerJourneyStage = CustomerJourneyStage.FromInMemory(account, store, result.TechnicalHealth is not null, CustomerJourneyStage.UkToday(DateTimeOffset.UtcNow));
+        return Task.FromResult<OrbitIndicators?>(result);
     }
 
     public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)
@@ -225,7 +227,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
                 ? store.Renewals
                 : store.Renewals.Where(r => r.AccountId == accountId).ToList());
 
-    public Task<IReadOnlyList<ServiceOption>> GetServicesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ServiceOption>>([]);
+    public Task<IReadOnlyList<ServiceOption>> GetServicesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ServiceOption>>(store.Services);
 
     public Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default)
     {
