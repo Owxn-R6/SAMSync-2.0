@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { AccountPersonalData } from './account/PersonalData';
@@ -90,6 +90,9 @@ export const AccountDetailPage: React.FC = () => {
   });
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
+  // Issue #601: personal data stays hidden until an Admin selects Data Privacy on this account.
+  const [privacyAccountId, setPrivacyAccountId] = useState<string | null>(null);
+  const showDataPrivacy = privacyAccountId === id;
 
   const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
@@ -341,6 +344,18 @@ export const AccountDetailPage: React.FC = () => {
                 <Archive size={14} /> Retire
               </button>
             ))}
+          {role === 'Admin' && (
+            <button
+              type="button"
+              className={`btn${showDataPrivacy ? ' btn-primary' : ''}`}
+              aria-expanded={showDataPrivacy}
+              aria-controls="account-personal-data-panel"
+              onClick={() => setPrivacyAccountId((cur) => (cur === id ? null : (id ?? null)))}
+              title="Show or hide personal data and legal hold controls. Admins only."
+            >
+              <Shield size={14} /> Data Privacy
+            </button>
+          )}
           {canDelete && (
             <button
               className="btn btn-danger"
@@ -371,7 +386,11 @@ export const AccountDetailPage: React.FC = () => {
         </div>
       )}
 
-      <AccountPersonalData key={`personal-${sourceAccount.id}`} accountId={sourceAccount.id} />
+      {role === 'Admin' && showDataPrivacy && (
+        <div id="account-personal-data-panel">
+          <AccountPersonalData key={`personal-${sourceAccount.id}`} accountId={sourceAccount.id} />
+        </div>
+      )}
 
       {lifecycleDialog === 'retire' && (
         <RetireAccountDialog
