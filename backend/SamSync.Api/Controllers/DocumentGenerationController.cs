@@ -914,6 +914,7 @@ public sealed partial class DocumentGenerationController(
         string customerName;
         string projectName;
         string reference;
+        string resolvedProjectId;
         string? sowName;
         string? consultantName;
         string? themeColor;
@@ -944,6 +945,7 @@ public sealed partial class DocumentGenerationController(
             customerName = account?.Name ?? "Customer";
             projectName = project.ProjectName;
             reference = !string.IsNullOrWhiteSpace(project.OrderRef) ? project.OrderRef : project.Id.ToString();
+            resolvedProjectId = project.Id.ToString();
             sowName = !string.IsNullOrWhiteSpace(request?.SowTitle) ? request.SowTitle.Trim() : project.SowName;
             themeColor = theme?.PrimaryColor;
         }
@@ -962,6 +964,7 @@ public sealed partial class DocumentGenerationController(
             customerName = account?.Name ?? project.AccountName;
             projectName = project.ProjectName;
             reference = !string.IsNullOrWhiteSpace(project.OrderReference) ? project.OrderReference : project.Id;
+            resolvedProjectId = project.Id;
             sowName = !string.IsNullOrWhiteSpace(request?.SowTitle) ? request.SowTitle.Trim() : project.StatementOfWorkName;
             consultantName = project.Consultant;
             themeColor = theme.PrimaryColor;
@@ -989,7 +992,7 @@ public sealed partial class DocumentGenerationController(
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {
-            logger.LogWarning(ex, "PDF renderer unavailable while generating technical prerequisites for project {ProjectId}.", projectId);
+            logger.LogWarning(ex, "PDF renderer unavailable while generating technical prerequisites for project {ProjectId}.", resolvedProjectId);
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "PDF renderer is currently unavailable." });
         }
 
