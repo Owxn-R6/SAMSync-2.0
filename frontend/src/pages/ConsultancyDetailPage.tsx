@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, FileDown, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
 import { SowCard } from '../components/SowCard';
+import { TechnicalPrerequisitesModal } from '../components/TechnicalPrerequisitesModal';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -54,6 +55,7 @@ export const ConsultancyDetailPage: React.FC = () => {
   const [savedNotice, setSavedNotice] = useState(false);
   const [tab, setTab] = useState<'general' | 'sow' | 'tasks' | 'documents'>('general');
   const [newTaskName, setNewTaskName] = useState('');
+  const [prereqOpen, setPrereqOpen] = useState(false);
 
 
   const activeDraft = draft && source && draft.id === source.id ? draft : source;
@@ -107,6 +109,7 @@ export const ConsultancyDetailPage: React.FC = () => {
   }
 
   const showFinance = can('consultancy:finance');
+  const projectAccount = accounts.find((a) => a.id === activeDraft.accountId);
   const myNotes = notes.filter((n) => n.entityType === 'Project' && n.entityId === source.id);
 
   const patch = (fields: Partial<ConsultancyProject>) => {
@@ -173,6 +176,9 @@ export const ConsultancyDetailPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn" onClick={() => setPrereqOpen(true)}>
+            <FileDown size={14} /> Technical prerequisites (PDF)
+          </button>
           <button className="btn" disabled={!dirty} onClick={handleDiscard}>
             <RotateCcw size={14} /> Discard
           </button>
@@ -547,6 +553,17 @@ export const ConsultancyDetailPage: React.FC = () => {
             </table>
           </div>
         </div>
+      )}
+      {prereqOpen && (
+        <TechnicalPrerequisitesModal
+          projectId={source.id}
+          projectName={activeDraft.projectName}
+          customerName={projectAccount?.name ?? activeDraft.accountName}
+          orderReference={activeDraft.orderReference}
+          sowName={activeDraft.statementOfWorkName}
+          accountPlatform={projectAccount?.platform}
+          onClose={() => setPrereqOpen(false)}
+        />
       )}
     </div>
   );
