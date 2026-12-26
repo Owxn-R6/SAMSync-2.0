@@ -103,7 +103,7 @@ function Get-TechHealth($Snap, [int]$TargetPct, $AgentCredit, $ReleasesSeen, $Li
     foreach ($e in $ex) {
       $hb = Get-HoursSince $e.lastHeartbeat $Now; $st = [string]$e.status
       $sc = $(if ($null -eq $hb -or $hb -gt 24 -or $st -match '(?i)error|stopped') { 0.0 } elseif ($st -match '(?i)warning|started') { 0.5 } else { 1.0 })
-      $gap = Get-ReleaseGap $e.release $Snap.latestExtender $ReleasesSeen
+      $gap = Get-ReleaseGap $e.release $Snap.latestExtender (@($ReleasesSeen) + @($Life.extenderReleases | ForEach-Object { $_.release }))
       $rc = $(if ($null -eq $gap) { 1.0 } elseif ($gap -le 1) { 1.0 } elseif ($gap -eq 2) { 0.5 } else { 0.0 })
       $got = $each * (0.7 * $sc + 0.3 * $rc); $sum += $got
       if ($sc -lt 1) { $bad++; & $fix $(if ($sc -eq 0) { "Extender $($e.name) is $(if ($st) { $st.ToLower() } else { 'not reporting' })$(if ($null -ne $hb -and $hb -gt 24) { ', last heartbeat ' + (Format-Ago $hb) }): restart it and check its log." } else { "Extender $($e.name) is $($st.ToLower()): check its log." }) ($each * 0.7 * (1 - $sc)) $(if ($sc -eq 0) { 'red' } else { 'amber' }) "extender|$($e.name)" "Snow Extender $($e.name) $(if ($st) { $st.ToLower() } else { 'not reporting' })" }

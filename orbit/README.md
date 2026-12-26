@@ -10,7 +10,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 
 | Folder | What it is |
 |---|---|
-| `src/Orbit.Core` | The service: accounts, access, saving, the Snow Atlas reader and the health score. Nothing in it depends on Windows, so it can move to Azure `Json.cs`, `SnowAtlas.cs`, `TechHealth.cs`, `MadeUpAtlas.cs` and `agent-lifecycle.json` are also compiled into `backend/SamSyncOrbit.SnowAtlas` for the Admin console, so run `dotnet build SamSync.sln` and its tests when you change them |
+| `src/Orbit.Core` | The service: accounts, access, saving, the Snow Atlas reader and the health score. Nothing in it depends on Windows, so it can move to Azure `Json.cs`, `SnowAtlas.cs`, `TechHealth.cs`, `AgentSystems.cs`, `MadeUpAtlas.cs` and `agent-lifecycle.json` are also compiled into `backend/SamSyncOrbit.SnowAtlas` for the Admin console, so run `dotnet build SamSync.sln` and its tests when you change them |
 | `src/Orbit.Desktop` | The window people open. Shows the pages |
 | `src/Orbit.Web` | The Azure version: the same pages and rules in a browser, with SAMSync's sign-in and database |
 | `web` | The pages. Each team has its own folder in `web/northstar/teams` |
@@ -23,6 +23,9 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/case-words.json` | Made-up problems and the exact words for each. The page and the service are both checked against it |
 | `tests/technical-health.test.js` | Working the score out again on the page keeps when ORBIT found each problem. Run the same way |
 | `tests/customer-health.test.js` | SAM Technical's Customer health lists every Flexera customer, with a score or without, and says why there's none. Run the same way |
+| `tests/sow.test.js` | What a customer agreed to in their SOW, compared fairly with what's there: nothing ORBIT couldn't read is ever called missing. Run the same way |
+| `tests/health-pack.test.js` | Reads the whole of a customer's health pack and every Present slide, for every kind of problem: they never see a score. Run the same way |
+| `tests/technical-actions.test.js` | SAM Technical's Team actions: who has what, and what's waiting. Run the same way |
 | `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |
 | `tests/how-it-flows.test.js` | The lights on How ORBIT works: only connected sources send one, and they always join up. Run the same way |

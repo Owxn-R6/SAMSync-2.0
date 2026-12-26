@@ -6,6 +6,7 @@
 //   shared.platform_connections                 the platforms connected for one customer in the admin console: only which, never its address or keys
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects + consultancy_tasks, project_notes   each project: its consultant, steps, dates, what it's waiting on and the latest note
+//   samsync.sow_lines                           what they agreed to in a project's SOW, and who agreed it (db/141). Lines somebody took back are left out
 //   samsync.services, service_promises, promise_log, calendar_events, account_activities   Customer Journey (db/118): what they bought, what we promised, and every call booked or written up. JourneyWork.cs saves these
 //   shared.cases + consultancy_projects again   once an hour, the last year of them, for Team Day (Year)
 // The two samsync ones need read access: db/018 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
@@ -51,7 +52,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks),
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), journey:
                         new JourneyRows { Steps = Maybe(db, Steps), Notes = Maybe(db, Notes), Services = Maybe(db, Services), Promises = Maybe(db, Promises), Meetings = Maybe(db, Meetings), Deals = Maybe(db, Deals), Spoken = Maybe(db, Spoken), Kept = Maybe(db, KeptOnes), Tickets = Maybe(db, Tickets) });
             }
             catch (Exception e)
@@ -94,10 +95,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Hot = "SELECT account_id::text, started_at, reason FROM samsync.hot_customer_periods WHERE ended_at IS NULL ORDER BY started_at DESC NULLS LAST";
     // Open cases, the same ones SAMSync's Cases page shows as Active: ServiceNow's (from the admin console's ServiceNow sync) and Flexera's vendor cases
     // (from the Flexera case job). A vendor case may have no account: it then belongs to whoever's ServiceNow case gives its number as the customer reference.
-    // The newer columns come from db/024, 026 and 027. Before those have run, cases are skipped (NotYet) and the rest still comes across
+    // The newer columns come from db/024, 026, 027 and 074. Before those have run, cases are skipped (NotYet) and the rest still comes across
     const string Cases = "SELECT c.account_id::text, c.id::text, c.case_number, c.short_description, c.state, c.priority, c.opened_at,"
         + " COALESCE(c.servicenow_updated_at, c.updated_at), COALESCE(NULLIF(c.servicenow_assigned_to_name, ''), u.full_name), c.is_vendor_case, c.vendor_name,"
-        + " c.customer_reference, c.case_source, c.is_hot_case, c.servicenow_case_id FROM shared.cases c LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
+        + " c.customer_reference, c.case_source, c.is_hot_case, c.servicenow_case_id, c.raised_via, c.assignment_group FROM shared.cases c LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
         + " WHERE c.archived_at IS NULL AND c.is_active AND (c.account_id IS NOT NULL OR c.is_vendor_case)"
         + " ORDER BY COALESCE(c.servicenow_updated_at, c.updated_at) DESC";
     // The ORBIT problem each case was raised for: ORBIT's request (platform.record_orbit_servicenow_request, db/054) carries correlation_id 'ORBIT|<problem>',
@@ -149,6 +150,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 
+    // What was agreed in each project's SOW, oldest first. Only the lines that still count: Sync keeps the ones that were taken back (SowController.Live)
+    public const string Sow = "SELECT cp.account_id::text, cp.id::text, cp.project_name, COALESCE(cp.sow_name, ''), l.kind, l.item_type, l.item, l.quantity, l.reason, to_char(l.happened_on, 'YYYY-MM-DD'), COALESCE(c.full_name, '')"
+        + " FROM samsync.sow_lines l JOIN samsync.consultancy_projects cp ON cp.id = l.project_id LEFT JOIN shared.contacts c ON c.id = l.agreed_by_contact_id"
+        + " WHERE cp.archived_at IS NULL AND l.kind <> 'Taken back' AND NOT EXISTS (SELECT 1 FROM samsync.sow_lines b WHERE b.takes_back_id = l.id) ORDER BY l.happened_on, l.recorded_at, l.item_type, lower(l.item), l.id";
+
     // ------------------------------------------------------------ Customer Journey (db/118). Days are UK days, as text
     const string Today = "(now() AT TIME ZONE 'Europe/London')::date";
     // The steps of every project that isn't finished, in the order they're booked, and the last thing written about it
@@ -181,6 +187,12 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " CASE WHEN c.is_active THEN '' ELSE to_char(COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') END";
     const string YearCases = "SELECT COALESCE(c.servicenow_case_id, ''), " + CaseDays + " FROM shared.cases c WHERE c.archived_at IS NULL AND NOT c.is_vendor_case AND c.case_source = 'ServiceNow' AND c.assignment_group ILIKE '%SAM Technical%'"
         + " AND c.opened_at >= now() - interval '13 months'";
+    // SAM Technical's cases raised since Monday of last week, or finished this month, for their Team actions: what came in, who raised it, who has it and when it was finished. Weeks and months are UK ones
+    public const string Recent = "SELECT a.name, c.case_number, c.short_description, " + CaseDays + ", c.raised_via, COALESCE(NULLIF(c.servicenow_assigned_to_name, ''), u.full_name), c.servicenow_case_id"
+        + " FROM shared.cases c JOIN shared.accounts a ON a.id = c.account_id LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
+        + " WHERE c.archived_at IS NULL AND a.archived_at IS NULL AND NOT c.is_vendor_case AND c.case_source = 'ServiceNow' AND c.case_number IS NOT NULL AND c.assignment_group ILIKE '%SAM Technical%'"
+        + " AND (c.opened_at AT TIME ZONE 'Europe/London' >= date_trunc('week', now() AT TIME ZONE 'Europe/London') - interval '7 days'"
+        + " OR (NOT c.is_active AND COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London' >= date_trunc('month', now() AT TIME ZONE 'Europe/London'))) ORDER BY c.opened_at DESC LIMIT 1000";
     // The cases ORBIT raised, open or not, with the problem each was for (the same link as CaseIssues), the team that raised it, when ORBIT found the problem and who knew first (NotSentList.cs). Separate, so without the platform grant only this is missing.
     // CAREFUL: until ORBIT may read that table, Team Day can't tell its own cases from customers'. It needs the grant before ORBIT sends its first real one
     public const string YearOrbit = "SELECT c.servicenow_case_id, COALESCE(a.name, ''), substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$'), COALESCE(j.payload_json ->> 'raised_by_team', ''), " + CaseDays + ", COALESCE(j.payload_json ->> 'found_at', ''), COALESCE(j.payload_json ->> 'found_by', '') FROM shared.cases c"
@@ -227,7 +239,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
         List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null,
-        List<object[]> vendorLinks = null, JourneyRows journey = null)
+        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null)
     {
         var J = journey ?? new JourneyRows();
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
@@ -235,14 +247,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
-        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected); var askedBy = by(asked);
+        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected); var askedBy = by(asked); var sowBy = by(sow);
         string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
         var issueOf = named(caseIssues).Where(r => s(r[1]) != "").GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => s(g.First()[1])); var byItself = new HashSet<string>(named(caseIssues).Where(r => r.Length > 2 && yes(r[2])).Select(r => s(r[0])));
         Func<object[], Dictionary<string, object>> kase = r => new Dictionary<string, object> { { "id", s(r[1]) }, { "number", s(r[2]) }, { "title", s(r[3]) }, { "state", s(r[4]) },
             { "priority", s(r[5]) }, { "opened", when(r[6]) }, { "updated", when(r[7]) }, { "who", s(r[8]) }, { "vendor", yes(r[9]) }, { "vname", s(r[10]) }, { "ref", s(r[11]) }, { "src", s(r[12]) }, { "hot", yes(r[13]) },
-            { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) }, { "issue", issueOf.TryGetValue(s(r[1]), out var issue) ? issue : "" }, { "auto", byItself.Contains(s(r[1])) } };
+            { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) }, { "issue", issueOf.TryGetValue(s(r[1]), out var issue) ? issue : "" }, { "auto", byItself.Contains(s(r[1])) }, { "via", r.Length < 17 ? "" : s(r[15]) }, { "group", r.Length < 17 ? "" : s(r[16]) } };
         var open = (cases ?? new List<object[]>()).Where(r => s(r[2]) != "").ToList();
         var vendorByNumber = open.Where(r => yes(r[9])).GroupBy(r => s(r[2]), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var vendorById = open.Where(r => yes(r[9])).GroupBy(r => s(r[1])).ToDictionary(g => g.Key, g => g.First());
@@ -314,6 +326,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             }
             if (projects != null)
                 c["projects"] = proj[key].Take(10).Select(project).ToList();
+            // Left out altogether until ORBIT can read them, so the page never says somebody has no SOW when it doesn't know
+            if (sow != null)
+                c["sow"] = sowBy[key].GroupBy(r => s(r[1])).Take(10).Select(g => new Dictionary<string, object> { { "id", g.Key }, { "name", s(g.First()[2]) }, { "ref", s(g.First()[3]) }, { "lines", g.Take(200).Select(r =>
+                    new Dictionary<string, object> { { "kind", s(r[4]) }, { "type", s(r[5]) }, { "item", s(r[6]) }, { "n", r[7] is int ? r[7] : null }, { "why", s(r[8]) }, { "on", s(r[9]) }, { "by", s(r[10]) } }).ToList() } }).ToList();
             // Customer Journey. Left out altogether until db/118 has run, so the pages can say so instead of looking empty
             if (J.Meetings != null) c["meets"] = meets[key].Take(40).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "title", s(r[2]) }, { "kind", s(r[3]) }, { "status", s(r[4]) }, { "day", s(r[5]) }, { "time", s(r[6]) }, { "mins", r[7] is int ? (int)r[7] : 0 }, { "who", s(r[8]) }, { "people", s(r[9]) }, { "note", s(r[10]) }, { "join", web(r[11]) }, { "at", s(r[12]) } }).ToList();
             if (J.Deals != null) c["deals"] = deals[key].Take(12).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "start", day(r[2]) }, { "end", day(r[3]) }, { "svc", s(r[4]) }, { "by", decideBy(r) }, { "told", day(r[5]) }, { "toldBy", s(r[6]) }, { "answer", s(r[7]) }, { "answered", day(r[8]) }, { "at", s(r[9]) } }).ToList();
@@ -344,6 +360,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         }
         return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
             { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null }, { "cases", cases != null }, { "asked", asked != null }, { "steps", J.Steps != null }, { "journey", J.Services != null && J.Meetings != null && J.Deals != null && J.Spoken != null && J.Kept != null } } }, { "customers", list },
+            // Null until ORBIT can read them, so the page says so instead of saying nothing came in
+            { "recent", recent == null ? null : named(recent).Select(r => new Dictionary<string, object> { { "c", s(r[0]) }, { "number", s(r[1]) }, { "title", s(r[2]) }, { "day", s(r[3]) }, { "done", s(r[4]) }, { "via", s(r[5]) }, { "who", s(r[6]) }, { "url", CaseUrl(caseSites, s(r[7])) } }).ToList() },
             { "services", (J.Services ?? new List<object[]>()).Select(r => new Dictionary<string, object> { { "id", s(r[0]) }, { "name", s(r[1]) }, { "plat", s(r[2]) }, { "silent", s(r[3]) }, { "amount", r[4] as int? }, { "unit", s(r[5]) }, { "reviews", r[6] is int ? (int)r[6] : 0 }, { "calls", r[7] is int ? (int)r[7] : 0 },
                 { "promises", promises[s(r[0])].Select(p => new Dictionary<string, object> { { "id", s(p[1]) }, { "what", s(p[2]) }, { "team", s(p[3]) }, { "every", p[4] is int ? (int)p[4] : 0 }, { "counts", s(p[5]) } }).ToList() } }).ToList() },
             { "consultants", named(users).Where(r => s(r[1]) == "Consultant" || s(r[1]) == "Lead").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() },

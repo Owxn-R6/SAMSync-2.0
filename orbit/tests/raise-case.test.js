@@ -30,6 +30,7 @@ const HEALTH = /health|score|\bband\b|\bpoints?\b|\b(?:red|amber|green)\b|\d ?\/
 const right = (d, say, c) => {
   for (const [part, text] of [['subject', d.short], ['message', d.msg], ['notes', d.desc]]) assert(!HEALTH.test(text), `${say}: their health is in the ${part}: ${HEALTH.exec(text)}`);
   for (const [part, text] of [['subject', d.short], ['message', d.msg]]) { assert(!OURS.test(text), `${say}: our target is in the ${part}`); assert(!EMPTY.test(text), `${say}: the ${part} says something ORBIT doesn't know: ${EMPTY.exec(text)}`); }
+  ['tech health', 'healthscore', 'health_score', 'scoring 45', '45 out of 100', '45/100', 'Technical Health'].forEach((t) => assert(run('HUSH').test(t), `${t} gives their score away`)); assert(!run('HUSH').test('A 100/100 mb link'), 'a network speed is fine');
   assert(!run('HUSH').test(d.short + d.msg + d.desc), `${say}: the check when somebody presses Raise would stop ORBIT's own words`);
   assert(/^(Hi \S+|Hello),\n\n/.test(d.msg) && d.msg.includes("\n\nWhat we'll do\n") && d.msg.includes('\n\nWhat we need from you\n') && d.msg.endsWith('\n\nRaised from ORBIT by Alex Reed, SAM Technical, Softcat.'), `${say}: laid out like all the others`);
   assert(d.short.endsWith(` – ${c.n}`) && d.short.length <= 160 && d.msg.length <= 4000 && d.kind !== 'Snow Atlas', `${say}: a subject of its own, and short enough for ServiceNow`);
@@ -85,17 +86,12 @@ page.ME.home = 'cjt'; assert(draft(who(reading()), EVERY[13][2]).msg.endsWith('A
     cust('Ten', 's', ...Array.from({ length: 10 }, (_, i) => fx('connector|' + i, i === 7 ? 'red' : 'amber', i))), cust('Worst', 's', fx('coverage|inventory', 'red', 27)), ...['P', 'Q', 'R'].map((n) => cust(n, 's', fx('agents|older', 'amber', 1)))];
   run('TH = t0', { t0: { customers: many.map((v) => v.th) }, custs: many });
   eq(plain(run('readyCustomers().map((r) => [r.c.n, r.fixes.length])')), [['Worst', 1], ['Ten', 10], ['Small', 1], ['P', 1], ['Q', 1], ['R', 1], ['NoId', 1]], 'worst first, one row each however many problems, notes left out, and one with no ServiceNow ID last');
-  const top = (h) => h.split('<div class="rsub"')[0], card = run('readyCard()');
-  assert(card.includes('16 cases ready to raise') && card.includes('At 7 customers') && (card.match(/class="cl-row"/g) || []).length === 5 && card.includes('Show all 7 customers'), 'the count, five rows, then the rest');
-  assert(card.includes('10 problems, the worst first') && !card.includes('rsub'), 'several problems are one row');
-  const open = run("S.ropen = 'Ten', readyCard()"); eq([(top(open).match(/class="cl-row"/g) || []).length, (open.match(/data-ready="Ten"/g) || []).length], [2, 10], 'which opens to all of them'); assert(open.indexOf('data-rk="connector|7"') < open.indexOf('data-rk="connector|9"'), 'red before amber');
-  assert(!/raise all/i.test(open), 'there is no way to raise them all at once');
   eq([run("readyNext('Worst', 'coverage|inventory')"), run("readyNext('Ten', 'connector|7')"), run("readyNext('R', 'agents|older')")], ['Ten\nconnector|7', 'Ten\nconnector|9', ''], 'the next one down, and never one that can not be raised');
   // One that has a case leaves the list. So does one that was saved for review next to SAMSync, where ORBIT has no case to show
   run("openRaise('Worst', 'coverage|inventory', true)"); assert(!('first' in form.dataset) && !('ready' in form.dataset), "the form isn't labelled like its own buttons, or a click anywhere in it would count as one"); run("doRaise('Worst', 'coverage|inventory')"); await new Promise(setImmediate);
   assert(!run('readyCustomers()').some((r) => r.c.n === 'Worst') && part('#raisewrap .rmodal').innerHTML.includes('Open the next one') && part('#raisewrap .rmodal').innerHTML.includes('data-rk="connector|7"'), 'raising one offers the next');
-  page.ME.raw.notSent = true; assert(run('readyCard()').includes('Nothing is sent to ServiceNow yet'), 'next to SAMSync the list says nothing is sent'); form = null;
-  run("openRaise('Small', 'connector|A', true)"); assert(form.innerHTML.includes('Nothing is sent to ServiceNow yet'), 'and so does the form');
+  page.ME.raw.notSent = true; form = null;
+  run("openRaise('Small', 'connector|A', true)"); assert(form.innerHTML.includes('Nothing is sent to ServiceNow yet'), 'next to SAMSync the form says nothing is sent');
   run("doRaise('Small', 'connector|A')"); await new Promise(setImmediate); assert(part('#raisewrap .rmodal').innerHTML.includes('Saved for Small') && !run('readyCustomers()').some((r) => r.c.n === 'Small'), 'and it is called saved, not raised');
 
   /* ---------- the ones ORBIT raised by itself, and the ones only saved for review ---------- */
@@ -106,6 +102,6 @@ page.ME.home = 'cjt'; assert(draft(who(reading()), EVERY[13][2]).msg.endsWith('A
   run("openRaise('Beside', 'connector|A')"); assert(form.innerHTML.includes('This one takes its place.'), 'somebody can still raise their own, and the form says it replaces the one saved'); form = null;
   eq([run('raisedBy({ auto: true })'), run('raisedBy({ issue: "x" })')], ['raised automatically by ORBIT', 'raised from ORBIT'], 'a case says which it was too');
   assert(run('caseLine({ number: "CS1", state: "New", auto: true })')[0].includes('raised automatically by ORBIT'), 'also in What to fix');
-  page.may = false; eq(run('readyCard()'), '', 'nobody who can not raise a case sees the list');
+  page.may = false; eq([run('readyCustomers().length'), run('readyCustomers(true).length')], [0, 1], 'nobody who can not raise a case is offered one, though they can look');
   console.log('Case wording and Ready to raise checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

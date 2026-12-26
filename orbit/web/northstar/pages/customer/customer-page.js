@@ -1,7 +1,7 @@
 // A customer's page: their name, the main problem, the score, and four tabs. The same page for every team
 /* ============================================================ A CUSTOMER'S PAGE (22 Dec 2026: "clean, not messy")
    The top says how they are in one sentence. Everything else is behind four tabs, one job each:
-     fix     What to fix: tick a job to see the score they'd have, click it for the detail and to raise a case
+     fix     Technical health: now and with our help, what to fix, what's in the way, and Devices, Extender, Connectors and Agents (teams/sam-technical/health-parts.js)
      trail   How it got here: their score over time, and what happened along the way
      teams   Every team: one line from each team this person can see. TO CHANGE A TEAM'S LINE: sees in that team's team.js
      who     People: at Softcat and at the customer
@@ -13,17 +13,17 @@
 // · hist their saved scores, once they've been fetched, asked and miss while that's happening or didn't work, told everything that happened is showing (all three in trail.js).
 // It starts again for each customer: go() in motion.js empties it whenever the customer changes
 const custView = () => (S.cv && S.cv.n === S.cust ? S.cv : (S.cv = { n: S.cust, tab: 'fix', ticks: [], fix: null, folds: ['made'], hist: null }));
-const CTABS = [['fix', 'What to fix', (c) => fixTab(c)], ['trail', 'How it got here', (c) => trailTab(c)], ['teams', 'Every team', (c) => teamsTab(c)], ['who', 'People', (c) => whoTab(c)]];
+const CTABS = [['fix', 'Technical health', (c) => fixTab(c)], ['trail', 'How it got here', (c) => trailTab(c)], ['teams', 'Every team', (c) => teamsTab(c)], ['who', 'People', (c) => whoTab(c)]];
 // Every team only makes sense for somebody who can see more than one
 const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1);
 
 function story() {
   const c = find(S.cust); if (jnShown(c)) return jnCustPage(c); if (inSetup(c)) return setupPage(c); if (svOn(c)) return svPage(c);
   const v = custView(), tabs = custTabs(), at = tabs.find((t) => t[0] === v.tab) || tabs[0], x = c.th, dev = x && x.devices ? x.devices : CUST.includes(c) ? c.dev : 0;
-  return `${emberTop(c)}<div class="cl-page"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
-    <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1><p class="cl-lead">${leadOf(c)}</p>
+  return `${emberTop(c)}<div class="cl-page hp hp-one"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
+    <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1>${scored(c) ? hpFacts(c) : `<p class="cl-lead">${leadOf(c)}</p>`}
       <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
-      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}${packBtn(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>${scored(c) ? ringBox(c) : ''}</div>
+      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}${packHealth(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
     <div class="cl-tabs reveal" style="--i:1" role="tablist" aria-label="${E(c.n)}">${tabs.map(([k, l]) => `<button role="tab" id="ct-${k}" data-ctab="${k}" aria-selected="${k === at[0]}" aria-controls="cpanel" tabindex="${k === at[0] ? 0 : -1}">${l}</button>`).join('')}</div>
     <div id="cpanel" class="reveal" style="--i:2" role="tabpanel" aria-labelledby="ct-${at[0]}">${at[2](c)}</div></div>`;
 }
@@ -36,22 +36,22 @@ function leadOf(c) {
   return `${x.band === 'green' ? 'Healthy. Next to fix: ' : ''}${wrong}.${gain}`;
 }
 
-/* ---------- the ring ---------- */
+/* ---------- the rings: now, and with our help (hpNow in health-parts.js) ---------- */
 const RING_C = 2 * Math.PI * 88;
-// full: already filled. Otherwise it starts empty, and after() in start.js fills it
+// full: already filled. Otherwise it starts empty, and ringFill fills it
 const ringArt = (v, full) => `<circle class="trk" cx="100" cy="100" r="88"/>${arc(100, 88, healthLvl(v), v, 'fg', `stroke-dasharray="${RING_C}" stroke-dashoffset="${full ? RING_C * (1 - v / 100) : RING_C}" data-off="${RING_C * (1 - v / 100)}"`)}`;
 // The score they'd have with what's ticked, or today's. Also gives the light behind the page its colour (lightMood in shared/light.js)
 const custScore = (c) => scoreWith(c.th, ticked(c).map((f) => f.key));
 const custBand = (c) => (svOn(c) && !S.set ? svRead(c).band : ticked(c).length ? healthLvl(custScore(c).score) : thBand(c.th));
 // Ticks only count while What to fix is showing: on the other tabs the ring is today's score again. Jobs that have since been fixed don't count as ticked any more
 const ticked = (c) => (S.cv && S.cv.n === c.n && S.cv.tab === 'fix' ? toFix(c.th).filter((f) => S.cv.ticks.includes(f.key)) : []);
-const ringWord = (c, v) => (ticked(c).length ? 'if you fix these' : BAND_WORD[healthLvl(v)]);
-function ringBox(c) { const v = custScore(c).score; return `<div class="cl-ring" data-v="${v}"><svg viewBox="0 0 200 200" aria-hidden="true">${ringArt(v)}</svg><div><b class="display">${v}</b><small>${ringWord(c, v)}</small></div></div>`; }
-// Moves the ring and its number to a new score. SPEED: one small picture redrawn for less than half a second
+// Fills the rings that have just been drawn. quiet: straight away
+const ringFill = (quiet) => document.querySelectorAll('.cl-ring .fg').forEach((c) => (quiet ? (c.style.strokeDashoffset = c.dataset.off) : requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60))));
+// Moves the second ring and its number to a new score. SPEED: one small picture redrawn for less than half a second
 let ringRun = 0;
-function ringTo(v, word) {
-  const el = document.querySelector('.cl-ring'); if (!el) return; const svg = el.querySelector('svg'), b = el.querySelector('b'), from = +el.dataset.v, t0 = performance.now(), run = ++ringRun, ms = calm() ? 0 : 460;
-  el.querySelector('small').textContent = word; el.classList.add('still');
+function ringTo(v) {
+  const el = document.querySelector('.cl-ring.with'); if (!el) return; const svg = el.querySelector('svg'), b = el.querySelector('b'), from = +el.dataset.v, t0 = performance.now(), run = ++ringRun, ms = calm() ? 0 : 460;
+  el.classList.add('still');
   const step = (now) => { if (run !== ringRun || !el.isConnected) return; const p = ms ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1, s = from + (v - from) * (1 - Math.pow(1 - p, 3));
     el.dataset.v = p < 1 ? s : v; svg.innerHTML = ringArt(p < 1 ? s : v, true); b.textContent = Math.round(s); if (p < 1) requestAnimationFrame(step); };
   step(t0);
@@ -67,16 +67,18 @@ function fixTab(c) {
   const cases = fold('cases', 'Open cases', n == null ? 'not shared yet' : n || 'None', casesCard(c, 0)), duj = d ? fold('duj', 'Data Update Job (DUJ)', `<span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span>`, dujCard(c)) : '';
   if (!x) return `<section class="card unread cl-panel">${ic('plug')}<h3>No technical health yet</h3><p>ORBIT isn't reading this customer's check-ins, connectors, Extenders or agents. ${ME.admin && adminPages() ? `${c.plats.includes('Snow Atlas') ? 'Add their Snow Atlas details' : 'Add their connections'} in Sources and their score appears here.` : 'Their score appears here once it does.'}</p>${ME.admin && adminPages() ? `<button class="btn" data-act="conn" data-c="${E(c.n)}">Open in Sources</button>` : ''}</section>${duj}${cases}`;
   const jobs = toFix(x), know = toKnow(x), can = scored(c);
-  return `<section class="card cl-panel">${jobs.length ? `${can ? `<div class="cl-hint"><span>Tick what you'd fix to see the score. Click one for more.</span>${jobs.length > 1 ? `<button data-fixall="1">${ticked(c).length === jobs.length ? 'Untick all' : 'Tick all'}</button>` : ''}</div>` : ''}${jobs.map((f, i) => fixRow(c, f, i, can)).join('')}<p class="cl-told" role="status">${toldOf(c)}</p>` : '<p class="cl-none">Everything is healthy. Nothing to fix.</p>'}
-    ${know.length ? `<h4 class="cl-sub">Also worth knowing</h4>${know.map((f, i) => fixRow(c, f, 'k' + i, false)).join('')}` : ''}</section>
+  const todo = `<section class="card hp-do"><header><h2>What to fix</h2><span>${jobs.length ? plural(jobs.length, 'job') : ''}${can && jobs.length > 1 ? `<button data-fixall="1">${ticked(c).length === jobs.length ? 'Untick all' : 'Tick all'}</button>` : ''}</span></header>${jobs.length ? `${jobs.map((f, i) => fixRow(c, f, i, can)).join('')}<p class="cl-told" role="status">${toldOf(c)}</p>` : '<p class="cl-none">Everything is healthy. Nothing to fix.</p>'}
+    ${know.length ? `<h4 class="cl-sub">Also worth knowing</h4>${know.map((f, i) => fixRow(c, f, 'k' + i, false)).join('')}` : ''}</section>`;
+  return `<div class="hp-top">${can ? hpNow(c) : ''}${todo}</div>${hpWay(c)}<div class="hp-g" role="group" aria-label="Their technical health">${hpTabs(c)}</div><div id="hpd">${hpPart(c)}</div>${hpSrc(c)}
     ${duj}${cases}${fold('made', 'How the score is made up', can ? `${x.score} out of 100` : '', thMade(c))}`;
 }
-// One job. tick: it's worth points, so it can be ticked. Opening it shows the full words, its case, and the button to raise one
+// One job: what's wrong, what to do, what it's worth, and who has it or the button to raise it. tick: it's worth points, so ticking it shows the score with it done. Opening it shows the rest
 function fixRow(c, f, i, tick) {
-  const x = c.th, v = custView(), [what, why] = tick || isJob(f) ? fixJob(f, x) : [String(f.text || f.title).replace(/\.$/, ''), ''], k = caseFor(c, f.key), say = caseNote(c, f.key), open = v.fix === f.key;
-  return `<div class="cl-fix ${open ? 'open' : ''}"><div>${tick ? `<input type="checkbox" data-fixtick="${E(f.key)}" aria-label="Fix it: ${E(what)}" ${v.ticks.includes(f.key) ? 'checked' : ''}>` : '<span class="dot off"></span>'}
-      <button data-fixopen="${E(f.key)}" aria-expanded="${open}" aria-controls="fx-${i}"><b>${E(what)}</b>${why || (k && !k.closedAt) ? `<small>${[why && E(why), k && !k.closedAt && `case ${E(k.number)} is open`].filter(Boolean).join(' · ')}</small>` : ''}</button>${tick && f.points ? `<span class="cl-pts">+${f.points}</span>` : ''}</div>
-    <div class="cl-open" id="fx-${i}" ${open ? '' : 'inert'}><div><p>${E(f.text)}</p>${say ? `<p class="fxcase ${say[1]}">${say[0]}</p>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise a case'}</button>` : ''}</div></div></div>`;
+  const x = c.th, v = custView(), job = tick || isJob(f), [what, why] = job ? fixJob(f, x) : [String(f.text || f.title).replace(/\.$/, ''), ''], wrong = job && why === fixWrong(f, x), k = caseFor(c, f.key), has = k && !k.closedAt, say = caseNote(c, f.key), open = v.fix === f.key, s = job ? caseSays(x, f) : null;
+  const under = has ? `${hpWho(k)}, ${E(k.number)}` : !k && say ? 'Saved for review, not sent yet' : E(wrong ? what : why);
+  return `<div class="cl-fix ${f.level === 'red' ? 'r' : f.level === 'amber' ? 'a' : 'no'} ${open ? 'open' : ''}"><div>${tick ? `<input type="checkbox" data-fixtick="${E(f.key)}" aria-label="Fix it: ${E(what)}" title="Tick to see the score with this done" ${v.ticks.includes(f.key) ? 'checked' : ''}>` : '<span class="dot off"></span>'}
+      <button data-fixopen="${E(f.key)}" aria-expanded="${open}" aria-controls="fx-${i}"><b>${E(wrong ? why : what)}</b>${under ? `<small>${under}</small>` : ''}</button>${tick && f.points ? `<span class="cl-pts">+${f.points}</span>` : ''}${job ? hpRaise(c, f) : ''}</div>
+    <div class="cl-open" id="fx-${i}" ${open ? '' : 'inert'}><div><p>${E(f.text)}</p>${s ? `<dl><dt>What the case tells them</dt><dd>${E(`${s.doing} ${s.need}`)}</dd></dl>` : ''}${f.since ? `<p class="fxcase">Found ${ago(f.since)}</p>` : ''}${say ? `<p class="fxcase ${say[1]}">${say[0]}</p>` : ''}</div></div></div>`;
 }
 // The line under the jobs once something is ticked
 function toldOf(c) {
@@ -84,7 +86,7 @@ function toldOf(c) {
   return held ? `Held at 74 until reporting reaches their ${x.target}% target, however good the rest is.` : score > x.score ? `${n === 1 ? 'That' : 'Those'} would take them from ${x.score} to ${score}.` : `Worth doing, but the score stays at ${x.score}.`;
 }
 function ticksMoved(c) {
-  const { score } = custScore(c), all = document.querySelector('[data-fixall]'), told = document.querySelector('.cl-told'); ringTo(score, ringWord(c, score)); setLight();
+  const all = document.querySelector('[data-fixall]'), told = document.querySelector('.cl-told'); hpMoved(c); setLight();
   if (all) all.textContent = ticked(c).length === toFix(c.th).length ? 'Untick all' : 'Tick all'; if (told) told.textContent = toldOf(c);
 }
 document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.fixtick; if (!k) return; const v = custView(); v.ticks = e.target.checked ? v.ticks.concat(k) : v.ticks.filter((t) => t !== k); ticksMoved(find(S.cust)); });
@@ -101,7 +103,7 @@ document.addEventListener('click', (e) => {
 function custTab(k) {
   const v = custView(), was = CTABS.findIndex((t) => t[0] === v.tab), at = CTABS.findIndex((t) => t[0] === k), box = document.getElementById('cpanel'); if (!box || v.tab === k) return; v.tab = k;
   document.querySelectorAll('[data-ctab]').forEach((b) => { const on = b.dataset.ctab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-  box.classList.remove('reveal'); box.setAttribute('aria-labelledby', 'ct-' + k); box.innerHTML = CTABS[at][2](find(S.cust)); trailLoad(); if (v.ticks.length) { const c = find(S.cust), { score } = custScore(c); ringTo(score, ringWord(c, score)); setLight(); }
+  box.classList.remove('reveal'); box.setAttribute('aria-labelledby', 'ct-' + k); box.innerHTML = CTABS[at][2](find(S.cust)); trailLoad(); ringFill(calm()); if (v.ticks.length) setLight();
   if (!calm()) box.animate([{ opacity: 0, transform: `translateX(${at > was ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
 }
 document.addEventListener('keydown', (e) => {

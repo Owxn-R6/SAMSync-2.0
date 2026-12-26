@@ -192,7 +192,7 @@ function shut(id, now) {
 }
 // Lists that redraw themselves when a filter, tab or fold is clicked settle into place. Typing in a search doesn't do this, so the list stays still while you type
 // TO ADD ONE: the label on the button, then the list it redraws
-const SETTLE = { '[data-tp], [data-tf], [data-tv], [data-tfold], [data-tmore]': '#tlist', '[data-lf], [data-lfold]': '#ranklist', '[data-mine], [data-more]': '#acts', '[data-pm]': '#ilist', '[data-csort], [data-call]': '#clist', '[data-sf]': '#slist', '[data-dujfold]': '#dujlist', '[data-readyall]': '#ready', '[data-act="raiseprev"], [data-act="raiseedit"]': '.redit:not([hidden]), .rprev:not([hidden])' };
+const SETTLE = { '[data-tp], [data-tf], [data-tv], [data-tmore]': '#tlist', '[data-lf], [data-lfold]': '#ranklist', '[data-mine], [data-more]': '#acts', '[data-pm]': '#ilist', '[data-csort], [data-call]': '#clist', '[data-sf]': '#slist', '[data-dujfold]': '#dujlist', '[data-readyall]': '#ready', '[data-act="raiseprev"], [data-act="raiseedit"]': '.redit:not([hidden]), .rprev:not([hidden])' };
 document.addEventListener('click', (e) => {
   const hit = Object.keys(SETTLE).find((k) => e.target.closest(k)); if (!hit || calm()) return;
   requestAnimationFrame(() => document.querySelector(SETTLE[hit])?.animate([{ opacity: .25, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE }));

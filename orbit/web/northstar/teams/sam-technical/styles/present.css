@@ -88,14 +88,12 @@ body.pr-open { overflow: hidden; }
 .ps-eos > b { font-size: clamp(34px, 3.5vw, 48px); line-height: 1; color: var(--red); } .ps-eos span { display: block; font-weight: 600; } .ps-eos small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
 
 /* One customer's slides (present-customer.js): now, the plan, and where it gets them */
-.pc-parts { display: grid; gap: 20px; padding: 24px 26px; } .pc-parts.slim { gap: 13px; margin-top: 14px; padding: 20px 24px; }
-.pc-part > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 8px; } .pc-part b { font-size: 15px; font-weight: 600; } .pc-part small { color: var(--muted); font-size: 13px; text-align: right; }
+.pc-parts { display: grid; gap: 32px; padding: 32px 36px 36px; } .pc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.pc-part > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 8px; } .pc-part b { font-size: clamp(17px, 1.6vw, 22px); font-weight: 600; } .pc-part span { font-family: var(--display, inherit); font-size: clamp(26px, 2.7vw, 38px); font-weight: 650; line-height: 1; letter-spacing: -.02em; } .pc-part span:is(.g, .a, .r) { color: color-mix(in srgb, var(--pc) 78%, var(--text)); } .pc-part .g { --pc: var(--green); } .pc-part .a { --pc: var(--amber); } .pc-part .r { --pc: var(--red); } .pc-part s { margin-right: 14px; font-size: .62em; font-weight: 500; text-decoration: none; color: var(--muted); }
 .pc-part .thbar { position: relative; } .pc-part .fill { transform-origin: left; animation: bhgrow .9s var(--ease) both; animation-delay: calc(var(--i) * 90ms); }
-.pc-part em, .pc-key em { width: 3px; height: 14px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); } .pc-part em { position: absolute; top: 50%; margin: -7px 0 0 -1px; z-index: 1; } .pc-key { display: flex; align-items: center; gap: 9px; font-size: 12.5px; }
-.ps-cnext .ps-ring .val { animation-name: pcring; } @keyframes pcring { from { stroke-dashoffset: var(--from); } }
 .pc-plan li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 11px 2px; border-top: 1px solid var(--line); animation-delay: calc(var(--i) * 110ms); } .pc-plan li:first-child { border-top: 0; }
 .pc-plan li b { display: block; font-size: clamp(14.5px, 1.3vw, 18px); font-weight: 600; } .pc-plan li small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; } .pc-plan .pill.sc { min-width: 42px; font-size: 15px; padding: 5px 10px; }
-.pc-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; font-weight: 600; color: var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); } .pc-start .pc-n { background: none; border: 2px solid var(--line-2); } .pc-start b { color: var(--muted); }
+.pc-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; font-weight: 600; color: var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); }
 .pc-facts { display: flex; flex-wrap: wrap; gap: 14px; } .pc-fact { flex: 1 1 200px; padding: 16px 20px; animation: psrow .45s var(--ease) both; animation-delay: calc(var(--i) * 90ms); } .pc-fact > span { color: var(--text-2); font-size: 14px; font-weight: 600; }
 .pc-fact > div { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; } .pc-fact s { color: var(--muted); font-size: 18px; text-decoration: none; } .pc-fact i { color: var(--muted); font-style: normal; } .pc-fact b { font-size: clamp(28px, 3vw, 42px); line-height: 1; } .pc-fact.won b { color: var(--green); text-shadow: 0 0 calc(28px * var(--glow)) color-mix(in srgb, var(--green) 55%, transparent); }
 .pc-how { margin: 18px 0 0; color: var(--muted); font-size: 13px; }
@@ -123,5 +121,5 @@ body.pr-open { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) { .ps-band::before { animation: glowpulse 3.2s ease-in-out infinite; } }
 @keyframes glowpulse { 50% { opacity: .45; } }
 
-@media (max-width: 1000px) { .ps-today .ps-grid, .ps-cnow .ps-grid, .ps-cnext .ps-grid, .ps-two { grid-template-columns: 1fr; } .ps-gauge { margin: 0 auto; } .ps-cases li { grid-template-columns: 90px minmax(0, 1fr) auto; } .ps-cases .ps-ttl { display: none; } .pr-hint { display: none; } }
+@media (max-width: 1000px) { .ps-today .ps-grid, .pc-two, .ps-two { grid-template-columns: 1fr; } .ps-gauge { margin: 0 auto; } .ps-cases li { grid-template-columns: 90px minmax(0, 1fr) auto; } .ps-cases .ps-ttl { display: none; } .pr-hint { display: none; } }
 @media (prefers-reduced-motion: reduce) { .pr, .ps, .ps li, .ps-ring .val, .ps-amt i, .bh-bar i, .pc-part .fill, .pc-fact { animation: none !important; } }

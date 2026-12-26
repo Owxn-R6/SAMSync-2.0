@@ -154,7 +154,7 @@ function openPresent(from, who) {
   const w = document.createElement('div');
   w.id = 'present'; w.className = day ? 'pr td' : 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', who ? 'Present: ' + who : day ? 'Team Day: SAM Technical' : 'Present: SAM Technical');
   const T = TEAMS.find((t) => t.k === 'tech'); if (T) w.style.setProperty('--tc', T.c);
-  w.innerHTML = `<header class="pr-top">${day ? tdDuo() : wm()}<span class="pr-t">SAM Technical<small>${day ? 'Team Day' : `Technical health${who ? '' : ' and engagement'}${TH && TH.demo ? ' · sample data' : ''}`}</small></span>${day ? tdPeriod() : ''}
+  w.innerHTML = `<header class="pr-top">${day ? tdDuo() : wm()}<span class="pr-t">SAM Technical<small>${day ? 'Team Day' : `${who ? 'Snow Atlas' : 'Technical health and engagement'}${TH && TH.demo ? ' · sample data' : ''}`}</small></span>${day ? tdPeriod() : ''}
       <button class="btn q sm pr-anon" data-pranon="1" aria-pressed="${PR.anon}">Hide names<kbd>A</kbd></button>${who ? packBtn(find(who), 'btn sm') : ''}<button class="btn q sm pr-x" data-prclose="1" aria-label="Leave Present">${ic('x')}</button></header>
     <main class="pr-stage" id="prstage" aria-live="polite"></main>
     <footer class="pr-foot">${day ? tdFoot() : `<nav class="seg" aria-label="Slides">${PR.deck.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span>`}</footer>`;

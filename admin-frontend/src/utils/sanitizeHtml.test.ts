@@ -17,7 +17,9 @@ describe('sanitizeHtml', () => {
   });
 
   it('removes inline event handlers', () => {
-    expect(sanitizeHtml('<img src="a.png" onerror="alert(1)" ONLOAD="x()">')).toBe('<img src="a.png">');
+    expect(sanitizeHtml('<img src="data:image/png;base64,AA==" onerror="alert(1)" ONLOAD="x()">')).toBe(
+      '<img src="data:image/png;base64,AA==">',
+    );
   });
 
   it('removes javascript: and data:text/html links', () => {
@@ -32,6 +34,27 @@ describe('sanitizeHtml', () => {
         '<a href="java\tscript:void(0)">a</a><a href="java&#10;script:void(0)">b</a><a href="&#1;javascript:void(0)">c</a><a href="vbscript:x">d</a>',
       ),
     ).toBe('<a>a</a><a>b</a><a>c</a><a>d</a>');
+  });
+
+  it('removes <style> elements with their rules', () => {
+    expect(sanitizeHtml('<style>body{display:none}</style><p>ok</p>')).toBe('<p>ok</p>');
+  });
+
+  it('only keeps images embedded in the page, never ones loaded from a server', () => {
+    expect(
+      sanitizeHtml(
+        '<img src="https://example.com/a.png" alt="a"><img src="http://example.com/b.gif"><img src="//example.com/c.png"><img src="/d.png"><img src="data:image/svg+xml,<svg/>">',
+      ),
+    ).toBe('<img alt="a"><img><img><img><img>');
+  });
+
+  it('drops a style attribute that could load something from elsewhere', () => {
+    expect(
+      sanitizeHtml(
+        '<div style="background:url(https://example.com/t.png)">a</div><div style="background-image:image-set(\'x.png\' 1x)">b</div>' +
+          '<div style="background:u\\72l(https://example.com/t.png)">c</div><p style="color: red;">d</p>',
+      ),
+    ).toBe('<div>a</div><div>b</div><div>c</div><p style="color: red;">d</p>');
   });
 
   it('removes forms and their controls but keeps the text', () => {
