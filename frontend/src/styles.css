@@ -4061,3 +4061,13 @@ table.data-table input.input.th-filter {
     vertical-align: bottom;
   }
 }
+
+/* Reporting readability (issue #603) */
+.report-filters .card-body { padding: 14px 20px; }
+.report-filters .toolbar { margin-bottom: 0; }
+.report-meta { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.report-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.report-note { margin: 0 0 14px; font-size: 13px; color: var(--text-secondary); max-width: 82ch; }
+.report-ack-form { display: grid; gap: 8px; padding: 8px 0; }
+.report-ack-actions { display: flex; gap: 8px; }
+table.data-table th.num, table.data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
