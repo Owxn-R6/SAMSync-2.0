@@ -521,6 +521,22 @@ export interface GeneratePdfResponse {
   downloadUrl: string;
 }
 
+export interface ServerFolderStatus {
+  path: string;
+  fileCount: number;
+  oldestFileAgeMinutes?: number | null;
+  isErrorFolder: boolean;
+  status: HealthStatus;
+}
+
+export interface ServerDatabaseStatus {
+  reachable: boolean;
+  latencyMs?: number | null;
+  status: HealthStatus;
+  error?: string | null;
+  databases: { name: string; state: string }[];
+}
+
 export interface MasterServer {
   id: string;
   serverName: string;
@@ -549,6 +565,10 @@ export interface MasterServer {
     lastRunStatus: 'Success' | 'Warning' | 'Failed';
     lastRunTime: string;
   }[];
+  lastTelemetryAt?: string | null;
+  monitorRag?: HealthStatus | null;
+  folders?: ServerFolderStatus[] | null;
+  database?: ServerDatabaseStatus | null;
 }
 
 /** Issue #141: an AI summary of a ServiceNow case. Advisory only. */
@@ -918,12 +938,21 @@ export interface OrbitEngagement {
   checkedAt: string | null;
 }
 
+export type OrbitCustomerJourneyStageCode = 'set' | 'new' | 'on' | 'ren';
+
+export interface OrbitCustomerJourneyStage {
+  code: OrbitCustomerJourneyStageCode;
+  label: string;
+}
+
 export interface OrbitIndicators {
   status: 'ok' | 'not-in-orbit' | 'unavailable';
   technicalHealth: OrbitTechnicalHealth | null;
   engagement: OrbitEngagement | null;
   /** ORBIT's saved daily scores, oldest first. */
   history?: { date: string; score: number }[];
+  /** ORBIT Customer Journey stage, or null when unavailable or retired. */
+  customerJourneyStage?: OrbitCustomerJourneyStage | null;
 }
 
 // The customer's latest Snow Atlas reading, figures only (nothing scored in SAMSync)

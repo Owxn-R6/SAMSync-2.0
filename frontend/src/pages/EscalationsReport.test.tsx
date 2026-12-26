@@ -1,8 +1,10 @@
+import axe from 'axe-core';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiJson } from '../api/client';
+import { chooseOption } from '../components/chooseOption';
 import { EscalationsReport } from './EscalationsReport';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,6 +88,49 @@ describe('EscalationsReport', () => {
     });
     await act(async () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('Already acknowledged by Alex Kim.');
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('separates summary, filters, and results, supports filtering/sorting, and passes axe', async () => {
+    const { container, root } = await render();
+    const summary = container.querySelector('section[aria-label="Escalations summary"]')!;
+    const filters = container.querySelector('section[aria-label="Escalation filters"]')!;
+    const details = container.querySelector('section[aria-label="Escalated cases"]')!;
+
+    expect(summary).not.toBeNull();
+    expect(filters).not.toBeNull();
+    expect(details).not.toBeNull();
+    expect([...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent)).toEqual([
+      'Escalated cases2',
+      'Needs acknowledgement1',
+      'Acknowledged1',
+      'HOT customers1',
+    ]);
+
+    // Filter by state
+    const state = filters.querySelector('input[aria-label="Filter by escalation state"]')!;
+    await act(async () => chooseOption(state, 'Acknowledged'));
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(details.querySelector('tbody tr')?.textContent).toContain('CS002 Upload failing');
+
+    // Clear filters and verify sorting still works
+    await act(async () => {
+      ([...filters.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters') as HTMLButtonElement).click();
+    });
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(2);
+    const sortCase = details.querySelector<HTMLButtonElement>('button[title="Sort by Case"]')!;
+    await act(async () => sortCase.click());
+    expect([...details.querySelectorAll('tbody tr td:nth-child(3)')].map((td) => td.textContent)).toEqual([
+      'CS001 Agent down',
+      'CS002 Upload failing',
+    ]);
+
+    const results = await axe.run(container, {
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+      rules: { 'color-contrast': { enabled: false } },
+    });
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([]);
     act(() => root.unmount());
     container.remove();
   });

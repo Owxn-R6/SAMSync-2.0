@@ -4,7 +4,7 @@ import { OrbitIndicators, RoleName } from '../types';
 
 // Loading ORBIT's technical health and engagement for one account (OrbitIndicatorsCard shows them)
 
-const UNAVAILABLE: OrbitIndicators = { status: 'unavailable', technicalHealth: null, engagement: null };
+const UNAVAILABLE: OrbitIndicators = { status: 'unavailable', technicalHealth: null, engagement: null, customerJourneyStage: null };
 
 /** Loads ORBIT's indicators for an account. Null while loading. */
 export function useOrbitIndicators(accountId: string | undefined, role: RoleName): OrbitIndicators | null {

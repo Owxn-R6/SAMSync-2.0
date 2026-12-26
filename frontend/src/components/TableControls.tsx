@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ListFilter } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, GripVertical, ListFilter } from 'lucide-react';
 import { emptyColumns } from '../utils/tableControls';
 import type { TableControls } from './useTableControls';
 
@@ -9,12 +9,149 @@ interface HeadProps<T> {
   trailingCells?: number;
 }
 
-/** Shows or hides a list's per-column filter row. */
+/** Lets users show, hide, reorder, and reset columns for an opted-in table view. */
+export function ColumnChooser<T>({ table }: { table: TableControls<T> }) {
+  const [open, setOpen] = useState(false);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
+  const dragKeyRef = useRef<string | null>(null);
+  const popoverId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [open]);
+
+  const visibleCount = table.columns.length;
+
+  return (
+    <div className="col-chooser" ref={wrapRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="btn"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={open ? popoverId : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Columns3 size={14} aria-hidden="true" /> Columns
+      </button>
+      {open && (
+        <div id={popoverId} className="col-chooser-popover" role="dialog" aria-label="Customize columns">
+          <div className="col-chooser-header">
+            <span className="col-chooser-title">Columns</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={table.resetColumns}>
+              Reset defaults
+            </button>
+          </div>
+          <ul className="col-chooser-list" aria-label="Table columns">
+            {table.allColumns.map((col, idx) => {
+              const visible = !table.hiddenColumns.has(col.key);
+              const isLastVisible = visible && visibleCount <= 1;
+              return (
+                <li
+                  key={col.key}
+                  className={`col-chooser-item${dragKey === col.key ? ' is-dragging' : ''}${overKey === col.key ? ' is-drag-over' : ''}`}
+                  draggable
+                  data-column-key={col.key}
+                  onDragStart={(e) => {
+                    dragKeyRef.current = col.key;
+                    setDragKey(col.key);
+                    e.dataTransfer?.setData('text/plain', col.key);
+                    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                    if (overKey !== col.key) setOverKey(col.key);
+                  }}
+                  onDragLeave={() => {
+                    if (overKey === col.key) setOverKey(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const sourceKey = dragKeyRef.current || dragKey || e.dataTransfer?.getData('text/plain');
+                    if (sourceKey && sourceKey !== col.key) table.moveColumn(sourceKey, idx);
+                    dragKeyRef.current = null;
+                    setDragKey(null);
+                    setOverKey(null);
+                  }}
+                  onDragEnd={() => {
+                    dragKeyRef.current = null;
+                    setDragKey(null);
+                    setOverKey(null);
+                  }}
+                >
+                  <GripVertical size={14} className="col-chooser-grip" aria-hidden="true" />
+                  <label className="col-chooser-label">
+                    <input
+                      type="checkbox"
+                      checked={visible}
+                      disabled={isLastVisible}
+                      onChange={() => table.toggleColumn(col.key)}
+                    />
+                    <span>{col.label}</span>
+                  </label>
+                  <div className="col-chooser-moves">
+                    <button
+                      type="button"
+                      className="btn-icon col-move-btn"
+                      aria-label={`Move ${col.label} up`}
+                      title={`Move ${col.label} up`}
+                      disabled={idx === 0}
+                      onClick={() => table.moveColumn(col.key, idx - 1)}
+                    >
+                      <ArrowUp size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-icon col-move-btn"
+                      aria-label={`Move ${col.label} down`}
+                      title={`Move ${col.label} down`}
+                      disabled={idx === table.allColumns.length - 1}
+                      onClick={() => table.moveColumn(col.key, idx + 1)}
+                    >
+                      <ArrowDown size={13} aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Shows or hides a list's per-column filter row, and renders the Columns chooser for opted-in views. */
 export function FiltersToggle<T>({ table }: { table: TableControls<T> }) {
   return (
-    <button type="button" className="btn" aria-expanded={table.showFilters} onClick={table.toggleFilters}>
-      <ListFilter size={14} aria-hidden="true" /> Filters
-    </button>
+    <>
+      <button type="button" className="btn" aria-expanded={table.showFilters} onClick={table.toggleFilters}>
+        <ListFilter size={14} aria-hidden="true" /> Filters
+      </button>
+      {table.viewKey && <ColumnChooser table={table} />}
+    </>
   );
 }
 
