@@ -188,6 +188,8 @@ public sealed class CustomerEmailsController(
             return Conflict(new { error = isDemo ? "Direct email sending is disabled in demo mode." : "Direct email sending requires a live database." });
         }
 
+        var canMailingList = (await authService.AuthorizeAsync(User, AuthorizationPolicies.MailingListsExport)).Succeeded;
+
         var subject = req.Subject?.Trim() ?? string.Empty;
         if (subject.Length is 0 or > MaxSubjectLength || subject.Contains('\r') || subject.Contains('\n'))
         {
@@ -376,8 +378,7 @@ public sealed class CustomerEmailsController(
         var isMultiAccount = deliverableAccountIds.Count > 1 || (!req.AccountId.HasValue && targetedAccountIds.Count > 1);
         if (isMultiAccount)
         {
-            var canMailingList = await authService.AuthorizeAsync(User, AuthorizationPolicies.MailingListsExport);
-            if (!canMailingList.Succeeded)
+            if (!canMailingList)
             {
                 return Forbid();
             }
