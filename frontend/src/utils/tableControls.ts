@@ -108,3 +108,103 @@ export function nextSort(current: SortState | null, key: string): SortState | nu
   if (current.direction === 'asc') return { key, direction: 'desc' };
   return null;
 }
+
+export interface ColumnPreferences {
+  order: string[];
+  hidden: string[];
+}
+
+export function columnStorageKey(viewKey: string, userKey = 'local'): string {
+  return `samsync.tableColumns.${userKey || 'local'}.${viewKey}`;
+}
+
+function uniqueStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string' && item && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+export function readColumnPreferences(storageKey: string): ColumnPreferences {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return { order: [], hidden: [] };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { order: [], hidden: [] };
+    const rec = parsed as { order?: unknown; hidden?: unknown };
+    return { order: uniqueStrings(rec.order), hidden: uniqueStrings(rec.hidden) };
+  } catch {
+    return { order: [], hidden: [] };
+  }
+}
+
+export function writeColumnPreferences(storageKey: string, prefs: ColumnPreferences): void {
+  try {
+    if (prefs.order.length === 0 && prefs.hidden.length === 0) {
+      window.localStorage.removeItem(storageKey);
+    } else {
+      window.localStorage.setItem(storageKey, JSON.stringify(prefs));
+    }
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+}
+
+/** Applies saved column order and visibility, keeping new columns and ensuring at least 1 remains visible. */
+export function resolveColumns<T>(
+  columns: TableColumn<T>[],
+  prefs: ColumnPreferences
+): { allColumns: TableColumn<T>[]; visibleColumns: TableColumn<T>[]; hiddenKeys: Set<string> } {
+  const byKey = new Map(columns.map((c) => [c.key, c]));
+  const seen = new Set<string>();
+  const allColumns: TableColumn<T>[] = [];
+  for (const key of prefs.order) {
+    const col = byKey.get(key);
+    if (col && !seen.has(key)) {
+      seen.add(key);
+      allColumns.push(col);
+    }
+  }
+  for (const col of columns) {
+    if (!seen.has(col.key)) {
+      seen.add(col.key);
+      allColumns.push(col);
+    }
+  }
+  const hiddenKeys = new Set(prefs.hidden.filter((k) => byKey.has(k)));
+  if (allColumns.length > 0 && hiddenKeys.size >= allColumns.length) {
+    hiddenKeys.delete(allColumns[0].key);
+  }
+  const visibleColumns = allColumns.filter((c) => !hiddenKeys.has(c.key));
+  return { allColumns, visibleColumns, hiddenKeys };
+}
+
+export function moveColumnOrder(currentKeys: string[], key: string, targetIndex: number): string[] {
+  const from = currentKeys.indexOf(key);
+  if (from === -1 || currentKeys.length < 2) return currentKeys;
+  const to = Math.max(0, Math.min(currentKeys.length - 1, targetIndex));
+  if (from === to) return currentKeys;
+  const next = [...currentKeys];
+  next.splice(from, 1);
+  next.splice(to, 0, key);
+  return next;
+}
+
+export function toggleColumnVisibility(currentHidden: string[], allKeys: string[], key: string): string[] {
+  if (!allKeys.includes(key)) return currentHidden;
+  const hiddenSet = new Set(currentHidden.filter((k) => allKeys.includes(k)));
+  if (hiddenSet.has(key)) {
+    hiddenSet.delete(key);
+    return [...hiddenSet];
+  }
+  const visibleCount = allKeys.filter((k) => !hiddenSet.has(k)).length;
+  if (visibleCount <= 1) return currentHidden;
+  hiddenSet.add(key);
+  return [...hiddenSet];
+}

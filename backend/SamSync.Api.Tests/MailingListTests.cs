@@ -61,6 +61,7 @@ public sealed class MailingListPermissionTests(WebApplicationFactory<Program> fa
     {
         var expected = new Dictionary<string, string?>
         {
+            [nameof(MailingListController.Filters)] = AuthorizationPolicies.MailingListsExport,
             [nameof(MailingListController.Preview)] = AuthorizationPolicies.MailingListsExport,
             [nameof(MailingListController.Export)] = AuthorizationPolicies.MailingListsExport,
             [nameof(MailingListController.Unsubscribe)] = null,
@@ -154,6 +155,10 @@ public sealed class MailingListTests
             await Execute(connection, script115);
             await Scenario(db);
             await OptOutScenario(db);
+            // orbit.platform_checks doesn't exist in this schema: agentVersions and AgentVersion filtering degrade gracefully
+            var filters = Body(await Api(db).Filters(default));
+            Assert.Empty(filters.GetProperty("agentVersions").EnumerateArray());
+            Assert.Empty(Body(await Api(db).Preview(new(null, AgentVersion: "7.3"), default)).GetProperty("recipients").EnumerateArray());
             await Assert.ThrowsAsync<PostgresException>(() => Execute(connection, "INSERT INTO shared.contact_suppressions (email, source) VALUES ('nochannel@example.test', 'Staff')"));
             await Assert.ThrowsAsync<PostgresException>(() => Execute(connection, "INSERT INTO shared.contact_suppressions (email, source, channel) VALUES ('fax@example.test', 'Staff', 'Fax')"));
             await Assert.ThrowsAsync<PostgresException>(() => Execute(connection, "INSERT INTO shared.contact_suppressions (email, source) VALUES ('Upper@example.test', 'Unsubscribe link')"));
@@ -286,6 +291,70 @@ public sealed class MailingListTests
         Assert.Contains("Wrong contact", removed.DiffJson);
         Assert.Single(Body(await admin.Preview(new("pat"), default)).GetProperty("recipients").EnumerateArray());
         Assert.Equal(404, Status(await admin.RemoveOptOut(pat.Id, new("Again"), default)));
+    }
+
+    [Fact]
+    public async Task Advanced_filters_return_only_present_values_and_combine_correctly()
+    {
+        var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"mailer-filters-{Guid.NewGuid():N}").Options);
+        var snow = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform", Code = "snow_atlas", DisplayName = "Snow Atlas" };
+        var flexera = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform", Code = "flexera_one", DisplayName = "FlexeraOne" };
+        var unusedPlatform = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform", Code = "servicenow", DisplayName = "ServiceNow" };
+        var uk = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform_location", Code = "uk_south", DisplayName = "UK South" };
+        var us = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform_location", Code = "us_east", DisplayName = "US East" };
+        var unusedLoc = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform_location", Code = "au_east", DisplayName = "Australia" };
+        db.LookupCatalog.AddRange(snow, flexera, unusedPlatform, uk, us, unusedLoc);
+
+        var contoso = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+        var fabrikam = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" };
+        var retired = new SharedAccount { Id = Guid.NewGuid(), Name = "Retired Co", RetiredAt = DateTimeOffset.UtcNow };
+        db.Accounts.AddRange(contoso, fabrikam, retired);
+
+        db.AccountProfiles.AddRange(
+            new SamAccountProfile { AccountId = contoso.Id, PlatformLookupId = snow.Id, PlatformLocationLookupId = uk.Id, CustomerType = "Platform", IsManagedService = true },
+            new SamAccountProfile { AccountId = fabrikam.Id, PlatformLookupId = flexera.Id, PlatformLocationLookupId = us.Id, CustomerType = "Intelligence", IsManagedService = false },
+            new SamAccountProfile { AccountId = retired.Id, PlatformLookupId = unusedPlatform.Id, PlatformLocationLookupId = unusedLoc.Id, CustomerType = "Consultancy only", IsManagedService = true }
+        );
+
+        var c1 = new SharedContact { Id = Guid.NewGuid(), AccountId = contoso.Id, FullName = "Alice Lead", Email = "alice@contoso.test", IsLeadContact = true };
+        var c2 = new SharedContact { Id = Guid.NewGuid(), AccountId = contoso.Id, FullName = "Bob Staff", Email = "bob@contoso.test", IsLeadContact = false };
+        var c3 = new SharedContact { Id = Guid.NewGuid(), AccountId = fabrikam.Id, FullName = "Cara Lead", Email = "cara@fabrikam.test", IsLeadContact = true };
+        var c4 = new SharedContact { Id = Guid.NewGuid(), AccountId = retired.Id, FullName = "Dan Retired", Email = "dan@retired.test", IsLeadContact = true };
+        db.Contacts.AddRange(c1, c2, c3, c4);
+        await db.SaveChangesAsync();
+
+        await using (var orbit = OrbitDbContext.On(db))
+        {
+            var now = DateTimeOffset.UtcNow;
+            orbit.PlatformChecks.AddRange(
+                new OrbitPlatformCheck { Id = Guid.NewGuid(), AccountId = contoso.Id, SourcePlatform = "SnowAtlas", CheckedAt = now.AddDays(-2), DetailJson = """{"agents":{"6.14":10}}""" },
+                new OrbitPlatformCheck { Id = Guid.NewGuid(), AccountId = contoso.Id, SourcePlatform = "SnowAtlas", CheckedAt = now.AddDays(-1), DetailJson = """{"agents":{"7.3":8,"7.4":2}}""" },
+                new OrbitPlatformCheck { Id = Guid.NewGuid(), AccountId = fabrikam.Id, SourcePlatform = "SnowAtlas", CheckedAt = now.AddDays(-1), DetailJson = """{"agents":{"7.4":5}}""" },
+                new OrbitPlatformCheck { Id = Guid.NewGuid(), AccountId = retired.Id, SourcePlatform = "SnowAtlas", CheckedAt = now, DetailJson = """{"agents":{"9.9":99}}""" }
+            );
+            await orbit.SaveChangesAsync();
+        }
+
+        var api = Api(db);
+        var filters = Body(await api.Filters(default));
+        Assert.Equal(["FlexeraOne", "Snow Atlas"], filters.GetProperty("platforms").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["UK South", "US East"], filters.GetProperty("platformLocations").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["Intelligence", "Platform"], filters.GetProperty("customerTypes").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["7.3", "7.4"], filters.GetProperty("agentVersions").EnumerateArray().Select(x => x.GetString()));
+
+        static string[] Emails(JsonElement preview) => preview.GetProperty("recipients").EnumerateArray().Select(r => r.GetProperty("email").GetString()!).ToArray();
+
+        var snowPreview = Body(await api.Preview(new(null, Platform: "snow atlas"), default));
+        Assert.Equal(["alice@contoso.test", "bob@contoso.test"], Emails(snowPreview));
+        Assert.Equal("Snow Atlas", snowPreview.GetProperty("recipients")[0].GetProperty("platform").GetString());
+
+        Assert.Equal(["alice@contoso.test", "bob@contoso.test", "cara@fabrikam.test"], Emails(Body(await api.Preview(new(null, AgentVersion: "7.4"), default))));
+        Assert.Equal(["alice@contoso.test", "bob@contoso.test"], Emails(Body(await api.Preview(new(null, AgentVersion: "7.3"), default))));
+        Assert.Empty(Emails(Body(await api.Preview(new(null, AgentVersion: "6.14"), default))));
+        Assert.Equal(["cara@fabrikam.test"], Emails(Body(await api.Preview(new(null, PlatformLocation: "US East"), default))));
+        Assert.Equal(["cara@fabrikam.test"], Emails(Body(await api.Preview(new(null, CustomerType: "intelligence"), default))));
+        Assert.Equal(["alice@contoso.test", "bob@contoso.test"], Emails(Body(await api.Preview(new(null, ManagedServiceOnly: true), default))));
+        Assert.Equal(["alice@contoso.test"], Emails(Body(await api.Preview(new(null, LeadOnly: true, Platform: "Snow Atlas", AgentVersion: "7.4", ManagedServiceOnly: true), default))));
     }
 
     private static async Task Execute(string connectionString, string sql)

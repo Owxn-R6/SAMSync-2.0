@@ -1,39 +1,17 @@
-/* How ORBIT works: sources -> engine -> teams */
-.flow { position: relative; display: grid; grid-template-columns: 1fr 1.05fr 1.15fr; gap: 90px; align-items: center; margin-top: 8px; }
+/* How ORBIT works: three sources, ORBIT in the middle, six teams (pages/how-orbit-works.js). The lights are in 18-how-orbit-works-loop.css */
+.flowh { min-height: 2.2em; margin: 0; font-size: clamp(34px, 4vw, 56px); font-weight: 650; line-height: 1.1; letter-spacing: -.025em; } .flowh span { color: var(--text-2); }
+.flow { position: relative; display: grid; grid-template-columns: 236px minmax(150px, 1fr) 210px; align-items: center; min-height: clamp(440px, calc(100vh - 400px), 680px); margin-top: 20px; }
+.flow > * { min-width: 0; } .fcol { position: static; display: flex; flex-direction: column; align-self: stretch; justify-content: space-around; gap: 12px; z-index: 1; }
+.fbox { position: relative; z-index: 1; padding: 15px 18px; border-radius: 16px; text-align: left; background: var(--glass); box-shadow: var(--edge); } .fbox b { font-size: 15.5px; font-weight: 650; } .fbox small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.35; color: var(--text-2); }
+.fbox .now { display: block; margin-top: 7px; font-size: 13px; color: var(--text-2); } .fbox .now b { margin-right: 5px; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); } .fbox .now small { display: inline; margin: 0; }
+.fbox.to { display: flex; align-items: center; gap: 12px; transition: transform .3s var(--ease), box-shadow .3s; } .fdot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 calc(12px * var(--glow)) var(--tc); }
+.fbox.to:is(.on, :focus-visible) { outline: 0; transform: translateX(8px) scale(1.03); box-shadow: var(--edge), 0 0 0 1.5px var(--tc), 0 0 calc(50px * var(--glow)) -8px var(--tc); }
+.fcore { position: relative; z-index: 1; justify-self: center; width: 210px; padding: 34px 16px 30px; border-radius: 34px; text-align: center; color: #fff; font-size: 27px; background: linear-gradient(160deg, #75356a, #46289a); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 0 calc(90px * var(--glow)) -6px rgba(170,90,255,.75); } [data-theme="light"] .fcore { background: linear-gradient(160deg, #a83f86, #6636cf); }
+.fcore p { display: grid; gap: 7px; margin: 20px 0 0; font-size: 17.5px; font-weight: 650; }
+.flown { margin: 22px 0 0; text-align: center; font-size: 13.5px; line-height: 1.6; color: var(--text-2); text-wrap: balance; } .flown b { margin-right: 4px; font-weight: 600; color: var(--text); } .flown i { display: inline-block; width: 1px; height: 11px; margin: 0 14px -1px; background: var(--line-2); }
+/* The lines: each in its source's or team's own colour, drawing themselves in once, left to right (--wait comes from drawFlows). A dashed one has nothing coming down it yet */
 .flow svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-/* The lines: each in its source's or team's own colour, drawing themselves in once, left to right (--wait comes from drawFlows). The lights that run along them are in 18-how-orbit-works-loop.css */
-.flow .wire { fill: none; stroke: var(--c); stroke-width: 2; stroke-opacity: .5; stroke-dasharray: 1; transition: stroke-opacity .25s, stroke-width .25s; animation: wiredraw .75s var(--wait, 0ms) cubic-bezier(.4,0,.2,1) both; }
-.flow .wire:is(.soon, .share) { stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 2 7; animation-name: wirein; } .flow .wire.soon { stroke-opacity: .4; }
-.flow .wire.live { stroke-width: 3; stroke-opacity: 1; } .flow .wire.live:is(.soon, .share) { stroke-width: 2.4; } .flow.dim .wire:not(.live) { stroke-opacity: .1; }
-@keyframes wiredraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes wirein { from { opacity: 0; } } .still .flow .wire { animation: none; } @media (prefers-reduced-motion: reduce) { .flow .wire { animation: none; } }
-.col h5 { margin: 0 0 10px; font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
-.node { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); transition: border-color .2s, opacity .2s, transform .2s; }
-.node small { display: block; color: var(--muted); font-size: 11.5px; }
-.node .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.node.soon { border-style: dashed; }
-.flow.dim .node:not(.hot) { opacity: .35; }
-.node.hot { border-color: rgba(var(--pink-rgb), .6); transform: translateX(2px); }
-.engine { position: relative; z-index: 1; padding: 20px; border-radius: 20px; color: #fff; background: linear-gradient(150deg, #2a1240, #4a1d6c 55%, #7a2a86); box-shadow: var(--shadow-lg); }
-.engine .hd { margin: 2px 0 16px; font-size: 22px; }
-.stage { display: flex; gap: 12px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); }
-.stage b { display: block; font-size: 13.5px; }
-.stage small { display: block; opacity: .75; font-size: 12px; line-height: 1.45; }
-.stage .num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,.18); flex: none; }
-.team { padding: 12px 14px; }
-.team b { font-size: 13.5px; }
-.team ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 5px; }
-.team li { font-size: 11.5px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); }
-.equation { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 30px; padding: 20px; border-radius: 16px; border: 1px dashed var(--line-2); }
-.equation .term { text-align: center; } .equation .term b { display: block; font-size: 16px; } .equation .term small { color: var(--muted); }
-.equation .op { font-size: 22px; color: var(--muted); }
-.tick { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-2); font-size: 11px; }
-.tick.on { background: linear-gradient(135deg, var(--pink-ink), var(--purple-ink)); border-color: transparent; color: #fff; }
-/* How ORBIT works: lighter rows */
-.col h5 small { margin-left: 8px; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
-.flow .node { padding: 9px 13px; margin-bottom: 7px; box-shadow: none; } .flow .node b { font-size: 13.5px; } .flow .node.soon:not(.hot) { border-color: color-mix(in srgb, var(--text) 24%, transparent); } .flow .node.soon b { color: var(--text-2); }
-.flow .node.team { padding: 14px 15px; margin-bottom: 10px; gap: 13px; } .flow .node.team small { margin-top: 2px; font-size: 12px; line-height: 1.45; } .flow .node.team:hover { border-color: var(--tc); }
-.flow .node.team:focus-visible { outline: 2px solid var(--tc); outline-offset: 2px; }
-.col h5 { white-space: nowrap; } .flow .node.team .go-arrow { position: absolute; right: 12px; top: 13px; }
-@media (max-width: 1150px) { .flow { gap: 42px; } .engine { padding: 14px; } .engine .stage { padding: 8px 10px; gap: 10px; } }
-.engine .stage { align-items: center; padding: 9px 12px; margin-bottom: 7px; } .engine .stage:last-child { margin-bottom: 0; }
-.equation { margin-top: 24px; padding: 16px; border: 0; background: var(--surface-2); }
+.flow .wire { fill: none; stroke: var(--c); stroke-width: 2; stroke-opacity: .45; stroke-dasharray: 1; transition: stroke-opacity .25s, stroke-width .25s; animation: wiredraw .75s var(--wait, 0ms) cubic-bezier(.4,0,.2,1) both; }
+.flow .wire.soon { stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 2 7; animation-name: wirein; } .flow .wire.live { stroke-width: 2.6; stroke-opacity: .9; } .flow.dim .wire:not(.live) { stroke-opacity: .1; }
+@keyframes wiredraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes wirein { from { opacity: 0; } } .still .flow .wire { animation: none; } @media (prefers-reduced-motion: reduce) { .flow .wire { animation: none; } .fbox.to { transition: none; } }
+@media (max-width: 900px) { .flow { grid-template-columns: 180px minmax(150px, 1fr) 180px; } .fcore { width: 150px; font-size: 20px; } }

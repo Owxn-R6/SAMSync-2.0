@@ -105,14 +105,14 @@ function lightRipple(x, y) { LW.t = 0; LW.x = x / innerWidth; LW.y = y / innerHe
 
 /* ---------- following the pointer ---------- */
 // The edge of a panel lights up under the pointer. TO ADD A PANEL THAT LIGHTS UP: put its class here and in .lit in styles/24-new-look.css
-const LIT = '.door, button.kpi, .vhead';
+const LIT = '.door, button.kpi';
 let lightDoor = null, litAt = null;
 document.addEventListener('pointermove', (e) => {
   lightWake(); const el = e.target.closest?.(LIT);
   // SPEED: at most once for each picture drawn, however fast the mouse is
   if (el && !litAt) { litAt = [el, e.clientX, e.clientY]; requestAnimationFrame(() => { const [p, x, y] = litAt, r = p.getBoundingClientRect(); litAt = null; p.style.setProperty('--mx', `${x - r.left}px`); p.style.setProperty('--my', `${y - r.top}px`); }); } else if (el) { litAt = [el, e.clientX, e.clientY]; }
   // A door tints the room before you've clicked it
-  const d = S.in && !S.cust && !S.set && (S.view === 'brief' || S.view === 'customers') && e.target.closest?.('.canvas .door, .canvas .vhead') || null; if (d === lightDoor) return; lightDoor = d;
+  const d = S.in && !S.cust && !S.set && S.view === 'brief' && e.target.closest?.('.canvas .door') || null; if (d === lightDoor) return; lightDoor = d;
   const T = d && d.dataset.teamGo && teamOf(d.dataset.teamGo), tc = d && d.style.getPropertyValue('--tc').trim();
   setLight(T ? { ...lightMood(), a: T.c, b: T.c2 } : isHex(tc) ? { ...lightMood(), a: tc, b: LIGHT.b } : undefined);
 }, { passive: true });

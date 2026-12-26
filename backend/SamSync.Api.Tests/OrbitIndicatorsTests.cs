@@ -179,4 +179,149 @@ public sealed class OrbitIndicatorsTests(WebApplicationFactory<Program> factory)
     [InlineData("08006", false)]
     public void Only_a_missing_view_or_grant_counts_as_not_set_up(string state, bool expected)
         => Assert.Equal(expected, OrbitIndicatorReader.NotSetUp(state));
+
+    [Theory]
+    [InlineData("Implementation", false, "set", "Being set up")]
+    [InlineData("Migration", false, "set", "Being set up")]
+    [InlineData("Healthcheck", false, "on", "Settled")]
+    [InlineData("Scoping", false, "on", "Settled")]
+    [InlineData("Upgrade", false, "on", "Settled")]
+    [InlineData("Implementation", true, "on", "Settled")]
+    public void Open_project_puts_unscored_non_setup_exempt_accounts_into_being_set_up(string workType, bool hasHealth, string expectedCode, string expectedLabel)
+    {
+        var today = new DateOnly(2026, 12, 26);
+        var stage = CustomerJourneyStage.Compute(
+            hasHealth,
+            [new CustomerJourneyStage.ProjectInput("In Progress", workType, null)],
+            [],
+            null,
+            today);
+
+        Assert.Equal(expectedCode, stage.Code);
+        Assert.Equal(expectedLabel, stage.Label);
+    }
+
+    [Theory]
+    [InlineData(0, "Implementation", "new", "First 90 days")]
+    [InlineData(89, "Implementation", "new", "First 90 days")]
+    [InlineData(90, "Implementation", "on", "Settled")]
+    [InlineData(10, "Healthcheck", "on", "Settled")]
+    public void Recently_completed_implementation_follows_the_90_day_boundary(int daysAgo, string workType, string expectedCode, string expectedLabel)
+    {
+        var today = new DateOnly(2026, 12, 26);
+        var stage = CustomerJourneyStage.Compute(
+            hasHealth: true,
+            [new CustomerJourneyStage.ProjectInput("Completed", workType, today.AddDays(-daysAgo))],
+            [],
+            null,
+            today);
+
+        Assert.Equal(expectedCode, stage.Code);
+        Assert.Equal(expectedLabel, stage.Label);
+    }
+
+    [Theory]
+    [InlineData(120, null, null, null, "ren", "Renewing")]
+    [InlineData(121, null, null, null, "on", "Settled")]
+    [InlineData(120, null, null, "Staying", "on", "Settled")]
+    [InlineData(120, "Renews", "2026-12-20", null, "on", "Settled")]
+    [InlineData(120, "Renews", "2026-12-20", "Leaving", "ren", "Renewing")]
+    [InlineData(120, "Renews", "2026-12-20", "Not sure", "ren", "Renewing")]
+    [InlineData(120, "Stops", "2026-12-20", null, "ren", "Renewing")]
+    public void Renewal_stage_follows_the_120_day_boundary_and_customer_answer(
+        int daysToEnd, string? ifSilent, string? toldOn, string? answer, string expectedCode, string expectedLabel)
+    {
+        var today = new DateOnly(2026, 12, 26);
+        var stage = CustomerJourneyStage.Compute(
+            hasHealth: true,
+            [],
+            [new CustomerJourneyStage.DealInput(
+                "d1",
+                today.AddDays(daysToEnd),
+                ifSilent is null ? null : "s1",
+                ifSilent,
+                null,
+                toldOn is null ? null : DateOnly.Parse(toldOn),
+                answer)],
+            null,
+            today);
+
+        Assert.Equal(expectedCode, stage.Code);
+        Assert.Equal(expectedLabel, stage.Label);
+    }
+
+    [Fact]
+    public void Service_notice_moves_decide_by_inside_120_days_and_stage_precedence_holds()
+    {
+        var today = new DateOnly(2026, 12, 26);
+        var end = today.AddDays(135);
+        var decideBy = CustomerJourneyStage.DecideBy(end, 30, "days");
+
+        // 135 days to end, 30 days notice => 105 days to decide => Renewing
+        Assert.Equal("ren", CustomerJourneyStage.Compute(
+            true,
+            [],
+            [new CustomerJourneyStage.DealInput("d1", end, "s1", "Ask", decideBy, null, null)],
+            null,
+            today).Code);
+
+        // First 90 days takes precedence over Renewing
+        Assert.Equal("new", CustomerJourneyStage.Compute(
+            true,
+            [new CustomerJourneyStage.ProjectInput("Completed", "Implementation", today.AddDays(-10))],
+            [new CustomerJourneyStage.DealInput("d1", end, "s1", "Ask", decideBy, null, null)],
+            null,
+            today).Code);
+
+        // Being set up takes precedence over First 90 days and Renewing
+        Assert.Equal("set", CustomerJourneyStage.Compute(
+            false,
+            [
+                new CustomerJourneyStage.ProjectInput("In Progress", "Implementation", null),
+                new CustomerJourneyStage.ProjectInput("Completed", "Implementation", today.AddDays(-10)),
+            ],
+            [new CustomerJourneyStage.DealInput("d1", end, "s1", "Ask", decideBy, null, null)],
+            null,
+            today).Code);
+    }
+
+    [Fact]
+    public async Task Endpoint_returns_customer_journey_stage_for_active_accounts_and_null_when_retired_or_unavailable()
+    {
+        var (app, store, id, _) = Isolated(factory);
+        await using var __ = app;
+        store.OrbitIndicatorRows = [Row(id)];
+
+        var active = (await Client(app, "ReadOnly").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/orbit"))!;
+        Assert.Equal("ren", (string?)active["customerJourneyStage"]?["code"]);
+        Assert.Equal("Renewing", (string?)active["customerJourneyStage"]?["label"]);
+
+        // Not in ORBIT yet with an open Implementation => Being set up
+        store.OrbitIndicatorRows = [Row("other")];
+        store.Projects.Add(new SamSync.Api.Models.ConsultancyProject
+        {
+            Id = "prj-setup",
+            AccountId = id,
+            ProjectName = "Onboarding",
+            Status = "In Progress",
+            WorkType = "Implementation",
+        });
+        var setup = (await Client(app, "ReadOnly").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/orbit"))!;
+        Assert.Equal("not-in-orbit", (string?)setup["status"]);
+        Assert.Equal("set", (string?)setup["customerJourneyStage"]?["code"]);
+        Assert.Equal("Being set up", (string?)setup["customerJourneyStage"]?["label"]);
+
+        // Retired account => null
+        store.OrbitIndicatorRows = [Row(id)];
+        store.Accounts[0].IsRetired = true;
+        var retired = (await Client(app, "ReadOnly").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/orbit"))!;
+        Assert.Null(retired["customerJourneyStage"]);
+
+        // Unavailable => null
+        store.Accounts[0].IsRetired = false;
+        store.OrbitIndicatorRows = null;
+        var unavailable = (await Client(app, "ReadOnly").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/orbit"))!;
+        Assert.Equal("unavailable", (string?)unavailable["status"]);
+        Assert.Null(unavailable["customerJourneyStage"]);
+    }
 }
