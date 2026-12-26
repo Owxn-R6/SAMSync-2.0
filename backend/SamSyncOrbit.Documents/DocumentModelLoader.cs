@@ -95,8 +95,34 @@ internal static class DocumentModelLoader
         List<SamMasterServer> servers = [];
         if (accountId is Guid aidSrv)
         {
+            var linkedServerIds = await db.ServerAccounts.AsNoTracking()
+                .Where(sa => sa.AccountId == aidSrv)
+                .Select(sa => sa.ServerId)
+                .ToListAsync(ct);
+
+            string? speEnv = null;
+            var serverAccountProfile = await db.AccountProfiles.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.AccountId == aidSrv, ct);
+            if (serverAccountProfile?.PlatformLookupId is Guid platId && serverAccountProfile.PlatformLocationLookupId is Guid locId)
+            {
+                var lookupValues = await db.LookupCatalog.AsNoTracking()
+                    .Where(l => l.Id == platId || l.Id == locId)
+                    .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
+                if (lookupValues.TryGetValue(platId, out var plat)
+                    && string.Equals(plat, "SPE", StringComparison.OrdinalIgnoreCase)
+                    && lookupValues.TryGetValue(locId, out var loc)
+                    && loc is "2" or "3" or "4" or "5")
+                {
+                    speEnv = loc;
+                }
+            }
+
             servers = await db.MasterServers.AsNoTracking()
-                .Where(s => s.ArchivedAt == null && (s.AccountId == aidSrv || (doc != null && s.LatestDocumentId == doc.Id)))
+                .Where(s => s.ArchivedAt == null && (
+                    s.AccountId == aidSrv
+                    || linkedServerIds.Contains(s.Id)
+                    || (speEnv != null && s.HostingType == "SPE" && s.SpeEnvironment == speEnv)
+                    || (doc != null && s.LatestDocumentId == doc.Id)))
                 .OrderBy(s => s.ServerName)
                 .ToListAsync(ct);
         }

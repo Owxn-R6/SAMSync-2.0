@@ -60,6 +60,19 @@ public sealed class CustomerEmailsController(
     public async Task<IActionResult> Status(CancellationToken ct)
     {
         var isDemo = services.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true };
+        if (isDemo)
+        {
+            var hasDemoDb = services.GetService<PlatformDbContext>() is not null;
+            return Ok(new
+            {
+                canSend = hasDemoDb,
+                smtpConfigured = false,
+                isDemo = true,
+                simulated = true,
+                reason = hasDemoDb ? (string?)null : "Direct email sending requires a demo database.",
+            });
+        }
+
         var hasLiveDb = services.GetLivePlatformDb() is not null;
         var baseUrl = config["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
 
@@ -71,8 +84,7 @@ public sealed class CustomerEmailsController(
         }
 
         string? reason = null;
-        if (isDemo) reason = "Direct email sending is disabled in demo mode.";
-        else if (!hasLiveDb) reason = "Direct email sending requires a live database.";
+        if (!hasLiveDb) reason = "Direct email sending requires a live database.";
         else if (string.IsNullOrEmpty(baseUrl)) reason = "Notification engine is not configured.";
         else if (!engineReachable) reason = "Notification engine could not be reached.";
         else if (!smtpConfigured) reason = "No SMTP email connection is switched on in the Admin console.";
@@ -81,7 +93,8 @@ public sealed class CustomerEmailsController(
         {
             canSend = reason is null,
             smtpConfigured,
-            isDemo,
+            isDemo = false,
+            simulated = false,
             reason,
         });
     }
@@ -143,7 +156,7 @@ public sealed class CustomerEmailsController(
                 .Distinct()
                 .ToList();
 
-            var suppressed = isDemo || validAddresses.Count == 0
+            var suppressed = validAddresses.Count == 0
                 ? []
                 : await MailingListController.SuppressedAsync(db, validAddresses, ct);
 
@@ -182,10 +195,10 @@ public sealed class CustomerEmailsController(
     public async Task<IActionResult> Send([FromBody] SendRequest req, CancellationToken ct)
     {
         var isDemo = services.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true };
-        var db = services.GetLivePlatformDb();
-        if (isDemo || db is null)
+        var db = isDemo ? services.GetService<PlatformDbContext>() : services.GetLivePlatformDb();
+        if (db is null)
         {
-            return Conflict(new { error = isDemo ? "Direct email sending is disabled in demo mode." : "Direct email sending requires a live database." });
+            return Conflict(new { error = isDemo ? "Direct email sending requires a demo database." : "Direct email sending requires a live database." });
         }
 
         var canMailingList = (await authService.AuthorizeAsync(User, AuthorizationPolicies.MailingListsExport)).Succeeded;
@@ -417,7 +430,7 @@ public sealed class CustomerEmailsController(
         }
 
         var engineBaseUrl = config["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
-        if (string.IsNullOrEmpty(engineBaseUrl))
+        if (!isDemo && string.IsNullOrEmpty(engineBaseUrl))
         {
             return Conflict(new { error = "Notification engine is not configured." });
         }
@@ -492,15 +505,29 @@ public sealed class CustomerEmailsController(
             if (includeUnsubscribeLink)
             {
                 exportId = Guid.NewGuid();
-                var unsubscribeUrl = $"{siteUrl}/unsubscribe#t={MakeUnsubscribeToken(signingKey!, exportId.Value)}";
+                var unsubscribeUrl = $"{siteUrl}/unsubscribe#t={MakeUnsubscribeToken(signingKey!, isDemo, exportId.Value)}";
                 var footer = $"\n\n---\nUnsubscribe from Sync mailing lists: {unsubscribeUrl}";
                 var maxBodyWithFooter = MaxEngineBodyLength - footer.Length;
                 if (emailText.Length > maxBodyWithFooter) emailText = emailText[..maxBodyWithFooter];
                 emailText += footer;
             }
 
-            var (delivered, failureReason) = await DispatchToEngineAsync(
-                engineBaseUrl, toEmails, ccEmails, replyTo, resolvedSubject, emailText, ct);
+            bool delivered;
+            string? failureReason;
+            if (isDemo)
+            {
+                // Demo mode simulates delivery without contacting SMTP or the notification engine.
+                delivered = true;
+                failureReason = null;
+                logger.LogInformation(
+                    "Simulated demo customer email ({RecipientCount} recipients).",
+                    toEmails.Count + ccEmails.Count);
+            }
+            else
+            {
+                (delivered, failureReason) = await DispatchToEngineAsync(
+                    engineBaseUrl!, toEmails, ccEmails, replyTo, resolvedSubject, emailText, ct);
+            }
 
             if (!delivered)
             {
@@ -529,7 +556,9 @@ public sealed class CustomerEmailsController(
                 ActivityDate = todayDate,
                 Attendees = Truncate(string.Join(", ", attendeeParts.Distinct()), MaxActivityTextLength),
                 Summary = Truncate($"Subject: {resolvedSubject}\n\n{resolvedBody}", MaxActivityTextLength),
-                Outcome = $"Sent from Sync ({totalOnEmail} recipient{(totalOnEmail == 1 ? "" : "s")})",
+                Outcome = isDemo
+                    ? $"Simulated in demo mode ({totalOnEmail} recipient{(totalOnEmail == 1 ? "" : "s")})"
+                    : $"Sent from Sync ({totalOnEmail} recipient{(totalOnEmail == 1 ? "" : "s")})",
                 CreatedAt = now,
                 CreatedByUserId = actor?.Id,
                 UpdatedAt = now,
@@ -584,6 +613,7 @@ public sealed class CustomerEmailsController(
                         recipientCount = toEmails.Count,
                         ccCount = ccEmails.Count,
                         includeUnsubscribeLink,
+                        simulated = isDemo,
                     },
                 }, JsonSerializerOptions.Web),
             });
@@ -600,6 +630,7 @@ public sealed class CustomerEmailsController(
         {
             sentAccountCount,
             sentRecipientCount,
+            simulated = isDemo,
             activityIds,
             skipped,
             failed,
@@ -714,9 +745,9 @@ public sealed class CustomerEmailsController(
     private static string Truncate(string value, int maxLength)
         => value.Length <= maxLength ? value : value[..maxLength];
 
-    private static string MakeUnsubscribeToken(byte[] key, Guid exportId)
+    private static string MakeUnsubscribeToken(byte[] key, bool isDemo, Guid exportId)
     {
-        var payload = $"l.{exportId:N}";
+        var payload = $"{(isDemo ? "d" : "l")}.{exportId:N}";
         var sig = Convert.ToBase64String(TokenKeys.Sign(key, TokenKeys.Unsubscribe, payload))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         return $"{payload}.{sig}";

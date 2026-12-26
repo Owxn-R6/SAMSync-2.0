@@ -5,7 +5,8 @@ import { AccountOption, ConnectorCredentialsInput, ConnectorTestPreview, Connect
 import { AUTHORIZATION_CODE_AUTH_MODE } from '../utils/oauthSignIn';
 import { NewCustomerForm } from './NewCustomerForm';
 import { StepList } from './SnowAtlasParts';
-import { baseUrlFor, DEMO_REGION, DEMO_TENANTS, demoDetails, PERMISSIONS, regionFor, SNOW_ATLAS_REGIONS, SnowAtlasStep } from './snowAtlas';
+import { baseUrlFor, DEMO_REGION, DEMO_TENANTS, demoDetails, PERMISSIONS, regionFor, SNOW_ATLAS_REGIONS, SnowAtlasStep, TEST_STEPS } from './snowAtlas';
+import { mergeSlmMeta, parseSlmMeta, SLM_PERMISSIONS, SLM_REPORTING_DAYS, SLM_TEST_STEPS } from './snowSlm';
 import { AUTH_NAMES, FIELD_NAMES, PlatformDef, SignInField, signInFields, needsCustomer, signInProblem, zoneFor } from './vendors';
 import { Combobox } from '../components/Combobox';
 
@@ -31,6 +32,8 @@ const NEW_CUSTOMER = 'new';
  */
 export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editing, accounts, onToast, onPreview, onChanged, onClose }) => {
   const isAtlas = platform.type === 'SnowAtlas';
+  const isSlm = platform.type === 'SnowSLM';
+  const hasStepTest = isAtlas || isSlm;
   const [accountId, setAccountId] = useState(editing?.accountId ?? '');
   const [displayName, setDisplayName] = useState(editing?.displayName ?? '');
   const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? platform.zones?.[0].baseUrl ?? platform.baseUrl ?? '');
@@ -149,7 +152,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
     try {
       const res = await adminApi.post<ConnectorTestResponse>('/api/connections/test-draft', { ...shared(typed), connectionId: editing?.id ?? null });
       setTest(res);
-      if (isAtlas && res.preview) onPreview(displayName.trim() || 'new connection', res.preview);
+      if (hasStepTest && res.preview) onPreview(displayName.trim() || 'new connection', res.preview);
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'The test failed.', 'error');
     } finally {
@@ -192,7 +195,8 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
     </div>
   );
 
-  const steps = isAtlas ? ((test?.steps ?? []) as SnowAtlasStep[]) : [];
+  const steps = hasStepTest ? ((test?.steps ?? []) as SnowAtlasStep[]) : [];
+  const slmSettings = isSlm ? parseSlmMeta(metadataJson) : null;
 
   return (
     <div className="modal-backdrop">
@@ -347,6 +351,64 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
             </>
           )}
 
+          {isSlm && slmSettings && (
+            <>
+              <p className="atlas-hint">
+                Point this at your Snow License Manager 9 Web API (HTTPS). Private or on-premises demo hosts must be listed in{' '}
+                <code>CONNECTOR_ALLOWED_PRIVATE_HOSTS</code> on the automation engine.
+              </p>
+              <details className="atlas-more">
+                <summary>What the SLM API reads</summary>
+                <div className="atlas-perms">
+                  {SLM_PERMISSIONS.map(([perm, what]) => (
+                    <div key={perm}>
+                      <code>{perm}</code> <small>{what}</small>
+                    </div>
+                  ))}
+                </div>
+              </details>
+              <div className="form-grid" style={{ marginTop: 12 }}>
+                <div className="field">
+                  <label htmlFor="slm-reporting-days">Reporting window</label>
+                  <Combobox
+                    id="slm-reporting-days"
+                    value={String(slmSettings.reportingDays)}
+                    onChange={(e) => setMetadataJson(mergeSlmMeta(metadataJson, { reportingDays: Number(e.target.value) || 7 }))}
+                  >
+                    {SLM_REPORTING_DAYS.map((d) => (
+                      <option key={d} value={String(d)}>
+                        Last {d} days
+                      </option>
+                    ))}
+                  </Combobox>
+                </div>
+                <div className="field">
+                  <label htmlFor="slm-target-pct">Check-in target (%)</label>
+                  <input
+                    id="slm-target-pct"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={slmSettings.targetPct}
+                    onChange={(e) => {
+                      const next = Math.min(100, Math.max(1, Number(e.target.value) || 70));
+                      setMetadataJson(mergeSlmMeta(metadataJson, { targetPct: next }));
+                    }}
+                  />
+                </div>
+              </div>
+              <label className="check-line" style={{ marginTop: 8 }}>
+                <input
+                  id="slm-read-licences"
+                  type="checkbox"
+                  checked={slmSettings.readLicences}
+                  onChange={(e) => setMetadataJson(mergeSlmMeta(metadataJson, { readLicences: e.target.checked }))}
+                />
+                Read licences into account products
+              </label>
+            </>
+          )}
+
           <div className="modal-section">
             <div className="modal-section-title">
               <span>
@@ -452,8 +514,21 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
             </details>
           )}
 
-          {test && steps.length > 0 && <StepList outcome={{ steps, succeeded: test.succeeded, message: test.message }} />}
-          {isAtlas && test?.preview && (
+          {test && steps.length > 0 && (
+            <StepList
+              outcome={{ steps, succeeded: test.succeeded, message: test.message }}
+              waitingSteps={isSlm ? SLM_TEST_STEPS : TEST_STEPS}
+              verdictText={
+                isSlm
+                  ? {
+                      ok: 'Everything the SLM health reading needs is there.',
+                      part: "It connects, but something optional couldn't be read.",
+                    }
+                  : undefined
+              }
+            />
+          )}
+          {hasStepTest && test?.preview && (
             <button
               type="button"
               className="link-button"

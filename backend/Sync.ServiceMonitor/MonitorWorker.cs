@@ -4,32 +4,85 @@ using Microsoft.Extensions.Options;
 
 namespace Sync.ServiceMonitor;
 
-public sealed class MonitorWorker(
-    IHostMetricsProbe hostProbe,
-    IServiceProbe serviceProbe,
-    IFolderProbe folderProbe,
-    IDatabaseProbe databaseProbe,
-    IHeartbeatClient heartbeatClient,
-    IOptions<MonitorOptions> options,
-    ILogger<MonitorWorker> logger,
-    TimeProvider? clock = null) : BackgroundService
+public sealed class MonitorWorker : BackgroundService
 {
-    private readonly MonitorOptions _options = options.Value;
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly IHostMetricsProbe _hostProbe;
+    private readonly IServiceProbe _serviceProbe;
+    private readonly IFolderProbe _folderProbe;
+    private readonly IDatabaseProbe _databaseProbe;
+    private readonly IHeartbeatClient? _fixedHeartbeatClient;
+    private readonly IOptions<MonitorOptions>? _fixedOptions;
+    private readonly IMonitorConfigProvider? _configProvider;
+    private readonly Func<MonitorOptions, IHeartbeatClient>? _heartbeatFactory;
+    private readonly ILogger<MonitorWorker> _logger;
+    private readonly TimeProvider _clock;
+
+    private MonitorOptions? _activeOptions;
+    private IHeartbeatClient? _activeClient;
+
+    public MonitorWorker(
+        IHostMetricsProbe hostProbe,
+        IServiceProbe serviceProbe,
+        IFolderProbe folderProbe,
+        IDatabaseProbe databaseProbe,
+        IHeartbeatClient heartbeatClient,
+        IOptions<MonitorOptions> options,
+        ILogger<MonitorWorker> logger,
+        TimeProvider? clock = null)
+    {
+        _hostProbe = hostProbe;
+        _serviceProbe = serviceProbe;
+        _folderProbe = folderProbe;
+        _databaseProbe = databaseProbe;
+        _fixedHeartbeatClient = heartbeatClient;
+        _fixedOptions = options;
+        _logger = logger;
+        _clock = clock ?? TimeProvider.System;
+    }
+
+    public MonitorWorker(
+        IHostMetricsProbe hostProbe,
+        IServiceProbe serviceProbe,
+        IFolderProbe folderProbe,
+        IDatabaseProbe databaseProbe,
+        IMonitorConfigProvider configProvider,
+        Func<MonitorOptions, IHeartbeatClient> heartbeatFactory,
+        ILogger<MonitorWorker> logger,
+        TimeProvider? clock = null)
+    {
+        _hostProbe = hostProbe;
+        _serviceProbe = serviceProbe;
+        _folderProbe = folderProbe;
+        _databaseProbe = databaseProbe;
+        _configProvider = configProvider;
+        _heartbeatFactory = heartbeatFactory;
+        _logger = logger;
+        _clock = clock ?? TimeProvider.System;
+    }
 
     public async Task RunOnceAsync(CancellationToken ct)
     {
+        var opts = _configProvider?.GetCurrent() ?? _fixedOptions!.Value;
+        if (!opts.IsConfigured(out var reason))
+        {
+            _logger.LogWarning(
+                "Sync Service Monitor is not yet configured ({Reason}). Open Sync Service Monitor Configurator to complete setup.",
+                reason);
+            return;
+        }
+
+        var client = ResolveHeartbeatClient(opts);
         var now = _clock.GetUtcNow();
-        var host = await hostProbe.ProbeAsync(ct);
-        var services = serviceProbe.Probe(_options.Services);
-        var folders = folderProbe.Probe(_options.Folders, now);
-        var database = await databaseProbe.ProbeAsync(_options.Database, ct);
+        var host = await _hostProbe.ProbeAsync(ct);
+        var services = _serviceProbe.Probe(opts.Services ?? []);
+        var folders = _folderProbe.Probe(opts.Folders ?? [], now);
+        var database = await _databaseProbe.ProbeAsync(opts.Database, ct);
 
         var payload = new HeartbeatPayload(
-            ServerId: string.IsNullOrWhiteSpace(_options.ServerId) ? null : _options.ServerId.Trim(),
-            AccountId: string.IsNullOrWhiteSpace(_options.AccountId) ? null : _options.AccountId.Trim(),
-            ServerName: _options.ServerName.Trim(),
-            Purpose: string.IsNullOrWhiteSpace(_options.Purpose) ? null : _options.Purpose.Trim(),
+            ServerId: string.IsNullOrWhiteSpace(opts.ServerId) ? null : opts.ServerId.Trim(),
+            AccountId: string.IsNullOrWhiteSpace(opts.AccountId) ? null : opts.AccountId.Trim(),
+            ServerName: opts.ServerName.Trim(),
+            Purpose: string.IsNullOrWhiteSpace(opts.Purpose) ? null : opts.Purpose.Trim(),
             OperatingSystem: host.OperatingSystem,
             CpuUsagePercent: host.CpuUsagePercent,
             RamUsageGb: host.RamUsageGb,
@@ -40,17 +93,31 @@ public sealed class MonitorWorker(
             Database: database,
             CheckedAt: now);
 
-        await heartbeatClient.SendHeartbeatAsync(payload, ct);
-        logger.LogInformation("Sent Sync monitor heartbeat for {ServerName}.", payload.ServerName);
+        await client.SendHeartbeatAsync(payload, ct);
+        _logger.LogInformation("Sent Sync monitor heartbeat for {ServerName}.", payload.ServerName);
+    }
+
+    private IHeartbeatClient ResolveHeartbeatClient(MonitorOptions opts)
+    {
+        if (_fixedHeartbeatClient is not null) return _fixedHeartbeatClient;
+
+        if (_activeClient is null || !ReferenceEquals(_activeOptions, opts))
+        {
+            _activeOptions = opts;
+            _activeClient = _heartbeatFactory!(opts);
+        }
+
+        return _activeClient;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var interval = TimeSpan.FromSeconds(Math.Max(10, _options.IntervalSeconds));
-        using var timer = new PeriodicTimer(interval);
-
-        do
+        while (!stoppingToken.IsCancellationRequested)
         {
+            var current = _configProvider?.GetCurrent() ?? _fixedOptions!.Value;
+            var configured = current.IsConfigured(out _);
+            var waitSeconds = configured ? Math.Max(10, current.IntervalSeconds) : 30;
+
             try
             {
                 await RunOnceAsync(stoppingToken);
@@ -61,9 +128,17 @@ public sealed class MonitorWorker(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Sync monitor heartbeat failed; will retry in {IntervalSeconds}s.", interval.TotalSeconds);
+                _logger.LogWarning(ex, "Sync monitor heartbeat failed; will retry in {IntervalSeconds}s.", waitSeconds);
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(waitSeconds), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }

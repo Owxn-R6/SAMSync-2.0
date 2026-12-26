@@ -118,6 +118,8 @@ export const newServer = (draft: SamDocument): MasterServer => ({
   accountName: draft.accountName,
   owner: 'Softcat Owned',
   purpose: 'SLM',
+  hostingType: 'Dedicated',
+  speEnvironment: null,
   applicationVersion: '',
   operatingSystem: '',
   cpuSpec: '',

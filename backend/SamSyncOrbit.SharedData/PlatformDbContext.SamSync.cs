@@ -28,6 +28,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
     public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
+    public DbSet<SamServerAccount> ServerAccounts => Set<SamServerAccount>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
     public DbSet<SamService> Services => Set<SamService>();
@@ -202,6 +203,12 @@ public sealed partial class PlatformDbContext
             e.Property(x => x.AutomationsJson).HasColumnType("jsonb");
             e.Property(x => x.FoldersJson).HasColumnType("jsonb");
             e.Property(x => x.DatabaseJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamServerAccount>(e =>
+        {
+            e.ToTable("server_accounts", "samsync");
+            e.HasKey(x => new { x.ServerId, x.AccountId });
         });
 
         modelBuilder.Entity<SamServerPerformanceLog>(e =>

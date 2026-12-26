@@ -1,0 +1,43 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <UI>
+      <Dialog Id="ServerRoleDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="260" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Server Role &amp; Monitoring Defaults" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Choose the server type and optional SQL Server probe settings." />
+
+        <Control Id="PurposeLabel" Type="Text" X="20" Y="56" Width="200" Height="12" Text="Server Type (Purpose):" />
+        <Control Id="PurposeCombo" Type="ComboBox" X="20" Y="68" Width="220" Height="18" Property="PURPOSE" ComboList="yes" />
+
+        <Control Id="IntervalLabel" Type="Text" X="256" Y="56" Width="94" Height="12" Text="Interval (seconds):" />
+        <Control Id="IntervalEdit" Type="Edit" X="256" Y="68" Width="94" Height="16" Property="INTERVAL_SECONDS" />
+
+        <Control Id="PresetCheck" Type="CheckBox" X="20" Y="98" Width="330" Height="16" Property="APPLY_PRESET" CheckBoxValue="1" Text="Auto-detect and apply recommended services &amp; queue folders for this role" />
+
+        <Control Id="DbProbeCheck" Type="CheckBox" X="20" Y="128" Width="330" Height="16" Property="ENABLE_DB_PROBE" CheckBoxValue="1" Text="Enable SQL Server database availability probe (Integrated Security)" />
+
+        <Control Id="SqlServerLabel" Type="Text" X="20" Y="152" Width="155" Height="12" Text="SQL Server / Instance:" />
+        <Control Id="SqlServerEdit" Type="Edit" X="20" Y="164" Width="158" Height="16" Property="SQL_SERVER" />
+
+        <Control Id="SqlDbsLabel" Type="Text" X="192" Y="152" Width="158" Height="12" Text="Databases (comma-separated):" />
+        <Control Id="SqlDbsEdit" Type="Edit" X="192" Y="164" Width="158" Height="16" Property="SQL_DATABASES" />
+
+        <Control Id="FineTuneNote" Type="Text" X="20" Y="196" Width="330" Height="28" Text="You can leave fields blank now and pick exact local Windows services, custom folders, or SQL credentials in the Sync Service Monitor Configurator after install." />
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="Back" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Next" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel" />
+      </Dialog>
+      <ComboBox Property="PURPOSE">
+        <ListItem Text="SLM" Value="SLM" />
+        <ListItem Text="Snow Inventory Server" Value="Snow Inventory Server" />
+        <ListItem Text="Snow DB" Value="Snow DB" />
+        <ListItem Text="Snow Gateway" Value="Snow Gateway" />
+        <ListItem Text="SIM" Value="SIM" />
+        <ListItem Text="Snow Extender" Value="Snow Extender" />
+      </ComboBox>
+    </UI>
+  </Fragment>
+</Wix>

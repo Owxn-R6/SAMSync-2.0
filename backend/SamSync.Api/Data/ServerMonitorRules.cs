@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
 
 namespace SamSync.Api.Data;
 
@@ -222,6 +223,340 @@ public static partial class ServerMonitorRules
 
         return rag;
     }
+
+    public static List<string> DescribeIssues(MasterServer server, DateTimeOffset now)
+    {
+        var issues = new List<string>();
+        var hasTelemetry = !string.IsNullOrWhiteSpace(server.LastTelemetryAt)
+            && DateTimeOffset.TryParse(server.LastTelemetryAt, out _);
+
+        if (hasTelemetry && DateTimeOffset.TryParse(server.LastTelemetryAt, out var at))
+        {
+            var age = now - at;
+            if (age > TimeSpan.FromMinutes(30))
+            {
+                issues.Add($"Monitor offline (no heartbeat for {(int)Math.Floor(age.TotalMinutes)}m)");
+            }
+            else if (age > TimeSpan.FromMinutes(15))
+            {
+                issues.Add($"Monitor check-in stale ({(int)Math.Floor(age.TotalMinutes)}m ago)");
+            }
+        }
+
+        foreach (var svc in server.Services ?? [])
+        {
+            if (!string.Equals(svc.Status?.Trim(), "Running", StringComparison.OrdinalIgnoreCase))
+            {
+                issues.Add($"Service {svc.ServiceName}: {svc.Status}");
+            }
+        }
+
+        foreach (var folder in server.Folders ?? [])
+        {
+            if (folder.Status is "Red" or "Amber")
+            {
+                var kind = folder.IsErrorFolder ? "Error" : "Queue";
+                var agePart = folder.OldestFileAgeMinutes is int ageMin ? $", oldest {ageMin}m" : string.Empty;
+                issues.Add($"{kind} folder {folder.Path}: {folder.FileCount} files{agePart} ({folder.Status})");
+            }
+        }
+
+        if (server.Database is { } db)
+        {
+            if (!db.Reachable)
+            {
+                issues.Add(string.IsNullOrWhiteSpace(db.Error)
+                    ? "Database probe unreachable"
+                    : $"Database probe unreachable: {db.Error}");
+            }
+            else
+            {
+                foreach (var d in db.Databases ?? [])
+                {
+                    if (!string.Equals(d.State?.Trim(), "ONLINE", StringComparison.OrdinalIgnoreCase))
+                    {
+                        issues.Add($"Database {d.Name}: {d.State}");
+                    }
+                }
+                if ((db.LatencyMs ?? 0) >= 1000)
+                {
+                    issues.Add($"Database latency {db.LatencyMs} ms");
+                }
+            }
+        }
+
+        if (hasTelemetry || server.CpuUsagePercent > 0 || server.RamUsageGb > 0)
+        {
+            if (server.CpuUsagePercent >= 85)
+            {
+                issues.Add($"High CPU usage ({server.CpuUsagePercent}%)");
+            }
+            if (server.RamGb > 0 && (server.RamUsageGb / server.RamGb) * 100.0 >= 85.0)
+            {
+                issues.Add($"High RAM usage ({server.RamUsageGb:0.#}/{server.RamGb} GB)");
+            }
+            foreach (var d in server.Drives ?? [])
+            {
+                if (d.TotalGb <= 0) continue;
+                var freePct = (d.FreeGb * 100.0) / d.TotalGb;
+                if (freePct <= 15.0)
+                {
+                    issues.Add($"Low disk space on {d.DriveName} ({d.FreeGb} GB / {d.TotalGb} GB free)");
+                }
+            }
+        }
+
+        if (server.HardwareSpecStatus is "Amber" or "Red")
+        {
+            issues.Add($"Hardware spec RAG: {server.HardwareSpecStatus}");
+        }
+        if (server.ApplicationVersionStatus is "Amber" or "Red")
+        {
+            issues.Add($"Application version RAG: {server.ApplicationVersionStatus}");
+        }
+
+        return issues;
+    }
+
+    public static int RagRank(string? rag) => rag?.Trim() switch
+    {
+        "Red" => 2,
+        "Amber" => 1,
+        _ => 0
+    };
+
+    public static bool IsWorseRag(string? previousRag, string? nextRag)
+        => RagRank(nextRag) > RagRank(previousRag);
+
+    public static SyncMonitorSetupBundle BuildSetupBundle(MasterServer server, string baseUrl)
+    {
+        var services = (server.Services ?? [])
+            .Select(s => s.ServiceName?.Trim())
+            .Where(s => !string.IsNullOrEmpty(s))
+            .Cast<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (services.Count == 0)
+        {
+            services = DefaultServicesForPurpose(server.Purpose);
+        }
+
+        var folders = (server.Folders ?? [])
+            .Where(f => !string.IsNullOrWhiteSpace(f.Path))
+            .Select(f => new SyncMonitorSetupFolder { Path = f.Path.Trim(), IsErrorFolder = f.IsErrorFolder })
+            .ToList();
+        if (folders.Count == 0)
+        {
+            folders = DefaultFoldersForPurpose(server.Purpose);
+        }
+
+        var isSpe = string.Equals(server.HostingType, "SPE", StringComparison.OrdinalIgnoreCase);
+        return new SyncMonitorSetupBundle
+        {
+            SchemaVersion = 1,
+            Monitor = new SyncMonitorSetupMonitor
+            {
+                SyncBaseUrl = baseUrl.TrimEnd('/'),
+                ServerId = server.Id,
+                AccountId = isSpe || string.IsNullOrWhiteSpace(server.AccountId) ? null : server.AccountId,
+                ServerName = server.ServerName,
+                Purpose = server.Purpose,
+                HostingType = isSpe ? "SPE" : "Dedicated",
+                SpeEnvironment = isSpe ? server.SpeEnvironment : null,
+                IntervalSeconds = 300,
+                Services = services,
+                Folders = folders,
+                Database = null
+            }
+        };
+    }
+
+    public static List<EstateSpeEnvironmentSummary> BuildSpeSummaries(
+        IReadOnlyList<MasterServer> servers,
+        IReadOnlyList<Account> accounts)
+    {
+        var envs = servers
+            .Where(s => s.HostingType == "SPE" && !string.IsNullOrWhiteSpace(s.SpeEnvironment))
+            .Select(s => s.SpeEnvironment!)
+            .Concat(accounts
+                .Where(a => !a.IsRetired && a.Platform == "SPE" && ServerValidation.SpeEnvironments.Contains(a.PlatformLocation))
+                .Select(a => a.PlatformLocation))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(e => e, StringComparer.Ordinal)
+            .ToList();
+
+        var summaries = new List<EstateSpeEnvironmentSummary>(envs.Count);
+        foreach (var env in envs)
+        {
+            var envServers = servers
+                .Where(s => s.HostingType == "SPE" && s.SpeEnvironment == env)
+                .OrderBy(s => s.ServerName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var impactedMap = new Dictionary<string, ServerImpactedAccount>(StringComparer.Ordinal);
+            foreach (var a in accounts.Where(a => !a.IsRetired && a.Platform == "SPE" && a.PlatformLocation == env))
+            {
+                impactedMap[a.Id] = new ServerImpactedAccount { Id = a.Id, Name = a.Name, IsHotCustomer = a.IsHotCustomer };
+            }
+            foreach (var s in envServers)
+            {
+                foreach (var imp in s.ImpactedAccounts)
+                {
+                    impactedMap[imp.Id] = imp;
+                }
+            }
+
+            var worst = "Green";
+            foreach (var s in envServers)
+            {
+                if (!string.IsNullOrWhiteSpace(s.MonitorRag)) worst = Worst(worst, s.MonitorRag);
+                worst = Worst(worst, s.HardwareSpecStatus, s.ApplicationVersionStatus);
+            }
+
+            summaries.Add(new EstateSpeEnvironmentSummary
+            {
+                SpeEnvironment = env,
+                WorstRag = worst,
+                ServerCount = envServers.Count,
+                CustomerCount = impactedMap.Count,
+                ActiveIssueCount = envServers.Sum(s => s.ActiveIssues.Count),
+                Servers = envServers.Select(s => s.ServerName).ToList(),
+                ImpactedAccounts = impactedMap.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList()
+            });
+        }
+
+        return summaries;
+    }
+
+    public static EstateSnowAtlasTenant BuildSnowAtlasTenant(
+        Account account,
+        SnowAtlasSummary summary,
+        OrbitTechnicalHealth? orbit)
+    {
+        var reading = summary.Reading;
+        var extenders = reading?.Extenders ?? [];
+        var connectors = reading?.Connectors ?? [];
+        var connectorAlerts = new List<string>();
+        foreach (var c in connectors)
+        {
+            var sync = c.Sync?.Trim() ?? string.Empty;
+            var badSync = sync.Contains("error", StringComparison.OrdinalIgnoreCase)
+                || sync.Contains("fail", StringComparison.OrdinalIgnoreCase)
+                || sync.Contains("warn", StringComparison.OrdinalIgnoreCase);
+            var hasProblemMessage = !string.IsNullOrWhiteSpace(c.Message)
+                && !string.Equals(sync, "Synced", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(sync, "OK", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(sync, "Running", StringComparison.OrdinalIgnoreCase);
+            if (badSync || hasProblemMessage)
+            {
+                connectorAlerts.Add(string.IsNullOrWhiteSpace(c.Message)
+                    ? $"{c.Name}: {sync}"
+                    : $"{c.Name}: {c.Message}");
+            }
+        }
+
+        var orbitRag = orbit?.Score is null ? null : orbit.Band switch
+        {
+            "green" => "Green",
+            "amber" => "Amber",
+            "red" => "Red",
+            _ => null
+        };
+
+        var reasons = new List<string>();
+        if (summary.Connection is { Enabled: false })
+        {
+            reasons.Add("Connection disabled");
+        }
+        if (summary.Status == SnowAtlasReader.NoReading)
+        {
+            reasons.Add("No reading yet");
+        }
+        else if (summary.Status == SnowAtlasReader.NoConnection)
+        {
+            reasons.Add("No Snow Atlas connection");
+        }
+        else if (summary.Status == SnowAtlasReader.Unavailable)
+        {
+            reasons.Add("Readings unavailable");
+        }
+
+        if (reading is not null && reading.Problems.Count > 0)
+        {
+            reasons.Add($"Read errors: {string.Join(", ", reading.Problems)}");
+        }
+
+        var redExtenders = extenders.Count(x => string.Equals(x.State, "red", StringComparison.OrdinalIgnoreCase));
+        var amberExtenders = extenders.Count(x => string.Equals(x.State, "amber", StringComparison.OrdinalIgnoreCase));
+        if (redExtenders > 0) reasons.Add($"{redExtenders} extender{(redExtenders == 1 ? "" : "s")} red");
+        if (amberExtenders > 0) reasons.Add($"{amberExtenders} extender{(amberExtenders == 1 ? "" : "s")} amber");
+        if (connectorAlerts.Count > 0) reasons.Add($"{connectorAlerts.Count} connector alert{(connectorAlerts.Count == 1 ? "" : "s")}");
+        if (orbitRag is "Red" or "Amber") reasons.Add($"ORBIT health: {orbitRag}");
+
+        return new EstateSnowAtlasTenant
+        {
+            AccountId = account.Id,
+            AccountName = account.Name,
+            PlatformLocation = account.PlatformLocation,
+            IsHotCustomer = account.IsHotCustomer,
+            SamSupportOwner = account.SamSupportOwner,
+            SamSupportOwnerUserId = account.SamSupportOwnerUserId,
+            OrbitScore = orbitRag is null ? null : orbit!.Score,
+            OrbitRag = orbitRag,
+            OrbitCheckedAt = orbitRag is null ? null : orbit!.CheckedAt,
+            Status = summary.Status,
+            ConnectionName = summary.Connection?.Name,
+            ConnectionEnabled = summary.Connection?.Enabled,
+            LastTestStatus = summary.Connection?.LastTestStatus,
+            CheckedAt = reading?.CheckedAt.ToString("O"),
+            ActiveDevices = reading?.Total,
+            ReportingDevices = reading?.Reporting,
+            ReportingPct = reading?.ReportingPct,
+            TargetPct = reading?.TargetPct,
+            Unseen90Days = reading?.Old90,
+            NewestScan = reading?.NewestScan,
+            Extenders = extenders
+                .Select(e => new EstateSnowAtlasExtender(e.Name, e.Status, e.Release, e.LastHeartbeat, e.Disabled, e.State))
+                .ToList(),
+            ConnectorCount = connectors.Count,
+            FailingConnectorCount = connectorAlerts.Count,
+            ConnectorAlerts = connectorAlerts,
+            ReadProblems = reading?.Problems ?? [],
+            NeedsAttention = reasons.Count > 0,
+            AttentionReasons = reasons
+        };
+    }
+
+    private static List<string> DefaultServicesForPurpose(string? purpose) => purpose switch
+    {
+        "SLM" => ["SnowLicenseManagerWeb", "SnowLicenseManagerUpdateService", "SnowLicenseManagerEventWarehouse"],
+        "Snow Inventory Server" => ["SnowInventoryServer5"],
+        "Snow DB" => ["MSSQLSERVER"],
+        "Snow Gateway" => ["SnowGateway"],
+        "SIM" => ["SnowIntegrationManager"],
+        "Snow Extender" => ["SnowExtender"],
+        _ => []
+    };
+
+    private static List<SyncMonitorSetupFolder> DefaultFoldersForPurpose(string? purpose) => purpose switch
+    {
+        "SLM" =>
+        [
+            new() { Path = @"C:\Program Files\Snow Software\Snow License Manager\Services\DataUpdate\Incoming", IsErrorFolder = false },
+            new() { Path = @"C:\Program Files\Snow Software\Snow License Manager\Services\DataUpdate\Error", IsErrorFolder = true }
+        ],
+        "Snow Inventory Server" =>
+        [
+            new() { Path = @"C:\ProgramData\SnowSoftware\Inventory\Server\Incoming", IsErrorFolder = false },
+            new() { Path = @"C:\ProgramData\SnowSoftware\Inventory\Server\Error", IsErrorFolder = true }
+        ],
+        "Snow Gateway" =>
+        [
+            new() { Path = @"C:\ProgramData\SnowSoftware\Gateway\Incoming", IsErrorFolder = false },
+            new() { Path = @"C:\ProgramData\SnowSoftware\Gateway\Error", IsErrorFolder = true }
+        ],
+        _ => []
+    };
 
     public static string Worst(params string[] rags)
     {

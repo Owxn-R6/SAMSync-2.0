@@ -201,7 +201,7 @@ public sealed class ConnectorEndpointsTests
                 db.PlatformConnections.Add(new SharedPlatformConnection
                 {
                     Id = id,
-                    PlatformType = i % 2 == 0 ? "CustomRest" : "SnowSLM",
+                    PlatformType = "CustomRest",
                     ConnectionName = $"Conn-{i}",
                     BaseUrl = $"https://conn{i}.example.com",
                     AuthMode = "BearerToken",

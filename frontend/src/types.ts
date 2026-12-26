@@ -537,6 +537,12 @@ export interface ServerDatabaseStatus {
   databases: { name: string; state: string }[];
 }
 
+export interface ServerImpactedAccount {
+  id: string;
+  name: string;
+  isHotCustomer?: boolean;
+}
+
 export interface MasterServer {
   id: string;
   serverName: string;
@@ -544,6 +550,11 @@ export interface MasterServer {
   accountName: string;
   owner: 'Softcat Owned' | 'Customer Owned';
   purpose: 'SLM' | 'Snow Inventory Server' | 'Snow DB' | 'Snow Gateway' | 'SIM' | 'Snow Extender';
+  hostingType?: 'Dedicated' | 'SPE';
+  speEnvironment?: string | null;
+  linkedAccountIds?: string[];
+  impactedAccounts?: ServerImpactedAccount[];
+  activeIssues?: string[];
   applicationVersion: string;
   operatingSystem: string;
   cpuSpec: string;
@@ -559,7 +570,7 @@ export interface MasterServer {
   cpuUsagePercent: number;
   ramUsageGb: number;
   drives: { driveName: string; totalGb: number; freeGb: number }[];
-  services: { serviceName: string; status: 'Running' | 'Stopped' }[];
+  services: { serviceName: string; status: 'Running' | 'Stopped' | string }[];
   automations: {
     automationName: string;
     lastRunStatus: 'Success' | 'Warning' | 'Failed';
@@ -569,6 +580,53 @@ export interface MasterServer {
   monitorRag?: HealthStatus | null;
   folders?: ServerFolderStatus[] | null;
   database?: ServerDatabaseStatus | null;
+}
+
+export interface EstateSpeEnvironmentSummary {
+  speEnvironment: string;
+  worstRag: HealthStatus;
+  serverCount: number;
+  customerCount: number;
+  activeIssueCount: number;
+  servers: string[];
+  impactedAccounts: ServerImpactedAccount[];
+}
+
+export interface EstateSnowAtlasTenant {
+  accountId: string;
+  accountName: string;
+  platformLocation: string;
+  isHotCustomer: boolean;
+  samSupportOwner: string;
+  samSupportOwnerUserId: string;
+  orbitScore?: number | null;
+  orbitRag?: HealthStatus | null;
+  orbitCheckedAt?: string | null;
+  status: SnowAtlasSummary['status'];
+  connectionName?: string | null;
+  connectionEnabled?: boolean | null;
+  lastTestStatus?: string | null;
+  checkedAt?: string | null;
+  activeDevices?: number | null;
+  reportingDevices?: number | null;
+  reportingPct?: number | null;
+  targetPct?: number | null;
+  unseen90Days?: number | null;
+  newestScan?: string | null;
+  extenders: SnowAtlasExtender[];
+  connectorCount: number;
+  failingConnectorCount: number;
+  connectorAlerts: string[];
+  readProblems: string[];
+  needsAttention: boolean;
+  attentionReasons: string[];
+}
+
+export interface EstateHealthResponse {
+  generatedAt: string;
+  servers: MasterServer[];
+  speEnvironments: EstateSpeEnvironmentSummary[];
+  snowAtlasTenants: EstateSnowAtlasTenant[];
 }
 
 /** Issue #141: an AI summary of a ServiceNow case. Advisory only. */
@@ -1001,6 +1059,37 @@ export interface SnowAtlasSummary {
   reading: SnowAtlasReading | null;
   /** Issue #548: each publisher's licence position, one point a day, oldest first. Missing from older APIs. */
   licencePositions?: LicencePublisherTrend[];
+}
+
+// The customer's latest Snow License Manager (SLM 9 / SPE) reading, figures only (nothing scored in Sync)
+// KEEP IN STEP with SnowSlmSummary in backend/SamSync.Api/Data/SnowSlmReader.cs
+export interface SnowSlmReading {
+  checkedAt: string;
+  customerId: string | null;
+  customerName: string | null;
+  total: number | null;
+  inactive: number | null;
+  quarantined: number | null;
+  reporting: number | null;
+  reportingDays: number | null;
+  reportingPct: number | null;
+  targetPct: number | null;
+  old90: number | null;
+  newestScan: string | null;
+  usersCount: number | null;
+  applicationsCount: number | null;
+  licencesCount: number | null;
+  agentsChecked: number | null;
+  agentsSampled: boolean;
+  agents: { version: string; devices: number }[];
+  agentsNote?: string | null;
+  problems: string[];
+}
+
+export interface SnowSlmSummary {
+  status: 'ok' | 'no-connection' | 'no-reading' | 'unavailable';
+  connection: { name: string; enabled: boolean; lastTestedAt: string | null; lastTestStatus: string | null } | null;
+  reading: SnowSlmReading | null;
 }
 
 export interface LicencePositionPoint {

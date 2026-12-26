@@ -24,6 +24,7 @@ const data = {
   ],
   notes: [{ id: 'n1', entityType: 'Account', entityId: 'a1', text: 'hello', authorName: 'A', createdAt: '2026-01-01', attachments: [] }],
   users: [{ id: 'u1', fullName: 'User One' }],
+  servers: [] as unknown[],
   loadClosedCases: vi.fn(async () => undefined),
   updateAccount: vi.fn(), setAccountRetired: vi.fn(), deleteAccount: vi.fn(), upsertContact: vi.fn(), addAccountProduct: vi.fn(), upsertRenewal: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
 };
@@ -181,3 +182,78 @@ it('hides personal data by default until Data Privacy is selected (issue #601)',
   act(() => root2.unmount());
   el.remove();
 });
+
+it('shows the server health alert banner when a Dedicated or shared SPE server serving the account alerts', async () => {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const speAcc = { ...account, id: 'a-spe', name: 'SPE Customer', platform: 'SPE', platformLocation: '2' };
+  data.accounts = [speAcc];
+  data.servers = [
+    {
+      id: 'srv-spe2',
+      serverName: 'SC-SPE2-WEB01',
+      accountId: '',
+      accountName: '',
+      owner: 'Softcat Owned',
+      purpose: 'SLM',
+      hostingType: 'SPE',
+      speEnvironment: '2',
+      applicationVersion: '9.35.0',
+      operatingSystem: 'Windows Server 2022',
+      cpuSpec: '16 vCPU',
+      ramGb: 64,
+      diskStorageSummary: '',
+      backupMethod: 'Druva',
+      backupFrequency: '',
+      backupRetentionPeriod: '',
+      hardwareSpecStatus: 'Green',
+      hardwareSpecComment: '',
+      applicationVersionStatus: 'Green',
+      applicationVersionComment: '',
+      cpuUsagePercent: 25,
+      ramUsageGb: 16,
+      drives: [],
+      services: [{ serviceName: 'SnowLicenseManagerWeb', status: 'Stopped' }],
+      automations: [],
+      monitorRag: 'Red',
+      lastTelemetryAt: new Date(1).toISOString(),
+    },
+  ];
+
+  const root = createRoot(el);
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={['/accounts/a-spe']}>
+        <Routes>
+          <Route path="/accounts/:id" element={<AccountDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+  );
+  const banner = el.querySelector('[data-testid="account-server-alert-banner"]');
+  expect(banner).not.toBeNull();
+  expect(banner?.textContent).toContain('SC-SPE2-WEB01');
+  expect(banner?.textContent).toContain('Shared SPE 2');
+  expect(banner?.textContent).toContain('Service SnowLicenseManagerWeb: Stopped');
+  act(() => root.unmount());
+
+  // Healthy server produces no alert banner
+  data.servers = [];
+  const root2 = createRoot(el);
+  await act(async () =>
+    root2.render(
+      <MemoryRouter initialEntries={['/accounts/a-spe']}>
+        <Routes>
+          <Route path="/accounts/:id" element={<AccountDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+  );
+  expect(el.querySelector('[data-testid="account-server-alert-banner"]')).toBeNull();
+  act(() => root2.unmount());
+
+  data.accounts = [account];
+  data.servers = [];
+  el.remove();
+});
+

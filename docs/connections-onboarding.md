@@ -45,10 +45,12 @@ See also [runbooks/connector-failure.md](runbooks/connector-failure.md).
 
 ## SLM / SPE (Snow License Manager)
 
-- **Needs:** server address (HTTPS), username and password of an SLM account with the **API Users** role (or client ID and secret, or a token). Optional site key; tick SPE if shared by several customers.
-- **Test proves:** `GET /api/customers?$top=1` succeeds (check the path on your SLM version).
-- **Datasets:** `customers`, `health_metrics` (check both exist on your version).
-- **Watch:** an on-premises server needs a network route from Azure and a private-host allow-list entry.
+- **Needs:** server address (HTTPS), username and password of an SLM account with the **API Users** role (HTTP Basic; OAuth client credentials or bearer token also supported). Optional **Customer ID (CID)** — leave blank on Dedicated SLM to auto-detect, or on Shared SPE to poll every customer (tick **SPE, shared by several customers**).
+- **Test proves:** runs 6 steps — Sign in, Customers, Devices and scans, Users, Applications, and Licences — using `$format=json` and `Accept: application/json`, then shows a read-only **What it read** preview of counts, agent versions, OS families, and licences (never device names or usernames).
+- **Settings:** reporting window (`7`, `14`, or `30` days, default `7`), check-in target (`1`–`100%`, default `70%`), and optional **Read licences into account products** (`readLicences`). Endpoint path overrides (`customersPath`, `computersPath`, `usersPath`, `applicationsPath`, `licensesPath`) and `useFormatQuery` are available under Advanced → Extra settings (JSON).
+- **Datasets:** `technical_health` (canonical reading stored in `orbit.platform_checks` with `status = Unknown` so ORBIT scores it; also updates `orbit.account_metrics_daily` and fills `device_count` when empty), `customers` (server/customer discovery).
+- **Watch:** an on-premises or demo SLM server needs a network route from Azure and a private-host entry in `CONNECTOR_ALLOWED_PRIVATE_HOSTS` on the automation engine.
+- **Demo-box probe script:** run `.\scripts\Test-SnowSlmApi.ps1 -BaseUrl "https://slm.example.local" -DumpSampleSchema` (read-only; prompts for credentials, prints counts + JSON property names only with no PII).
 
 ## Flexera One (inventory), ITV
 

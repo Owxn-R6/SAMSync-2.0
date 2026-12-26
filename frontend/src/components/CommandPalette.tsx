@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Activity,
   Briefcase,
   Building2,
   Compass,
@@ -27,6 +28,7 @@ interface PaletteEntry {
 
 const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-home', label: 'Home — Daily Triage Cockpit', subtitle: 'Overview & urgent exceptions', category: 'Navigate', to: '/', icon: <Compass size={15} /> },
+  { id: 'nav-estate-health', label: 'Estate Health', subtitle: 'Hosted Dedicated/SPE servers & Snow Atlas cloud health', category: 'Navigate', to: '/estate-health', icon: <Activity size={15} /> },
   { id: 'nav-accounts', label: 'Accounts', subtitle: 'CRM customer records', category: 'Navigate', to: '/accounts', icon: <Building2 size={15} /> },
   { id: 'nav-hot', label: 'HOT Customers', subtitle: 'Escalations, cases and HOT history', category: 'Navigate', to: '/hot', icon: <Flame size={15} /> },
   { id: 'nav-consultancy', label: 'Consultancy Projects', subtitle: 'Delivery & order pipeline', category: 'Navigate', to: '/consultancy', icon: <Briefcase size={15} /> },

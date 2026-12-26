@@ -8,11 +8,18 @@ export type TestOutcome = { steps: SnowAtlasStep[]; succeeded: boolean; message:
 
 const stepMark: Record<string, string> = { ok: '✓', bad: '✕', skip: '–' };
 
-export const StepList: React.FC<{ outcome: TestOutcome }> = ({ outcome }) => {
+export const StepList: React.FC<{
+  outcome: TestOutcome;
+  waitingSteps?: readonly string[];
+  verdictText?: Partial<Record<'ok' | 'part' | 'bad', string>>;
+}> = ({ outcome, waitingSteps = TEST_STEPS, verdictText }) => {
   if (!outcome) return null;
   const steps: SnowAtlasStep[] =
-    outcome === 'waiting' ? TEST_STEPS.map((name) => ({ name, permission: null, required: false, state: 'wait', text: 'Checking…' })) : outcome.steps;
+    outcome === 'waiting'
+      ? waitingSteps.map((name) => ({ name, permission: null, required: false, state: 'wait', text: 'Checking…' }))
+      : outcome.steps;
   const verdict = outcome === 'waiting' ? null : testVerdict(outcome.steps, outcome.succeeded);
+  const verdictMessage = verdict ? (verdictText?.[verdict] ?? VERDICT_TEXT[verdict]) : '';
   return (
     <div className="atlas-steps" aria-live="polite">
       {steps.map((s) => (
@@ -31,7 +38,9 @@ export const StepList: React.FC<{ outcome: TestOutcome }> = ({ outcome }) => {
         </div>
       ))}
       {verdict && (
-        <p className={`atlas-verdict atlas-verdict-${verdict}`}>{outcome !== 'waiting' && outcome.steps.length ? VERDICT_TEXT[verdict] : outcome !== 'waiting' ? outcome.message : ''}</p>
+        <p className={`atlas-verdict atlas-verdict-${verdict}`}>
+          {outcome !== 'waiting' && outcome.steps.length ? verdictMessage : outcome !== 'waiting' ? outcome.message : ''}
+        </p>
       )}
     </div>
   );

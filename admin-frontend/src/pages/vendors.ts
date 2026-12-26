@@ -62,10 +62,14 @@ export const VENDORS: VendorDef[] = [
         about: 'Snow License Manager, on site or shared',
         authModes: ['BasicApiKey', 'OAuthClientCredentials', 'BearerToken'],
         urlHint: 'https://slm.customer.com',
-        tenant: { label: 'Site key', required: false },
+        tenant: {
+          label: 'Customer ID (CID)',
+          required: false,
+          hint: 'Optional. Leave blank on Dedicated SLM to auto-detect, or on Shared SPE to poll every customer.',
+        },
         spe: true,
         perCustomer: true,
-        help: 'Use an SLM account with the API Users role. That kind of account can only use the API, not sign in to SLM itself.',
+        help: 'Use an SLM account with the API Users role (HTTP Basic). Only counts, scan dates, OS and agent versions are kept — never device names or usernames.',
       },
       {
         type: 'FlexeraCCO',

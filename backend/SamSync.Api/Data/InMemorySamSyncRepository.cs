@@ -207,6 +207,17 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build(mine.Connections, latest, store.LicencePositions.GetValueOrDefault(accountId)));
     }
 
+    public Task<SnowSlmSummary?> GetSnowSlmAsync(string accountId, CancellationToken ct = default)
+    {
+        Account? account;
+        lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
+        if (account is null) return Task.FromResult<SnowSlmSummary?>(null);
+        if (store.SnowSlm is not { } all) return Task.FromResult<SnowSlmSummary?>(new SnowSlmSummary { Status = SnowSlmReader.Unavailable });
+        if (!all.TryGetValue(accountId, out var mine)) return Task.FromResult<SnowSlmSummary?>(SnowSlmReader.Build([], null));
+        var latest = mine.Checks.Where(c => c.SourcePlatform == "SnowSLM").OrderByDescending(c => c.CheckedAt).FirstOrDefault();
+        return Task.FromResult<SnowSlmSummary?>(SnowSlmReader.Build(mine.Connections, latest));
+    }
+
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default)
         => Task.FromResult(OptionLists.Seeded);
 
@@ -377,7 +388,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
-        return Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers.Select(s => WithStaleness(s, now)).ToList());
+        return Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers.Select(s => HydrateServer(s, now)).ToList());
     }
 
     public Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default)
@@ -393,6 +404,22 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             if (account is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
             server.AccountName = account.Name;
         }
+        var hostingType = ServerValidation.NormalizeHostingType(server.HostingType);
+        server.HostingType = hostingType;
+        server.SpeEnvironment = ServerValidation.NormalizeSpeEnvironment(hostingType, server.SpeEnvironment);
+        var linked = (server.LinkedAccountIds ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList();
+        foreach (var lid in linked)
+        {
+            if (store.Accounts.All(a => a.Id != lid))
+            {
+                return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
+            }
+        }
+        if (hostingType == "Dedicated" && !string.IsNullOrWhiteSpace(server.AccountId) && !linked.Contains(server.AccountId))
+        {
+            linked.Add(server.AccountId);
+        }
+        server.LinkedAccountIds = linked;
         server.Id = $"srv-{Guid.NewGuid():N}"[..12];
         server.CpuUsagePercent = 0;
         server.RamUsageGb = 0;
@@ -404,7 +431,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         server.Folders = null;
         server.Database = null;
         store.Servers.Add(server);
-        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, server));
+        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, HydrateServer(server, DateTimeOffset.UtcNow)));
     }
 
     public Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default)
@@ -420,11 +447,26 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NameTaken));
         }
 
+        var hostingType = ServerValidation.NormalizeHostingType(updated.HostingType);
+        var linked = updated.LinkedAccountIds is { Count: > 0 }
+            ? updated.LinkedAccountIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList()
+            : existing.LinkedAccountIds;
+        foreach (var lid in linked)
+        {
+            if (store.Accounts.All(a => a.Id != lid))
+            {
+                return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
+            }
+        }
+
         // Account link and telemetry are not editable from the Servers tab.
         updated.Id = id;
         updated.ServerName = name;
         updated.AccountId = existing.AccountId;
         updated.AccountName = existing.AccountName;
+        updated.HostingType = hostingType;
+        updated.SpeEnvironment = ServerValidation.NormalizeSpeEnvironment(hostingType, updated.SpeEnvironment);
+        updated.LinkedAccountIds = linked;
         updated.CpuUsagePercent = existing.CpuUsagePercent;
         updated.RamUsageGb = existing.RamUsageGb;
         updated.Drives = existing.Drives;
@@ -435,7 +477,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.Folders = existing.Folders;
         updated.Database = existing.Database;
         store.Servers[idx] = updated;
-        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, WithStaleness(updated, DateTimeOffset.UtcNow)));
+        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, HydrateServer(updated, DateTimeOffset.UtcNow)));
     }
 
     public Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default)
@@ -450,8 +492,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         {
             var name = heartbeat.ServerName.Trim();
             var accountId = heartbeat.AccountId?.Trim() ?? string.Empty;
-            server = store.Servers.FirstOrDefault(s =>
-                s.AccountId == accountId && s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            server = !string.IsNullOrWhiteSpace(accountId)
+                ? store.Servers.FirstOrDefault(s =>
+                    s.AccountId == accountId && s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                : store.Servers.FirstOrDefault(s =>
+                    s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
             if (server is null)
             {
@@ -472,7 +517,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
                     AccountId = account.Id,
                     AccountName = account.Name,
                     Owner = "Softcat Owned",
-                    Purpose = string.IsNullOrWhiteSpace(heartbeat.Purpose) ? "SLM" : heartbeat.Purpose.Trim()
+                    Purpose = string.IsNullOrWhiteSpace(heartbeat.Purpose) ? "SLM" : heartbeat.Purpose.Trim(),
+                    HostingType = "Dedicated",
+                    LinkedAccountIds = [account.Id]
                 };
                 store.Servers.Add(server);
             }
@@ -482,6 +529,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         var telemetryAt = heartbeat.CheckedAt is { } checkedAt && checkedAt <= now ? checkedAt : now;
         var ramTotalGb = heartbeat.RamTotalGb is > 0 ? heartbeat.RamTotalGb.Value : server.RamGb;
         var eval = ServerMonitorRules.Evaluate(heartbeat, ramTotalGb);
+        var previousRag = server.MonitorRag ?? "Green";
 
         if (!string.IsNullOrWhiteSpace(heartbeat.Purpose)) server.Purpose = heartbeat.Purpose.Trim();
         if (!string.IsNullOrWhiteSpace(heartbeat.OperatingSystem)) server.OperatingSystem = heartbeat.OperatingSystem.Trim();
@@ -496,16 +544,111 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         server.MonitorRag = eval.MonitorRag;
         server.LastTelemetryAt = telemetryAt.ToString("O");
 
-        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, WithStaleness(server, now)));
+        var hydrated = HydrateServer(server, now);
+        if (ServerMonitorRules.IsWorseRag(previousRag, eval.MonitorRag))
+        {
+            var scopeLabel = hydrated.HostingType == "SPE" && !string.IsNullOrWhiteSpace(hydrated.SpeEnvironment)
+                ? $"Shared SPE {hydrated.SpeEnvironment}"
+                : "Dedicated";
+            store.ServerAlertNotifications.Add(new PlatformNotification
+            {
+                Id = Guid.NewGuid(),
+                RecipientUserId = Guid.Empty,
+                SourceApp = "samsync",
+                EventType = "samsync.server.health_alert",
+                DedupeKey = $"srv-{hydrated.Id}-{eval.MonitorRag}-{now:yyyyMMddHHmm}",
+                Title = $"[{eval.MonitorRag}] {hydrated.ServerName} ({scopeLabel}) health alert",
+                Message = $"{hydrated.ServerName} moved to {eval.MonitorRag}. Impacts {hydrated.ImpactedAccounts.Count} customer(s).",
+                DeepLinkUrl = $"/estate-health?server={hydrated.Id}",
+                CreatedAt = now
+            });
+        }
+
+        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, hydrated));
     }
 
-    private static MasterServer WithStaleness(MasterServer s, DateTimeOffset now)
+    public Task<EstateHealthResponse> GetEstateHealthAsync(CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(s.LastTelemetryAt) || !DateTimeOffset.TryParse(s.LastTelemetryAt, out var at))
+        var now = DateTimeOffset.UtcNow;
+        var servers = store.Servers.Select(s => HydrateServer(s, now))
+            .OrderByDescending(s => ServerMonitorRules.RagRank(s.MonitorRag))
+            .ThenBy(s => s.ServerName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var accounts = store.Accounts.Where(a => !a.IsRetired).ToList();
+        var speSummaries = ServerMonitorRules.BuildSpeSummaries(servers, accounts);
+
+        var orbitById = OrbitIndicatorReader.ById(store.OrbitIndicatorRows ?? []);
+        var tenants = new List<EstateSnowAtlasTenant>();
+        foreach (var account in accounts)
         {
-            return s;
+            var hasAtlasData = store.SnowAtlas?.TryGetValue(account.Id, out var mine) == true;
+            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
+            if (!isAtlasPlatform && !hasAtlasData) continue;
+
+            SnowAtlasSummary summary;
+            if (store.SnowAtlas is null)
+            {
+                summary = new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
+            }
+            else if (store.SnowAtlas.TryGetValue(account.Id, out var entry))
+            {
+                var latest = entry.Checks.Where(c => c.SourcePlatform == "SnowAtlas").OrderByDescending(c => c.CheckedAt).FirstOrDefault();
+                summary = SnowAtlasReader.Build(entry.Connections, latest);
+            }
+            else
+            {
+                summary = SnowAtlasReader.Build([], null);
+            }
+
+            var orbit = OrbitIndicatorReader.Map(orbitById(account.Id)).TechnicalHealth;
+            tenants.Add(ServerMonitorRules.BuildSnowAtlasTenant(account, summary, orbit));
         }
-        return new MasterServer
+
+        return Task.FromResult(new EstateHealthResponse
+        {
+            GeneratedAt = now.ToString("O"),
+            Servers = servers,
+            SpeEnvironments = speSummaries,
+            SnowAtlasTenants = tenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList()
+        });
+    }
+
+    private MasterServer HydrateServer(MasterServer s, DateTimeOffset now)
+    {
+        var hostingType = ServerValidation.NormalizeHostingType(s.HostingType);
+        var speEnv = ServerValidation.NormalizeSpeEnvironment(hostingType, s.SpeEnvironment);
+        var impactedMap = new Dictionary<string, ServerImpactedAccount>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(s.AccountId))
+        {
+            var primary = store.Accounts.FirstOrDefault(a => a.Id == s.AccountId && !a.IsRetired);
+            if (primary is not null)
+            {
+                impactedMap[primary.Id] = new ServerImpactedAccount { Id = primary.Id, Name = primary.Name, IsHotCustomer = primary.IsHotCustomer };
+            }
+        }
+        foreach (var lid in s.LinkedAccountIds ?? [])
+        {
+            var acc = store.Accounts.FirstOrDefault(a => a.Id == lid && !a.IsRetired);
+            if (acc is not null)
+            {
+                impactedMap[acc.Id] = new ServerImpactedAccount { Id = acc.Id, Name = acc.Name, IsHotCustomer = acc.IsHotCustomer };
+            }
+        }
+        if (hostingType == "SPE" && speEnv is not null)
+        {
+            foreach (var acc in store.Accounts.Where(a => !a.IsRetired && a.Platform == "SPE" && a.PlatformLocation == speEnv))
+            {
+                impactedMap[acc.Id] = new ServerImpactedAccount { Id = acc.Id, Name = acc.Name, IsHotCustomer = acc.IsHotCustomer };
+            }
+        }
+
+        string? monitorRag = s.MonitorRag;
+        if (!string.IsNullOrWhiteSpace(s.LastTelemetryAt) && DateTimeOffset.TryParse(s.LastTelemetryAt, out var at))
+        {
+            monitorRag = ServerMonitorRules.ApplyStaleness(s.MonitorRag, at, now);
+        }
+
+        var dto = new MasterServer
         {
             Id = s.Id,
             ServerName = s.ServerName,
@@ -513,6 +656,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             AccountName = s.AccountName,
             Owner = s.Owner,
             Purpose = s.Purpose,
+            HostingType = hostingType,
+            SpeEnvironment = speEnv,
+            LinkedAccountIds = s.LinkedAccountIds?.ToList() ?? [],
+            ImpactedAccounts = impactedMap.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList(),
             ApplicationVersion = s.ApplicationVersion,
             OperatingSystem = s.OperatingSystem,
             CpuSpec = s.CpuSpec,
@@ -531,10 +678,12 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             Services = s.Services,
             Automations = s.Automations,
             LastTelemetryAt = s.LastTelemetryAt,
-            MonitorRag = ServerMonitorRules.ApplyStaleness(s.MonitorRag, at, now),
+            MonitorRag = monitorRag,
             Folders = s.Folders,
             Database = s.Database
         };
+        dto.ActiveIssues = ServerMonitorRules.DescribeIssues(dto, now);
+        return dto;
     }
 
     public Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default)

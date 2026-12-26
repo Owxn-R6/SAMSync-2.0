@@ -1,0 +1,23 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Fragment>
+    <UI Id="MonitorWizardUI">
+      <ui:WixUI Id="WixUI_InstallDir" />
+
+      <!-- Wire custom embedded configuration screens into the InstallDir flow -->
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="SyncConnectionDlg" Order="5" Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID=&quot;1&quot;" />
+
+      <Publish Dialog="SyncConnectionDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" />
+      <Publish Dialog="SyncConnectionDlg" Control="Next" Event="NewDialog" Value="ServerRoleDlg" />
+      <Publish Dialog="SyncConnectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+
+      <Publish Dialog="ServerRoleDlg" Control="Back" Event="NewDialog" Value="SyncConnectionDlg" />
+      <Publish Dialog="ServerRoleDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="ServerRoleDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ServerRoleDlg" Order="2" Condition="NOT Installed" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchConfigurator" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Fragment>
+</Wix>

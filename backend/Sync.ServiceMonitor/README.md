@@ -1,34 +1,55 @@
 # Sync Service Monitor Agent
 
-Lightweight Windows Service agent that checks host CPU/RAM/disk, configured Windows services, watched queue/error folders, and optional SQL Server database availability, then posts a heartbeat to Sync (`POST /api/servers/heartbeat`).
+Lightweight Windows Service agent (`SyncServiceMonitor`) that checks host CPU/RAM/disk, configured Windows services, watched queue/error folders, and optional SQL Server database availability, then posts a heartbeat to Sync (`POST /api/servers/heartbeat`).
 
-## Configuration
+Includes a companion **Sync Service Monitor Configurator** desktop app (`Sync.ServiceMonitor.Configurator.exe`) and a self-contained **WiX v5 `.msi` installer** (`backend/Sync.ServiceMonitor.Installer`) with embedded configuration screens.
 
-Copy `appsettings.example.json` to `appsettings.json` next to `Sync.ServiceMonitor.exe` (or set `Monitor__*` environment variables).
+## Build the Windows Installer (`.msi`)
 
-- `SyncBaseUrl`: Sync API base URL (must be `https://` unless `AllowInsecureHttpForDev` is `true`).
-- `ClientId` / `ClientSecret`: API client credentials with the `servers:write` scope.
-- `AccountId` + `ServerName` (or `ServerId`): identifies the server record in Sync.
-- `Purpose`: one of `SLM`, `Snow Inventory Server`, `Snow DB`, `Snow Gateway`, `SIM`, `Snow Extender`.
-- `Database`: optional; omit on SLM/Inventory nodes or configure with a read-only/minimal-privilege SQL connection string on the DB server (or from SLM as a remote probe when the DB server cannot run the agent).
-
-## Publish and Install (PowerShell, Run as Administrator)
+On Windows with the .NET 10 SDK (or automatically via `.github/workflows/service-monitor-msi.yml`):
 
 ```powershell
-# Publish self-contained or framework-dependent Windows x64 binary
-dotnet publish backend/Sync.ServiceMonitor/Sync.ServiceMonitor.csproj -c Release -r win-x64 --self-contained false -o C:\Services\SyncServiceMonitor
-
-# Copy appsettings.example.json to C:\Services\SyncServiceMonitor\appsettings.json and fill in real values
-
-# Install and start the Windows Service
-sc.exe create SyncServiceMonitor binPath= "C:\Services\SyncServiceMonitor\Sync.ServiceMonitor.exe" start= delayed-auto DisplayName= "Sync Service Monitor"
-sc.exe description SyncServiceMonitor "Reports host, service, folder queue, and database health to Sync."
-sc.exe start SyncServiceMonitor
+./backend/Sync.ServiceMonitor.Installer/build-msi.ps1 -Configuration Release -Version 2.0.0
 ```
 
-## Uninstall (PowerShell, Run as Administrator)
+Output: `backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi` (self-contained `win-x64` — target servers do **not** need .NET 10 pre-installed).
+
+## Interactive Install
+
+Double-click `SyncServiceMonitor-win-x64.msi` (requires Administrator):
+1. Choose installation folder (`C:\Program Files\Sync Service Monitor\` by default).
+2. **Sync Connection & Server Identity**: Optionally point to a `.json` setup file downloaded from Sync, or enter `SyncBaseUrl`, `ClientId`, masked `ClientSecret` (`servers:write` scope), `ServerName`, `ServerId` (works for both **Dedicated** and shared **SPE** servers), and optional `AccountId`.
+3. **Server Role & Monitoring Defaults**: Select the server type (`SLM`, `Snow Inventory Server`, `Snow DB`, `Snow Gateway`, `SIM`, `Snow Extender`), optionally auto-detect matching Snow/SQL services and queue folders, and optionally enable the SQL Server database probe.
+4. On completion, leave **Open Sync Service Monitor Configurator** checked to pick exact local Windows services, browse folders, test SQL connectivity, and send a live test heartbeat.
+
+## Silent Install (SCCM / Intune / GPO / PowerShell)
 
 ```powershell
-sc.exe stop SyncServiceMonitor
-sc.exe delete SyncServiceMonitor
+msiexec /i SyncServiceMonitor-win-x64.msi /qn `
+  SYNC_BASE_URL="https://sync.example.com" `
+  CLIENT_ID="cli-replace-with-client-id" `
+  CLIENT_SECRET="REPLACE_WITH_CLIENT_SECRET" `
+  SERVER_NAME="SC-SPE2-SLM01" `
+  SERVER_ID="00000000-0000-0000-0000-000000000000" `
+  PURPOSE="SLM" `
+  APPLY_PRESET="1" `
+  INTERVAL_SECONDS="300"
+```
+
+Or pass `CONFIG_FILE="C:\temp\server-sync-monitor.json"` exported from Sync's **Download Agent Config** button on the Server drawer or Estate Health page.
+
+## Configuration & Security
+
+- Stored at `C:\ProgramData\Sync\ServiceMonitor\config.json` (preserved across `.msi` upgrades) with NTFS ACLs locked down to `SYSTEM` and `Administrators`.
+- `ClientSecret` and `Database.ConnectionString` are encrypted at rest with **Windows DPAPI (`DataProtectionScope.LocalMachine`)** using the `dpapi:` prefix.
+- Reconfigure any time from the Start Menu (**Sync Service Monitor Configurator**) or **Modify** in Windows Apps & Features. The service hot-reloads `config.json` automatically on the next tick or immediately via **Save & Restart Service**.
+- If installed silently without credentials yet, the Windows Service logs a warning and waits cleanly until configuration is saved in the Configurator.
+- Legacy `appsettings.json` next to `Sync.ServiceMonitor.exe` (copied from `appsettings.example.json`) and `Monitor__*` environment variables are still supported when `config.json` is absent.
+
+## Uninstall
+
+Uninstall **Sync Service Monitor** from Windows Apps & Features, or run:
+
+```powershell
+msiexec /x SyncServiceMonitor-win-x64.msi /qn
 ```
