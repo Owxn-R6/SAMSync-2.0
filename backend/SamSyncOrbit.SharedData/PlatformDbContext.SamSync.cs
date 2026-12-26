@@ -33,6 +33,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SamService> Services => Set<SamService>();
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
+    public DbSet<SamEmailTemplate> EmailTemplates => Set<SamEmailTemplate>();
 
     private static void ConfigureSamSync(ModelBuilder modelBuilder)
     {
@@ -228,6 +229,12 @@ public sealed partial class PlatformDbContext
         modelBuilder.Entity<SamCalendarEvent>(e =>
         {
             e.ToTable("calendar_events", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamEmailTemplate>(e =>
+        {
+            e.ToTable("email_templates", "samsync");
             e.HasKey(x => x.Id);
         });
     }

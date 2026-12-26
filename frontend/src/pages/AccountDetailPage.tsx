@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, Mail, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
+import { EmailDraftModal } from '../components/EmailDraftModal';
 import { AccountPersonalData } from './account/PersonalData';
 import { AccountTimeline } from '../components/AccountTimeline';
 import { useRecordDraft } from '../components/useRecordDraft';
@@ -90,6 +91,7 @@ export const AccountDetailPage: React.FC = () => {
   });
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
+  const [draftModalOpen, setDraftModalOpen] = useState(false);
 
   const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
@@ -157,6 +159,10 @@ export const AccountDetailPage: React.FC = () => {
   const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
   const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
   const myDocs = documents.filter((d) => d.accountId === sourceAccount.id);
+  const draftContact =
+    tabContacts.find((c) => c.id === draft.primaryContactId) ??
+    tabContacts.find((c) => c.isLeadContact) ??
+    tabContacts[0];
 
   const patch = (fields: Partial<Account>) => {
     setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
@@ -312,6 +318,9 @@ export const AccountDetailPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn" onClick={() => setDraftModalOpen(true)}>
+            <Mail size={14} aria-hidden="true" /> Email draft
+          </button>
           {inOrbit && (
             <a className="btn" href={inOrbit} target="_blank" rel="noopener noreferrer" title="Opens this customer in ORBIT, in a new tab">
               <ExternalLink size={14} /> Open in ORBIT
@@ -573,6 +582,18 @@ export const AccountDetailPage: React.FC = () => {
           catalogError={catalogError}
           onSubmit={handleSaveProduct}
           onClose={() => setAddingProduct(null)}
+        />
+      )}
+
+      {draftModalOpen && (
+        <EmailDraftModal
+          context={{
+            customerName: draft.name,
+            platform: draft.platform,
+            contactName: draftContact?.fullName,
+            date: localDate(),
+          }}
+          onClose={() => setDraftModalOpen(false)}
         />
       )}
     </div>
