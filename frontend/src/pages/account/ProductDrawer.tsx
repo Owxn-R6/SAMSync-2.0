@@ -57,7 +57,7 @@ export function ProductDrawer({ product: addingProduct, onChange: setAddingProdu
                     </optgroup>
                   ))}
                 </Combobox>
-                {catalogError && <span style={{ color: 'var(--red-fg)', fontSize: 12 }}>{catalogError}</span>}
+                {catalogError && <span role="alert" style={{ color: 'var(--red-fg)', fontSize: 12 }}>{catalogError}</span>}
               </div>
               <div className="form-group">
                 <label htmlFor="ap-product-set">Product Set</label>

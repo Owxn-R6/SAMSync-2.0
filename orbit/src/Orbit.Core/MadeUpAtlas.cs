@@ -57,11 +57,23 @@ public class MadeUpAtlas : HttpMessageHandler
             double pick = random.NextDouble(), sum = 0; string version = mix[mix.Count - 1].Key;
             foreach (var m in mix) { sum += m.Value; if (pick <= sum) { version = m.Key; break; } }
             if (unix > 0 && random.NextDouble() < unix) { version = Json.Str(t, "unixAgent"); d.System = "IBM AIX 7.3"; }
+            else d.System = SystemFor(i, version);
             d.Version = version + "." + random.Next(0, 4); list.Add(d);
         }
         return list;
     }
 #pragma warning restore CA5394
+
+    // A system that really can run that agent, so an old server never has a new one. It comes from where the device is in the list, not a random number, so the made-up scores stay as they were
+    // KEEP IN STEP: Get-MadeUpSystem in demo/fake-atlas/FakeAtlas.ps1
+    static string SystemFor(int i, string version)
+    {
+        int at = i * 37 % 100;
+        if (at < 58) return "Microsoft Windows 11 Enterprise";
+        if (at < 74) return "Microsoft Windows Server 2022 Standard";
+        if (at < 82) return version.StartsWith("26.", StringComparison.Ordinal) ? "Microsoft Windows Server 2019 Standard" : "Microsoft Windows Server 2012 R2 Standard";
+        return at < 91 ? "macOS 15.2" : "Red Hat Enterprise Linux 9.4";
+    }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage ask, CancellationToken stop)
     {

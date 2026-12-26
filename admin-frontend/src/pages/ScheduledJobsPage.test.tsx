@@ -31,7 +31,7 @@ async function show() {
   await act(async () => root.render(<ScheduledJobsPage onToast={toast} />));
   return { host, toast };
 }
-const button = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="Run ${name} now"]`)!;
+const button = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="Run now: ${name}"]`)!;
 
 afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 

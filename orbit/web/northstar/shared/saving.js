@@ -82,7 +82,7 @@ function hydrate(d) {
   CUST.forEach((c) => { const b = START.get(c); c.am = b.am; c.plats = b.plats.slice(); });
   Object.entries(d.plats || {}).forEach(([n, p]) => { const c = find(n); if (c && Array.isArray(p)) c.plats = plats(p); });
   Object.entries(d.am || {}).forEach(([n, am]) => { const c = find(n); if (c) c.am = am; });
-  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health); fill(LOOKS, d.looks); applyLooks(); fill(SVKEPT, d.service);
+  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health); fill(LOOKS, d.looks); applyLooks(); fill(SVKEPT, d.service); fill(TAKES, d.takes);
   SAVED = d; joinSamSync(); applyAlign(); linkTH();
 }
 
@@ -101,8 +101,9 @@ async function sync() {
   // A customer SAMSync asked to open (#account=) whose details have only just arrived
   if (r.samsync) { takeSamSync(r.samsync); linkTH(); const w = wanted(); if (w) S.cust = w; }
   if (before && (r.data || r.samsync)) bandNews(before);
+  if (r.data || r.samsync) taNews();
   // The customer on screen may have just been removed by somebody else
-  const pk = document.getElementById('peek'); if (pk && !find(pk.dataset.c)) { toast(`${pk.dataset.c} has been removed.`); pk.remove(); }
+  const pk = document.getElementById('peek'); if (pk && pk.dataset.kind !== 'list' && !find(pk.dataset.c)) { toast(`${pk.dataset.c} has been removed.`); pk.remove(); }
   if (S.cust && !find(S.cust)) { toast(`${S.cust} has been removed.`); S.cust = null; }
   if (r.data || r.samsync || me) { if (busy()) return; quietDraw(); }
 }

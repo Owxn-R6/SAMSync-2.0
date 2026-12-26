@@ -699,14 +699,19 @@ public sealed class AuthController(
         });
     }
 
-    [HttpGet("impersonate/consume")]
+    public sealed record ImpersonationHandoffRequest(string? Token);
+
+    // The admin console links to /impersonate#token=..., and that page posts the token here, so it never sits in a
+    // web address that proxies or browser history keep.
+    [HttpPost("impersonate/consume")]
     [AllowAnonymous]
-    public async Task<IActionResult> ConsumeImpersonationHandoff([FromQuery] string? token, CancellationToken ct)
+    public async Task<IActionResult> ConsumeImpersonationHandoff([FromBody] ImpersonationHandoffRequest? request, CancellationToken ct)
     {
+        var token = request?.Token;
         var db = services.GetLivePlatformDb();
         if (db is null)
         {
-            return Redirect("/");
+            return NoContent();
         }
 
         var signingKey = configuration["AUTH_SIGNING_KEY"] ?? string.Empty;
@@ -784,6 +789,6 @@ public sealed class AuthController(
             payload.ImpersonationSessionId,
             adminUser.SessionVersion);
 
-        return Redirect("/");
+        return NoContent();
     }
 }

@@ -222,7 +222,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Changes</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -251,7 +251,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Features</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -276,7 +276,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Roles and permissions</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -358,7 +358,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">How the Apps and Jobs Talk</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -384,7 +384,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Container Apps, Jobs &amp; Azure Resources</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -418,7 +418,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Dev vs. Prod Settings</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -525,7 +525,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                         ))}
                       </div>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -574,7 +574,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Migration Ledger (`db/*.sql`)</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -609,7 +609,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Trust Boundaries &amp; Credential Protection Matrix</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>
@@ -763,7 +763,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Repository &amp; Solution Structure</h3>
                     </div>
-                    <div className="table-wrap">
+                    <div className="table-wrap" tabIndex={0}>
                       <table>
                         <thead>
                           <tr>

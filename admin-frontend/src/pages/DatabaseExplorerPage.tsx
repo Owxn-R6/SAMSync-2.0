@@ -175,7 +175,7 @@ export const DatabaseExplorerPage: React.FC = () => {
         </div>
       </div>
 
-      {error && <div className="banner banner-error">{error}</div>}
+      {error && <div className="banner banner-error" role="alert">{error}</div>}
 
       {data && (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 320px) 1fr', gap: 16, alignItems: 'start' }}>
@@ -322,7 +322,7 @@ export const DatabaseExplorerPage: React.FC = () => {
                   <p style={{ marginTop: 0, fontSize: 12.5, color: 'var(--muted)' }}>
                     Read-only, at most 25 rows, and recorded in the audit log. Columns that look like secrets are never shown.
                   </p>
-                  {previewError && <div className="banner banner-error">{previewError}</div>}
+                  {previewError && <div className="banner banner-error" role="alert">{previewError}</div>}
                   {preview && preview.schema === selected.schema && preview.table === selected.name && (
                     <>
                       {preview.hiddenColumns.length > 0 && (

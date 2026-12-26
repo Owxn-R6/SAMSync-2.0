@@ -75,6 +75,11 @@ function samsyncCase(id) {
   if (!/^[0-9a-f-]{36}$/i.test(id || '') || !ME.samsync) return '';
   try { const u = new URL('/cases/' + id, ME.samsync); return u.protocol === 'https:' || u.hostname === 'localhost' ? u.href : ''; } catch (e) { return ''; }
 }
+// A project's page in Sync, by its id
+const ssProjOpen = (id, cls = 'btn q') => {
+  if (!/^[0-9a-f-]{36}$/i.test(id || '') || !ME.samsync) return '';
+  try { const u = new URL('/consultancy/' + id, ME.samsync); return u.protocol === 'https:' || u.hostname === 'localhost' ? `<a class="${cls}" href="${E(u.href)}" target="_blank" rel="noopener noreferrer">Open in Sync ↗</a>` : ''; } catch (e) { return ''; }
+};
 const ssOpen = (c, cls = 'btn q') => { const h = samsyncLink(c); return h ? `<a class="${cls}" href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens ${E(c.n)} in Sync, in a new tab">Open in Sync ↗</a>` : ''; };
 // The customer SAMSync's link asked for, read once when the page opens. Only an id: nothing else from the address is used
 let WANT = (/[#&]account=([0-9a-f-]{36})(?:&|$)/i.exec(location.hash) || [])[1] || '';

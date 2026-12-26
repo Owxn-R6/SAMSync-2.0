@@ -51,6 +51,18 @@
   --info-bg: rgba(29, 78, 216, 0.08);
 }
 
+/* The top bar and menu stay dark purple in light theme, so their status pills keep the dark theme colours (#143) */
+[data-theme='light'] .topbar, [data-theme='light'] .sidebar {
+  --green-fg: #5cd199;
+  --green-bg: rgba(92, 209, 153, 0.14);
+  --amber-fg: #f2c14e;
+  --amber-bg: rgba(242, 193, 78, 0.14);
+  --red-fg: #f27477;
+  --red-bg: rgba(242, 116, 119, 0.14);
+  --info-fg: #90b4ff;
+  --info-bg: rgba(144, 180, 255, 0.12);
+}
+
 *,
 *::before,
 *::after {
@@ -228,6 +240,22 @@ body,
   font-weight: 600;
   font-size: 15px;
   color: #ffffff;
+}
+
+/* Hidden until a keyboard user tabs to it (WCAG 2.4.1) */
+.skip-link {
+  position: absolute;
+  left: -999px;
+  z-index: 1000;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
 }
 
 .page-content {

@@ -108,7 +108,8 @@ export const ScheduledJobsPage: React.FC<ScheduledJobsPageProps> = ({ onToast })
                       className="btn btn-sm"
                       disabled={job.running || !!job.cannotRun || starting !== null}
                       title={job.cannotRun ?? (job.running ? 'It is running now.' : undefined)}
-                      aria-label={`Run ${job.name} now`}
+                      // The name starts with the words on the button, so voice control users can say them (WCAG 2.5.3)
+                      aria-label={`${starting === job.key ? 'Starting…' : 'Run now'}: ${job.name}`}
                       onClick={() => void runNow(job)}
                     >
                       <Play size={14} />

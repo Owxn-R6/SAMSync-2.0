@@ -287,7 +287,7 @@ export const ThemesTab: React.FC<ThemesTabProps> = ({ themeForm, assetUpload, th
           </div>
 
           {assetError && (
-            <div className="banner banner-error" style={{ marginBottom: 0 }}>
+            <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>
               {assetError}
             </div>
           )}

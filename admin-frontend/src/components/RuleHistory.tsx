@@ -20,7 +20,7 @@ export const RuleHistory: React.FC<{ rule: AutomationRule; onClose: () => void }
           <h2 id="rule-history-title">Run history: {rule.name}</h2>
           <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close"><X size={14} /></button>
         </div>
-        {error && <div className="banner banner-warn">{error}</div>}
+        {error && <div className="banner banner-warn" role="alert">{error}</div>}
         {!error && !runs && <p>Loading runs...</p>}
         {runs && !runs.length && <p>This rule has not run yet.</p>}
         {runs && runs.length > 0 && (

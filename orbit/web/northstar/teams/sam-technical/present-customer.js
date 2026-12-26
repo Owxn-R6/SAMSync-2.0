@@ -1,6 +1,7 @@
 // Present for one customer: where they are now, what we'd do with Softcat's help, and where they could be. The Present button on every customer's page opens it.
 /* 18 Dec 2026: "this is them now, this is where they can be if they follow everything we suggest". present.js runs the slides; these are only what's on them.
-   The score they could reach is never a guess: it's their own reading scored again with the fixes ORBIT has found put right (reachOf). */
+   CAREFUL (Rob, 23 Dec 2026): customers never see how they score, or that they're scored at all. So the slides show what a customer can check for themselves: devices, connectors, agents and Extenders.
+   The score is still worked out here (reachOf and reachPlan), because our own pages use it. tests/health-pack.test.js reads every slide */
 
 const presentBtn = (c) => `<button class="btn" data-present="customer" data-c="${E(c.n)}">${ic('play')}Present</button>`;
 
@@ -20,13 +21,13 @@ function reachOf(x) {
 // A fix in words a customer would follow. Names of their own servers stay hidden while names are
 function reachStep(f, x, named = !PR.anon) {
   const [k, rest = ''] = String(f.key || '').split('|'), num = (v) => v.toLocaleString('en-GB'), their = rest && named ? ` ${rest}` : '';
-  if (k === 'coverage') return [`Get ${plural(Math.max(1, Math.ceil((x.devices * x.target) / 100) - x.reporting), 'more device').replace(/^\d+/, (n) => num(+n))} scanning`, `Reaches the ${x.target}% reporting target`];
+  if (k === 'coverage') return [`Get ${plural(Math.max(1, Math.ceil((x.devices * x.target) / 100) - x.reporting), 'more device').replace(/^\d+/, (n) => num(+n))} scanning`, 'Their reports miss anything on a device that has gone quiet'];
   if (k === 'arriving') return ['Get new inventory arriving again', 'Every report depends on fresh scans'];
   if (k === 'extender') return [`Get the Extender${their} running properly`, 'It passes their scans to Snow Atlas'];
   if (k === 'extender-release') return [`Update the Extender${their}`, 'Keeps it on a supported release'];
   if (k === 'connector') return [`Fix the ${rest} connector`, 'Brings its data back into their reports'];
   if (k === 'agents') return [f.title || 'Upgrade their Snow agents', rest === 'older' ? 'Puts every device on the current version' : 'Takes them off a version that is losing support'];
-  if (k === 'housekeeping') return ['Clear out devices not seen for 90+ days', 'Keeps their estate tidy, with no effect on the score'];
+  if (k === 'housekeeping') return ['Clear out devices not seen for 90+ days', 'Keeps their estate tidy'];
   return [f.title || f.text, 'Worth putting right'];
 }
 // The plan, every job in it, biggest gain first, with the score after each step. Devices beyond the target are left out, as reachOf doesn't count them
@@ -38,19 +39,11 @@ function reachPlan(x, r, named) {
     const at = i === todo.length - 1 ? r.score : Math.max(x.score, Math.min(r.score, Math.round(sum), low ? 74 : 100)); return { t: reachStep(f, x, named), at, key: f.key || '', part: fixPart(f) || '' }; });
 }
 
-// A big score ring. was: where it starts from, for the last slide
-function pcGauge(v, label, under, was = 0) {
-  const r = 88, len = 2 * Math.PI * r, k = healthLvl(v), at = (s) => len * (1 - s / 100);
-  return `<div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/>${arc(100, r, k, v, 'val', `style="--len:${len};--from:${at(was)};--to:${at(v)};--rc:${col(k)}"`)}</svg>
-    <div><b class="display" data-count="${v}" data-from="${was}">${was}</b><span>${label}</span>${under}</div></div>`;
-}
 const BAND_WORD = { g: 'Healthy', a: 'Needs attention', r: 'Critical' };
-const pcBand = (v) => `<span class="pill ${healthLvl(v)}">${BAND_WORD[healthLvl(v)]}</span>`;
-
-// The titles, in the product owner's words (18 Dec 2026). Their name is in them, so the line above says what's being scored
-const pcHead = (title) => psHead('Technical health', title);
+// The titles, in the product owner's words (18 Dec 2026). Their name is in them, so the line above says what it was read from
+const pcHead = (title) => psHead('Snow Atlas', title);
 const PC_HELP = "With Softcat's help";
-// The slides. A customer ORBIT can't score yet gets the same three, with the aim instead of a number
+// The slides. A customer ORBIT can't read yet gets the same three, with the aim instead of their own numbers
 function customerDeck(n) {
   const x = () => (find(n) || {}).th, sc = () => reachOf(x());
   return [
@@ -60,20 +53,29 @@ function customerDeck(n) {
     { k: 'cnext', t: "What's possible", steps: 1, html: () => (sc() ? pcNext(n, x(), sc()) : pcAim(n)) }];
 }
 
-// 1. Now: the score, its five parts and what's holding it back
-function pcNow(n, x, r) {
-  const bars = r.parts.map((p, i) => `<div class="pc-part" style="--i:${i}"><div><b>${E(p.name)}</b><small>${E(p.note || '')}</small></div><div class="thbar"><i class="fill ${lvl((100 * p.got) / p.max)}" style="width:${(100 * p.got) / p.max}%"></i></div></div>`).join('');
-  return `${pcHead(`Where ${prWho(n)} are now`)}<div class="ps-grid">${pcGauge(x.score, 'technical health today', pcBand(x.score))}<div class="card pc-parts">${bars}</div></div>`;
+// What a customer can check for themselves: [what, now in words, now %, then in words, then %]. A part that wasn't read is left out. then is with everything ORBIT found put right, and devices go no further than their own target
+function pcLines(x) {
+  const out = [], pct = x.reportingPct == null ? null : repPct(x), co = hpCons(x), okc = co.filter((q) => q.k === 'g').length, a = hpAgents(x), ex = hpExts(x).filter((e) => e.k !== 'no'), oke = ex.filter((e) => e.k === 'g').length, share = (n, all) => Math.floor((100 * n) / all), read = (k) => thPart(x, k).got != null;
+  if (pct != null) { const to = Math.max(pct, x.target); out.push(['Devices checking in', pct + '%', pct, to + '%', to]); }
+  if (co.length && read('connectors')) out.push(['Connectors working', `${okc} of ${co.length}`, share(okc, co.length), `${co.length} of ${co.length}`, 100]);
+  if (a.n && read('agents')) out.push(['Agents where they should be', share(a.good, a.n) + '%', share(a.good, a.n), '100%', 100]);
+  if (ex.length && read('extenders')) out.push([`${ex.length > 1 ? 'Extenders' : 'Extender'} up to date`, `${oke} of ${ex.length}`, share(oke, ex.length), `${ex.length} of ${ex.length}`, 100]);
+  return out;
 }
-// Since the last review pack (review-pack.js): the score then and now, and what happened to each job that was agreed
+const pcShow = (x, then) => `<div class="card pc-parts">${pcLines(x).map(([t, a, p, b, q], i) => { const k = then || p >= 90 || p >= q ? 'g' : p < 50 ? 'r' : 'a'; return `<div class="pc-part" style="--i:${i}"><div><b>${t}</b><span class="${k}">${then && a !== b ? `<s>${a}</s>` : ''}${then ? b : a}</span></div><div class="thbar"><i class="fill ${k}" style="width:${then ? q : p}%"></i></div></div>`; }).join('')}</div>`;
+// 1. Now
+const pcNow = (n, x) => `${pcHead(`Where ${prWho(n)} are now`)}${pcShow(x)}`;
+// Since the last review pack (review-pack.js): what happened to each job that was agreed
 function pcSince(n, x) {
   const s = packSince(n, x), say = { done: ['g', 'Done'], open: ['a', 'Still to do'], unknown: ['', 'Couldn\'t check'] }, done = s.items.filter((i) => i.state === 'done').length;
-  return `${pcHead(`${prWho(n)} since last time`)}<div class="card ps-list pc-plan"><h3>${packDay(s.at)} ${pill(s.was)} → today ${pill(x.score)}${s.items.length ? ` · ${done} of ${plural(s.items.length, 'job')} done` : ''}</h3>${s.items.length ? `<ol>${s.items.map((i, k) => `<li style="--i:${k}"><span class="pc-n">${i.state === 'done' ? '✓' : k + 1}</span><div><b>${PR.anon && /Extender/.test(i.what) ? 'An Extender job' : E(i.what)}</b></div><span class="pill ${say[i.state][0]}">${say[i.state][1]}</span></li>`).join('')}</ol>` : '<p class="ps-none">Nothing needed fixing last time.</p>'}</div>`;
+  return `${pcHead(`${prWho(n)} since last time`)}<div class="card ps-list pc-plan"><h3>${s.items.length ? `${done} of ${plural(s.items.length, 'job')} done since ${packDay(s.at)}` : `Since ${packDay(s.at)}`}</h3>${s.items.length ? `<ol>${s.items.map((i, k) => `<li style="--i:${k}"><span class="pc-n">${i.state === 'done' ? '✓' : k + 1}</span><div><b>${PR.anon && /Extender/.test(i.what) ? 'An Extender job' : E(i.what)}</b></div><span class="pill ${say[i.state][0]}">${say[i.state][1]}</span></li>`).join('')}</ol>` : '<p class="ps-none">Nothing needed fixing last time.</p>'}</div>`;
 }
-// 2. The plan: each job, and the score once it's done
+// What each kind of problem needs from the customer, in a few words. The whole of it is in the case (caseSays in raise-case.js). TO ADD: a new kind of problem in TechHealth.cs needs its line here
+const PC_NEED = { connector: (i) => `Somebody who looks after the ${i} sign-in`, coverage: () => 'Somebody to check the devices that have gone quiet', agents: () => 'A time to roll out the new agents', extender: (i) => `Somebody who looks after the server ${i || 'their Extender'} runs on`, 'extender-release': () => 'A day that suits for the Extender update', arriving: () => 'Their Extender servers switched on and online', housekeeping: () => 'A look down the list of old devices' };
+// 2. The plan: what we'll do, and what we need from them. Every job is in it
 function pcPlan(n, x, r) {
-  const rows = reachPlan(x, r);
-  return `${pcHead(PC_HELP)}<div class="card ps-list pc-plan">${rows.length ? `<ol><li class="pc-start" style="--i:0"><span class="pc-n"></span><div><b>Today</b></div>${pill(x.score)}</li>${rows.map((s, i) => `<li style="--i:${i + 1}"><span class="pc-n">${i + 1}</span><div><b>${E(s.t[0])}</b><small>${E(s.t[1])}</small></div>${pill(s.at)}</li>`).join('')}</ol>` : '<p class="ps-none">Nothing needs fixing. We keep watching, and tell them the moment something slips.</p>'}</div>`;
+  const rows = reachPlan(x, r), need = [...new Set(rows.map((s) => { const [k, i = ''] = s.key.split('|'); return PC_NEED[k] && PC_NEED[k](k === 'extender' && PR.anon ? '' : i); }).filter(Boolean))], list = (l) => `<ol>${l.map(([b, s], i) => `<li style="--i:${i}"><span class="pc-n">${i + 1}</span><div><b>${E(b)}</b>${s ? `<small>${E(s)}</small>` : ''}</div></li>`).join('')}</ol>`;
+  return `${pcHead(PC_HELP)}${rows.length ? `<div class="pc-two"><div class="card ps-list pc-plan"><h3>What we'll do</h3>${list(rows.map((s) => s.t))}</div><div class="card ps-list pc-plan"><h3>What we need from them</h3>${need.length ? list(need.map((t) => [t])) : '<p class="ps-none">Nothing for now.</p>'}</div></div>` : '<div class="card ps-list pc-plan"><p class="ps-none">Nothing needs fixing. We keep watching, and tell them the moment something slips.</p></div>'}`;
 }
 // What changes across their estate: [what, now, then]. The review pack uses these too
 function pcFacts(x, r) {
@@ -87,19 +89,12 @@ function pcFacts(x, r) {
   if (bad('extenders')) facts.push(['Extender problems', num(bad('extenders')), '0']);
   return facts.slice(0, 4);
 }
-// 3. Where that gets them: the new score, and what changes across their estate
-function pcNext(n, x, r) {
-  const up = r.score - x.score;
-  const card = ([l, a, b], i) => `<div class="card pc-fact ${a === b ? '' : 'won'}" style="--i:${i}"><span>${l}</span><div>${a === b ? '' : `<s>${a}</s><i>→</i>`}<b class="display">${b}</b></div></div>`;
-  const bars = r.parts.map((p, i) => `<div class="pc-part" style="--i:${i}"><div><b>${E(p.name)}</b></div><div class="thbar"><i class="fill ${lvl((100 * p.to) / p.max)}" style="width:${(100 * p.to) / p.max}%"></i>${p.to - p.got > 0.5 ? `<em style="left:${(100 * p.got) / p.max}%" title="Where they are today"></em>` : ''}</div></div>`).join('');
-  return `${pcHead(up ? `Where ${prWho(n)} could be` : `${prWho(n)} are already there`)}<div class="ps-grid">${pcGauge(r.score, up ? 'technical health, with all of it done' : 'technical health', up ? `<span class="pill g">▲ ${up} from today</span>` : pcBand(r.score), up ? x.score : 0)}
-    <div><div class="pc-facts">${pcFacts(x, r).map(card).join('')}</div><div class="card pc-parts slim">${bars}${r.parts.some((p) => p.to - p.got > 0.5) ? '<p class="ps-none pc-key"><em></em>Where they are today</p>' : ''}</div></div></div>
-    <p class="pc-how">${up ? `From today's reading, with every fix ORBIT has found put right${r.low ? ` and reporting at their ${x.target}% target` : ''}.` : "From today's reading."}</p>`;
-}
+// 3. Where that gets them
+const pcNext = (n, x) => { const more = pcLines(x).some((l) => l[1] !== l[3]); return `${pcHead(more ? `Where ${prWho(n)} could be` : `${prWho(n)} are already there`)}${pcShow(x, true)}<p class="pc-how">${more ? "From today's reading, with everything ORBIT found put right." : "From today's reading."}</p>`; };
 
-// The same three for a customer with no score yet. No number is shown, because there's nothing to work one out from
+// The same three for a customer we haven't read yet. No number of theirs is shown, because there isn't one
 const pcTarget = (n) => { const c = find(n); return c ? ruleOf(c).target : 70; };
 const pcList = (rows) => `<div class="card ps-list pc-plan"><ol>${rows.map((s, i) => `<li style="--i:${i}"><span class="pc-n">${i + 1}</span><div><b>${s[0]}</b><small>${s[1]}</small></div></li>`).join('')}</ol></div>`;
-const pcStart = (n) => `${pcHead(`Where ${prWho(n)} are now`)}<div class="card ps-list"><h3>No health score yet</h3><p class="ps-none">${inSetup(find(n)) ? "They're still being set up. Their score appears once that's signed off." : "ORBIT isn't reading their estate yet. Once it is, their first score appears here."}</p></div>`;
-const pcSetup = (n) => `${pcHead(PC_HELP)}${pcList([['Connect their estate', 'Snow Atlas, set up in the admin console'], ['Take a first reading', 'Devices reporting, Extenders, connectors and agent versions'], ['Fix what matters most first', 'ORBIT lists every problem and what fixing it is worth'], ['Keep it healthy', 'ORBIT spots anything that slips, and we pick it up']])}`;
-const pcAim = (n) => `${pcHead(`Where ${prWho(n)} could be`)}<div class="pc-facts">${[['Technical health', '75+'], ['Devices reporting', pcTarget(n) + '%+'], ['Devices losing agent support', '0'], ['Connectors to fix', '0']].map(([l, b], i) => `<div class="card pc-fact won" style="--i:${i}"><span>${l}</span><div><b class="display">${b}</b></div></div>`).join('')}</div><p class="pc-how">These are the marks of a healthy customer, not a forecast. Theirs appears after the first reading.</p>`;
+const pcStart = (n) => `${pcHead(`Where ${prWho(n)} are now`)}<div class="card ps-list"><h3>No reading yet</h3><p class="ps-none">${inSetup(find(n)) ? "They're still being set up. This fills in once that's signed off." : "ORBIT isn't reading their estate yet. Once it is, this fills in."}</p></div>`;
+const pcSetup = (n) => `${pcHead(PC_HELP)}${pcList([['Connect their estate', 'Snow Atlas, set up in the admin console'], ['Take a first reading', 'Devices reporting, Extenders, connectors and agent versions'], ['Fix what matters most first', 'ORBIT finds every problem, and we start with the worst'], ['Keep it running well', 'ORBIT spots anything that slips, and we pick it up']])}`;
+const pcAim = (n) => `${pcHead(`Where ${prWho(n)} could be`)}<div class="pc-facts">${[['Devices reporting', pcTarget(n) + '%+'], ['Devices losing agent support', '0'], ['Connectors to fix', '0']].map(([l, b], i) => `<div class="card pc-fact won" style="--i:${i}"><span>${l}</span><div><b class="display">${b}</b></div></div>`).join('')}</div><p class="pc-how">This is what good looks like, not a forecast. Their own appear after the first reading.</p>`;

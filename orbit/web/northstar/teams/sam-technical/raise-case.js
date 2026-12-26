@@ -43,12 +43,21 @@ const KIND = { extender: 'Snow Atlas · Extender', 'extender-release': 'Snow Atl
    no score, points, band or target (Rob, 23 Dec 2026). The score isn't in our own notes either, in case those are ever shared. tests/raise-case.test.js checks every kind of problem
    KEEP IN STEP: KIND above, and everything down to caseDraft, with CaseWords.cs, which writes the same case when ORBIT raises one by itself. tests/case-words.json has the exact words both must give */
 // What must never be in a case. Checked again when somebody presses Raise, because they can type anything
-const HUSH = /technical health|health (?:score|check)|\b\d{1,3} ?\/ ?100\b(?! ?(?:\/|mb))/i;
+// KEEP IN STEP: HealthScore in CaseRaising.cs, which has the last word
+const HUSH = /\btech(?:nical)?[\s_-]*health\b|\bhealth[\s_.-]*(?:score|rating|check)|\bscor(?:e[sd]?|ing)\b[^\d\n]{0,15}\d|\b\d{1,3}\s*(?:\/|out\s+of)\s*100\b(?! ?(?:\/|mb))/i;
 // A time from a reading. One with no zone is UTC, as in ago() in shared/helpers.js. Null when there isn't one
 const caseTime = (s) => { if (!s) return null; const t = String(s).replace(' ', 'T'), d = new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(t) ? t : t + 'Z'); return isNaN(d) ? null : d; };
 // Written as a date, never "3 days ago", because the customer may read it next week
 const caseDay = (s) => { const d = caseTime(s); return d ? d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : ''; };
 const caseHello = (p) => (p && String(p[0] || '').trim() ? `Hi ${String(p[0]).trim().split(/\s+/)[0]},` : 'Hello,');
+// Which agent each device in a problem should go to, because an old operating system can't run the newest one. x.agentSystems is worked out by AgentSystems.cs. item: 'older', or the line losing support ('6.x').
+// { go: [[agent, how many]] biggest first, rows: { version: how many need to move } }. null when the reading doesn't say which system each device is on. KEEP IN STEP: AgentsTo in CaseWords.cs
+function agentsTo(x, item) {
+  if (!(x.agentSystems || []).length) return null; const go = new Map(), rows = {}, unix = item.includes('Unix');
+  x.agentSystems.forEach((s) => (s.versions || []).forEach((v) => { const major = parseInt(v.version, 10), mine = item === 'older' ? v.at === 'behind' : v.at === 'ending' && String(v.version).includes('Unix') === unix && (item.startsWith('5') ? major <= 5 : major === parseInt(item, 10));
+    if (mine) { rows[v.version] = (rows[v.version] || 0) + v.devices; if (s.best) go.set(s.best, (go.get(s.best) || 0) + v.devices); } }));
+  return { go: [...go].sort((a, b) => b[1] - a[1]), rows };
+}
 /* What to say about one problem: { subject, wrong, facts, doing, need, ours }. x is their reading and f the problem. ours: facts only for our own notes.
    A fact is [label, value], and one ORBIT doesn't have is left out. A new kind of problem in TechHealth.cs needs its words here: the test fails until it has them */
 function caseSays(x, f) {
@@ -76,15 +85,20 @@ function caseSays(x, f) {
       need: hosted ? "Please check it's still running where you host it, and tell us if anything has changed there." : failed ? "Please check the account and secret it signs in with. They may have expired or lost a permission. If it's easier, we can go through it together." : 'Please check nothing has changed on the system it reads from, such as its address, account or permissions.' };
   }
   if (kind === 'agents') {
-    // The agent to install is only in the problem's own words, because a real reading doesn't carry the rules file (TH.rules is the demo's)
-    const older = item === 'older', to = (/(?:upgrade them to|roll out) (\d[\d.]*\d)/i.exec(f.text || '') || [])[1] || (TH && TH.rules && (TH.rules.currentAgents || [])[0]) || '', unix = item.includes('Unix');
-    const rows = (x.agentVersions || []).filter((v) => { const major = parseInt(v.version, 10); return older ? v.support === 'supported' && v.current !== 'current' : v.support !== 'supported' && String(v.version).includes('Unix') === unix && (item.startsWith('5') ? major <= 5 : major === parseInt(item, 10)); });
+    // Without the operating systems, the agent to install is only in the problem's own words, because a real reading doesn't carry the rules file (TH.rules is the demo's)
+    const older = item === 'older', plan = agentsTo(x, item), go = plan ? plan.go : [], to = plan ? (go.length === 1 ? go[0][0] : '') : (/(?:upgrade them to|roll out) (\d[\d.]*\d)/i.exec(f.text || '') || [])[1] || (TH && TH.rules && (TH.rules.currentAgents || [])[0]) || '', unix = item.includes('Unix');
+    // Devices already on the newest agent they can run aren't behind, so they're not in the case
+    const rows = (x.agentVersions || []).map((v) => (older && plan ? { ...v, devices: plan.rows[v.version] || 0 } : v)).filter((v) => { if (older && plan && !v.devices) return false; const major = parseInt(v.version, 10); return older ? v.support === 'supported' && v.current !== 'current' : v.support !== 'supported' && String(v.version).includes('Unix') === unix && (item.startsWith('5') ? major <= 5 : major === parseInt(item, 10)); });
     const all = rows.reduce((s, v) => s + (+v.devices || 0), 0) || +((/^([\d,]+)/.exec(f.text || '') || ['', '0'])[1].replace(/,/g, '')), are = all === 1 ? 'is' : 'are', over = rows.some((v) => v.support === 'unsupported'), some = /sampled/.test(f.text || '') ? 'the devices we looked at' : 'your devices';
-    return { facts: rows.map((v) => [`Agent ${v.version}`, many(v.devices, 'device')]).concat(older || !rows.length ? [] : [['Support', said(rows[0].supportLabel).replace(/ \(in \d+ days?\)/, '')]], [['Agent to install', to && `Snow agent ${to}`]]),
-      subject: `${many(all, 'device')} need${all === 1 ? 's' : ''} ${to ? `Snow agent ${to}` : 'a newer Snow agent'}`,
+    // rest: devices with no newer agent for their system, or whose system Snow Atlas didn't name
+    const rest = plan ? all - go.reduce((s, g) => s + g[1], 0) : 0, split = go.length > 1 || (go.length === 1 && rest > 0), each = go.map(([v, d], i) => `${i ? '' : 'Snow agent '}${v} on ${many(d, 'device')}`), old = go.some(([v]) => v !== x.latestAgent);
+    const say = split ? `Please install ${each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : each[0]}.${old ? ' Some of your operating systems are too old for the newest one.' : ''}${rest > 0 ? ` We'll check which agent the other ${n(rest)} can run.` : ''} Or tell us when suits and we'll plan it with you.`
+      : plan && !go.length ? `Please tell us which operating system ${all === 1 ? 'this device is' : 'these devices are'} on, so we can check which Snow agent ${all === 1 ? 'it' : 'they'} can run.` : '';
+    return { facts: rows.map((v) => [`Agent ${v.version}`, many(v.devices, 'device')]).concat(older || !rows.length ? [] : [['Support', said(rows[0].supportLabel).replace(/ \(in \d+ days?\)/, '')]], [['Agent to install', split ? go.map(([v, d]) => `${v} on ${n(d)}`).join(', ') : to && `Snow agent ${to}`]]),
+      subject: `${many(all, 'device')} need${all === 1 ? 's' : ''} ${to && !split ? `Snow agent ${to}` : 'a newer Snow agent'}`,
       wrong: `${n(all)} of ${some} ${are} on ${older ? "an older Snow agent. It's still supported, but there's a newer one" : `Snow agent ${item}, which Flexera ${over ? 'no longer supports' : 'is about to stop supporting'}`}.`,
       doing: "We'll send you the list of devices, help you plan it and check each one is reporting afterwards.",
-      need: `Please install ${to ? `Snow agent ${to}` : 'the latest Snow agent'} on ${all === 1 ? 'this device' : 'these devices'}, or tell us when suits and we'll plan it with you.` };
+      need: say || `Please install ${to ? `Snow agent ${to}` : 'the latest Snow agent'} on ${all === 1 ? 'this device' : 'these devices'}, or tell us when suits and we'll plan it with you.` };
   }
   if (kind === 'coverage') {
     const all = +x.devices || 0, seen = +x.reporting || 0, gone = Math.max(0, all - seen), days = x.days || 7, not = gone === 1 ? "hasn't" : "haven't";

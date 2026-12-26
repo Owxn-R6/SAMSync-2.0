@@ -44,6 +44,8 @@ public sealed class AdviceCaseTests(WebApplicationFactory<Program> factory) : IC
         Assert.NotNull(DocumentsController.ValidateAdviceCase(Good with { Subcategory = "Made up" }));
         // A customer never learns their technical health score
         Assert.Equal(CaseRaising.HealthScoreRefused, DocumentsController.ValidateAdviceCase(Good with { Details = "Your health score is 62/100." }));
+        Assert.Equal(CaseRaising.HealthScoreRefused, DocumentsController.ValidateAdviceCase(Good with { Details = "Their healthscore is 62 out of 100." }));
+        Assert.Equal(CaseRaising.HealthScoreRefused, DocumentsController.ValidateAdviceCase(Good with { ShortDescription = "Tech\u00ad health is amber" }));
         Assert.Equal("3", CaseRaising.PriorityCode(Good.Priority!));
     }
 

@@ -91,6 +91,15 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task Health_tells_anyone_but_an_Admin_only_that_it_answers()
+    {
+        var client = factory.CreateBrowserClient();
+        client.DefaultRequestHeaders.Add("X-Demo-Role", "Consultant");
+        var body = await client.GetFromJsonAsync<JsonObject>("/api/health");
+        Assert.Equal(["status"], body!.Select(p => p.Key));
+    }
+
+    [Fact]
     public async Task Notification_outbox_needs_the_database_and_retry_says_so_in_demo_mode()
     {
         // Issue #28
@@ -234,7 +243,9 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
 
         var handoff = await handoffRes.Content.ReadFromJsonAsync<JsonObject>();
         var launchUrl = (string?)handoff!["launchUrl"];
-        Assert.Contains("/api/auth/impersonate/consume?token=", launchUrl);
+        // The token travels in the fragment, which browsers never send to a server
+        Assert.Contains("/impersonate#token=", launchUrl);
+        Assert.DoesNotContain("?", launchUrl);
 
         // Archive user
         var delRes = await client.DeleteAsync($"/api/users/{userId}");

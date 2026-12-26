@@ -77,7 +77,7 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
         role="button"
         tabIndex={0}
         aria-pressed={selected}
-        aria-label={`Inspect ${n.title}: ${n.subtitle}`}
+        // Named by the words in the box, so the name matches what is on screen (WCAG 2.5.3)
         onClick={() => onSelectNode(n.id)}
         onKeyDown={(e) => activateOnKey(e, () => onSelectNode(n.id))}
       >
@@ -242,7 +242,7 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
         role="button"
         tabIndex={0}
         aria-pressed={selected}
-        aria-label={`Select ${schema} schema details`}
+        // Named by the words in the box, so the name matches what is on screen (WCAG 2.5.3)
         onClick={() => onSelectSchema(schema)}
         onKeyDown={(e) => activateOnKey(e, () => onSelectSchema(schema))}
       >
