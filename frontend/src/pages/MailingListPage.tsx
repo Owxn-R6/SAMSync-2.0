@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Copy } from 'lucide-react';
+import { Copy, Mail } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
+import { EmailDraftModal } from '../components/EmailDraftModal';
 import { Combobox } from '../components/Combobox';
 import { useToast } from '../context/ToastContext';
+import { localDate } from '../utils/localDate';
 
 interface Preview {
   recipients: { contactId: string; name: string; email: string; accountName: string; platform?: string }[];
@@ -49,6 +51,7 @@ export const MailingListPage: React.FC = () => {
   const [exported, setExported] = useState<Exported | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [draftOpen, setDraftOpen] = useState(false);
 
   useEffect(() => {
     if (!canExport) return;
@@ -136,6 +139,7 @@ export const MailingListPage: React.FC = () => {
   ];
 
   const tooMany = preview ? preview.recipients.length > preview.maxRecipients : false;
+  const singleRecipient = preview?.recipients.length === 1 ? preview.recipients[0] : undefined;
 
   return (
     <div>
@@ -146,7 +150,21 @@ export const MailingListPage: React.FC = () => {
             Pick customer contacts to email from your own mail client. Sync doesn&apos;t send anything. People who unsubscribed are always left out.
           </p>
         </div>
+        <button type="button" className="btn" onClick={() => setDraftOpen(true)}>
+          <Mail size={14} aria-hidden="true" /> Email draft
+        </button>
       </div>
+
+      {draftOpen && (
+        <EmailDraftModal
+          context={{
+            date: localDate(),
+            customerName: singleRecipient?.accountName,
+            contactName: singleRecipient?.name,
+          }}
+          onClose={() => setDraftOpen(false)}
+        />
+      )}
 
       <form
         className="card"
