@@ -8,6 +8,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useLayoutEffect,
   useState,
   type CSSProperties,
   type KeyboardEvent,
@@ -107,6 +108,8 @@ export function Combobox({
   const inputId = id ?? `cb${autoId}`;
   const listId = `${inputId}-list`;
   const input = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const [inner, setInner] = useState(defaultValue ?? "");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null); // null while the user isn't typing
@@ -219,8 +222,76 @@ export function Combobox({
     visible[i].group !== visible[i - 1]?.group;
   const showList = open && !disabled && (visible.length > 0 || !allowFreeText);
 
+  // Issue #599: position the open list relative to the viewport so overflow: hidden/auto parents never clip options,
+  // and flip above the input when there is little room below.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const clear = () => {
+      list.style.position = "";
+      list.style.top = "";
+      list.style.bottom = "";
+      list.style.left = "";
+      list.style.minWidth = "";
+      list.style.maxWidth = "";
+      list.style.maxHeight = "";
+    };
+    if (!showList) {
+      clear();
+      return;
+    }
+    const positionList = () => {
+      const box = boxRef.current;
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        clear();
+        return;
+      }
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const gap = 4;
+      const margin = 8;
+      const preferredMax = 260;
+      const spaceBelow = Math.max(0, vh - rect.bottom - gap - margin);
+      const spaceAbove = Math.max(0, rect.top - gap - margin);
+      const openUp =
+        spaceBelow < Math.min(preferredMax, 180) && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(
+        80,
+        Math.min(preferredMax, openUp ? spaceAbove : spaceBelow),
+      );
+      const minWidth = Math.min(rect.width, Math.max(0, vw - margin * 2));
+      const maxWidth = Math.min(480, Math.max(0, vw - margin * 2));
+      const left = Math.max(
+        margin,
+        Math.min(rect.left, vw - margin - minWidth),
+      );
+      list.style.position = "fixed";
+      list.style.left = `${left}px`;
+      list.style.minWidth = `${minWidth}px`;
+      list.style.maxWidth = `${maxWidth}px`;
+      list.style.maxHeight = `${maxHeight}px`;
+      list.style.top = openUp ? "auto" : `${rect.bottom + gap}px`;
+      list.style.bottom = openUp
+        ? `${Math.max(margin, vh - rect.top + gap)}px`
+        : "auto";
+    };
+    positionList();
+    window.addEventListener("resize", positionList);
+    window.addEventListener("scroll", positionList, {
+      capture: true,
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener("resize", positionList);
+      window.removeEventListener("scroll", positionList, true);
+    };
+  }, [showList, visible.length]);
+
   return (
     <span
+      ref={boxRef}
       className={`combobox${className ? ` ${className}` : ""}${disabled ? " is-disabled" : ""}`}
       style={style}
     >
@@ -270,6 +341,7 @@ export function Combobox({
         onPaste={(e) => replaceLabel(e.currentTarget)}
       />
       <ul
+        ref={listRef}
         id={listId}
         role="listbox"
         aria-label={ariaLabel}

@@ -1,4 +1,4 @@
-// Checks the lights on How ORBIT works (flowPlan and flowSteps in web/northstar/pages/how-orbit-works.js). build.ps1 runs it: node tests/how-it-flows.test.js
+// Checks How ORBIT works: what the page says, and the lights on it (flowPlan and flowSteps in web/northstar/pages/how-orbit-works.js). build.ps1 runs it: node tests/how-it-flows.test.js
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm'), web = path.join(__dirname, '..', 'web', 'northstar'), read = (f) => fs.readFileSync(path.join(web, f), 'utf8');
 
 // The real teams, with only the parts this page reads
@@ -8,38 +8,33 @@ const line = () => { let pts = []; const len = (i) => Math.hypot(pts[i + 1][0] -
   return { setAttribute: (k, d) => { pts = d.slice(1).split('L').map((p) => p.split(',').map(Number)); }, getTotalLength: () => pts.slice(1).reduce((sum, p, i) => sum + len(i), 0),
     getPointAtLength: (at) => { let i = 0; while (i < pts.length - 2 && at > len(i)) { at -= len(i); i++; } const k = Math.max(0, Math.min(1, at / len(i))); return { x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, y: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k }; } }; };
 let customers = [], cases = [];
-const page = { TEAMS, BESIDE_SAMSYNC: true, wm: () => 'ORBIT', allCust: () => customers, scored: (c) => c.score != null, snCases: () => cases, lightGL: {}, lightSoft: false, lightStill: () => false, addEventListener() {}, document: { addEventListener() {}, createElementNS: line } };
+const page = { TEAMS, BESIDE_SAMSYNC: true, wm: () => 'ORBIT', menuName: (T) => T.n, allCust: () => customers, scored: (c) => c.score != null, snCases: () => cases, lightGL: {}, lightSoft: false, lightStill: () => false, addEventListener() {}, document: { addEventListener() {}, createElementNS: line } };
 vm.createContext(page); vm.runInContext(read('pages/how-orbit-works.js'), page, { filename: 'how-orbit-works.js' });
-const get = (x) => vm.runInContext(x, page), copy = (x) => JSON.parse(JSON.stringify(x)), SRC = copy(get('P_SRC')), TEAM = copy(get('P_TEAM')), TURN = get('FLOW_MS'), [LEAST, MOST] = get('FLOW_BACK'), plan = (srcs) => { page.l = srcs; return JSON.parse(JSON.stringify(get('flowPlan(l, P_TEAM)'))); };
+const get = (x) => vm.runInContext(x, page), copy = (x) => JSON.parse(JSON.stringify(x)), SRC = copy(get('P_SRC')), FROM = copy(get('P_FROM')), TURN = get('FLOW_MS'), N = get('FLOW_N'), plan = (srcs) => { page.l = srcs; return copy(get('flowPlan(P_FROM, TEAMS, l)')); }, boxes = (p, side) => [...new Set(p.filter((x) => x.side === side).map((x) => x.k))];
 const only = (...on) => SRC.map((s) => [s[0], s[1], s[2], s[3], on.includes(s[0]) ? undefined : 1]);
 
-{ // Every source a team says it's fed by is on the page, or its line would light up from nowhere
-  for (const t of TEAM) for (const k of t[3]) assert(SRC.some((s) => s[0] === k), `${t[1]} is fed by ${k}, which isn't on the page`);
+{ // Every source is in one of the three boxes, once, and every team says what it gets and is fed by sources that exist
+  assert.deepStrictEqual(FROM.flatMap((f) => f[4]).sort(), SRC.map((s) => s[0]).sort());
+  for (const T of TEAMS) { assert(/^(sees|gets) [^.]+$/.test(T.how.says), `${T.n} finishes the sentence, with no full stop of its own`); for (const k of T.how.feeds) assert(SRC.some((s) => s[0] === k), `${T.n} is fed by ${k}, which isn't on the page`); }
 }
-{ // Only a source that's connected sends a light, and only it can glow or show how much has come across
-  const live = SRC.filter((s) => !s[4]).map((s) => s[0]); assert.deepStrictEqual(plan(SRC).src.map((x) => x.k), live);
-  customers = [{ score: 80 }, { score: 41 }, {}]; cases = [{}]; const box = Object.fromEntries(get('platform()').split('data-src="').slice(1).map((x) => [x.split('"')[0], x.split('</div></div>')[0] + x.split('</div>').slice(1, 2)]));
-  for (const s of SRC) assert.strictEqual(box[s[0]].includes('class="gl"'), live.includes(s[0]), `${s[1]} glows only when it's connected`);
-  const now = (k) => get(`pNow('${k}')`).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  assert.strictEqual(now('atlas'), '2 customers'); assert.strictEqual(now('snow'), '1 open case'); assert.strictEqual(now('samsync'), '3 customers'); assert.strictEqual(now('cco'), '');
-  customers = []; cases = []; for (const k of live) assert.strictEqual(now(k), '', 'nothing has come across yet, so nothing is claimed');
-  page.BESIDE_SAMSYNC = false; customers = [{ score: 80 }]; assert.strictEqual(now('samsync'), '', "on a PC nothing comes from SAMSync, so it doesn't say so"); page.BESIDE_SAMSYNC = true;
+{ // It never says more than is true: what's read today and what's still coming are both named, and a count only shows once something has come across
+  customers = []; cases = []; const words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), foot = words(get('platform()').split('class="flown')[1].split('>').slice(1).join('>')), [now, soon] = foot.split('Coming');
+  for (const s of SRC) assert((s[4] ? soon : now).includes(s[1]) && !(s[4] ? now : soon).includes(s[1]), `${s[1]} is in the right half of: ${foot}`);
+  assert(!get('platform()').includes('class="now"'), 'nothing has come across yet, so nothing is claimed'); customers = [{ score: 80 }, { score: 41 }, {}]; cases = [{}]; const html = get('platform()'), box = (k) => words(html.split(`data-from="${k}">`)[1].split('</div>')[0]);
+  assert(box('plat').endsWith('2 customers')); assert(box('snow').endsWith('1 open case')); assert(box('samsync').endsWith('3 customers')); assert.strictEqual(html.split('data-team-go=').length - 1, TEAMS.length, 'every team opens');
+  page.BESIDE_SAMSYNC = false; assert(!get("pNow('samsync')"), "on a PC nothing comes from Sync, so it doesn't say so"); page.BESIDE_SAMSYNC = true;
 }
-{ // However many sources are connected: each light is home before the next one leaves on the same line, the engine starts as the first lands, teams follow the last step, and the light going back
-  // lands exactly as SAMSync's next one leaves, after every team has finished
-  for (let more = 0; more <= SRC.length; more++) {
-    const srcs = SRC.map((s, i) => [s[0], s[1], s[2], s[3], s[4] && i >= more ? 1 : undefined]), p = plan(srcs), sam = p.src.find((x) => x.k === 'samsync');
-    for (const x of [...p.src, ...p.team, p.share, p.back]) assert(x.ms > 0 && x.ms <= TURN, 'a light takes no longer than one turn');
-    assert.strictEqual(p.step[0].at, p.src[0].at + p.src[0].ms); assert(p.team[0].at > p.step[p.step.length - 1].at); assert.strictEqual(p.team.length, TEAMS.length);
-    assert.strictEqual((p.back.at + p.back.ms - sam.at) % TURN, 0, 'round again without a gap'); assert(p.back.ms >= LEAST && p.back.ms <= MOST); assert(p.back.at >= Math.max(...p.team.map((x) => x.at + x.ms)));
-  }
+{ // Only a box ORBIT really reads something from sends lights, and only a team fed by one gets them
+  assert.deepStrictEqual(boxes(plan(only('cco')), 'from'), ['plat']); assert.deepStrictEqual(boxes(plan(only('cco')), 'to').sort(), TEAMS.filter((T) => T.how.feeds.includes('cco')).map((T) => T.k).sort()); assert.deepStrictEqual(plan(only()), []);
+  assert.deepStrictEqual(boxes(plan(SRC), 'from'), FROM.filter((f) => f[4].some((k) => !SRC.find((s) => s[0] === k)[4])).map((f) => f[0]));
 }
-{ // A team nothing reaches yet gets no light, and nothing goes back round to a SAMSync that isn't connected
-  const p = plan(only('cco')); assert.deepStrictEqual(p.team.map((x) => x.k), ['tech', 'finops']); assert.strictEqual(p.share, null, "Customer Journey has nothing yet, so there's no score to share with it"); assert.strictEqual(p.back, null);
-  const none = plan(only()); assert.deepStrictEqual([none.src, none.team, none.share, none.back], [[], [], null, null]);
+{ // The lights on a line are spread through the turn, never bunched together, and always start the same way, so the page looks the same each time
+  const p = plan(SRC); assert.deepStrictEqual(p, plan(SRC));
+  for (const id of new Set(p.map((x) => `${x.side}-${x.k}`))) { const l = p.filter((x) => `${x.side}-${x.k}` === id).map((x) => x.at % TURN).sort((a, b) => a - b), n = N[id.split('-')[0]]; assert.strictEqual(l.length, n); l.forEach((at, i) => { const gap = (l[(i + 1) % n] - at + TURN) % TURN; assert(gap > TURN / n * 0.3 && gap < TURN / n * 1.7, `${id}: ${l}`); }); }
+  assert(p.length <= 60, 'few enough for any laptop');
 }
 { // Along a line that turns corners: it starts and ends where the line does, never spins the long way round, fades in and out, and only moves what a graphics chip can move by itself
-  page.d = 'M300,0L300,80L0,80L0,20'; page.ms = 2600; const s = JSON.parse(JSON.stringify(get('flowSteps(d, ms)'))), turn = s.map((x) => +x.transform.match(/rotate\((-?[\d.]+)deg/)[1]);
+  page.d = 'M300,0L300,80L0,80L0,20'; page.ms = 2600; const s = copy(get('flowSteps(d, ms)')), turn = s.map((x) => +x.transform.match(/rotate\((-?[\d.]+)deg/)[1]);
   assert(s[0].transform.startsWith('translate(300.0px, 0.0px)') && s[s.length - 1].transform.startsWith('translate(0.0px, 20.0px)')); assert.strictEqual(s[0].opacity, 0); assert.strictEqual(s[s.length - 1].opacity, 0);
   assert(s.every((x, i) => !i || x.offset >= s[i - 1].offset)); assert.strictEqual(s[0].offset, 0); assert.strictEqual(s[s.length - 1].offset, 1); assert(turn.every((x, i) => !i || Math.abs(x - turn[i - 1]) <= 90), `it never spins: ${turn}`);
   assert.deepStrictEqual([...new Set(s.flatMap(Object.keys))].sort(), ['offset', 'opacity', 'transform']);

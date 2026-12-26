@@ -61,6 +61,7 @@ public sealed class AdminInMemoryStore
     public List<DocumentTemplate> DocumentTemplates { get; }
     public List<DocumentSnapshot> DocumentSnapshots { get; }
     public List<PlatformGeneratedFile> GeneratedFiles { get; }
+    public List<SamEmailTemplate> EmailTemplates { get; }
 
     public AdminInMemoryStore()
     {
@@ -568,6 +569,8 @@ public sealed class AdminInMemoryStore
                 CreatedByEmail = "sam.taylor@example.com",
             }
         ];
+
+        EmailTemplates = [.. SamEmailTemplate.SeedDefaults()];
     }
 
     // Always has a capital, small letters, a special character and (with the 2 digits on the end) a number,

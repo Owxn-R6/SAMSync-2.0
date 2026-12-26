@@ -360,19 +360,12 @@ export async function apiJson<T>(
   return (await res.json()) as T;
 }
 
-export async function getBlob(
+async function fetchBlob(
   endpoint: string,
-  role: RoleName,
+  init: RequestInit,
   timeoutMs = 65000
 ): Promise<{ blob: Blob; filename?: string }> {
-  const res = await fetchWithTimeout(
-    `/api${endpoint}`,
-    {
-      method: 'GET',
-      headers: buildHeaders(role),
-    },
-    timeoutMs
-  );
+  const res = await fetchWithTimeout(`/api${endpoint}`, init, timeoutMs);
 
   if (res.status === 401) {
     handleUnauthorized();
@@ -389,4 +382,29 @@ export async function getBlob(
   const blob = await res.blob();
   const filename = extractFilenameFromDisposition(res.headers.get('Content-Disposition'));
   return { blob, filename };
+}
+
+export function getBlob(
+  endpoint: string,
+  role: RoleName,
+  timeoutMs = 65000
+): Promise<{ blob: Blob; filename?: string }> {
+  return fetchBlob(endpoint, { method: 'GET', headers: buildHeaders(role) }, timeoutMs);
+}
+
+export function postBlob(
+  endpoint: string,
+  role: RoleName,
+  body: unknown,
+  timeoutMs = 65000
+): Promise<{ blob: Blob; filename?: string }> {
+  return fetchBlob(
+    endpoint,
+    {
+      method: 'POST',
+      headers: buildHeaders(role, 'application/json'),
+      body: JSON.stringify(body),
+    },
+    timeoutMs
+  );
 }
