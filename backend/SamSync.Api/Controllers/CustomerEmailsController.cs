@@ -520,8 +520,7 @@ public sealed class CustomerEmailsController(
                 delivered = true;
                 failureReason = null;
                 logger.LogInformation(
-                    "Simulated demo customer email for account {AccountId} ({RecipientCount} recipients).",
-                    accountId,
+                    "Simulated demo customer email ({RecipientCount} recipients).",
                     toEmails.Count + ccEmails.Count);
             }
             else

@@ -93,29 +93,17 @@
 
       <Component Id="SyncConfiguratorComponent" Guid="B5C1CE9E-8C24-40F1-843D-F8BC4C9A7F10" Bitness="always64">
         <File Id="SyncMonitorConfiguratorExe" Source="$(var.PublishStageDir)\Sync.ServiceMonitor.Configurator.exe" KeyPath="yes" />
-      </Component>
-    </ComponentGroup>
-
-    <ComponentGroup Id="ShortcutComponents" Directory="ApplicationProgramsFolder">
-      <Component Id="StartMenuShortcut" Guid="A9F84A33-2A5D-4CEB-A2E1-C2E83DFCE042" Bitness="always64">
         <Shortcut Id="ConfiguratorStartMenuShortcut"
+                  Directory="ApplicationProgramsFolder"
                   Name="Sync Service Monitor Configurator"
                   Description="Configure Sync Service Monitor server role, services, folders, database probe, and Sync connection."
-                  Target="[#SyncMonitorConfiguratorExe]"
-                  WorkingDirectory="INSTALLFOLDER" />
-        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
-        <RegistryValue Root="HKLM"
-                       Key="Software\Softcat\SyncServiceMonitor"
-                       Name="Installed"
-                       Type="integer"
-                       Value="1"
-                       KeyPath="yes" />
+                  WorkingDirectory="INSTALLFOLDER"
+                  Advertise="yes" />
       </Component>
     </ComponentGroup>
 
     <Feature Id="ProductFeature" Title="Sync Service Monitor" Level="1">
       <ComponentGroupRef Id="CoreApplicationComponents" />
-      <ComponentGroupRef Id="ShortcutComponents" />
       <ComponentGroupRef Id="HarvestedRuntimeFiles" />
     </Feature>
 
