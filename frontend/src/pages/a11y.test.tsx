@@ -43,6 +43,7 @@ const { CalendarPage } = await import('./CalendarPage');
 const { ProductReleasesPage } = await import('./ProductReleasesPage');
 const { HomePage } = await import('./HomePage');
 const { ReportingPage } = await import('./ReportingPage');
+const { HelpPage } = await import('./HelpPage');
 
 it.each([
   ['case', '/cases/:id', '/cases/c1', CaseDetailPage],
@@ -59,6 +60,7 @@ it.each([
   ['releases', '/releases', '/releases', ProductReleasesPage],
   ['home', '/', '/', HomePage],
   ['reporting', '/reporting', '/reporting', ReportingPage],
+  ['help', '/help', '/help', HelpPage],
 ])('%s page passes axe (WCAG 2.1 AA) and has one h1', async (_name, path, url, Page) => {
   const main = document.body.appendChild(document.createElement('main'));
   const root = createRoot(main);

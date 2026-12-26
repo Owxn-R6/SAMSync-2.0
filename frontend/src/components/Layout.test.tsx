@@ -79,4 +79,9 @@ describe('Layout', () => {
     await act(async () => void window.dispatchEvent(new Event('online')));
     expect(container.querySelector('.sidebar-live')!.textContent).toBe('Demo');
   });
+
+  it('navigates to /help from the Help nav link and updates the page title', () => {
+    click('a.nav-item[href="/help"]');
+    expect(document.title).toBe('Help — Sync');
+  });
 });

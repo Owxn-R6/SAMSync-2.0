@@ -7,7 +7,7 @@ for (const theme of themes) {
   test.describe(`${theme} theme`, () => {
     test.beforeEach(({ page }) => useTheme(page, theme));
 
-    for (const path of ['/', '/accounts', '/hot', '/calendar', '/consultancy', '/tasks', '/documents', '/reporting', '/cases', '/problems', '/releases', '/data-quality']) {
+    for (const path of ['/', '/accounts', '/hot', '/calendar', '/consultancy', '/tasks', '/documents', '/reporting', '/cases', '/problems', '/releases', '/data-quality', '/help']) {
       test(`${path} has no serious accessibility problems`, async ({ page, watch }) => {
         await page.goto(path);
         await expect(h1(page)).toBeVisible();

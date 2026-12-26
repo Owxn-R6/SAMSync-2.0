@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { HelpCircle, X } from 'lucide-react';
 import { SamSyncLogo } from './SamSyncLogo';
 
@@ -116,6 +117,12 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
                 Use the <strong>Role</strong> selector in the top bar during local preview to verify permissions across <code>Admin</code>, <code>Consultant</code>, <code>Support</code>, <code>CJT</code> (financials), and <code>ReadOnly</code>.
               </p>
             </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Link to="/help" className="btn btn-primary btn-sm" onClick={onClose}>
+              Open full help &amp; cheat sheets
+            </Link>
           </div>
         </div>
       </div>

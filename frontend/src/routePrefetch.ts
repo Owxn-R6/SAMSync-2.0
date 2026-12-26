@@ -29,6 +29,7 @@ export const loadCustomPageView = () => import('./pages/CustomPageView');
 export const loadProductReleasesPage = () => import('./pages/ProductReleasesPage');
 export const loadProblemsPage = () => import('./pages/ProblemsPage');
 export const loadMailingListPage = () => import('./pages/MailingListPage');
+export const loadHelpPage = () => import('./pages/HelpPage');
 
 const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<unknown> }[] = [
   { prefix: '/', exact: true, loader: loadHomePage },
@@ -47,6 +48,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/releases', loader: loadProductReleasesPage },
   { prefix: '/problems', loader: loadProblemsPage },
   { prefix: '/mailing-list', loader: loadMailingListPage },
+  { prefix: '/help', loader: loadHelpPage },
 ];
 
 /** Preloads the chunk for a sidebar route on hover or focus so navigation feels instant. */
