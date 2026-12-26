@@ -1,8 +1,5 @@
 /* Customers: several platforms per customer */
-.wpage.cpage { max-width: 980px; } .cplats { display: flex; flex-wrap: wrap; gap: 5px; }
-/* The Customers list's columns, in order. The heading row uses the same line, so they always line up */
-.crow { grid-template-columns: minmax(0, 1.5fr) minmax(0, .95fr) minmax(0, .8fr) 254px 14px; } .crow.lit { grid-template-columns: minmax(0, 1.5fr) minmax(0, .85fr) minmax(0, .75fr) 118px 250px 14px; }
-@media (max-width: 1000px) { .crow { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) 135px 14px; } .crow.lit { grid-template-columns: minmax(0, 1fr) minmax(0, .6fr) 122px 120px 14px; } }
+.cplats { display: flex; flex-wrap: wrap; gap: 5px; }
 /* Anything marked hidden stays hidden, whatever other styles say. Several pages rely on this */
 [hidden] { display: none !important; }
 .hint.last { margin-bottom: 18px; }

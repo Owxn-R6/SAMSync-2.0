@@ -1,6 +1,6 @@
 import React from 'react';
 import { Activity, TrendingDown, TrendingUp, Users } from 'lucide-react';
-import { OrbitBand, OrbitIndicators } from '../types';
+import { OrbitBand, OrbitCustomerJourneyStageCode, OrbitIndicators } from '../types';
 import { orbitDate } from './orbitIndicators';
 import { ScoreRing } from './ScoreRing';
 
@@ -14,6 +14,12 @@ import { ScoreRing } from './ScoreRing';
 const HEALTH_WORDS: Record<OrbitBand, string> = { green: 'Healthy', amber: 'Need attention', red: 'Critical', unknown: 'Not scored' };
 const ENGAGEMENT_WORDS: Record<OrbitBand, string> = { green: 'Engaged', amber: 'Need attention', red: 'Low engagement', unknown: 'Not scored' };
 const BADGE: Record<OrbitBand, string> = { green: 'badge-green', amber: 'badge-amber', red: 'badge-red', unknown: 'badge-gray' };
+const STAGE_BADGE: Record<OrbitCustomerJourneyStageCode, string> = {
+  set: 'badge-gray',
+  new: 'badge-blue',
+  on: 'badge-green',
+  ren: 'badge-amber',
+};
 
 const Tile: React.FC<{
   icon: React.ReactNode;
@@ -72,6 +78,17 @@ const Sparkline: React.FC<{ points: { date: string; score: number }[] }> = ({ po
 };
 
 export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null }> = ({ data }) => {
+  const stage = data && data.status !== 'unavailable' ? data.customerJourneyStage : undefined;
+  const journeyBadge =
+    stage !== undefined && data?.status !== 'unavailable' ? (
+      <span className="orbit-journey" data-testid="orbit-journey-stage">
+        <span className="orbit-journey-label">Customer journey</span>
+        <span className={`badge ${stage ? STAGE_BADGE[stage.code] : 'badge-gray'}`}>
+          {stage ? stage.label : 'Not available'}
+        </span>
+      </span>
+    ) : null;
+
   let body: React.ReactNode;
   if (data === null) {
     body = <p className="orbit-empty">Reading ORBIT…</p>;
@@ -88,6 +105,12 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null }> = (
     if ((h?.score ?? null) === null && (e?.score ?? null) === null && !h?.topFix) {
       return (
         <div className="card orbit-card">
+          {stage && (
+            <div className="card-header">
+              <h3>From ORBIT</h3>
+              {journeyBadge}
+            </div>
+          )}
           <div className="card-body">
             <p className="orbit-empty">{h || e ? "ORBIT couldn't measure enough to give a score." : notYet}</p>
           </div>
@@ -135,6 +158,7 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null }> = (
     <div className="card orbit-card">
       <div className="card-header">
         <h3>From ORBIT</h3>
+        {journeyBadge}
       </div>
       <div className="card-body">{body}</div>
     </div>
