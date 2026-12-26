@@ -322,4 +322,46 @@ describe('EmailDraftModal', () => {
     act(() => root.unmount());
     container.remove();
   });
+
+  it('supports simulated sending in demo mode without SMTP', async () => {
+    statusResponse = {
+      canSend: true,
+      smtpConfigured: false,
+      isDemo: true,
+      reason: null,
+    };
+    sendResponse = {
+      sentAccountCount: 1,
+      sentRecipientCount: 1,
+      activityIds: ['act-demo-1'],
+      skipped: [],
+      failed: [],
+      simulated: true,
+    } as typeof sendResponse;
+
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+
+    await act(async () =>
+      root.render(
+        <EmailDraftModal
+          accountId="acc-1"
+          context={{ customerName: 'Demo Co', platform: 'SLM', contactName: 'Alice Lead' }}
+          onClose={vi.fn()}
+        />
+      )
+    );
+
+    expect(container.textContent).toContain('Demo mode: emails are simulated (nothing is emailed).');
+    const simBtn = btn(container, 'Simulate send & log to account(s)') as HTMLButtonElement;
+    expect(simBtn.disabled).toBe(false);
+
+    await act(async () => simBtn.click());
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Simulated email to 1 recipient across 1 account (demo mode — no real email sent).'
+    );
+
+    act(() => root.unmount());
+    container.remove();
+  });
 });

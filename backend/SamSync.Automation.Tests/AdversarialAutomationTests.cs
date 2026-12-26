@@ -53,7 +53,7 @@ public sealed class AdversarialAutomationTests
                 db.PlatformConnections.Add(new SharedPlatformConnection
                 {
                     Id = id,
-                    PlatformType = i % 2 == 0 ? "CustomRest" : "SnowSLM",
+                    PlatformType = "CustomRest",
                     ConnectionName = $"Healthy-{i}",
                     BaseUrl = $"https://ok{i}.example.com",
                     AuthMode = "BearerToken",

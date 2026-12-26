@@ -27,12 +27,11 @@ public sealed partial class PostgresSamSyncRepository
             .ToDictionary(g => g.Key, g => g.Select(x => x.AccountId).Distinct().ToList());
 
         var accounts = await db.Accounts.AsNoTracking()
-            .Where(a => a.ArchivedAt == null)
-            .Select(a => new { a.Id, a.Name, a.RetiredAt })
+            .Select(a => new { a.Id, a.Name, a.ArchivedAt, a.RetiredAt })
             .ToListAsync(ct);
         var accountMap = accounts.ToDictionary(a => a.Id);
 
-        var activeAccountIds = accounts.Where(a => a.RetiredAt == null).Select(a => a.Id).ToList();
+        var activeAccountIds = accounts.Where(a => a.ArchivedAt == null && a.RetiredAt == null).Select(a => a.Id).ToList();
         var profiles = await db.AccountProfiles.AsNoTracking()
             .Where(p => activeAccountIds.Contains(p.AccountId))
             .Select(p => new { p.AccountId, p.PlatformLookupId, p.PlatformLocationLookupId, p.IsHotCustomer })
@@ -54,7 +53,7 @@ public sealed partial class PostgresSamSyncRepository
             if (p.PlatformLookupId is not Guid platId || p.PlatformLocationLookupId is not Guid locId) continue;
             if (!lookups.TryGetValue(platId, out var plat) || !string.Equals(plat, "SPE", StringComparison.OrdinalIgnoreCase)) continue;
             if (!lookups.TryGetValue(locId, out var loc) || !ServerValidation.SpeEnvironments.Contains(loc)) continue;
-            if (!accountMap.TryGetValue(p.AccountId, out var acc)) continue;
+            if (!accountMap.TryGetValue(p.AccountId, out var acc) || acc.ArchivedAt != null || acc.RetiredAt != null) continue;
             if (!speCustomers.TryGetValue(loc, out var list))
             {
                 list = [];
@@ -71,14 +70,14 @@ public sealed partial class PostgresSamSyncRepository
             var linkedIds = linksByServer.GetValueOrDefault(s.Id) ?? [];
 
             var impactedMap = new Dictionary<string, ServerImpactedAccount>(StringComparer.Ordinal);
-            if (s.AccountId is Guid primaryId && accountMap.TryGetValue(primaryId, out var primaryAcc) && primaryAcc.RetiredAt == null)
+            if (s.AccountId is Guid primaryId && accountMap.TryGetValue(primaryId, out var primaryAcc) && primaryAcc.ArchivedAt == null && primaryAcc.RetiredAt == null)
             {
                 var isHot = profileByAccount.TryGetValue(primaryId, out var prof) && prof.IsHotCustomer;
                 impactedMap[primaryAcc.Id.ToString()] = new ServerImpactedAccount { Id = primaryAcc.Id.ToString(), Name = primaryAcc.Name, IsHotCustomer = isHot };
             }
             foreach (var lid in linkedIds)
             {
-                if (accountMap.TryGetValue(lid, out var linkedAcc) && linkedAcc.RetiredAt == null)
+                if (accountMap.TryGetValue(lid, out var linkedAcc) && linkedAcc.ArchivedAt == null && linkedAcc.RetiredAt == null)
                 {
                     var isHot = profileByAccount.TryGetValue(lid, out var prof) && prof.IsHotCustomer;
                     impactedMap[linkedAcc.Id.ToString()] = new ServerImpactedAccount { Id = linkedAcc.Id.ToString(), Name = linkedAcc.Name, IsHotCustomer = isHot };

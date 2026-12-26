@@ -11,13 +11,13 @@
 
     <!-- Public installer properties editable in the embedded wizard or via msiexec /qn -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
-    <Property Id="CONFIG_FILE" Value="" />
+    <Property Id="CONFIG_FILE" Secure="yes" />
     <Property Id="SYNC_BASE_URL" Value="https://" />
-    <Property Id="CLIENT_ID" Value="" />
-    <Property Id="CLIENT_SECRET" Value="" Hidden="yes" />
-    <Property Id="SERVER_NAME" Value="" />
-    <Property Id="SERVER_ID" Value="" />
-    <Property Id="ACCOUNT_ID" Value="" />
+    <Property Id="CLIENT_ID" Secure="yes" />
+    <Property Id="CLIENT_SECRET" Hidden="yes" Secure="yes" />
+    <Property Id="SERVER_NAME" Secure="yes" />
+    <Property Id="SERVER_ID" Secure="yes" />
+    <Property Id="ACCOUNT_ID" Secure="yes" />
     <Property Id="PURPOSE" Value="SLM" />
     <Property Id="APPLY_PRESET" Value="1" />
     <Property Id="ENABLE_DB_PROBE" Value="0" />
@@ -26,7 +26,7 @@
     <Property Id="INTERVAL_SECONDS" Value="300" />
 
     <!-- Allow Modify in Apps & Features to open the Configurator -->
-    <Property Id="ARPMODIFYPATH" Value="&quot;[INSTALLFOLDER]Sync.ServiceMonitor.Configurator.exe&quot;" />
+    <SetProperty Id="ARPMODIFYPATH" Value="&quot;[INSTALLFOLDER]Sync.ServiceMonitor.Configurator.exe&quot;" After="CostFinalize" Sequence="execute" />
 
     <!-- Optional launch after wizard completes -->
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open Sync Service Monitor Configurator to pick local services and test heartbeat" />
@@ -77,7 +77,6 @@
                         Start="auto"
                         ErrorControl="normal"
                         Vital="yes">
-          <ServiceConfig DelayedAutoStart="yes" OnInstall="yes" OnReinstall="yes" />
           <util:ServiceConfig FirstFailureActionType="restart"
                               SecondFailureActionType="restart"
                               ThirdFailureActionType="restart"

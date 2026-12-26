@@ -9,16 +9,7 @@
         <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Choose the server type and optional SQL Server probe settings." />
 
         <Control Id="PurposeLabel" Type="Text" X="20" Y="56" Width="200" Height="12" Text="Server Type (Purpose):" />
-        <Control Id="PurposeCombo" Type="ComboBox" X="20" Y="68" Width="220" Height="18" Property="PURPOSE" ComboList="yes">
-          <ComboBox>
-            <ListItem Text="SLM" Value="SLM" />
-            <ListItem Text="Snow Inventory Server" Value="Snow Inventory Server" />
-            <ListItem Text="Snow DB" Value="Snow DB" />
-            <ListItem Text="Snow Gateway" Value="Snow Gateway" />
-            <ListItem Text="SIM" Value="SIM" />
-            <ListItem Text="Snow Extender" Value="Snow Extender" />
-          </ComboBox>
-        </Control>
+        <Control Id="PurposeCombo" Type="ComboBox" X="20" Y="68" Width="220" Height="18" Property="PURPOSE" ComboList="yes" />
 
         <Control Id="IntervalLabel" Type="Text" X="256" Y="56" Width="94" Height="12" Text="Interval (seconds):" />
         <Control Id="IntervalEdit" Type="Edit" X="256" Y="68" Width="94" Height="16" Property="INTERVAL_SECONDS" />
@@ -39,6 +30,14 @@
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Next" />
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel" />
       </Dialog>
+      <ComboBox Property="PURPOSE">
+        <ListItem Text="SLM" Value="SLM" />
+        <ListItem Text="Snow Inventory Server" Value="Snow Inventory Server" />
+        <ListItem Text="Snow DB" Value="Snow DB" />
+        <ListItem Text="Snow Gateway" Value="Snow Gateway" />
+        <ListItem Text="SIM" Value="SIM" />
+        <ListItem Text="Snow Extender" Value="Snow Extender" />
+      </ComboBox>
     </UI>
   </Fragment>
 </Wix>
