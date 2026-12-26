@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, Mail, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
+import { EmailDraftModal } from '../components/EmailDraftModal';
 import { AccountPersonalData } from './account/PersonalData';
 import { AccountTimeline } from '../components/AccountTimeline';
 import { useRecordDraft } from '../components/useRecordDraft';
@@ -90,6 +91,11 @@ export const AccountDetailPage: React.FC = () => {
   });
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
+  const [draftModalOpen, setDraftModalOpen] = useState(false);
+  const [activityVersion, setActivityVersion] = useState(0);
+  // Issue #601: personal data stays hidden until an Admin selects Data Privacy on this account.
+  const [privacyAccountId, setPrivacyAccountId] = useState<string | null>(null);
+  const showDataPrivacy = privacyAccountId === id;
 
   const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
@@ -157,6 +163,10 @@ export const AccountDetailPage: React.FC = () => {
   const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
   const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
   const myDocs = documents.filter((d) => d.accountId === sourceAccount.id);
+  const draftContact =
+    tabContacts.find((c) => c.id === draft.primaryContactId) ??
+    tabContacts.find((c) => c.isLeadContact) ??
+    tabContacts[0];
 
   const patch = (fields: Partial<Account>) => {
     setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
@@ -312,6 +322,9 @@ export const AccountDetailPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn" onClick={() => setDraftModalOpen(true)}>
+            <Mail size={14} aria-hidden="true" /> Email draft
+          </button>
           {inOrbit && (
             <a className="btn" href={inOrbit} target="_blank" rel="noopener noreferrer" title="Opens this customer in ORBIT, in a new tab">
               <ExternalLink size={14} /> Open in ORBIT
@@ -341,6 +354,18 @@ export const AccountDetailPage: React.FC = () => {
                 <Archive size={14} /> Retire
               </button>
             ))}
+          {role === 'Admin' && (
+            <button
+              type="button"
+              className={`btn${showDataPrivacy ? ' btn-primary' : ''}`}
+              aria-expanded={showDataPrivacy}
+              aria-controls="account-personal-data-panel"
+              onClick={() => setPrivacyAccountId((cur) => (cur === id ? null : (id ?? null)))}
+              title="Show or hide personal data and legal hold controls. Admins only."
+            >
+              <Shield size={14} /> Data Privacy
+            </button>
+          )}
           {canDelete && (
             <button
               className="btn btn-danger"
@@ -371,7 +396,11 @@ export const AccountDetailPage: React.FC = () => {
         </div>
       )}
 
-      <AccountPersonalData key={`personal-${sourceAccount.id}`} accountId={sourceAccount.id} />
+      {role === 'Admin' && showDataPrivacy && (
+        <div id="account-personal-data-panel">
+          <AccountPersonalData key={`personal-${sourceAccount.id}`} accountId={sourceAccount.id} />
+        </div>
+      )}
 
       {lifecycleDialog === 'retire' && (
         <RetireAccountDialog
@@ -464,7 +493,7 @@ export const AccountDetailPage: React.FC = () => {
       </div>
 
       {tab === 'timeline' && (
-        <AccountTimeline key={sourceAccount.id} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
+        <AccountTimeline key={`${sourceAccount.id}-${activityVersion}`} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
       )}
 
       {tab === 'plan' && (
@@ -484,6 +513,7 @@ export const AccountDetailPage: React.FC = () => {
           canWrite={canWrite}
           canBulkEdit={can('bulk:data')}
           contactTable={contactTable}
+          activityVersion={activityVersion}
           onHotChange={setHotDialog}
           onAddContact={startNewContact}
           onEditContact={(c) => setEditingContact({ ...c })}
@@ -573,6 +603,20 @@ export const AccountDetailPage: React.FC = () => {
           catalogError={catalogError}
           onSubmit={handleSaveProduct}
           onClose={() => setAddingProduct(null)}
+        />
+      )}
+
+      {draftModalOpen && (
+        <EmailDraftModal
+          accountId={sourceAccount.id}
+          context={{
+            customerName: draft.name,
+            platform: draft.platform,
+            contactName: draftContact?.fullName,
+            date: localDate(),
+          }}
+          onSent={() => setActivityVersion((v) => v + 1)}
+          onClose={() => setDraftModalOpen(false)}
         />
       )}
     </div>

@@ -14,7 +14,7 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
 // The name of the place on screen, for remembering how far down it was scrolled
 const placeNow = () => [S.view, S.team, S.tt, S.ep, S.srcv, S.cp, S.cust, S.set, S.mode].map((x) => x || '').join('|');
 // How deep into a page you are. Going deeper is "in", coming back is "out"
-const depthNow = () => (S.home ? 1 : 0) + (S.view === 'customers' && S.cp ? 1 : 0) + (S.view === 'sources' && S.srcv ? 1 : 0) + (S.cust ? 2 : 0) + (S.set ? 4 : 0);
+const depthNow = () => (S.home ? 1 : 0) + (S.view === 'sources' && S.srcv ? 1 : 0) + (S.cust ? 2 : 0) + (S.set ? 4 : 0);
 // The place's position in the menu, from the top. TO ADD A PAGE: put its name here in the same order as the menu (shell in menu.js)
 const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, people: 30, sources: 31 }[S.view]; };
 // The tab's position on a page that has tabs along the top: Engagement
@@ -89,7 +89,7 @@ const TRAVELS = 'h1, h2, h3, b, .sc';
 function snapNow(el) {
   const main = document.querySelector('.main'), page = document.querySelector('.page'); if (!main || !page) return null;
   // Opened from a panel or box on top of the page: the whole box opens, not just its button
-  const from = el && (el.closest('#peek aside, .look, .openup button') || el), names = from ? (el.matches('tr, .trow, .crow') ? el : from) : page;
+  const from = el && (el.closest('#peek aside, .look, .openup button') || el), names = from ? (el.matches('tr, .trow, .crow, .cu, .cu-h') ? el : from) : page;
   return { busy: !!page.closest('.busy'), main: main.getBoundingClientRect(), box: page.getBoundingClientRect(), page, from: from && from.getBoundingClientRect(),
     words: [...names.querySelectorAll(from ? TRAVELS : 'h1, .cl-ring b')].slice(0, 12).map(wordsOf).filter(Boolean) };
 }
@@ -122,7 +122,7 @@ function openOut(snap, page) {
 }
 // Going back. Finds the row or door the page came from and folds into it. Gives back false if it isn't on screen, and the page just settles instead
 function foldAway(snap, was, page) {
-  const is = (k, v) => (el) => el.dataset[k] === v, tries = was.set ? [] : was.cust ? [['c', was.cust], ['peek', was.cust], ['eng', was.cust]] : was.view === 'team' ? [['teamGo', was.team]] : was.view === 'customers' ? [['cp', was.cp]] : was.view === 'sources' ? [['srcv', was.srcv]] : [];
+  const is = (k, v) => (el) => el.dataset[k] === v, tries = was.set ? [] : was.cust ? [['c', was.cust], ['peek', was.cust], ['eng', was.cust]] : was.view === 'team' ? [['teamGo', was.team]] : was.view === 'sources' ? [['srcv', was.srcv]] : [];
   const seen = (el) => { const r = el.getBoundingClientRect(); return r.width && r.bottom > snap.main.top + 20 && r.top < snap.main.bottom - 20; };
   const to = tries.flatMap(([k, v]) => [...page.querySelectorAll(`[data-${k.replace(/[A-Z]/g, (x) => '-' + x.toLowerCase())}]`)].filter(is(k, v))).find(seen); if (!to) return false;
   const at = to.getBoundingClientRect(), go = flights(snap, to.querySelectorAll(TRAVELS)), g = ghost(snap, true), box = g.getBoundingClientRect(), full = 'inset(0px 0px 0px 0px round 22px)';
@@ -132,7 +132,7 @@ function foldAway(snap, was, page) {
 // One step back, for Esc and the Back button at the top. False when there's nowhere to go back to. Settings and connections aren't left this way, because something may not be saved
 function stepBack() {
   if (!S.in || S.set) return false;
-  const how = S.cust ? () => (S.cust = null) : S.view === 'customers' && S.cp ? () => { S.cp = null; S.cq = ''; S.cs = null; S.call = false; } : S.view === 'sources' && S.srcv ? () => (S.srcv = null) : S.home ? () => { S.home = false; S.view = 'brief'; S.tt = null; } : S.view === 'brief' && S.ask ? () => { S.ask = null; S.askt = ''; } : null;
+  const how = S.cust ? () => (S.cust = null) : S.view === 'customers' && S.cp ? () => { S.cp = null; S.call = false; } : S.view === 'sources' && S.srcv ? () => (S.srcv = null) : S.home ? () => { S.home = false; S.view = 'brief'; S.tt = null; } : S.view === 'brief' && S.ask ? () => { S.ask = null; S.askt = ''; } : null;
   if (!how) return false; CLICK = null; go(how); return true;
 }
 

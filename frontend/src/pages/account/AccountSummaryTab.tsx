@@ -19,13 +19,14 @@ interface Props {
   canWrite: boolean;
   canBulkEdit: boolean;
   contactTable: TableControls<AccountContact>;
+  activityVersion?: number;
   onHotChange: (mode: 'on' | 'off') => void;
   onAddContact: () => void;
   onEditContact: (contact: AccountContact) => void;
 }
 
 /** 3-column account summary: details, activities and notes, contacts. */
-export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
+export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, contactTable, activityVersion = 0, onHotChange, onAddContact, onEditContact }: Props) {
   const { notes, addNote, deleteNote, accounts, contacts } = useSamSyncData();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
@@ -225,7 +226,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
 
       {/* Column 2: Activities, then Timeline & Attachments */}
       <div>
-      <ActivitiesCard key={account.id} accountId={account.id} canWrite={canWrite} />
+      <ActivitiesCard key={`${account.id}-${activityVersion}`} accountId={account.id} canWrite={canWrite} />
       <div className="card">
         <div className="card-header">
           <h3>Notes ({myNotes.length})</h3>

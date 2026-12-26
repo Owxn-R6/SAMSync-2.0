@@ -138,6 +138,7 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
+    Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default);
     Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default);

@@ -358,21 +358,7 @@ public sealed class SmtpNotificationChannel(
                 HtmlBody = ctx.EmailHtml,
             }.ToMessageBody();
 
-            await _gate.WaitAsync(ct);
-            try
-            {
-                var client = await ConnectedAsync(smtp, ct);
-                await client.SendAsync(mail, ct);
-            }
-            catch
-            {
-                Drop(); // the next email starts on a fresh connection
-                throw;
-            }
-            finally
-            {
-                _gate.Release();
-            }
+            await SendOverSmtpAsync(smtp, mail, ct);
 
             return new ChannelDeliveryLog(ChannelName, "Delivered", DateTimeOffset.UtcNow, "Sent");
         }
@@ -382,6 +368,88 @@ public sealed class SmtpNotificationChannel(
             var detail = DeliveryFailures.Describe(ex);
             logger.LogWarning("Email delivery failed for notification {NotificationId}: {Detail}", ctx.Notification.Id, detail);
             return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, detail, Retryable: DeliveryFailures.IsTransient(ex));
+        }
+    }
+
+    public async Task<ChannelDeliveryLog> SendDirectEmailAsync(
+        IReadOnlyList<string> to,
+        IReadOnlyList<string> cc,
+        string? replyTo,
+        string subject,
+        string text,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        SmtpSettings? smtp;
+        try
+        {
+            smtp = await SettingsAsync(ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Couldn't read the email connection: {Error}", ex.GetType().Name);
+            return new ChannelDeliveryLog(ChannelName, "Failed", now, "Couldn't read the email connection", Retryable: true);
+        }
+
+        if (smtp is null)
+        {
+            return new ChannelDeliveryLog(ChannelName, "Skipped", now, "No email connection in the Admin console");
+        }
+
+        if (to.Count == 0)
+        {
+            return new ChannelDeliveryLog(ChannelName, "Failed", now, "At least one recipient address is required");
+        }
+
+        // ServiceNow turns email it receives into records, so neither its mail servers nor its addresses are ever used
+        if (NotificationTargets.IsServiceNow(smtp.Host) ||
+            NotificationTargets.IsServiceNow(smtp.From) ||
+            to.Any(NotificationTargets.IsServiceNow) ||
+            cc.Any(NotificationTargets.IsServiceNow) ||
+            (!string.IsNullOrWhiteSpace(replyTo) && NotificationTargets.IsServiceNow(replyTo)))
+        {
+            return new ChannelDeliveryLog(ChannelName, "Failed", now, NotificationTargets.ServiceNowRefused);
+        }
+
+        try
+        {
+            using var mail = new MimeMessage();
+            mail.From.Add(MailboxAddress.Parse(smtp.From));
+            foreach (var addr in to) mail.To.Add(MailboxAddress.Parse(addr));
+            foreach (var addr in cc) mail.Cc.Add(MailboxAddress.Parse(addr));
+            if (!string.IsNullOrWhiteSpace(replyTo)) mail.ReplyTo.Add(MailboxAddress.Parse(replyTo.Trim()));
+            mail.Subject = subject;
+            mail.Body = new BodyBuilder { TextBody = text }.ToMessageBody();
+
+            await SendOverSmtpAsync(smtp, mail, ct);
+
+            return new ChannelDeliveryLog(ChannelName, "Delivered", DateTimeOffset.UtcNow, "Sent");
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Never log or store raw personal email addresses in failure details
+            var detail = DeliveryFailures.Describe(ex);
+            logger.LogWarning("Direct email delivery failed: {Detail}", detail);
+            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, detail, Retryable: DeliveryFailures.IsTransient(ex));
+        }
+    }
+
+    private async Task SendOverSmtpAsync(SmtpSettings smtp, MimeMessage mail, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var client = await ConnectedAsync(smtp, ct);
+            await client.SendAsync(mail, ct);
+        }
+        catch
+        {
+            Drop(); // the next email starts on a fresh connection
+            throw;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
