@@ -67,7 +67,7 @@ public sealed class CustomReportsController(ISamSyncRepository repo) : Controlle
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.CustomReportsWrite)]
+    [Authorize(Policy = AuthorizationPolicies.CustomReportsDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
         var status = await repo.DeleteCustomReportAsync(id, CurrentUserId(), CurrentEmail(), IsElevated(), ct);
