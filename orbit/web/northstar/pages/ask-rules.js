@@ -122,11 +122,16 @@ function askAnswer(raw) {
   const pool = allCust().filter((c) => o.f.every((f) => f.f(c))), left = o.lost.length ? `ORBIT left out “${E(askList(o.lost.slice(0, 3)))}”, because it doesn't know what that means. ` : '', sample = o.f.some((f) => f.sample) ? 'This is sample data for now. ' : '';
   // What first?
   if (is(/\b(first|priorit\w*|focus|urgent|most important|should i|to do|start|needs? (?:help|me|us))\b/) && !o.lost.length) {
+    // Asked with nothing else in the question, it's the same list as Do first on Home (home-brief.js)
+    const j = o.f.length ? [] : hbJobs().slice(0, 3), end = (t) => E(String(t).replace(/[.?!]+$/, '')); if (j.length) return { a: `Start with ${E(j[0].n)}. ${end(j[0].t)}.`, b: `${j[0].s ? `${end(j[0].s)}.` : ''}${j[1] ? ` Then ${E(askList(j.slice(1).map((x) => x.n)))}.` : ''}`.trim(), l: j.map((x) => find(x.n)), why: (c) => (j.find((x) => x.n === c.n) || {}).t || whyThem(c) };
     const own = o.f.length ? pool : allCust().filter((c) => myRoles(c).length), l = (own.length ? own : pool).filter((c) => askRank(c) > 25).sort((a, b) => askRank(b) - askRank(a)).slice(0, 3), c = l[0]; if (!c) return { a: 'Nothing is urgent.', b: 'Everybody ORBIT can measure is healthy, and nobody is HOT.', l: [] };
     const f = scored(c) && topFix(c.th), d = askRenews(c), bits = [scored(c) && `scores ${c.th.score}`, hotOf(c) && 'is HOT', d != null && d <= 90 && `renews in ${plural(d, 'day')}`].filter(Boolean);
     return { a: `Start with ${E(c.n)}.${f ? ` ${E(fixJob(f, c.th)[0])}.` : ''}`, b: `${bits.length ? `It ${askList(bits)}.` : ''}${l[1] ? ` Then ${E(askList(l.slice(1).map((x) => x.n)))}.` : ''}`, l, hot: true };
   }
-  if (is(/\bwhat(?:'s| has| is)? (?:changed|new|happened|moved)\b|\bnews\b/) && !o.f.length) { const l = movedMost(); return { a: l.length ? `${E(l[0].n)} moved the most this week.` : 'No scores have moved this week.', b: '', l, num: (c) => askChange(askMoved(c)) }; }
+  if (is(/\bwhat(?:'s| has| is)? (?:changed|new|happened|moved)\b|\bnews\b/) && !o.f.length) {
+    // Since yesterday: the same list as on Home
+    if (is(/\b(yesterday|today|overnight)\b/)) { const n = hbNews(); return { a: n.length ? `${plural(n.length, 'customer')} ${n.length === 1 ? 'has' : 'have'} news since ${hbSince()}.` : `Nothing has changed since ${hbSince()}.`, b: n[0] ? `${E(n[0].n)}: ${E(n[0].t)}.` : '', l: n.map((x) => find(x.n)), why: (c) => (n.find((x) => x.n === c.n) || {}).t || whyThem(c) }; }
+    const l = movedMost(); return { a: l.length ? `${E(l[0].n)} moved the most this week.` : 'No scores have moved this week.', b: '', l, num: (c) => askChange(askMoved(c)) }; }
   if (!o.f.length && (o.lost.length || !is(/\b(average|how many|everyone|everybody|(?:list|show|all)(?: me)?(?: the| our)?(?: all)?(?: the| our)? customers)\b/))) return null;
   const n = pool.length, doing = askList(o.f.map((f) => f.say[n === 1 ? 1 : 0])), all = o.f.length ? `${plural(n, 'customer')} ${doing}` : `There ${n === 1 ? 'is 1 customer' : `are ${n} customers`}`, by = (o.f.find((f) => f.by) || {}).by, S1 = pool.filter(scored);
   const feed = o.f.some((f) => f.cases) && SAMFEED && !casesShared() ? "Sync isn't sharing its cases with ORBIT yet, so only ones raised here count. " : '';

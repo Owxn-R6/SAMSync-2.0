@@ -26,6 +26,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/sow.test.js` | What a customer agreed to in their SOW, compared fairly with what's there: nothing ORBIT couldn't read is ever called missing. Run the same way |
 | `tests/health-pack.test.js` | Reads the whole of a customer's health pack and every Present slide, for every kind of problem: they never see a score. Run the same way |
 | `tests/technical-actions.test.js` | SAM Technical's Team actions: who has what, and what's waiting. Run the same way |
+| `tests/home-brief.test.js` | Home's daily brief: what to do first, today's calls and what has changed since the last working day, and that it never claims more than ORBIT has saved. Run the same way |
 | `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |
 | `tests/how-it-flows.test.js` | How ORBIT works: it only says ORBIT reads what it really does, and only those send lights. Run the same way |

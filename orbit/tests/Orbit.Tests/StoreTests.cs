@@ -425,6 +425,15 @@ static class StoreTests
         for (int i = 2; i < 5; i++) s.TakeStored(new List<StoredReading> { read(monday.AddDays(i), i == 4 ? 120 : 380) }, engine.ScoreStored, monday.AddDays(i));
         ask(new object[] { "op", "teamday", "token", token }); var moved = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(raw), "scores"), "Northwind Ltd");
         Check("Team Day gets only the days a score changed", string.Join(" ", moved.Select(d => Json.Str(d, "d"))) == "2026-12-14 2026-12-15 2026-12-18");
+        // Home's "Since yesterday": the last working day's own score, so Friday's on a Monday, and nothing when none was saved that day
+        Func<string> dayBefore = () => Json.Str(Json.Dict(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health"), "Northwind Ltd"), "past"), "day");
+        Func<int, string> scoreOf = n => Json.Str(Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "history"), "Northwind Ltd").FirstOrDefault(d => Json.Str(d, "d") == monday.AddDays(n).ToString("yyyy-MM-dd")), "s");
+        string friday = scoreOf(4), thursday = scoreOf(3); bool sinceThursday = dayBefore() == thursday && friday != thursday;
+        s.TakeStored(new List<StoredReading> { read(monday.AddDays(6), 380) }, engine.ScoreStored, monday.AddDays(6)); bool sunday = dayBefore() == friday;
+        s.TakeStored(new List<StoredReading> { read(monday.AddDays(7), 200) }, engine.ScoreStored, monday.AddDays(7)); bool next = dayBefore() == friday && scoreOf(6) != friday;
+        s.TakeStored(new List<StoredReading> { read(monday.AddDays(9), 200) }, engine.ScoreStored, monday.AddDays(9));
+        Check("a reading comes with the score from the last working day: Friday's on a Sunday and a Monday", sinceThursday && sunday && next);
+        Check("and with none when that day has no score, so an older one is never called yesterday's", dayBefore() == "");
     }
 
     // "I'll take it" on SAM Technical's Team actions (25 Dec 2026)

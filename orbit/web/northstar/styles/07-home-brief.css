@@ -1,0 +1,21 @@
+/* Home's daily brief (pages/home-brief.js): three glass panels under the search bar. With an answer showing they step aside */
+/* The words are small and the light on Home is at its brightest, so these panels are as dense as the glass on every other page (.busy in 24-new-look.css) */
+[data-theme="dark"] .hb { --glass: linear-gradient(155deg, rgba(255,255,255,.075), rgba(255,255,255,.02) 55%), rgba(17,14,25,.8); --muted: #aaa4b9; }
+[data-theme="light"] .hb { --glass: linear-gradient(155deg, rgba(255,255,255,.95), rgba(255,255,255,.82)); }
+.hb { display: flex; justify-content: center; align-items: stretch; gap: 14px; width: min(1180px, 100%); margin-top: 34px; text-align: left; } .hm.asked .hb { display: none; } .hb:has([aria-expanded="true"]) { align-items: flex-start; }
+.hb-c { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; padding: 14px 8px 8px; }
+.hb-c h2 { display: flex; align-items: baseline; gap: 7px; margin: 0 10px 6px; font-size: 15px; font-weight: 650; letter-spacing: -.005em; } .hb-c h2 em { font-style: normal; font-weight: 600; font-size: 13.5px; color: var(--text-2); } .hb-c h2 .smp { font-weight: 400; font-size: 12.5px; }
+.hb-r { display: flex; align-items: center; gap: 4px; border-radius: 13px; } .hb-r:hover { background: var(--hover); } .hb-r > .btn { flex: none; margin-right: 10px; }
+.hb-r > button { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; min-height: 64px; padding: 8px 10px; border-radius: 13px; text-align: left; } .hb-r > button:focus-visible, .hb-m:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
+.hb-r .cav { flex: none; margin-top: 2px; } .hb-r button > span { flex: 1; min-width: 0; }
+.hb-r b { font-size: 14.5px; font-weight: 600; } /* Two lines at most, then … */ .hb-r em, .hb-r small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.35; font-style: normal; font-weight: 400; }
+.hb-r em { margin-top: 1px; font-size: 13.5px; color: var(--text); } .hb-r em .dot { display: inline-block; margin-right: 7px; vertical-align: 1px; } .hb-r small { margin-top: 1px; font-size: 12.5px; color: var(--text-2); }
+.hb-t { flex: none; width: 48px; margin-top: 1px; font: 600 15.5px/1.25 "Segoe UI Variable Display", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.hb-r .hb-s { font-weight: 600; } .hb-s span { font-weight: 400; color: var(--text-2); } .hb-r .hb-s.r, .hb-r .hb-s.now { color: var(--red); } .hb-r .hb-s.a, .hb-r .hb-s.soon { color: var(--amber); } .hb-r .hb-s.g { color: var(--green); } .hb-r .hb-s.gone { font-weight: 400; color: var(--text-2); }
+.hb-0 { display: flex; align-items: center; gap: 9px; margin: 0; padding: 8px 10px 12px; font-size: 14px; color: var(--text-2); } .hb-0 i { width: 18px; height: 18px; color: var(--green); } .hb-0 i svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hb > .hb-0 { padding: 0; }
+.hb-m { width: 100%; min-height: 36px; margin-top: auto; padding: 6px 10px; border-radius: 11px; font-size: 13px; font-weight: 600; color: var(--text-2); } .hb-m:hover { background: var(--hover); color: var(--text); }
+/* The brief needs the room, so the clock gives some up, and Home grows past the bottom of a small screen instead of squashing */
+.page:has(> .hm.briefed) { height: auto; min-height: calc(100vh - 150px); display: grid; grid-template-columns: minmax(0, 1fr); } .hm.briefed:not(.asked) { padding-bottom: 0; } .hm.briefed .hm-t { font-size: 76px; } .hm.briefed .hm-t small { font-size: 25px; } .hm.briefed h1 { margin-top: 12px; font-size: 29px; } .hm.briefed .hm-hi p { font-size: 16px; } .hm.briefed .hm-f { margin-top: 22px; }
+@media (min-height: 900px) { .hm.briefed:not(.asked) { padding-bottom: 4vh; } .hm.briefed .hm-t { font-size: 104px; } .hm.briefed .hm-t small { font-size: 32px; } .hm.briefed h1 { margin-top: 18px; font-size: 34px; } .hm.briefed .hm-f { margin-top: 30px; } .hb { margin-top: 48px; } }
+@media (max-width: 1080px) { .hb { flex-direction: column; align-items: stretch; max-width: 620px; } .hb-c { flex: none; } .hb > .hb-0 { justify-content: center; } }

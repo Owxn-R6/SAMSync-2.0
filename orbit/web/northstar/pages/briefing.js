@@ -1,17 +1,18 @@
-// Home: the time, a greeting and one search bar (24 Dec 2026). The view is still 'brief', so saved places keep working. What the search bar finds and answers is in search.js
+// Home: the time, a greeting, one search bar (24 Dec 2026) and the daily brief under it (27 Dec 2026, home-brief.js). The view is still 'brief', so saved places keep working. What the search bar finds and answers is in search.js
 /* ============================================================ HOME
-   Nothing else goes here. Each team's jobs are the first page under that team, your customers are a door in Customers, and What's new is behind your name (menu.js).
+   Nothing else goes here. All of a team's jobs are the first page under that team, your customers are a door in Customers, and What's new is behind your name (menu.js).
    S.askt is what's typed, S.ask the question being answered. While there's an answer the clock steps aside and the bar moves to the top (.asked) */
 const homeTwo = (n) => String(n).padStart(2, '0'), homeSpans = (t) => [...t].map((x) => `<span>${x}</span>`).join('');
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 function brief() {
-  const d = new Date(), on = !!S.ask;
-  return `<div class="hm ${on ? 'asked' : ''}">
+  const d = new Date(), on = !!S.ask, day = homeBrief();
+  return `<div class="hm ${on ? 'asked' : ''} ${day ? 'briefed' : ''}">
     <div class="hm-hi"><time class="hm-t" id="hmt" aria-label="The time">${homeSpans(`${homeTwo(d.getHours())}:${homeTwo(d.getMinutes())}`)}<small>${homeSpans(homeTwo(d.getSeconds()))}</small></time>
       <h1><span id="hmh">${hello()}</span>, ${E(ME.name.split(' ')[0])}</h1><p>Welcome to ORBIT</p></div>
     <div class="hm-f"><label class="hm-b">${ic('search')}<input id="askin" type="text" autocomplete="off" spellcheck="false" maxlength="200" role="combobox" aria-expanded="false" aria-controls="askl" placeholder="Search for a customer, or ask a question" aria-label="Search for a customer, or ask a question" value="${E(S.askt || '')}"><button class="hm-x" data-act="closeask" aria-label="Back to the clock" ${on ? '' : 'hidden'}>×</button></label>
       <div class="hm-r" id="askl" role="listbox" aria-label="What it could be" hidden></div>
-      <p class="hm-say">${ME.home ? 'We see everything, so nothing gets missed.' : "ORBIT doesn't know which team you're in. Ask whoever looks after the admin console to set it."}</p></div>
+      ${day ? '' : `<p class="hm-say">${ME.home ? 'We see everything, so nothing gets missed.' : "ORBIT doesn't know which team you're in. Ask whoever looks after the admin console to set it."}</p>`}</div>
+    ${day}
     <div class="hm-a" id="askbody" aria-live="polite">${on ? askBody() : ''}</div></div>`;
 }
 // Ticks on the second, and only the digits that changed move. It stops by itself when Home isn't showing
@@ -20,7 +21,7 @@ function homeTick() {
   clearTimeout(homeTimer); const digits = document.querySelectorAll('#hmt span'); if (!digits.length) return;
   const d = new Date(), now = [d.getHours(), ':', d.getMinutes(), d.getSeconds()].map((x) => (x === ':' ? x : homeTwo(x))).join('');
   digits.forEach((el, i) => { if (el.textContent === now[i]) return; el.textContent = now[i]; if (!calm()) el.animate([{ opacity: 0, transform: 'translateY(-.22em)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE }); });
-  document.getElementById('hmh').textContent = hello(); homeTimer = setTimeout(homeTick, 1004 - d.getMilliseconds());
+  document.getElementById('hmh').textContent = hello(); hbTick(); homeTimer = setTimeout(homeTick, 1004 - d.getMilliseconds());
 }
 
 /* Your customers: the ones you look after, matched by your name (as the admin console has it) against each customer's people. A door in Customers, and "mine" in the search bar.
