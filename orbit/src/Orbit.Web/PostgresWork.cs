@@ -53,8 +53,8 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
 
     // Each account's scores under its current name, for the pages: a year and a bit, as Trend keeps
     const string Owned = "SELECT a.name, to_char(m.metric_date, 'YYYY-MM-DD'), round(m.tech_health_score)::int, m.health_json::text FROM orbit.account_metrics_daily m"
-        + " JOIN shared.accounts a ON a.id = m.account_id WHERE a.archived_at IS NULL AND m.source_platform = 'SnowAtlas' AND m.metric_date > current_date - 400"
-        + " AND (m.tech_health_score IS NOT NULL OR m.health_json IS NOT NULL) ORDER BY m.metric_date";
+        + " JOIN shared.accounts a ON a.id = m.account_id WHERE a.archived_at IS NULL AND m.source_platform IN ('SnowAtlas', 'SnowSLM') AND m.metric_date > current_date - 400"
+        + " AND (m.tech_health_score IS NOT NULL OR m.health_json IS NOT NULL) ORDER BY m.metric_date, COALESCE(m.health_json ->> 'checkedAt', ''), m.source_platform";
     public Dictionary<string, object> ReadOwned()
     {
         try { return ReadAllOwned(); }
@@ -159,8 +159,8 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
                 new object[] { "t", Json.Int(rule, "target"), "d", Json.Int(rule, "days") });
             // What SAMSync shows (orbit.account_indicators) is the latest reading, now scored against the new target
             if (o.Health != null)
-                run("UPDATE orbit.account_metrics_daily SET health_json = @h::jsonb WHERE id = (SELECT id FROM orbit.account_metrics_daily WHERE account_id = @a AND source_platform = 'SnowAtlas'"
-                    + " AND health_json IS NOT NULL ORDER BY metric_date DESC LIMIT 1)", new object[] { "h", o.Health });
+                run("UPDATE orbit.account_metrics_daily SET health_json = @h::jsonb WHERE id = (SELECT id FROM orbit.account_metrics_daily WHERE account_id = @a AND source_platform IN ('SnowAtlas', 'SnowSLM')"
+                    + " AND health_json IS NOT NULL ORDER BY metric_date DESC, COALESCE(health_json ->> 'checkedAt', '') DESC LIMIT 1)", new object[] { "h", o.Health });
         }
         else if (o.Store == "logos")
         {
@@ -191,10 +191,11 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
     // A new reading on the day's row, which the connector pipeline may have made already with the device counts. A day's score is only ever replaced by another
     static void Keep(NpgsqlConnection db, NpgsqlTransaction both, Score s)
     {
-        using (var ask = new NpgsqlCommand("INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platform, tech_health_score, health_json) VALUES (@a, @d, 'SnowAtlas', @s, @h)"
+        using (var ask = new NpgsqlCommand("INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platform, tech_health_score, health_json) VALUES (@a, @d, @p, @s, @h)"
             + " ON CONFLICT (account_id, metric_date, source_platform) DO UPDATE SET tech_health_score = COALESCE(EXCLUDED.tech_health_score, orbit.account_metrics_daily.tech_health_score), health_json = EXCLUDED.health_json", db, both))
         {
             ask.Parameters.AddWithValue("a", s.Account); ask.Parameters.AddWithValue("d", NpgsqlDbType.Date, s.Day.Date);
+            ask.Parameters.AddWithValue("p", string.IsNullOrWhiteSpace(s.SourcePlatform) ? "SnowAtlas" : s.SourcePlatform);
             ask.Parameters.AddWithValue("s", NpgsqlDbType.Numeric, s.Value.HasValue ? (object)(decimal)s.Value.Value : DBNull.Value); ask.Parameters.AddWithValue("h", NpgsqlDbType.Jsonb, s.Health);
             ask.ExecuteNonQuery();
         }

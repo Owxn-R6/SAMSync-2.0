@@ -211,6 +211,81 @@ public sealed class EstateHealthTests(WebApplicationFactory<Program> factory)
         Assert.Equal(1, (int)tenant["failingConnectorCount"]!);
         Assert.True((bool)tenant["needsAttention"]!);
         Assert.Contains(tenant["attentionReasons"]!.AsArray().Select(x => (string)x!), r => r.Contains("extender red"));
+
+        var slmTenants = resp["snowSlmTenants"]!.AsArray();
+        var speSlm = slmTenants.Single(t => (string?)t!["accountId"] == "acc-spe3")!;
+        Assert.True((bool)speSlm["isSpeShared"]!);
+        Assert.Equal("3", (string?)speSlm["speEnvironment"]);
+        Assert.Equal("no-connection", (string?)speSlm["status"]);
+    }
+
+    [Fact]
+    public async Task Estate_health_includes_snow_slm_reading_counts_and_orbit_score()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var store = isolated.Services.GetRequiredService<InMemoryStore>();
+
+        var slmGuid = Guid.NewGuid();
+        var slmAccId = slmGuid.ToString();
+        var connId = Guid.NewGuid();
+        store.Accounts.Add(new Account
+        {
+            Id = slmAccId,
+            Name = "Dedicated SLM Co",
+            CustomerType = "Platform",
+            Platform = "SLM",
+            PlatformLocation = "Dedicated",
+            IsManagedService = true
+        });
+        store.SnowSlm![slmAccId] = (
+            [new SharedPlatformConnection { Id = connId, AccountId = slmGuid, PlatformType = "SnowSLM", ConnectionName = "SLM Dedicated", IsEnabled = true, IsSpeShared = false }],
+            [new OrbitPlatformCheck
+            {
+                Id = Guid.NewGuid(),
+                AccountId = slmGuid,
+                ConnectionId = connId,
+                SourcePlatform = "SnowSLM",
+                CheckedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
+                DetailJson = """
+                {
+                  "customerId": "1",
+                  "customerName": "Dedicated SLM Co",
+                  "total": 500,
+                  "inactive": 10,
+                  "quarantined": 2,
+                  "reporting": 450,
+                  "reportingDays": 7,
+                  "old90": 18,
+                  "usersCount": 420,
+                  "applicationsCount": 185,
+                  "licencesCount": 90,
+                  "agentsChecked": 480,
+                  "agents": { "7.0": 480 }
+                }
+                """
+            }]
+        );
+        store.OrbitIndicatorRows =
+        [
+            new OrbitIndicatorRow("Dedicated SLM Co", 84, "green", "2026-12-26T08:00:00Z", null, false, null, null, null, null, null, null, null, slmAccId)
+        ];
+
+        var support = Client(isolated, "Support");
+        var resp = await support.GetFromJsonAsync<JsonObject>("/api/estate-health");
+        Assert.NotNull(resp);
+
+        var slm = resp!["snowSlmTenants"]!.AsArray().Single(t => (string?)t!["accountId"] == slmAccId)!;
+        Assert.Equal("ok", (string?)slm["status"]);
+        Assert.Equal(84, (int?)slm["orbitScore"]);
+        Assert.Equal("Green", (string?)slm["orbitRag"]);
+        Assert.Equal(500, (int?)slm["activeDevices"]);
+        Assert.Equal(450, (int?)slm["reportingDevices"]);
+        Assert.Equal(18, (int?)slm["unseen90Days"]);
+        Assert.Equal(420, (int?)slm["usersCount"]);
+        Assert.Equal(185, (int?)slm["applicationsCount"]);
+        Assert.Equal(90, (int?)slm["licencesCount"]);
+        Assert.False((bool)slm["isSpeShared"]!);
+        Assert.False((bool)slm["needsAttention"]!);
     }
 
     [Fact]

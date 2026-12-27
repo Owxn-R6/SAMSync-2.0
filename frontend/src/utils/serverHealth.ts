@@ -296,10 +296,36 @@ export function buildFallbackEstateHealth(servers: MasterServer[], accounts: Acc
       attentionReasons: ['No reading yet'],
     }));
 
+  const snowSlmTenants = activeAccounts
+    .filter((a) => ['slm', 'spe', 'snowslm', 'snow slm', 'slm / spe', 'snow license manager'].includes(a.platform.toLowerCase()))
+    .map((a) => {
+      const isSpe = a.platform.toLowerCase() === 'spe';
+      return {
+        accountId: a.id,
+        accountName: a.name,
+        platform: a.platform,
+        platformLocation: a.platformLocation,
+        isHotCustomer: a.isHotCustomer,
+        samSupportOwner: a.samSupportOwner,
+        samSupportOwnerUserId: a.samSupportOwnerUserId ?? '',
+        status: 'no-reading' as const,
+        isSpeShared: isSpe,
+        speEnvironment: isSpe && SPE_ENVIRONMENTS.includes(a.platformLocation as (typeof SPE_ENVIRONMENTS)[number])
+          ? a.platformLocation
+          : null,
+        agentVersionsCount: 0,
+        agentsSampled: false,
+        readProblems: [],
+        needsAttention: true,
+        attentionReasons: ['No reading yet'],
+      };
+    });
+
   return {
     generatedAt: new Date().toISOString(),
     servers: hydratedServers,
     speEnvironments,
     snowAtlasTenants,
+    snowSlmTenants,
   };
 }

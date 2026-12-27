@@ -634,12 +634,54 @@ public sealed class EstateSnowAtlasTenant
     public IReadOnlyList<string> AttentionReasons { get; set; } = [];
 }
 
+public sealed class EstateSnowSlmTenant
+{
+    public string AccountId { get; set; } = string.Empty;
+    public string AccountName { get; set; } = string.Empty;
+    public string Platform { get; set; } = string.Empty;
+    public string PlatformLocation { get; set; } = string.Empty;
+    public bool IsHotCustomer { get; set; }
+    public string SamSupportOwner { get; set; } = string.Empty;
+    public string SamSupportOwnerUserId { get; set; } = string.Empty;
+    public int? OrbitScore { get; set; }
+    public string? OrbitRag { get; set; }
+    public string? OrbitCheckedAt { get; set; }
+    public string Status { get; set; } = "unavailable";
+    public string? ConnectionName { get; set; }
+    public bool? ConnectionEnabled { get; set; }
+    public string? LastTestStatus { get; set; }
+    public bool? IsSpeShared { get; set; }
+    public string? SpeEnvironment { get; set; }
+    public string? CheckedAt { get; set; }
+    public string? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
+    public int? ActiveDevices { get; set; }
+    public int? InactiveDevices { get; set; }
+    public int? QuarantinedDevices { get; set; }
+    public int? ReportingDevices { get; set; }
+    public int? ReportingDays { get; set; }
+    public decimal? ReportingPct { get; set; }
+    public int? TargetPct { get; set; }
+    public int? Unseen90Days { get; set; }
+    public string? NewestScan { get; set; }
+    public int? UsersCount { get; set; }
+    public int? ApplicationsCount { get; set; }
+    public int? LicencesCount { get; set; }
+    public int AgentVersionsCount { get; set; }
+    public int? AgentsChecked { get; set; }
+    public bool AgentsSampled { get; set; }
+    public IReadOnlyList<string> ReadProblems { get; set; } = [];
+    public bool NeedsAttention { get; set; }
+    public IReadOnlyList<string> AttentionReasons { get; set; } = [];
+}
+
 public sealed class EstateHealthResponse
 {
     public string GeneratedAt { get; set; } = string.Empty;
     public IReadOnlyList<MasterServer> Servers { get; set; } = [];
     public IReadOnlyList<EstateSpeEnvironmentSummary> SpeEnvironments { get; set; } = [];
     public IReadOnlyList<EstateSnowAtlasTenant> SnowAtlasTenants { get; set; } = [];
+    public IReadOnlyList<EstateSnowSlmTenant> SnowSlmTenants { get; set; } = [];
 }
 
 public sealed class SupportCase

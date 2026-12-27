@@ -1032,11 +1032,13 @@ public class OrbitStore
                 h["name"] = name;
                 if (health.TryGetValue(name, out had) && had is Dictionary<string, object> && Date((Dictionary<string, object>)had, "checkedAt") > r.CheckedAt) continue;
                 h["checkedAt"] = r.CheckedAt.ToUniversalTime().ToString("o"); h["from"] = "stored";
+                string src = string.IsNullOrWhiteSpace(r.SourcePlatform) ? "SnowAtlas" : r.SourcePlatform.Trim();
+                h["sourcePlatform"] = src;
                 // Issue #548: shown next to the score, never part of it (TechHealth.Score doesn't read it)
                 h["licenceDrift"] = (object)r.LicenceDrift ?? new List<Dictionary<string, object>>();
                 // Issue #553: the customer's NPS and CSAT, likewise next to the score and never part of it
                 if (r.Surveys != null) h["surveys"] = r.Surveys;
-                Keep(name, h, r.CheckedAt.ToUniversalTime(), r.AccountId); n++;
+                Keep(name, h, r.CheckedAt.ToUniversalTime(), r.AccountId, src); n++;
             }
             Commit(n > 0);
             return n;
@@ -1046,14 +1048,14 @@ public class OrbitStore
     // The only place a new reading's health is saved. The history keeps the reading's own score, so a changed target never looks like a change at the customer.
     // What's shown is scored with the customer's own rules (TechHealth.Rescore)
     // Next to SAMSync it also goes on the account's row for the day (db/060), saved with everything else at the next Commit
-    void Keep(string name, Dictionary<string, object> health, DateTime when, string account = null)
+    void Keep(string name, Dictionary<string, object> health, DateTime when, string account = null, string sourcePlatform = "SnowAtlas")
     {
         var data = (Dictionary<string, object>)db["data"];
         Trend(name, health, when); var shown = TechHealth.Rescore(health, Json.Dict(Bag(data, "rules"), name)); Bag(data, "health")[name] = shown;
         Found(name, account, shown, when);
         Guid id; object score;
         if (legacy != null && Guid.TryParse(account, out id))
-            done.Add(new Done { Score = new Score { Account = id, Day = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).Date, Value = health.TryGetValue("score", out score) && score is int ? (int?)score : null, Health = Json.Write(shown) } });
+            done.Add(new Done { Score = new Score { Account = id, Day = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).Date, Value = health.TryGetValue("score", out score) && score is int ? (int?)score : null, Health = Json.Write(shown), SourcePlatform = string.IsNullOrWhiteSpace(sourcePlatform) ? "SnowAtlas" : sourcePlatform } });
     }
 
     // One score per customer per UK day, kept for a year (15 Dec 2026). The trend is the change since about a week ago.

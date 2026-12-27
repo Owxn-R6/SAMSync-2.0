@@ -622,11 +622,52 @@ export interface EstateSnowAtlasTenant {
   attentionReasons: string[];
 }
 
+export interface EstateSnowSlmTenant {
+  accountId: string;
+  accountName: string;
+  platform: string;
+  platformLocation: string;
+  isHotCustomer: boolean;
+  samSupportOwner: string;
+  samSupportOwnerUserId: string;
+  orbitScore?: number | null;
+  orbitRag?: 'Green' | 'Amber' | 'Red' | null;
+  orbitCheckedAt?: string | null;
+  status: SnowSlmSummary['status'];
+  connectionName?: string | null;
+  connectionEnabled?: boolean | null;
+  lastTestStatus?: string | null;
+  isSpeShared?: boolean | null;
+  speEnvironment?: string | null;
+  checkedAt?: string | null;
+  customerId?: string | null;
+  customerName?: string | null;
+  activeDevices?: number | null;
+  inactiveDevices?: number | null;
+  quarantinedDevices?: number | null;
+  reportingDevices?: number | null;
+  reportingDays?: number | null;
+  reportingPct?: number | null;
+  targetPct?: number | null;
+  unseen90Days?: number | null;
+  newestScan?: string | null;
+  usersCount?: number | null;
+  applicationsCount?: number | null;
+  licencesCount?: number | null;
+  agentVersionsCount: number;
+  agentsChecked?: number | null;
+  agentsSampled: boolean;
+  readProblems: string[];
+  needsAttention: boolean;
+  attentionReasons: string[];
+}
+
 export interface EstateHealthResponse {
   generatedAt: string;
   servers: MasterServer[];
   speEnvironments: EstateSpeEnvironmentSummary[];
   snowAtlasTenants: EstateSnowAtlasTenant[];
+  snowSlmTenants?: EstateSnowSlmTenant[];
 }
 
 /** Issue #141: an AI summary of a ServiceNow case. Advisory only. */

@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   Cloud,
+  Database,
   Download,
   Flame,
   Plus,
@@ -29,7 +30,7 @@ import {
 } from '../utils/serverHealth';
 import { ServerDrawer } from './documentDetail/ServerDrawer';
 
-type ViewTab = 'all' | 'servers' | 'atlas';
+type ViewTab = 'all' | 'servers' | 'slm' | 'atlas';
 type HostingFilter = 'all' | 'SPE' | 'Dedicated';
 
 function newEstateServer(): MasterServer {
@@ -211,6 +212,40 @@ export const EstateHealthPage: React.FC = () => {
     return { total, healthy: total - attention, attention, activeDevices, reportingDevices };
   }, [data.snowAtlasTenants]);
 
+  const slmTenants = useMemo(() => data.snowSlmTenants ?? [], [data.snowSlmTenants]);
+
+  const filteredSlmTenants = useMemo(() => {
+    return slmTenants.filter((t) => {
+      const hosting = t.isSpeShared ? 'SPE' : 'Dedicated';
+      if (hostingFilter !== 'all' && hosting !== hostingFilter) return false;
+      if (issuesOnly && !t.needsAttention) return false;
+      if (mineOnly && !myAccountIds.has(t.accountId)) return false;
+      if (q) {
+        const hay = [
+          t.accountName,
+          t.platform,
+          t.platformLocation,
+          t.isSpeShared ? `spe ${t.speEnvironment ?? ''}` : 'dedicated',
+          t.samSupportOwner,
+          t.connectionName ?? '',
+          ...t.attentionReasons,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [slmTenants, hostingFilter, issuesOnly, mineOnly, myAccountIds, q]);
+
+  const slmStats = useMemo(() => {
+    const total = slmTenants.length;
+    const attention = slmTenants.filter((t) => t.needsAttention).length;
+    const activeDevices = slmTenants.reduce((sum, t) => sum + (t.activeDevices ?? 0), 0);
+    const reportingDevices = slmTenants.reduce((sum, t) => sum + (t.reportingDevices ?? 0), 0);
+    return { total, healthy: total - attention, attention, activeDevices, reportingDevices };
+  }, [slmTenants]);
+
   const closeDrawer = () => {
     setEditingServer(null);
     if (focusedServerId) {
@@ -250,8 +285,8 @@ export const EstateHealthPage: React.FC = () => {
             <Activity size={22} aria-hidden="true" /> Estate Health
           </h1>
           <p className="page-subtitle">
-            Unified operational view of hosted Dedicated &amp; shared SPE servers and Snow Atlas cloud tenants.
-            ORBIT scores and extender states are shown as saved.
+            Unified operational view of hosted Dedicated &amp; shared SPE servers, Snow License Manager (SLM) customers,
+            and Snow Atlas cloud tenants. ORBIT scores and extender states are shown as saved.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -303,6 +338,22 @@ export const EstateHealthPage: React.FC = () => {
           </div>
         </div>
         <div className="kpi-card">
+          <div className="kpi-label">Snow SLM Customers</div>
+          <div className="kpi-value">{slmStats.total}</div>
+          <div className="kpi-meta">
+            <span className="badge badge-green">{slmStats.healthy} ok</span>{' '}
+            {slmStats.attention > 0 && (
+              <span className="badge badge-amber">{slmStats.attention} attention</span>
+            )}{' '}
+            {slmStats.activeDevices > 0 && (
+              <span>
+                ({slmStats.reportingDevices.toLocaleString('en-GB')} /{' '}
+                {slmStats.activeDevices.toLocaleString('en-GB')} reporting)
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="kpi-card">
           <div className="kpi-label">Snow Atlas Cloud Tenants</div>
           <div className="kpi-value">{atlasStats.total}</div>
           <div className="kpi-meta">
@@ -340,6 +391,13 @@ export const EstateHealthPage: React.FC = () => {
               onClick={() => setViewTab('servers')}
             >
               <Server size={13} aria-hidden="true" /> Hosted Servers ({filteredServers.length})
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${viewTab === 'slm' ? 'active' : ''}`}
+              onClick={() => setViewTab('slm')}
+            >
+              <Database size={13} aria-hidden="true" /> Snow SLM ({filteredSlmTenants.length})
             </button>
             <button
               type="button"
@@ -393,7 +451,7 @@ export const EstateHealthPage: React.FC = () => {
       </div>
 
       {/* SPE Shared Environments Grid */}
-      {viewTab !== 'atlas' && data.speEnvironments.length > 0 && hostingFilter !== 'Dedicated' && (
+      {(viewTab === 'all' || viewTab === 'servers') && data.speEnvironments.length > 0 && hostingFilter !== 'Dedicated' && (
         <div style={{ marginBottom: 16 }}>
           <h2 style={{ fontSize: 16, marginBottom: 10 }}>Shared SPE Environments</h2>
           <div className="kpi-grid">
@@ -450,7 +508,7 @@ export const EstateHealthPage: React.FC = () => {
       )}
 
       {/* Hosted Servers Table */}
-      {viewTab !== 'atlas' && (
+      {(viewTab === 'all' || viewTab === 'servers') && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-header">
             <h2>Hosted Servers ({filteredServers.length})</h2>
@@ -593,8 +651,108 @@ export const EstateHealthPage: React.FC = () => {
         </div>
       )}
 
+      {/* Snow License Manager (SLM) Tenants Table */}
+      {(viewTab === 'all' || viewTab === 'slm') && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="card-header">
+            <h2>Snow License Manager (SLM) Tenants ({filteredSlmTenants.length})</h2>
+          </div>
+          <div className="card-body">
+            {filteredSlmTenants.length === 0 ? (
+              <div className="empty-state">
+                <p>No Snow SLM customers match the current filters.</p>
+              </div>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Hosting / Location</th>
+                    <th scope="col">ORBIT Health</th>
+                    <th scope="col">Devices / Reporting</th>
+                    <th scope="col">90+ Days Unseen</th>
+                    <th scope="col">Users / Apps / Licences</th>
+                    <th scope="col">Last Read</th>
+                    <th scope="col">Attention</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredSlmTenants.map((t) => {
+                    const lastRead = formatCheckInAge(t.checkedAt);
+                    const hasCounts = t.usersCount != null || t.applicationsCount != null || t.licencesCount != null;
+                    return (
+                      <tr key={t.accountId}>
+                        <td>
+                          <Link className="table-link" to={`/accounts/${encodeURIComponent(t.accountId)}`} style={{ fontWeight: 600 }}>
+                            {t.accountName}
+                          </Link>
+                          {t.isHotCustomer && (
+                            <>
+                              {' '}
+                              <span className="badge badge-red">
+                                <Flame size={10} aria-hidden="true" /> HOT
+                              </span>
+                            </>
+                          )}
+                        </td>
+                        <td>
+                          {t.isSpeShared ? (
+                            <span className="badge badge-blue">
+                              {t.speEnvironment ? `SPE ${t.speEnvironment}` : 'SPE Shared'}
+                            </span>
+                          ) : (
+                            <span className="badge badge-gray">
+                              {t.platformLocation || 'Dedicated'}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {t.orbitRag ? (
+                            <span className={`badge ${ragBadgeClass(t.orbitRag)}`}>
+                              {t.orbitScore != null ? `${t.orbitScore} · ` : ''}{t.orbitRag}
+                            </span>
+                          ) : (
+                            <span className="badge badge-gray">Unscored</span>
+                          )}
+                        </td>
+                        <td>
+                          {t.activeDevices != null ? (
+                            <>
+                              {t.reportingDevices?.toLocaleString('en-GB') ?? '–'} / {t.activeDevices.toLocaleString('en-GB')}
+                              {t.reportingPct != null ? ` (${t.reportingPct}%)` : ''}
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td>{t.unseen90Days != null ? t.unseen90Days.toLocaleString('en-GB') : '—'}</td>
+                        <td>
+                          {hasCounts
+                            ? `${t.usersCount?.toLocaleString('en-GB') ?? '–'} / ${t.applicationsCount?.toLocaleString('en-GB') ?? '–'} / ${t.licencesCount?.toLocaleString('en-GB') ?? '–'}`
+                            : '—'}
+                        </td>
+                        <td>{t.checkedAt ? lastRead.text : t.status}</td>
+                        <td>
+                          {t.needsAttention ? (
+                            <span className="badge badge-amber" title={t.attentionReasons.join('\n')}>
+                              {t.attentionReasons[0]}{t.attentionReasons.length > 1 ? ` (+${t.attentionReasons.length - 1})` : ''}
+                            </span>
+                          ) : (
+                            <span className="badge badge-green">Healthy</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Snow Atlas Cloud Tenants Table */}
-      {viewTab !== 'servers' && (
+      {(viewTab === 'all' || viewTab === 'atlas') && (
         <div className="card">
           <div className="card-header">
             <h2>Snow Atlas Cloud Tenants ({filteredTenants.length})</h2>

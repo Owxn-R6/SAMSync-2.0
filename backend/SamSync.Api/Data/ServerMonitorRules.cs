@@ -527,6 +527,110 @@ public static partial class ServerMonitorRules
         };
     }
 
+    public static bool IsSlmPlatform(string? platform)
+    {
+        if (string.IsNullOrWhiteSpace(platform)) return false;
+        var p = platform.Trim();
+        return string.Equals(p, "SLM", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p, "SPE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p, "SnowSLM", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p, "Snow SLM", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p, "SLM / SPE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p, "Snow License Manager", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static EstateSnowSlmTenant BuildSnowSlmTenant(
+        Account account,
+        SnowSlmSummary summary,
+        OrbitTechnicalHealth? orbit,
+        bool? isSpeShared = null,
+        string? speEnvironment = null)
+    {
+        var reading = summary.Reading;
+        var orbitRag = orbit?.Score is null ? null : orbit.Band switch
+        {
+            "green" => "Green",
+            "amber" => "Amber",
+            "red" => "Red",
+            _ => null
+        };
+
+        var reasons = new List<string>();
+        if (summary.Connection is { Enabled: false })
+        {
+            reasons.Add("Connection disabled");
+        }
+        if (summary.Status == SnowSlmReader.NoReading)
+        {
+            reasons.Add("No reading yet");
+        }
+        else if (summary.Status == SnowSlmReader.NoConnection)
+        {
+            reasons.Add("No Snow SLM connection");
+        }
+        else if (summary.Status == SnowSlmReader.Unavailable)
+        {
+            reasons.Add("Readings unavailable");
+        }
+
+        if (reading is not null && reading.Problems.Count > 0)
+        {
+            reasons.Add($"Read errors: {string.Join(", ", reading.Problems)}");
+        }
+        if (orbitRag is "Red" or "Amber")
+        {
+            reasons.Add($"ORBIT health: {orbitRag}");
+        }
+
+        var isSpe = isSpeShared ?? string.Equals(account.Platform, "SPE", StringComparison.OrdinalIgnoreCase);
+        var resolvedEnv = !string.IsNullOrWhiteSpace(speEnvironment)
+            ? speEnvironment.Trim()
+            : isSpe && ServerValidation.SpeEnvironments.Contains(account.PlatformLocation?.Trim())
+                ? account.PlatformLocation!.Trim()
+                : null;
+
+        return new EstateSnowSlmTenant
+        {
+            AccountId = account.Id,
+            AccountName = account.Name,
+            Platform = account.Platform,
+            PlatformLocation = account.PlatformLocation ?? string.Empty,
+            IsHotCustomer = account.IsHotCustomer,
+            SamSupportOwner = account.SamSupportOwner,
+            SamSupportOwnerUserId = account.SamSupportOwnerUserId,
+            OrbitScore = orbitRag is null ? null : orbit!.Score,
+            OrbitRag = orbitRag,
+            OrbitCheckedAt = orbitRag is null ? null : orbit!.CheckedAt,
+            Status = summary.Status,
+            ConnectionName = summary.Connection?.Name,
+            ConnectionEnabled = summary.Connection?.Enabled,
+            LastTestStatus = summary.Connection?.LastTestStatus,
+            IsSpeShared = isSpe,
+            SpeEnvironment = resolvedEnv,
+            CheckedAt = reading?.CheckedAt.ToString("O"),
+            CustomerId = reading?.CustomerId,
+            CustomerName = reading?.CustomerName,
+            ActiveDevices = reading?.Total,
+            InactiveDevices = reading?.Inactive,
+            QuarantinedDevices = reading?.Quarantined,
+            ReportingDevices = reading?.Reporting,
+            ReportingDays = reading?.ReportingDays,
+            ReportingPct = reading?.ReportingPct,
+            TargetPct = reading?.TargetPct,
+            Unseen90Days = reading?.Old90,
+            NewestScan = reading?.NewestScan,
+            UsersCount = reading?.UsersCount,
+            ApplicationsCount = reading?.ApplicationsCount,
+            LicencesCount = reading?.LicencesCount,
+            AgentVersionsCount = reading?.Agents.Count ?? 0,
+            AgentsChecked = reading?.AgentsChecked,
+            AgentsSampled = reading?.AgentsSampled ?? false,
+            ReadProblems = reading?.Problems ?? [],
+            NeedsAttention = reasons.Count > 0,
+            AttentionReasons = reasons
+        };
+    }
+
     private static List<string> DefaultServicesForPurpose(string? purpose) => purpose switch
     {
         "SLM" => ["SnowLicenseManagerWeb", "SnowLicenseManagerUpdateService", "SnowLicenseManagerEventWarehouse"],
