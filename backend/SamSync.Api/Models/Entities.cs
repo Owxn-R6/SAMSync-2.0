@@ -816,6 +816,7 @@ public sealed class PageOverride
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string CustomHtml { get; set; } = string.Empty;
+    public string? LayoutJson { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public string UpdatedAt { get; set; } = string.Empty;
 }
@@ -826,9 +827,31 @@ public sealed class CustomPage
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string HtmlContent { get; set; } = string.Empty;
+    public string? LayoutJson { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public string UpdatedAt { get; set; } = string.Empty;
 }
+
+public sealed class CustomReportDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Visibility { get; set; } = "Shared";
+    public string PagesJson { get; set; } = "[]";
+    public string? CreatedByUserId { get; set; }
+    public string CreatedByName { get; set; } = string.Empty;
+    public string UpdatedByName { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = string.Empty;
+    public string UpdatedAt { get; set; } = string.Empty;
+    public bool CanEdit { get; set; }
+}
+
+public sealed record SaveCustomReportRequest(
+    string Name,
+    string? Description,
+    string? Visibility,
+    string? PagesJson);
 
 public sealed class NoteAttachment
 {

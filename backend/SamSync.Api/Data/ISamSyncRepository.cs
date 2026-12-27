@@ -197,4 +197,18 @@ public interface ISamSyncRepository
     Task<NotificationPreferencesDto> GetNotificationPreferencesAsync(Guid? userId, CancellationToken ct = default);
     Task<NotificationPreferencesDto> UpdateNotificationPreferencesAsync(Guid? userId, NotificationPreferencesDto preferences, CancellationToken ct = default);
     Task<int> DispatchDirectNotificationsAsync(AdminNotificationDispatch dispatch, CancellationToken ct = default);
+
+    Task<IReadOnlyList<CustomReportDto>> GetCustomReportsAsync(Guid? actorUserId, string actorEmail, bool isElevated, CancellationToken ct = default);
+    Task<CustomReportDto> CreateCustomReportAsync(SaveCustomReportRequest req, Guid? actorUserId, string actorEmail, string actorName, CancellationToken ct = default);
+    Task<CustomReportMutationResult> UpdateCustomReportAsync(string id, SaveCustomReportRequest req, Guid? actorUserId, string actorEmail, string actorName, bool isElevated, CancellationToken ct = default);
+    Task<CustomReportMutationStatus> DeleteCustomReportAsync(string id, Guid? actorUserId, string actorEmail, bool isElevated, CancellationToken ct = default);
 }
+
+public enum CustomReportMutationStatus
+{
+    Success,
+    NotFound,
+    Forbidden
+}
+
+public sealed record CustomReportMutationResult(CustomReportMutationStatus Status, CustomReportDto? Report = null);

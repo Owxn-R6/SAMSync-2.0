@@ -822,6 +822,7 @@ export interface PageOverride {
   title: string;
   description: string;
   customHtml: string;
+  layoutJson?: string | null;
   updatedBy: string;
   updatedAt: string;
 }
@@ -831,6 +832,7 @@ export interface CustomPage {
   title: string;
   description: string;
   htmlContent: string;
+  layoutJson?: string | null;
   updatedBy: string;
   updatedAt: string;
 }

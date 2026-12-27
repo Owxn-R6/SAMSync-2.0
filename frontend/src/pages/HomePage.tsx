@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useOptionalPageOverride } from '../context/PageContentContext';
 import { useToast } from '../context/ToastContext';
 import { MyFollowUps } from '../components/MyFollowUps';
 import { MyPlanReviews } from '../components/MyPlanReviews';
@@ -21,6 +22,48 @@ import { HealthDot } from '../components/HealthDot';
 import { byRisk, firedSignals, isAtRisk, useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
 import { localDate } from '../utils/localDate';
+import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
+import { parsePageLayout } from '../components/charts/dataQueryEngine';
+import type { VisualWidgetConfig } from '../components/charts/chartTypes';
+
+const HOME_DEFAULT_VISUALS: VisualWidgetConfig[] = [
+  {
+    id: 'home-platform-mix',
+    title: 'Customers by Platform',
+    subtitle: 'Active managed estate',
+    visualType: 'donut',
+    dataset: 'accounts',
+    groupBy: 'platform',
+    aggregation: 'count',
+    span: 4,
+    palette: 'brand',
+    showLegend: true,
+  },
+  {
+    id: 'home-cases-priority',
+    title: 'Open Cases by Priority',
+    subtitle: 'Click a bar to filter',
+    visualType: 'bar',
+    dataset: 'cases',
+    groupBy: 'priority',
+    aggregation: 'count',
+    filters: [{ field: 'statusBucket', op: 'eq', value: 'Open' }],
+    span: 4,
+    palette: 'rag',
+    showValues: true,
+  },
+  {
+    id: 'home-renewals-horizon',
+    title: 'Renewals by Horizon',
+    subtitle: 'Upcoming and expired',
+    visualType: 'horizontal-bar',
+    dataset: 'renewals',
+    groupBy: 'statusBucket',
+    aggregation: 'count',
+    span: 4,
+    palette: 'rag',
+  },
+];
 
 /** Open cases listed on Home before "Open all" takes over. */
 export const HOME_CASE_LIMIT = 6;
@@ -185,6 +228,21 @@ export const HomePage: React.FC = () => {
     { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, total: projects.length, sub: `${projects.length} projects in total`, alert: null },
   ].filter((k) => shows(k.section as Section));
 
+  const pageOverride = useOptionalPageOverride('/');
+  const homeLayout = useMemo(() => parsePageLayout(pageOverride?.layoutJson), [pageOverride?.layoutJson]);
+  const showVisuals = !(homeLayout?.hiddenSections ?? []).includes('visuals');
+  const homeBundle = useMemo(
+    () => ({
+      accounts,
+      cases,
+      renewals,
+      projects,
+      tasks: data.tasks ?? [],
+      servers: data.servers ?? [],
+    }),
+    [accounts, cases, renewals, projects, data.tasks, data.servers]
+  );
+
   return (
     <div>
       <div className="page-header">
@@ -240,6 +298,17 @@ export const HomePage: React.FC = () => {
           </Link>
         ))}
       </div>
+
+      {showVisuals && accounts.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <DashboardWidgetGrid
+            title="Visual overview"
+            widgets={HOME_DEFAULT_VISUALS}
+            bundle={homeBundle}
+            compact={homeLayout?.density === 'compact'}
+          />
+        </div>
+      )}
 
       <div className="home-panels">
         {shows('risk') && (

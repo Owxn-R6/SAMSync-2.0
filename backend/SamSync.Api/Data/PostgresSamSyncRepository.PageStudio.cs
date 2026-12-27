@@ -20,6 +20,7 @@ public sealed partial class PostgresSamSyncRepository
                     Title = o.Title,
                     Description = o.Description,
                     CustomHtml = o.CustomHtml,
+                    LayoutJson = o.LayoutJson,
                     UpdatedBy = o.UpdatedBy,
                     UpdatedAt = o.UpdatedAt.ToString("yyyy-MM-dd")
                 },
@@ -34,6 +35,7 @@ public sealed partial class PostgresSamSyncRepository
                 Title = p.Title,
                 Description = p.Description,
                 HtmlContent = p.HtmlContent,
+                LayoutJson = p.LayoutJson,
                 UpdatedBy = p.UpdatedBy,
                 UpdatedAt = p.UpdatedAt.ToString("yyyy-MM-dd")
             })

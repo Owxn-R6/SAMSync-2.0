@@ -14,3 +14,8 @@ export function usePageContent(): PageContentContextValue {
   if (!ctx) throw new Error('usePageContent must be used within PageContentProvider');
   return ctx;
 }
+
+export function useOptionalPageOverride(routePath: string): PageOverride | undefined {
+  const ctx = useContext(PageContentContext);
+  return ctx?.getOverride(routePath);
+}

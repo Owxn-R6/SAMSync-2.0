@@ -340,6 +340,59 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task PageStudio_round_trips_layoutJson_and_lists_estate_health()
+    {
+        var client = factory.CreateBrowserClient();
+        const string layoutJson = "{\"version\":1,\"columns\":2,\"density\":\"compact\",\"widgets\":[{\"id\":\"w-1\",\"title\":\"Platform Mix\",\"visualType\":\"donut\",\"dataset\":\"accounts\",\"groupBy\":\"platform\",\"aggregation\":\"count\",\"span\":6}]}";
+
+        var badPut = await client.PutAsJsonAsync("/api/pages/overrides", new
+        {
+            appKey = "samsync",
+            routePath = "/estate-health",
+            title = "Estate Health",
+            description = "Desc",
+            customHtml = "",
+            layoutJson = "not-valid-json",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badPut.StatusCode);
+
+        var putRes = await client.PutAsJsonAsync("/api/pages/overrides", new
+        {
+            appKey = "samsync",
+            routePath = "/estate-health",
+            title = "Estate Health",
+            description = "Combined health",
+            customHtml = "",
+            layoutJson,
+        });
+        Assert.Equal(HttpStatusCode.OK, putRes.StatusCode);
+
+        var cpRes = await client.PostAsJsonAsync("/api/pages/custom", new
+        {
+            appKey = "samsync",
+            slug = "layout-test-page",
+            title = "Layout Test Page",
+            description = "Custom charts",
+            htmlContent = "<p>Intro</p>",
+            layoutJson,
+        });
+        Assert.Equal(HttpStatusCode.OK, cpRes.StatusCode);
+
+        var getRes = (await client.GetFromJsonAsync<JsonObject>("/api/pages?app=samsync"))!;
+        var routes = getRes["builtInRoutes"]!.AsArray();
+        Assert.Contains(routes, r => (string?)r?["routePath"] == "/estate-health");
+        Assert.Equal(layoutJson, (string?)getRes["overrides"]!["/estate-health"]!["layoutJson"]);
+
+        var customPages = getRes["customPages"]!.AsArray();
+        var savedCustom = customPages.FirstOrDefault(p => (string?)p?["slug"] == "layout-test-page");
+        Assert.NotNull(savedCustom);
+        Assert.Equal(layoutJson, (string?)savedCustom!["layoutJson"]);
+
+        var delCp = await client.DeleteAsync("/api/pages/custom/samsync/layout-test-page");
+        Assert.Equal(HttpStatusCode.NoContent, delCp.StatusCode);
+    }
+
+    [Fact]
     public async Task Connections_and_Audit_round_trip()
     {
         var client = factory.CreateBrowserClient();

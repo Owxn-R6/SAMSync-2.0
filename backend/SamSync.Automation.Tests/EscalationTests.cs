@@ -242,7 +242,7 @@ public sealed class EscalationTests
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        var now = DateTimeOffset.UtcNow;
+        var now = new DateTimeOffset(2026, 12, 2, 15, 0, 0, TimeSpan.Zero);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         db.Accounts.Add(account);
         db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Lee", Email = "sam@partner.test", AppRole = "Support" });
