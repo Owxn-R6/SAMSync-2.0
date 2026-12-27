@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FileText, Lock, Plus, Search, X } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
+import { useOpenFromLink } from '../hooks/useOpenFromLink';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { PublishedTemplateSummary, SamDocument } from '../types';
@@ -269,8 +270,8 @@ export const DocumentsPage: React.FC = () => {
     }
   };
 
-  const openCreateModal = () => {
-    const defaultAccount = accounts[0];
+  const openCreateModal = (forAccountId = '') => {
+    const defaultAccount = accounts.find((a) => a.id === forAccountId) ?? accounts[0];
     const matchingProjects = projects.filter((p) => p.accountId === defaultAccount?.id);
     const defaultTemplate = templates.find((t) => t.isDefault) ?? templates[0];
     setFormAccountId(defaultAccount?.id ?? '');
@@ -283,6 +284,12 @@ export const DocumentsPage: React.FC = () => {
     );
     setShowCreateModal(true);
   };
+
+  // /documents?new=1&account=ID opens the form for that customer, once they've loaded
+  useOpenFromLink(
+    (link) => canWrite && (link.accountId ? accounts.some((a) => a.id === link.accountId) : accounts.length > 0),
+    (link) => openCreateModal(link.accountId)
+  );
 
   const accountProjects = projects.filter((p) => !formAccountId || p.accountId === formAccountId);
 
@@ -348,7 +355,7 @@ export const DocumentsPage: React.FC = () => {
           </p>
         </div>
         {canWrite && (
-          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+          <button type="button" className="btn btn-primary" onClick={() => openCreateModal()}>
             <Plus size={15} aria-hidden="true" /> New Document
           </button>
         )}

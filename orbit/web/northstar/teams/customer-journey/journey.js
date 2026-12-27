@@ -39,7 +39,7 @@ function jnNext(c) {
   const m = jnMeets(c).filter((x) => !x.held && x.d >= 0).sort((a, b) => a.d - b.d || (a.time || '99').localeCompare(b.time || '99'))[0]; if (m) return m;
   const last = jnLast(c); return last ? { idea: true, d: jnWork(Math.max(0, last.d + jnEvery(c))), kind: jnManaged(c) || hotOf(c) ? 'Call' : 'Check-in', time: '', mins: 30 } : null;
 }
-const jnWhen = (e) => (!e ? 'Nothing booked' : e.idea ? (e.d === 0 ? 'Due a call now' : `Due a call ${jnDay(e.d).replace(/^T/, 't')}`) : `${jnDay(e.d)}${e.time ? `, ${e.time}` : ', no time yet'}`);
+const jnWhen = (e) => (!e ? 'Nothing booked' : e.idea ? (e.d === 0 ? 'Due a call now' : `Due a call ${jnDay(e.d).replace(/^T(?=o)/, 't')}`) : `${jnDay(e.d)}${e.time ? `, ${e.time}` : ', no time yet'}`);
 // Has it been too long since anybody spoke to them? Not when nobody has ever written a call up, or everybody would be
 const jnQuiet = (c) => { const s = jnLast(c); return !!s && -s.d > jnEvery(c) + 7; };
 // Calls from the last two weeks that nobody has written up
