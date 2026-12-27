@@ -91,3 +91,5 @@
 @keyframes cl-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @media (max-width: 1100px) { .cl-top { grid-template-columns: minmax(0, 1fr) 160px; gap: 24px; } .cl-ring b { font-size: 48px; } .cl-teams { grid-template-columns: 1fr 1fr; } .cl-team:nth-child(3)::before { content: ''; } }
 @media (max-width: 760px) { .cl-top, .cl-who, .cl-teams { grid-template-columns: minmax(0, 1fr); } .cl-ring { width: 160px; } .cl-team:nth-child(2)::before { content: ''; } .cl-tabs { display: flex; overflow-x: auto; } .cl-panel, .cl-in { padding-left: 18px; padding-right: 18px; } .cl-fold > summary { padding: 16px 18px; } }
+/* Copy link, at the end of the line above a customer's name (linkBtn in shared/places.js) */
+.crumb:has(.lnk) { display: flex; align-items: center; gap: 0 5px; } .crumb .lnk { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 9px; border-radius: 9px; font-size: 13.5px; color: var(--text-2); } .crumb .lnk:hover { color: var(--text); background: var(--hover); } .lnk .i { width: 15px; height: 15px; }
