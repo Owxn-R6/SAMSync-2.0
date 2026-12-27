@@ -4185,3 +4185,754 @@ table.data-table input.input.th-filter {
 .report-ack-form { display: grid; gap: 8px; padding: 8px 0; }
 .report-ack-actions { display: flex; gap: 8px; }
 table.data-table th.num, table.data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Dashboard chart engine, topology diagram & Power BI-style Report Designer */
+.visual-grid-section {
+  margin-bottom: 18px;
+}
+
+.visual-grid-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.visual-grid-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.visual-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.visual-grid.compact {
+  gap: 12px;
+}
+
+.visual-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease);
+}
+
+.visual-card.visual-design-mode {
+  cursor: pointer;
+}
+
+.visual-card.visual-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.visual-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px 6px;
+  flex-wrap: wrap;
+}
+
+.visual-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.visual-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.visual-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.visual-span-group {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 4px;
+}
+
+.visual-span-group .btn-sm {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.visual-card-body {
+  padding: 6px 16px 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.visual-compact .visual-card-body {
+  padding: 4px 14px 12px;
+}
+
+.visual-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 0 6px;
+  gap: 4px;
+}
+
+.visual-kpi-num {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.visual-kpi-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.chart-svg {
+  width: 100%;
+  height: auto;
+  max-height: 230px;
+  display: block;
+}
+
+.chart-gridline {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-axis-text {
+  font-size: 10.5px;
+  fill: var(--muted);
+}
+
+.chart-val-text {
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.chart-interactive {
+  cursor: pointer;
+  transition: opacity 0.14s var(--ease);
+}
+
+.chart-empty {
+  margin: 24px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.chart-hbar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.chart-hbar-row {
+  all: unset;
+  display: grid;
+  grid-template-columns: minmax(80px, 145px) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.chart-hbar-row:hover .chart-hbar-label {
+  color: var(--accent);
+}
+
+.chart-hbar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.chart-hbar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.chart-hbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.chart-hbar-value {
+  min-width: 34px;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.chart-donut-svg {
+  width: 164px;
+  height: 164px;
+  flex-shrink: 0;
+}
+
+.chart-donut-total {
+  font-size: 22px;
+  font-weight: 700;
+  fill: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+  flex: 1;
+}
+
+.chart-donut-legend-row {
+  all: unset;
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.chart-donut-legend-row:hover,
+.chart-donut-legend-row.active {
+  background: var(--surface-raised);
+}
+
+.chart-donut-legend-row i,
+.chart-legend-item i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.chart-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-legend-val {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  justify-content: center;
+}
+
+.chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chart-gauge-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.chart-gauge-svg {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+}
+
+.chart-gauge-value {
+  font-size: 24px;
+  font-weight: 700;
+  fill: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.visual-table th,
+.visual-table td {
+  font-size: 12.5px;
+  padding: 7px 10px;
+}
+
+.visual-table tr.clickable {
+  cursor: pointer;
+}
+
+/* Estate topology architecture diagram */
+.topo-diagram {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.topo-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topo-tier-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.topo-tier-nodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.topo-node {
+  border: 1px solid var(--border);
+  border-top-width: 3px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.topo-node-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.topo-node-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.topo-rag-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.topo-node-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.topo-node-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.topo-chip {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.topo-connector {
+  display: flex;
+  justify-content: center;
+  height: 14px;
+}
+
+.topo-connector span {
+  width: 2px;
+  height: 100%;
+  background: var(--border-strong);
+  border-radius: 2px;
+}
+
+/* Power BI-style Report Designer */
+.report-designer-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.report-designer-toolbar {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-designer-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.report-designer-picker,
+.report-designer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.report-designer-new-wrap {
+  position: relative;
+}
+
+.report-designer-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 290px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.report-designer-menu-item {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.report-designer-menu-item:hover {
+  background: var(--surface-raised);
+}
+
+.report-designer-menu-item strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.report-designer-menu-item span {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.report-designer-meta-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.2fr) minmax(220px, 2fr) 140px;
+  gap: 8px;
+}
+
+.report-designer-slicers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.report-slicer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.report-slicer-select {
+  width: auto;
+  min-width: 145px;
+  height: 32px;
+  font-size: 12.5px;
+}
+
+.report-slicer-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.report-designer-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.report-designer-workspace.with-inspector {
+  grid-template-columns: minmax(0, 1fr) 310px;
+}
+
+.report-designer-canvas {
+  min-width: 0;
+}
+
+.report-designer-empty {
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.report-designer-empty h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.report-designer-empty p {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.report-designer-inspector {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 16px;
+}
+
+.inspector-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inspector-section + .inspector-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.inspector-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.inspector-section h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.inspector-visual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.inspector-visual-btn {
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.12s var(--ease), background 0.12s var(--ease);
+}
+
+.inspector-visual-btn:hover {
+  border-color: var(--accent);
+}
+
+.inspector-visual-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.inspector-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inspector-fields .field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.inspector-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.inspector-checks {
+  display: flex;
+  gap: 14px;
+  font-size: 12.5px;
+  padding-top: 2px;
+}
+
+.inspector-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.report-designer-pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.report-page-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  padding: 3px 6px;
+}
+
+.report-page-tab.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.report-page-tab-btn {
+  all: unset;
+  cursor: pointer;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.report-page-tab.active .report-page-tab-btn {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.report-page-rename {
+  width: 120px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.report-page-tab-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+}
+
+.btn-icon-tiny {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.btn-icon-tiny:hover:not(:disabled) {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.btn-icon-tiny:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (max-width: 1120px) {
+  .report-designer-workspace.with-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-designer-inspector {
+    position: static;
+  }
+}
+
+@media (max-width: 900px) {
+  .visual-card {
+    grid-column: span 12 !important;
+  }
+  .report-designer-meta-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

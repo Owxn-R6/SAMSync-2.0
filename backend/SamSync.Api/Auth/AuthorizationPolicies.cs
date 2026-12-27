@@ -53,6 +53,9 @@ public static class AuthorizationPolicies
     public const string PagesRead = "PagesRead";
     public const string PagesWrite = "PagesWrite";
 
+    public const string CustomReportsRead = "CustomReportsRead";
+    public const string CustomReportsWrite = "CustomReportsWrite";
+
     public const string NotesRead = "NotesRead";
     public const string NotesWrite = "NotesWrite";
     public const string NotesDelete = "NotesDelete";
@@ -202,6 +205,9 @@ public static class AuthorizationPolicies
 
         RequireRoleOrScope(options, PagesRead, Roles.All, "pages:read");
         RequireRoleOrScope(options, PagesWrite, [Roles.Admin, Roles.Lead], "pages:write");
+
+        RequireRoleOrScope(options, CustomReportsRead, Roles.All, "reporting:read");
+        RequireRoleOrScope(options, CustomReportsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "reporting:write");
 
         RequireRoleOrScope(options, NotesRead, Roles.All, "notes:read");
         RequireRoleOrScope(options, NotesWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "notes:write");

@@ -206,12 +206,14 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("page_overrides", "shared");
             e.HasKey(x => new { x.AppKey, x.RoutePath });
+            e.Property(x => x.LayoutJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedCustomPage>(e =>
         {
             e.ToTable("custom_pages", "shared");
             e.HasKey(x => new { x.AppKey, x.Slug });
+            e.Property(x => x.LayoutJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedImpersonationHandoff>(e =>

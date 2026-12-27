@@ -17,6 +17,8 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    private const int MaxLayoutJsonBytes = 256 * 1024;
+
     public sealed record BuiltInRouteMeta(string RoutePath, string DefaultTitle, string DefaultDescription);
 
     public sealed record SavePageOverridePayload(
@@ -24,14 +26,43 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         string RoutePath,
         string Title,
         string Description,
-        string CustomHtml);
+        string CustomHtml,
+        string? LayoutJson = null);
 
     public sealed record SaveCustomPagePayload(
         string? AppKey,
         string Slug,
         string Title,
         string Description,
-        string HtmlContent);
+        string HtmlContent,
+        string? LayoutJson = null);
+
+    private static string? ValidateLayoutJson(string? raw, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (System.Text.Encoding.UTF8.GetByteCount(trimmed) > MaxLayoutJsonBytes)
+        {
+            error = "layoutJson exceeds the 256 KB limit.";
+            return null;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            if (doc.RootElement.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+            {
+                error = "layoutJson must be a JSON object or array.";
+                return null;
+            }
+            return trimmed;
+        }
+        catch (JsonException)
+        {
+            error = "layoutJson must be valid JSON.";
+            return null;
+        }
+    }
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<BuiltInRouteMeta>> BuiltInRoutes =
         new Dictionary<string, IReadOnlyList<BuiltInRouteMeta>>(StringComparer.OrdinalIgnoreCase)
@@ -39,6 +70,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
             ["samsync"] =
             [
                 new("/", "Home", "Sync operational overview and priority triage"),
+                new("/estate-health", "Estate Health", "Unified Dedicated/SPE servers, Snow SLM, and Snow Atlas estate overview"),
                 new("/accounts", "Accounts", "Customer CRM profiles and managed service status"),
                 new("/calendar", "Calendar", "Scheduled healthchecks, QBRs, and consultancy bookings"),
                 new("/consultancy", "Consultancy", "Active consultancy projects and delivery milestones"),
@@ -88,6 +120,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                         title = o.Title,
                         description = o.Description,
                         customHtml = o.CustomHtml,
+                        layoutJson = o.LayoutJson,
                         updatedBy = o.UpdatedBy,
                         updatedAt = o.UpdatedAt.ToString("O"),
                     });
@@ -102,6 +135,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                         title = c.Title,
                         description = c.Description,
                         htmlContent = c.HtmlContent,
+                        layoutJson = c.LayoutJson,
                         updatedBy = c.UpdatedBy,
                         updatedAt = c.UpdatedAt.ToString("O"),
                     })
@@ -122,6 +156,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                     title = o.Title,
                     description = o.Description,
                     customHtml = o.CustomHtml,
+                    layoutJson = o.LayoutJson,
                     updatedBy = o.UpdatedBy,
                     updatedAt = o.UpdatedAt.ToString("O"),
                 },
@@ -137,6 +172,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                 title = c.Title,
                 description = c.Description,
                 htmlContent = c.HtmlContent,
+                layoutJson = c.LayoutJson,
                 updatedBy = c.UpdatedBy,
                 updatedAt = c.UpdatedAt.ToString("O"),
             })
@@ -151,6 +187,12 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         if (string.IsNullOrWhiteSpace(payload.RoutePath))
         {
             return BadRequest(new { error = "routePath is required." });
+        }
+
+        var layoutJson = ValidateLayoutJson(payload.LayoutJson, out var layoutError);
+        if (layoutError is not null)
+        {
+            return BadRequest(new { error = layoutError });
         }
 
         var appKey = NormalizeAppKey(payload.AppKey);
@@ -174,6 +216,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                 mem.Title = payload.Title?.Trim() ?? string.Empty;
                 mem.Description = payload.Description?.Trim() ?? string.Empty;
                 mem.CustomHtml = payload.CustomHtml ?? string.Empty;
+                mem.LayoutJson = layoutJson;
                 mem.UpdatedBy = updatedBy;
                 mem.UpdatedAt = now;
 
@@ -196,6 +239,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                     title = mem.Title,
                     description = mem.Description,
                     customHtml = mem.CustomHtml,
+                    layoutJson = mem.LayoutJson,
                     updatedBy = mem.UpdatedBy,
                     updatedAt = mem.UpdatedAt.ToString("O"),
                 });
@@ -213,6 +257,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         entity.Title = payload.Title?.Trim() ?? string.Empty;
         entity.Description = payload.Description?.Trim() ?? string.Empty;
         entity.CustomHtml = payload.CustomHtml ?? string.Empty;
+        entity.LayoutJson = layoutJson;
         entity.UpdatedBy = updatedBy;
         entity.UpdatedAt = now;
 
@@ -237,6 +282,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
             title = entity.Title,
             description = entity.Description,
             customHtml = entity.CustomHtml,
+            layoutJson = entity.LayoutJson,
             updatedBy = entity.UpdatedBy,
             updatedAt = entity.UpdatedAt.ToString("O"),
         });
@@ -295,6 +341,12 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
             return BadRequest(new { error = "slug and title are required." });
         }
 
+        var layoutJson = ValidateLayoutJson(payload.LayoutJson, out var layoutError);
+        if (layoutError is not null)
+        {
+            return BadRequest(new { error = layoutError });
+        }
+
         var appKey = NormalizeAppKey(payload.AppKey);
         var slug = payload.Slug.Trim().ToLowerInvariant();
         var updatedBy = CurrentActorName();
@@ -316,6 +368,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                 mem.Title = payload.Title.Trim();
                 mem.Description = payload.Description?.Trim() ?? string.Empty;
                 mem.HtmlContent = payload.HtmlContent ?? string.Empty;
+                mem.LayoutJson = layoutJson;
                 mem.UpdatedBy = updatedBy;
                 mem.UpdatedAt = now;
 
@@ -338,6 +391,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                     title = mem.Title,
                     description = mem.Description,
                     htmlContent = mem.HtmlContent,
+                    layoutJson = mem.LayoutJson,
                     updatedBy = mem.UpdatedBy,
                     updatedAt = mem.UpdatedAt.ToString("O"),
                 });
@@ -355,6 +409,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         entity.Title = payload.Title.Trim();
         entity.Description = payload.Description?.Trim() ?? string.Empty;
         entity.HtmlContent = payload.HtmlContent ?? string.Empty;
+        entity.LayoutJson = layoutJson;
         entity.UpdatedBy = updatedBy;
         entity.UpdatedAt = now;
 
@@ -379,6 +434,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
             title = entity.Title,
             description = entity.Description,
             htmlContent = entity.HtmlContent,
+            layoutJson = entity.LayoutJson,
             updatedBy = entity.UpdatedBy,
             updatedAt = entity.UpdatedAt.ToString("O"),
         });

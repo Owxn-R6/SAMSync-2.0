@@ -29,9 +29,50 @@ import {
   worstServerStatus,
 } from '../utils/serverHealth';
 import { ServerDrawer } from './documentDetail/ServerDrawer';
+import { useOptionalPageOverride } from '../context/PageContentContext';
+import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
+import { parsePageLayout } from '../components/charts/dataQueryEngine';
+import type { VisualWidgetConfig } from '../components/charts/chartTypes';
 
 type ViewTab = 'all' | 'servers' | 'slm' | 'atlas';
 type HostingFilter = 'all' | 'SPE' | 'Dedicated';
+
+const ESTATE_DEFAULT_VISUALS: VisualWidgetConfig[] = [
+  {
+    id: 'estate-topology',
+    title: 'Estate Architecture Topology',
+    subtitle: 'Cloud Snow Atlas, shared SPE (2–5), Snow SLM API & Dedicated stacks',
+    visualType: 'topology',
+    dataset: 'estate',
+    aggregation: 'count',
+    span: 12,
+    palette: 'rag',
+  },
+  {
+    id: 'estate-server-rag',
+    title: 'Hosted Server Health RAG',
+    subtitle: 'Dedicated & SPE servers',
+    visualType: 'donut',
+    dataset: 'servers',
+    groupBy: 'monitorRag',
+    aggregation: 'count',
+    span: 4,
+    palette: 'rag',
+    showLegend: true,
+  },
+  {
+    id: 'estate-platform-devices',
+    title: 'Active Devices by Platform Group',
+    subtitle: 'Snow Atlas vs SLM Dedicated & SPE',
+    visualType: 'horizontal-bar',
+    dataset: 'estate',
+    groupBy: 'platformGroup',
+    valueField: 'activeDevices',
+    aggregation: 'sum',
+    span: 8,
+    palette: 'cool',
+  },
+];
 
 function newEstateServer(): MasterServer {
   return {
@@ -277,6 +318,22 @@ export const EstateHealthPage: React.FC = () => {
     }
   };
 
+  const estateOverride = useOptionalPageOverride('/estate-health');
+  const estateLayout = useMemo(() => parsePageLayout(estateOverride?.layoutJson), [estateOverride?.layoutJson]);
+  const showEstateVisuals = !(estateLayout?.hiddenSections ?? []).includes('visuals');
+  const estateBundle = useMemo(
+    () => ({
+      accounts,
+      cases: [],
+      renewals: [],
+      projects: [],
+      tasks: [],
+      servers: data.servers,
+      estate: data,
+    }),
+    [accounts, data]
+  );
+
   return (
     <div>
       <div className="page-header">
@@ -370,6 +427,18 @@ export const EstateHealthPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Visual Estate Summary Diagrams */}
+      {showEstateVisuals && viewTab === 'all' && (
+        <div style={{ marginBottom: 16 }}>
+          <DashboardWidgetGrid
+            title="Estate diagrams"
+            widgets={ESTATE_DEFAULT_VISUALS}
+            bundle={estateBundle}
+            compact={estateLayout?.density === 'compact'}
+          />
+        </div>
+      )}
 
       {/* Filters & View Switch */}
       <div className="card" style={{ marginBottom: 16 }}>

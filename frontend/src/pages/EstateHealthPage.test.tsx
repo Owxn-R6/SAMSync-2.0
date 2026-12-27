@@ -206,9 +206,10 @@ describe('EstateHealthPage', () => {
     await act(async () => {
       issuesCheckbox.click();
     });
-    expect(container.textContent).toContain('SC-SPE2-SLM01');
-    expect(container.textContent).not.toContain('SC-DED-OK01');
-    expect(container.textContent).not.toContain('SLM Dedicated Co');
+    const filteredTables = [...container.querySelectorAll('table')].map((t) => t.textContent ?? '').join(' ');
+    expect(filteredTables).toContain('SC-SPE2-SLM01');
+    expect(filteredTables).not.toContain('SC-DED-OK01');
+    expect(filteredTables).not.toContain('SLM Dedicated Co');
 
     // Turn "Issues only" back off and switch to the Snow SLM tab
     await act(async () => {

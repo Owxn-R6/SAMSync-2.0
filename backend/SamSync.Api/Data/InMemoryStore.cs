@@ -53,6 +53,8 @@ public sealed class InMemoryStore
     public List<ServiceOption> Services { get; } = [];
     /// <summary>In-app notifications raised by hosted server health alerts in tests.</summary>
     public List<PlatformNotification> ServerAlertNotifications { get; } = [];
+    /// <summary>Custom Power BI-style reports in local demo / test mode.</summary>
+    public List<SamCustomReport> CustomReports { get; } = [];
 
     public List<Account> Accounts { get; } =
     [

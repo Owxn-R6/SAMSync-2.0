@@ -93,7 +93,7 @@ describe('ReportingPage', () => {
 
     // Escalations tab hidden and Export disabled without permissions
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(tabs).toEqual(['Renewals', 'Case analytics']);
+    expect(tabs).toEqual(['Renewals', 'Case analytics', 'Report Designer']);
     const exportBtn = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Export CSV')) as HTMLButtonElement;
     expect(exportBtn.disabled).toBe(true);
 

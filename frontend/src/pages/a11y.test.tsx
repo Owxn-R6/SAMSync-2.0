@@ -21,7 +21,10 @@ const data = new Proxy<Record<string, unknown>>(
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ can: () => true, role: 'Admin', currentUserName: 'Sam' }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
-vi.mock('../context/PageContentContext', () => ({ usePageContent: () => ({ getOverride: () => undefined }) }));
+vi.mock('../context/PageContentContext', () => ({
+  usePageContent: () => ({ getOverride: () => undefined }),
+  useOptionalPageOverride: () => undefined,
+}));
 vi.mock('../components/CaseAiSummaryPanel', () => ({ CaseAiSummaryPanel: () => null }));
 vi.mock('../components/CommentThread', () => ({ CommentThread: () => null }));
 vi.mock('../api/client', () => ({

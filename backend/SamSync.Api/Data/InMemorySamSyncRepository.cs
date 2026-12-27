@@ -918,6 +918,107 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             new Dictionary<string, PageOverride>(store.PageOverrides),
             store.CustomPages.ToList()));
 
+    private static bool CanMutateReport(SamCustomReport report, Guid? actorUserId, bool isElevated)
+    {
+        var isOwner = actorUserId.HasValue && report.CreatedByUserId == actorUserId.Value;
+        if (string.Equals(report.Visibility, "Personal", StringComparison.OrdinalIgnoreCase))
+            return isOwner;
+        return isOwner || isElevated;
+    }
+
+    private static CustomReportDto ToCustomReportDto(SamCustomReport r, Guid? actorUserId, bool isElevated) => new()
+    {
+        Id = r.Id.ToString(),
+        Name = r.Name,
+        Description = r.Description,
+        Visibility = r.Visibility,
+        PagesJson = r.PagesJson,
+        CreatedByUserId = r.CreatedByUserId?.ToString(),
+        CreatedByName = r.CreatedByName,
+        UpdatedByName = r.UpdatedByName,
+        CreatedAt = r.CreatedAt.ToString("O"),
+        UpdatedAt = r.UpdatedAt.ToString("O"),
+        CanEdit = CanMutateReport(r, actorUserId, isElevated)
+    };
+
+    private static Guid? ResolveInMemoryActorId(Guid? actorUserId, string actorEmail)
+    {
+        if (actorUserId.HasValue) return actorUserId;
+        if (string.IsNullOrWhiteSpace(actorEmail)) return null;
+        var hash = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(actorEmail.Trim().ToLowerInvariant()));
+        return new Guid(hash[..16]);
+    }
+
+    public Task<IReadOnlyList<CustomReportDto>> GetCustomReportsAsync(Guid? actorUserId, string actorEmail, bool isElevated, CancellationToken ct = default)
+    {
+        var resolvedUserId = ResolveInMemoryActorId(actorUserId, actorEmail);
+        var list = store.CustomReports
+            .Where(r => r.ArchivedAt is null)
+            .Where(r => string.Equals(r.Visibility, "Shared", StringComparison.OrdinalIgnoreCase)
+                || (resolvedUserId.HasValue && r.CreatedByUserId == resolvedUserId.Value))
+            .OrderByDescending(r => r.UpdatedAt)
+            .Select(r => ToCustomReportDto(r, resolvedUserId, isElevated))
+            .ToList();
+        return Task.FromResult<IReadOnlyList<CustomReportDto>>(list);
+    }
+
+    public Task<CustomReportDto> CreateCustomReportAsync(SaveCustomReportRequest req, Guid? actorUserId, string actorEmail, string actorName, CancellationToken ct = default)
+    {
+        var resolvedUserId = ResolveInMemoryActorId(actorUserId, actorEmail);
+        var now = DateTimeOffset.UtcNow;
+        var entity = new SamCustomReport
+        {
+            Id = Guid.NewGuid(),
+            Name = req.Name.Trim(),
+            Description = req.Description?.Trim() ?? string.Empty,
+            Visibility = string.Equals(req.Visibility?.Trim(), "Personal", StringComparison.OrdinalIgnoreCase) ? "Personal" : "Shared",
+            PagesJson = string.IsNullOrWhiteSpace(req.PagesJson) ? "[]" : req.PagesJson.Trim(),
+            CreatedByUserId = resolvedUserId,
+            CreatedByName = actorName,
+            UpdatedByUserId = resolvedUserId,
+            UpdatedByName = actorName,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        store.CustomReports.Insert(0, entity);
+        return Task.FromResult(ToCustomReportDto(entity, resolvedUserId, true));
+    }
+
+    public Task<CustomReportMutationResult> UpdateCustomReportAsync(string id, SaveCustomReportRequest req, Guid? actorUserId, string actorEmail, string actorName, bool isElevated, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var rid)) return Task.FromResult(new CustomReportMutationResult(CustomReportMutationStatus.NotFound));
+        var entity = store.CustomReports.FirstOrDefault(r => r.Id == rid && r.ArchivedAt is null);
+        if (entity is null) return Task.FromResult(new CustomReportMutationResult(CustomReportMutationStatus.NotFound));
+        var resolvedUserId = ResolveInMemoryActorId(actorUserId, actorEmail);
+        if (!CanMutateReport(entity, resolvedUserId, isElevated))
+            return Task.FromResult(new CustomReportMutationResult(CustomReportMutationStatus.Forbidden));
+
+        entity.Name = req.Name.Trim();
+        entity.Description = req.Description?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(req.Visibility))
+        {
+            entity.Visibility = string.Equals(req.Visibility.Trim(), "Personal", StringComparison.OrdinalIgnoreCase) ? "Personal" : "Shared";
+        }
+        entity.PagesJson = string.IsNullOrWhiteSpace(req.PagesJson) ? "[]" : req.PagesJson.Trim();
+        entity.UpdatedByUserId = resolvedUserId;
+        entity.UpdatedByName = actorName;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        return Task.FromResult(new CustomReportMutationResult(CustomReportMutationStatus.Success, ToCustomReportDto(entity, resolvedUserId, isElevated)));
+    }
+
+    public Task<CustomReportMutationStatus> DeleteCustomReportAsync(string id, Guid? actorUserId, string actorEmail, bool isElevated, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var rid)) return Task.FromResult(CustomReportMutationStatus.NotFound);
+        var entity = store.CustomReports.FirstOrDefault(r => r.Id == rid && r.ArchivedAt is null);
+        if (entity is null) return Task.FromResult(CustomReportMutationStatus.NotFound);
+        var resolvedUserId = ResolveInMemoryActorId(actorUserId, actorEmail);
+        if (!CanMutateReport(entity, resolvedUserId, isElevated))
+            return Task.FromResult(CustomReportMutationStatus.Forbidden);
+        entity.ArchivedAt = DateTimeOffset.UtcNow;
+        return Task.FromResult(CustomReportMutationStatus.Success);
+    }
+
     public Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<AppUser>>(store.Users);
 

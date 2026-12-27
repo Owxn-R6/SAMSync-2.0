@@ -35,6 +35,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
     public DbSet<SamEmailTemplate> EmailTemplates => Set<SamEmailTemplate>();
+    public DbSet<SamCustomReport> CustomReports => Set<SamCustomReport>();
 
     private static void ConfigureSamSync(ModelBuilder modelBuilder)
     {
@@ -245,6 +246,13 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("email_templates", "samsync");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamCustomReport>(e =>
+        {
+            e.ToTable("custom_reports", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PagesJson).HasColumnType("jsonb");
         });
     }
 }
