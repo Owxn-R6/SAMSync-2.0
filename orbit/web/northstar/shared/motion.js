@@ -16,7 +16,7 @@ const placeNow = () => [S.view, S.team, S.tt, S.ep, S.srcv, S.cp, S.cust, S.set,
 // How deep into a page you are. Going deeper is "in", coming back is "out"
 const depthNow = () => (S.home ? 1 : 0) + (S.view === 'sources' && S.srcv ? 1 : 0) + (S.cust ? 2 : 0) + (S.set ? 4 : 0);
 // The place's position in the menu, from the top. TO ADD A PAGE: put its name here in the same order as the menu (shell in menu.js)
-const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, people: 30, sources: 31 }[S.view]; };
+const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, scoring: 4, people: 30, sources: 31 }[S.view]; };
 // The tab's position on a page that has tabs along the top: Engagement
 const tabPos = () => { const T = S.view === 'team' && S.tt === 'eng' && teamOf(S.team); return T && T.eng ? T.eng.indexOf(engAt(T)) : 0; };   // Customer Journey's Engagement has none
 const SCROLLS = {};   // how far down each place was, by its name

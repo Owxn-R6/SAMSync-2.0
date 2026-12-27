@@ -1,0 +1,20 @@
+/* How scores work (pages/how-scores-work.js): one bar worth 100, what's behind each part of it, and the three colours. .g .a .r are the colours from 23-glowing-bars.css, through .hp in health-parts.css.
+   --n is which check it is, so each has its own shade, from pink to purple */
+.swp { max-width: 1180px; margin: 0 auto; } .swp .ph { margin-bottom: 20px; }
+.swp [data-sw] { --s: color-mix(in srgb, var(--pink) calc(100% - var(--n) * 24%), var(--purple)); }
+.sw-bar { display: flex; gap: 5px; margin-bottom: 16px; }
+.sw-bar i { display: flex; align-items: baseline; gap: 9px; min-width: 0; padding: 12px 15px; border-radius: 12px; font-style: normal; color: #fff; background: color-mix(in srgb, var(--s) 62%, #1a1030); transition: transform .2s var(--ease), opacity .2s; }
+.sw-bar b { font-size: 23px; font-weight: 650; line-height: 1.1; } .sw-bar span { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.swp[data-on]:not([data-on=""]) .sw-bar i:not(.on) { opacity: .42; } .sw-bar i.on { transform: translateY(-2px); }
+.sw-card { margin-bottom: 14px; padding: 6px 22px; } .sw-card table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sw-card th, .sw-card td { padding: 12px 18px 12px 0; font-size: 14.5px; font-weight: 400; line-height: 1.4; text-align: left; vertical-align: middle; color: var(--text-2); } .sw-card tbody tr > * { border-top: 1px solid var(--line); }
+.sw-card thead th { padding: 9px 18px 9px 0; font-size: 13px; color: var(--muted); } .sw-card th:first-child { width: 34%; } .sw-card :is(th, td):last-child { width: 62px; padding-right: 0; text-align: right; }
+.sw-card tbody th > div { display: flex; align-items: center; gap: 14px; } .sw-card .hp-i { width: 24px; height: 24px; color: var(--s); } .sw-card tbody th b { display: block; font-size: 16px; font-weight: 650; color: var(--text); } .sw-card small { display: block; font-size: 13.5px; color: var(--text-2); }
+.sw-card td:last-child b { font-size: 24px; font-weight: 650; color: var(--text); } .sw-card tbody tr.on > * { color: var(--text); }
+.sw-bands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; } .sw-bands > div { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
+.sw-bands i { flex: none; width: 13px; height: 13px; border-radius: 50%; background: var(--c); box-shadow: 0 0 calc(12px * var(--glow)) var(--c); } .sw-bands b { font-size: 19px; font-weight: 650; white-space: nowrap; } .sw-bands span { font-size: 14.5px; color: var(--text-2); }
+.sw-know { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .sw-know > div { padding: 0 20px; } .sw-know b { font-size: 15px; font-weight: 650; } .sw-know p { margin: 3px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+/* one customer: why they're stopped at 74, under the two rings (hpNow in health-parts.js) */
+.hp-cap { margin: 16px 0 0; font-size: 14px; line-height: 1.4; text-align: center; color: var(--text-2); }
+@media (max-width: 1000px) { .sw-bands, .sw-know { grid-template-columns: 1fr; } .sw-know > div { padding: 0; } .sw-card { overflow-x: auto; } .sw-card table { min-width: 760px; } .sw-bar span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sw-bar i { transition: none; } }

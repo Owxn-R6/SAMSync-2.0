@@ -65,14 +65,6 @@
 [data-theme="light"] .ember { opacity: .6; }
 @media (prefers-reduced-motion: no-preference) { .sparks i { animation: spark var(--t) ease-out var(--d) infinite; } .ember { animation: embers 4.5s ease-in-out infinite alternate; } .ember.g { animation-duration: 8s; } }
 @keyframes embers { to { opacity: .45; } }
-@media (prefers-reduced-motion: no-preference) {
-  /* The health bars fill one after another when the page opens. Only on a customer's page, so the side panel stays quick */
-  .page .th .thbar i { animation: barfill .7s var(--ease) calc(.12s + var(--n, 0) * .13s) backwards; }
-  .page .thp:nth-child(2) { --n: 1; } .page .thp:nth-child(3) { --n: 2; } .page .thp:nth-child(4) { --n: 3; } .page .thp:nth-child(n+5) { --n: 4; }   /* the five parts, then the agent versions under them */
-  .page .agt tr { --n: 5; } .page .agt tr:nth-child(2) { --n: 6; } .page .agt tr:nth-child(3) { --n: 7; } .page .agt tr:nth-child(n+4) { --n: 8; }
-  .still .th .thbar i { animation: none; }   /* ORBIT refreshing itself: the bars are already full */
-}
-@keyframes barfill { from { clip-path: inset(-24px 100% -24px -24px); } to { clip-path: inset(-24px -24px -24px -24px); } }
 @media (prefers-reduced-motion: no-preference) { .hottag.r { animation: hotglow 2.4s ease-in-out infinite; } }
 @keyframes hotglow { 50% { box-shadow: 0 0 0 1px rgba(229,72,77,.5), 0 0 16px rgba(229,72,77,.55); } }
 /* The HOT badge on a customer's page: a flickering flame on a moving fire gradient, with heat glowing round it.

@@ -45,4 +45,17 @@ assert(vm.runInContext("thAtlasPill({ parts: [{ key: 'arriving', max: 10, got: 1
 assert.strictEqual(vm.runInContext('thAtlasPill({})', page), '', 'no reading, no pill');
 assert(page.x4.score === 61 && page.x4.band === 'amber' && page.x4.fixes.length === 4, 'showing it leaves the score alone');
 
+// How scores work (27 Dec 2026) says what TechHealth.cs really does, and it's said there only, not on every customer's page
+const web = path.join(__dirname, '..', 'web', 'northstar'), read = (f) => fs.readFileSync(path.join(web, f), 'utf8'), engine = fs.readFileSync(path.join(__dirname, '..', 'src', 'Orbit.Core', 'TechHealth.cs'), 'utf8');
+page.hpIc = (k) => `<svg ${k}>`; vm.runInContext(read('pages/how-scores-work.js'), page); const parts = vm.runInContext('SW_PARTS.map((p) => [p[0], p[2]])', page), max = (n) => +engine.match(new RegExp(`\\b${n}Max = (\\d+)`))[1];
+assert.deepStrictEqual(JSON.parse(JSON.stringify(parts)), [['dev', max('Coverage')], ['ext', max('Extenders')], ['con', max('Connectors')], ['ag', max('Agents')], ['new', max('Arriving')]], 'the points on the page are the ones the score uses');
+assert.strictEqual(parts.reduce((s, p) => s + p[1], 0), 100); const [, green, amber] = engine.match(/Green = (\d+), Amber = (\d+)/), made = vm.runInContext('scoring()', page);
+assert(made.includes(`>${green} and over<`) && made.includes(`>${amber} to ${green - 1}<`) && made.includes(`>Under ${amber}<`) && made.includes(`go past ${green - 1} until`), 'and so are the colours');
+assert(engine.includes('last > 168 ? 0') && engine.includes('last <= 48 ? 1 : 0.5') && engine.includes('age <= 24 ? ArrivingMax : age <= 72 ? ArrivingMax / 2 : 0') && engine.includes('gap <= 1 ? 1 : gap == 2 ? 0.5 : 0') && engine.includes('wide.Take(2)'), 'if one of these changes, change the words in how-scores-work.js too');
+assert(!/undefined|NaN/.test(made) && !/made up|thMade/.test(read('pages/customer/customer-page.js').replace(/^\s*(?:\/\/|\/?\*).*$|^   .*How the score.*$/gm, '')), "it isn't on a customer's page as well");
+for (const v of ["nav('scoring'", 'platform, scoring, team']) assert(read('shared/menu.js').includes(v)); assert(read('shared/menu.js').indexOf("nav('platform'") < read('shared/menu.js').indexOf("nav('scoring'"), 'under How ORBIT works');
+// What isn't in the score still says so on their page, in words
+assert.strictEqual(vm.runInContext('thAside(x1)', page)[0], '<b>Contoso</b>: 30 licences short, up 25 since 17 Nov'); assert(vm.runInContext('thAside(x2)', page)[0].startsWith('NPS -20 from 3 answers')); assert.strictEqual(vm.runInContext('thAside({})', page).length, 0);
+assert(read('teams/sam-technical/health-parts.js').includes('thAside(x).map((s) => `<span>${E(s)}</span>`)'), 'and it is written safely');
+
 console.log('Technical health on the page: all good');

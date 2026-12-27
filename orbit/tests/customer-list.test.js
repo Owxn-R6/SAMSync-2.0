@@ -43,9 +43,8 @@ all = [who('Beta', 81), who('Alpha', null), who('Delta', 26), who('Gamma', 60), 
   const pick = (k) => { on.click.forEach((f) => f({ target: { closest: (q) => (q === '[data-cpick]' ? { dataset: { cpick: k } } : null) } })); return page.S.cp; };
   page.S = { call: true }; assert.strictEqual(pick('v:Flexera'), 'v:Flexera'); assert.strictEqual(page.S.call, false); assert.strictEqual(pick('Snow Atlas'), 'Snow Atlas'); assert.strictEqual(pick('Snow Atlas'), 'v:Flexera'); assert.strictEqual(pick('v:Flexera'), null); assert.strictEqual(pick('hot'), 'hot'); assert.strictEqual(pick('hot'), null); assert.strictEqual(pick('Xensam'), 'Xensam'); assert.strictEqual(pick(''), null);
 }
-{ // How a lit pill looks is in one file only, so another can't quietly turn it off again. How the score is made up starts open, or its bars couldn't be seen
+{ // How a lit pill looks is in one file only, so another can't quietly turn it off again
   const glow = read('styles/23-glowing-bars.css'), lit = glow.match(/^\.pill\.sc:is\(\.r, \.a, \.g\) \{.*$/m); assert(lit && /box-shadow: [^;]*var\(--glow\)[^;]*var\(--mid\)/.test(lit[0]), 'a score pill gives off its own colour');
   for (const f of ['styles/28-clean-pages.css', 'teams/sam-technical/styles/technical-health.css']) for (const rule of read(f).match(/[^{}]*\.sc\b[^{}]*\{[^}]*\}/g) || []) assert(!/background|box-shadow/.test(rule), `${f} changes how a score pill is lit: ${rule.trim()}`);
-  assert(read('pages/customer/customer-page.js').includes("folds: ['made']"));
 }
 console.log('Customer list checks passed');

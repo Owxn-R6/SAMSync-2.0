@@ -5,6 +5,7 @@
 
 const HP_ART = { dev: '<rect x="3" y="4" width="14" height="9.5" rx="1.8"/><path d="M1.5 16.500h17"/>', ext: '<rect x="3" y="3" width="14" height="6" rx="1.8"/><rect x="3" y="11" width="14" height="6" rx="1.8"/><path d="M6 6h.01M6 14h.01"/>', con: '<path d="M7 2.500v4M13 2.500v4M4.500 6.500h11v3a5.500 5.500 0 0 1-11 0zM10 15v3"/>', ag: '<path d="M10 2.200 16.500 5v4.700c0 4-2.700 6.800-6.500 8.100-3.800-1.300-6.500-4.100-6.500-8.100V5z"/><path d="m7.300 10 2 2 3.500-3.800"/>',
   sow: '<path d="M5 2.500h7l3.500 3.500v11.500H5z"/><path d="M12 2.500V6h3.500M7.500 10h5M7.500 13.300h3.500"/>',
+  new: '<circle cx="10" cy="10" r="7.200"/><path d="M10 6v4.300l2.800 1.700"/>',
   g: '<path d="m4.500 10.500 3.700 3.700 7.300-8"/>', r: '<path d="m5.500 5.500 9 9M14.500 5.500l-9 9"/>', a: '<path d="M10 4.500v7M10 15.200v.2"/>', no: '<path d="M6 10h8"/>',
   Windows: '<rect x="3" y="3.500" width="6" height="6" rx="1"/><rect x="11" y="3.500" width="6" height="6" rx="1"/><rect x="3" y="11.500" width="6" height="6" rx="1"/><rect x="11" y="11.500" width="6" height="6" rx="1"/>', 'Windows Server': '<rect x="3" y="3" width="14" height="6" rx="1.500"/><rect x="3" y="11" width="14" height="6" rx="1.500"/><path d="M6 6h.01M6 14h.01M10 6h4M10 14h4"/>', Mac: '<rect x="4" y="4" width="12" height="8.500" rx="1.500"/><path d="M2 16h16"/>', Linux: '<rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="m6 8 2.500 2L6 12M10.500 12.500H14"/>', Unix: '<rect x="4" y="2.500" width="12" height="15" rx="2"/><path d="M7 6.500h6M7 9.500h6M10 14h.01"/>', Other: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8.300 8.300a1.800 1.800 0 1 1 2.400 1.700c-.5.200-.7.500-.7 1M10 13.300v.1"/>' };
 const hpIc = (k) => `<svg class="hp-i" viewBox="0 0 20 20" aria-hidden="true">${HP_ART[k]}</svg>`;
@@ -157,12 +158,12 @@ const hpWith = (c) => (ticked(c).length ? custScore(c).score : reachOf(c.th).sco
 const hpWithSay = (c) => (ticked(c).length ? 'With what you ticked' : "Once it's all fixed");
 function hpNow(c) {
   const x = c.th, to = hpWith(c), up = to - x.score, more = reachOf(x).score > x.score, ring = (v, cls) => `<div class="cl-ring ${cls}" data-v="${v}"><svg viewBox="0 0 200 200" aria-hidden="true">${ringArt(v)}</svg><div><b class="display">${v}</b></div></div>`;
-  return `<section class="card hp-now ${thBand(x)}"><div class="hp-r"><div>${ring(x.score, '')}<b>Now</b><small>${hpWeek(x)}</small></div>${more ? `<div class="hp-gain"><em>${up ? '+' + up : 'Same'}</em><svg viewBox="0 0 50 14" aria-hidden="true"><path d="M2 7h44M40 2l6 5-6 5"/></svg></div><div>${ring(to, 'with')}<b>With our help</b><small id="hpwith">${hpWithSay(c)}</small></div>` : ''}</div></section>`;
+  return `<section class="card hp-now ${thBand(x)}"><div class="hp-r"><div>${ring(x.score, '')}<b>Now</b><small>${hpWeek(x)}</small></div>${more ? `<div class="hp-gain"><em>${up ? '+' + up : 'Same'}</em><svg viewBox="0 0 50 14" aria-hidden="true"><path d="M2 7h44M40 2l6 5-6 5"/></svg></div><div>${ring(to, 'with')}<b>With our help</b><small id="hpwith">${hpWithSay(c)}</small></div>` : ''}</div>${x.capped ? `<p class="hp-cap">Stays at 74 until ${x.target}% of devices check in</p>` : ''}</section>`;
 }
 // Something was ticked: the second ring and the number between them move to match
 function hpMoved(c) { const to = hpWith(c), up = to - c.th.score, g = document.querySelector('.hp-gain em'), s = document.getElementById('hpwith'); ringTo(to); if (g) g.textContent = up ? '+' + up : 'Same'; if (s) s.textContent = hpWithSay(c); }
-// Where this came from and when, so nobody has to ask how fresh it is
-const hpSrc = (c) => { const x = c.th, d = caseTime(x.checkedAt); return `<p class="hp-src">${d ? `<span>${hpIc('g')}Read from ${E(x.platform || 'Snow Atlas')} ${ago(x.checkedAt)}</span>` : ''}${x.serviceNowId ? `<span>${hpIc('g')}Cases from ServiceNow</span>` : ''}</p>`; };
+// Where this came from and when, so nobody has to ask how fresh it is, then anything worth knowing that isn't in the score
+const hpSrc = (c) => { const x = c.th, d = caseTime(x.checkedAt); return `<p class="hp-src">${d ? `<span>${hpIc('g')}Read from ${E(x.platform || 'Snow Atlas')} ${ago(x.checkedAt)}</span>` : ''}${x.serviceNowId ? `<span>${hpIc('g')}Cases from ServiceNow</span>` : ''}${thAside(x).map((s) => `<span>${E(s)}</span>`).join('')}</p>`; };
 // Who has a case, in words
 const hpWho = (k) => { const who = k.assignedTo || k.who; return who ? (who === ME.name ? 'You have it' : `${E(who)} has it`) : 'Nobody has picked it up'; };
 const hpHas = (k) => `${hpWho(k)}, ${snLink(k)}`;
