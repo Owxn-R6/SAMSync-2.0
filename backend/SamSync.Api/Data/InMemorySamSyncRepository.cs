@@ -579,29 +579,63 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
         var orbitById = OrbitIndicatorReader.ById(store.OrbitIndicatorRows ?? []);
         var tenants = new List<EstateSnowAtlasTenant>();
+        var slmTenants = new List<EstateSnowSlmTenant>();
         foreach (var account in accounts)
         {
-            var hasAtlasData = store.SnowAtlas?.TryGetValue(account.Id, out var mine) == true;
-            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
-            if (!isAtlasPlatform && !hasAtlasData) continue;
-
-            SnowAtlasSummary summary;
-            if (store.SnowAtlas is null)
-            {
-                summary = new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
-            }
-            else if (store.SnowAtlas.TryGetValue(account.Id, out var entry))
-            {
-                var latest = entry.Checks.Where(c => c.SourcePlatform == "SnowAtlas").OrderByDescending(c => c.CheckedAt).FirstOrDefault();
-                summary = SnowAtlasReader.Build(entry.Connections, latest);
-            }
-            else
-            {
-                summary = SnowAtlasReader.Build([], null);
-            }
-
             var orbit = OrbitIndicatorReader.Map(orbitById(account.Id)).TechnicalHealth;
-            tenants.Add(ServerMonitorRules.BuildSnowAtlasTenant(account, summary, orbit));
+
+            var hasAtlasData = store.SnowAtlas?.TryGetValue(account.Id, out _) == true;
+            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
+            if (isAtlasPlatform || hasAtlasData)
+            {
+                SnowAtlasSummary summary;
+                if (store.SnowAtlas is null)
+                {
+                    summary = new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
+                }
+                else if (store.SnowAtlas.TryGetValue(account.Id, out var entry))
+                {
+                    var latest = entry.Checks.Where(c => c.SourcePlatform == "SnowAtlas").OrderByDescending(c => c.CheckedAt).FirstOrDefault();
+                    summary = SnowAtlasReader.Build(entry.Connections, latest);
+                }
+                else
+                {
+                    summary = SnowAtlasReader.Build([], null);
+                }
+
+                tenants.Add(ServerMonitorRules.BuildSnowAtlasTenant(account, summary, orbit));
+            }
+
+            var hasSlmData = store.SnowSlm?.TryGetValue(account.Id, out _) == true;
+            var isSlmPlatform = ServerMonitorRules.IsSlmPlatform(account.Platform);
+            if (isSlmPlatform || hasSlmData)
+            {
+                SnowSlmSummary slmSummary;
+                SharedPlatformConnection? matchedConn = null;
+                if (store.SnowSlm is null)
+                {
+                    slmSummary = new SnowSlmSummary { Status = SnowSlmReader.Unavailable };
+                }
+                else if (store.SnowSlm.TryGetValue(account.Id, out var slmEntry))
+                {
+                    var latestSlm = slmEntry.Checks.Where(c => c.SourcePlatform == "SnowSLM").OrderByDescending(c => c.CheckedAt).FirstOrDefault();
+                    slmSummary = SnowSlmReader.Build(slmEntry.Connections, latestSlm);
+                    matchedConn = latestSlm?.ConnectionId is Guid cid
+                        ? slmEntry.Connections.FirstOrDefault(c => c.Id == cid)
+                        : slmEntry.Connections.OrderByDescending(c => !c.IsSpeShared).ThenByDescending(c => c.IsEnabled).FirstOrDefault();
+                }
+                else
+                {
+                    slmSummary = SnowSlmReader.Build([], null);
+                }
+
+                slmTenants.Add(ServerMonitorRules.BuildSnowSlmTenant(
+                    account,
+                    slmSummary,
+                    orbit,
+                    matchedConn?.IsSpeShared,
+                    matchedConn?.TenantOrSiteKey));
+            }
         }
 
         return Task.FromResult(new EstateHealthResponse
@@ -609,7 +643,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             GeneratedAt = now.ToString("O"),
             Servers = servers,
             SpeEnvironments = speSummaries,
-            SnowAtlasTenants = tenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList()
+            SnowAtlasTenants = tenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList(),
+            SnowSlmTenants = slmTenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList()
         });
     }
 

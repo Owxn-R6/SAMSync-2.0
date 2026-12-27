@@ -107,6 +107,35 @@ const estateFixture: EstateHealthResponse = {
       attentionReasons: ['1 extender red', '1 connector alert', 'ORBIT health: Amber'],
     },
   ],
+  snowSlmTenants: [
+    {
+      accountId: 'acc-slm-1',
+      accountName: 'SLM Dedicated Co',
+      platform: 'SLM',
+      platformLocation: 'Dedicated',
+      isHotCustomer: false,
+      samSupportOwner: 'Samira Patel',
+      samSupportOwnerUserId: 'usr-3',
+      orbitScore: 86,
+      orbitRag: 'Green',
+      status: 'ok',
+      isSpeShared: false,
+      checkedAt: new Date().toISOString(),
+      activeDevices: 500,
+      reportingDevices: 475,
+      reportingPct: 95,
+      unseen90Days: 8,
+      usersCount: 410,
+      applicationsCount: 180,
+      licencesCount: 75,
+      agentVersionsCount: 2,
+      agentsChecked: 490,
+      agentsSampled: false,
+      readProblems: [],
+      needsAttention: false,
+      attentionReasons: [],
+    },
+  ],
 };
 
 vi.mock('../auth/RoleContext', () => ({
@@ -142,7 +171,7 @@ afterEach(() => {
 });
 
 describe('EstateHealthPage', () => {
-  it('renders SPE cards, hosted servers, Snow Atlas tenants, filters issues only, and opens ServerDrawer from ?server=', async () => {
+  it('renders SPE cards, hosted servers, Snow SLM and Snow Atlas tenants, filters issues only, and opens ServerDrawer from ?server=', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -161,6 +190,8 @@ describe('EstateHealthPage', () => {
     expect(container.textContent).toContain('SPE 2');
     expect(container.textContent).toContain('SC-SPE2-SLM01');
     expect(container.textContent).toContain('SC-DED-OK01');
+    expect(container.textContent).toContain('SLM Dedicated Co');
+    expect(container.textContent).toContain('86 · Green');
     expect(container.textContent).toContain('Atlas Cloud Co');
     expect(container.textContent).toContain('68 · Amber');
     expect(container.textContent).toContain('EXT-01');
@@ -168,7 +199,7 @@ describe('EstateHealthPage', () => {
     expect(container.textContent).toContain('Active Alerts & Live Telemetry');
     expect(container.textContent).toContain('Service SnowLicenseManagerWeb: Stopped');
 
-    // Toggle "Issues only" hides the healthy server
+    // Toggle "Issues only" hides the healthy server and healthy SLM tenant
     const issuesCheckbox = [...container.querySelectorAll('label')]
       .find((l) => l.textContent?.includes('Issues only'))!
       .querySelector('input')!;
@@ -177,6 +208,20 @@ describe('EstateHealthPage', () => {
     });
     expect(container.textContent).toContain('SC-SPE2-SLM01');
     expect(container.textContent).not.toContain('SC-DED-OK01');
+    expect(container.textContent).not.toContain('SLM Dedicated Co');
+
+    // Turn "Issues only" back off and switch to the Snow SLM tab
+    await act(async () => {
+      issuesCheckbox.click();
+    });
+    const slmTabBtn = [...container.querySelectorAll('button.tab-btn')].find((b) =>
+      b.textContent?.includes('Snow SLM')
+    ) as HTMLButtonElement;
+    await act(async () => {
+      slmTabBtn.click();
+    });
+    expect(container.textContent).toContain('SLM Dedicated Co');
+    expect(container.textContent).not.toContain('Atlas Cloud Co');
 
     // Config button calls downloadAgentConfig without crashing
     const createObjectURL = vi.fn(() => 'blob:mock');

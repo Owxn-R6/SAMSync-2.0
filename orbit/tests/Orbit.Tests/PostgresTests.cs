@@ -478,7 +478,7 @@ INSERT INTO shared.accounts (id, name, archived_at) VALUES ('33333333-3333-3333-
 INSERT INTO orbit.platform_checks (account_id, source_platform, checked_at, detail_json) VALUES
  ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', '2026-12-14T07:00:00Z', '{""total"": 400, ""reporting"": 300}'),
  ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', '2026-12-15T07:00:00Z', '{""total"": 400, ""reporting"": 390}'),
- ('11111111-1111-1111-1111-111111111111', 'SnowSLM', '2026-12-16T07:00:00Z', '{""total"": 1}'),
+ ('11111111-1111-1111-1111-111111111111', 'Aternity', '2026-12-16T07:00:00Z', '{""total"": 1}'),
  ('22222222-2222-2222-2222-222222222222', 'SnowAtlas', '2026-12-15T07:00:00Z', '[1, 2]'),
  ('33333333-3333-3333-3333-333333333333', 'SnowAtlas', '2026-12-15T07:00:00Z', '{""total"": 5}');
 GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
@@ -645,6 +645,27 @@ GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT 
             var later = new OrbitStore(new PostgresWork(db), "samsync"); var back = ask(later, new object[] { "op", "enter" }); token = back.Text("token");
             Check("after a restart: the pack opens from the shared documents, news seen and the colours come back", ask(later, new object[] { "op", "pack.open", "token", token, "key", "Northwind Group", "id", packId }).Text("html").Contains("Connectors working")
                 && back.Text("me", "newsSeen") == "2026-12-20-new" && ask(later, new object[] { "op", "sync", "token", token, "rev", 0 }).Text("data", "looks", "tech", "c") == "#112233");
+
+            // SnowSLM readings score and persist under source_platform = 'SnowSLM', and db/145 exposes both platforms
+            Do(owner, @"INSERT INTO shared.accounts (id, name) VALUES ('44444444-4444-4444-4444-444444444444', 'Contoso SLM Ltd');
+INSERT INTO orbit.platform_checks (account_id, source_platform, checked_at, detail_json) VALUES
+ ('44444444-4444-4444-4444-444444444444', 'SnowSLM', '2026-12-16T08:00:00Z', '{""platform"": ""Snow License Manager"", ""total"": 250, ""reporting"": 225, ""reportingDays"": 7, ""seen"": {""7"": 225}, ""newestScan"": ""2026-12-16T07:00:00Z"", ""agents"": {""7.0"": 225}, ""errors"": {}}');
+INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platform, total_device_count, breakdown_json) VALUES
+ ('44444444-4444-4444-4444-444444444444', '2026-12-16', 'SnowSLM', 250, '{""platformCheckId"": ""slm""}');");
+            var withSlm = StoredReadings.Read(db);
+            var slmReading = withSlm.FirstOrDefault(r => r.Name == "Contoso SLM Ltd");
+            Check("SnowSLM readings come back with source_platform = SnowSLM", slmReading != null && slmReading.SourcePlatform == "SnowSLM");
+            int scoredSlm = later.TakeStored(withSlm, new OrbitEngine(Path.Combine(AppContext.BaseDirectory, "engine")).ScoreStored, new DateTime(2026, 12, 16, 9, 0, 0, DateTimeKind.Utc));
+            var ownedSlm = new PostgresWork(db).ReadOwned();
+            Check("a scored SnowSLM reading lands on its SnowSLM daily row and keeps device counts", scoredSlm == 1
+                && (string)One(owner, "SELECT total_device_count || '|' || (tech_health_score IS NOT NULL) || '|' || (health_json->>'sourcePlatform') || '|' || (health_json->>'platform') FROM orbit.account_metrics_daily WHERE account_id = '44444444-4444-4444-4444-444444444444' AND metric_date = '2026-12-16' AND source_platform = 'SnowSLM'") == "250|true|SnowSLM|Snow License Manager"
+                && Json.Dict(ownedSlm, "health").ContainsKey("Contoso SLM Ltd") && Json.List(Json.Dict(ownedSlm, "history"), "Contoso SLM Ltd").Count == 1);
+            var repoFolder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(repoFolder.FullName, "db", "145_orbit_indicators_snow_slm.sql"))) repoFolder = repoFolder.Parent;
+            Do(owner, File.ReadAllText(Path.Combine(repoFolder.FullName, "db", "145_orbit_indicators_snow_slm.sql")));
+            Check("db/145 exposes both SnowAtlas and SnowSLM in orbit.account_indicators and orbit.account_score_history",
+                (long)One(owner, "SELECT count(*) FROM orbit.account_indicators WHERE customer_name IN ('Northwind Group', 'Contoso SLM Ltd')") == 2
+                && (long)One(owner, "SELECT count(*) FROM orbit.account_score_history WHERE customer_name IN ('Northwind Group', 'Contoso SLM Ltd')") == 2);
         }
     }
 

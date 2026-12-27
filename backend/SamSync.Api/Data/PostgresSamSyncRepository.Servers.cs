@@ -429,26 +429,31 @@ public sealed partial class PostgresSamSyncRepository
         var speSummaries = ServerMonitorRules.BuildSpeSummaries(servers, accounts);
 
         var tenants = new List<EstateSnowAtlasTenant>();
-        var snowAtlasAvailable = true;
+        var slmTenants = new List<EstateSnowSlmTenant>();
+        var checksAvailable = true;
         List<SharedPlatformConnection> connections = [];
-        Dictionary<Guid, OrbitPlatformCheck> latestChecks = [];
+        Dictionary<Guid, OrbitPlatformCheck> latestAtlasChecks = [];
+        Dictionary<Guid, OrbitPlatformCheck> latestSlmChecks = [];
         try
         {
             connections = await db.PlatformConnections.AsNoTracking()
-                .Where(c => c.PlatformType == "SnowAtlas")
+                .Where(c => c.PlatformType == "SnowAtlas" || c.PlatformType == "SnowSLM")
                 .ToListAsync(ct);
             var checks = await OrbitDbContext.On(db).PlatformChecks.AsNoTracking()
-                .Where(c => c.SourcePlatform == "SnowAtlas")
+                .Where(c => c.SourcePlatform == "SnowAtlas" || c.SourcePlatform == "SnowSLM")
                 .OrderByDescending(c => c.CheckedAt)
                 .ToListAsync(ct);
             foreach (var chk in checks)
             {
-                latestChecks.TryAdd(chk.AccountId, chk);
+                if (chk.SourcePlatform == "SnowSLM")
+                    latestSlmChecks.TryAdd(chk.AccountId, chk);
+                else
+                    latestAtlasChecks.TryAdd(chk.AccountId, chk);
             }
         }
         catch (Exception e) when (SnowAtlasReader.NotSetUp(e) || e is InvalidOperationException)
         {
-            snowAtlasAvailable = false;
+            checksAvailable = false;
         }
 
         IReadOnlyList<OrbitIndicatorRow> orbitRows = [];
@@ -462,7 +467,14 @@ public sealed partial class PostgresSamSyncRepository
         }
         var orbitById = OrbitIndicatorReader.ById(orbitRows);
 
-        var connectionsByAccount = connections
+        var atlasConnectionsByAccount = connections
+            .Where(c => c.PlatformType == "SnowAtlas" && c.AccountId.HasValue)
+            .GroupBy(c => c.AccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var slmConnections = connections.Where(c => c.PlatformType == "SnowSLM").ToList();
+        var slmConnectionsById = slmConnections.ToDictionary(c => c.Id);
+        var slmConnectionsByAccount = slmConnections
             .Where(c => c.AccountId.HasValue)
             .GroupBy(c => c.AccountId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -470,16 +482,45 @@ public sealed partial class PostgresSamSyncRepository
         foreach (var account in accounts)
         {
             if (!Guid.TryParse(account.Id, out var aid)) continue;
-            var hasConn = connectionsByAccount.TryGetValue(aid, out var accConns);
-            var hasCheck = latestChecks.TryGetValue(aid, out var latestCheck);
-            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
-            if (!isAtlasPlatform && !hasConn && !hasCheck) continue;
-
-            var summary = snowAtlasAvailable
-                ? SnowAtlasReader.Build(accConns ?? [], latestCheck)
-                : new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
             var orbit = OrbitIndicatorReader.Map(orbitById(account.Id)).TechnicalHealth;
-            tenants.Add(ServerMonitorRules.BuildSnowAtlasTenant(account, summary, orbit));
+
+            var hasAtlasConn = atlasConnectionsByAccount.TryGetValue(aid, out var accAtlasConns);
+            var hasAtlasCheck = latestAtlasChecks.TryGetValue(aid, out var latestAtlasCheck);
+            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
+            if (isAtlasPlatform || hasAtlasConn || hasAtlasCheck)
+            {
+                var summary = checksAvailable
+                    ? SnowAtlasReader.Build(accAtlasConns ?? [], latestAtlasCheck)
+                    : new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
+                tenants.Add(ServerMonitorRules.BuildSnowAtlasTenant(account, summary, orbit));
+            }
+
+            var hasOwnSlmConn = slmConnectionsByAccount.TryGetValue(aid, out var accSlmConns);
+            var hasSlmCheck = latestSlmChecks.TryGetValue(aid, out var latestSlmCheck);
+            var isSlmPlatform = ServerMonitorRules.IsSlmPlatform(account.Platform);
+            if (isSlmPlatform || hasOwnSlmConn || hasSlmCheck)
+            {
+                var candidateSlmConns = new List<SharedPlatformConnection>();
+                if (accSlmConns is not null) candidateSlmConns.AddRange(accSlmConns);
+                if (latestSlmCheck?.ConnectionId is Guid connId && slmConnectionsById.TryGetValue(connId, out var linkedConn)
+                    && candidateSlmConns.All(c => c.Id != linkedConn.Id))
+                {
+                    candidateSlmConns.Add(linkedConn);
+                }
+
+                var slmSummary = checksAvailable
+                    ? SnowSlmReader.Build(candidateSlmConns, latestSlmCheck)
+                    : new SnowSlmSummary { Status = SnowSlmReader.Unavailable };
+                var matchedConn = latestSlmCheck?.ConnectionId is Guid cid && slmConnectionsById.TryGetValue(cid, out var mc)
+                    ? mc
+                    : candidateSlmConns.OrderByDescending(c => !c.IsSpeShared).ThenByDescending(c => c.IsEnabled).FirstOrDefault();
+                slmTenants.Add(ServerMonitorRules.BuildSnowSlmTenant(
+                    account,
+                    slmSummary,
+                    orbit,
+                    matchedConn?.IsSpeShared,
+                    matchedConn?.TenantOrSiteKey));
+            }
         }
 
         return new EstateHealthResponse
@@ -487,7 +528,8 @@ public sealed partial class PostgresSamSyncRepository
             GeneratedAt = now.ToString("O"),
             Servers = servers.OrderByDescending(s => ServerMonitorRules.RagRank(s.MonitorRag)).ThenBy(s => s.ServerName, StringComparer.OrdinalIgnoreCase).ToList(),
             SpeEnvironments = speSummaries,
-            SnowAtlasTenants = tenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList()
+            SnowAtlasTenants = tenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList(),
+            SnowSlmTenants = slmTenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList()
         };
     }
 
