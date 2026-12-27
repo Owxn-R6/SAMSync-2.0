@@ -4,10 +4,10 @@
 // [its picture (HP_ART in health-parts.js), what it's called, points, what ORBIT looks at, what earns all of them, what loses them]. Most points first
 const SW_PARTS = [
   ['dev', 'Devices', 40, 'How many checked in over the last 7 days', 'Every device. Reaching their target, usually 70%, earns 30', 'Being under target. Half of it or less earns nothing'],
+  ['con', 'Connectors', 25, 'Whether each one works, and when it last synced', 'Working, and synced in the last 2 days', 'Up to a week ago earns half. Failing or older earns nothing'],
   ['ext', 'Extenders', 20, 'Whether each one is running, and on a recent release', 'Running, and no more than one release behind', 'A warning, an old release, or stopped'],
-  ['con', 'Connectors', 15, 'Whether each one works, and when it last synced', 'Working, and synced in the last 2 days', 'Up to a week ago earns half. Failing or older earns nothing'],
-  ['ag', 'Agents', 15, 'How new the agent on each device is', 'On one of the two newest versions in wide use', 'One version older earns half. Anything older, or losing support, earns nothing'],
-  ['new', 'Scans', 10, 'When the newest one arrived', 'In the last 24 hours', 'Up to 3 days ago earns half. Older earns nothing'],
+  ['ag', 'Agents', 10, 'How new the agent on each device is', 'On one of the two newest versions in wide use', 'One version older earns half. Anything older, or losing support, earns nothing'],
+  ['new', 'Scans', 5, 'When the newest one arrived', 'In the last 24 hours', 'Up to 3 days ago earns half. Older earns nothing'],
 ];
 // [its colour, the scores, what we call it]
 const SW_BANDS = [['g', '75 and over', 'Healthy'], ['a', '50 to 74', 'Needs attention'], ['r', 'Under 50', 'Critical']];

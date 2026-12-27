@@ -28,7 +28,10 @@ public static class TechHealth
     // The weights live here, in one place, so they can be tuned once real numbers come in
     // KEEP IN STEP: technical-health.js in web/northstar/teams/sam-technical works the score out again when a customer's target changes, and demo/TechHealth.psm1 makes the demo data.
     // They use the same weights, bands and sums. Change all three, then run the tests. The five weights add up to 100
-    const double CoverageMax = 40, ArrivingMax = 10, ExtendersMax = 20, ConnectorsMax = 15, AgentsMax = 15;
+    const double CoverageMax = 40, ArrivingMax = 5, ExtendersMax = 20, ConnectorsMax = 25, AgentsMax = 10;
+    // Which set of points a saved day used: day.w in the history. A day without one is from before 27 Dec 2026, when Rob put connectors up to 25. Change the points? Put this up by one and teach SamePoints the old set
+    public const int PointsSet = 2;
+    static readonly Dictionary<string, double[]> Changed = new Dictionary<string, double[]> { { "coverage", new[] { 40, CoverageMax } }, { "arriving", new[] { 10, ArrivingMax } }, { "extenders", new[] { 20, ExtendersMax } }, { "connectors", new[] { 15, ConnectorsMax } }, { "agents", new[] { 15, AgentsMax } } };
     // 75 and over is green, 50 and over amber, under that red
     const int Green = 75, Amber = 50;
 
@@ -158,7 +161,7 @@ public static class TechHealth
         }
         else part("coverage", "Inventory coverage", CoverageMax, null, Or(Json.Str(errors, "inventory"), "No devices to measure"));
 
-        // 2. Data arriving (10): newest scan within 24 h = 10, within 72 h = 5, older = 0
+        // 2. Data arriving (5): newest scan within 24 h = 5, within 72 h = 2.5, older = 0
         double? age = HoursSince(Json.Str(snap, "newestScan"), now);
         if (age != null)
         {
@@ -198,7 +201,7 @@ public static class TechHealth
             part("extenders", "Extenders", ExtendersMax, sum, bad > 0 ? bad + " of " + inUse.Count + " not running properly" : inUse.Count + " Extender" + S(inUse.Count) + " running");
         }
 
-        // 4. Connectors (15): verified and synced within 48 h = full; 2-7 days or testing = half; any failure or 7+ days = none
+        // 4. Connectors (25): verified and synced within 48 h = full; 2-7 days or testing = half; any failure or 7+ days = none
         var connectors = Json.List(snap, "connectors"); var live = connectors.Where(x => !Json.Bool(x, "archived")).ToList();
         if (errors.ContainsKey("connectors")) part("connectors", "SaaS and cloud connectors", ConnectorsMax, null, Json.Str(errors, "connectors"));
         else if (live.Count == 0) part("connectors", "SaaS and cloud connectors", ConnectorsMax, null, "No connectors: not counted");
@@ -224,7 +227,7 @@ public static class TechHealth
             part("connectors", "SaaS and cloud connectors", ConnectorsMax, sum, bad > 0 ? bad + " of " + live.Count + " not working fully" : live.Count + " connector" + S(live.Count) + " working");
         }
 
-        // 5. Agent versions (15): share of devices on a current agent. A version Flexera has ended (or is ending) support for earns nothing, and is called out with its dates
+        // 5. Agent versions (10): share of devices on a current agent. A version Flexera has ended (or is ending) support for earns nothing, and is called out with its dates
         var agents = Json.Dict(snap, "agents"); var versions = new List<Dictionary<string, object>>(); var systems = new List<Dictionary<string, object>>();
         var support = new Dictionary<string, object> { { "supported", 0 }, { "ending", 0 }, { "unsupported", 0 } };
         // How complete the versions are, when Snow Atlas couldn't give them all (SnowAtlas.ReadAgents)
@@ -299,6 +302,31 @@ public static class TechHealth
             { "extenders", extenders.Select(x => new Dictionary<string, object>(x) { ["state"] = ExtenderState(Json.Str(x, "status"), Json.Str(x, "lastHeartbeat"), Json.Bool(x, "disabled"), now), ["behind"] = ReleaseGap(Json.Str(x, "release"), latest, releases) }).ToList() }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "agentSystems", systems }, { "latestAgent", Json.Str(life, "latestAgent") }, { "extenderReleases", Json.List(life, "extenderReleases") }, { "latestExtender", latest }
         };
     }
+
+    // A customer's saved days, all on the same points. Without this, changing the points would look like every customer had got better or worse overnight.
+    // Only once their newest day uses today's points, so until their next reading everything still matches the score that's showing. It uses the points each day kept for each part (day.p, OrbitStore.Reasons).
+    // A day from before those were kept stays as it was, because there's nothing to work it out from
+    public static void SamePoints(IList<Dictionary<string, object>> days)
+    {
+        if (days.Count == 0 || Json.Int(days[days.Count - 1], "w") != PointsSet) return;
+        foreach (var day in days.Where(d => Json.Int(d, "w") == null))
+        {
+            var p = Json.Dict(day, "p"); if (p == null) continue;
+            var now = new Dictionary<string, object>(p); double possible = 0, scored = 0, met = 0;
+            foreach (var part in Changed)
+            {
+                object got; if (!p.TryGetValue(part.Key, out got) || !(got is IConvertible)) continue;
+                double was = Convert.ToDouble(got, CultureInfo.InvariantCulture), worth = was * part.Value[1] / part.Value[0];
+                now[part.Key] = Math.Round(worth, 1); possible += part.Value[1]; scored += worth; if (part.Key == "coverage") met = was;
+            }
+            if (possible < 40) continue;
+            int score = (int)Math.Round(100 * scored / possible);
+            // Reaching the target earns 30, so under 30 means they were under it: never green, the same as Score
+            day["s"] = score >= Green && now.ContainsKey("coverage") && p["coverage"] != null && met < 0.75 * CoverageMax ? Green - 1 : score; day["p"] = now; day["w"] = PointsSet;
+        }
+    }
+    // Which points a reading was scored with: day.w for its day, or null for the ones before
+    public static int? PointsOf(Dictionary<string, object> health) { var c = Json.List(health, "parts").FirstOrDefault(p => Json.Str(p, "key") == "connectors"); return c != null && Json.Int(c, "max") == (int)ConnectorsMax ? PointsSet : (int?)null; }
 
     // Devices reporting: the points, the words and what to fix. Used by the reading above and by a customer's own rules below, so they can't drift apart
     static double CoveragePoints(double pct, int target)

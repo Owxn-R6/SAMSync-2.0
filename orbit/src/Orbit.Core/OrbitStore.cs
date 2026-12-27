@@ -1071,6 +1071,7 @@ public class OrbitStore
         var days = (all.TryGetValue(name, out had) ? ((IEnumerable)had).OfType<Dictionary<string, object>>() : new Dictionary<string, object>[0]).Where(d => Str(d, "d") != today).ToList();
         var entry = new Dictionary<string, object> { { "d", today }, { "s", score } }; Reasons(entry, days.LastOrDefault(), health); days.Add(entry);
         if (days.Count > HistoryDays) days = days.Skip(days.Count - HistoryDays).ToList();
+        TechHealth.SamePoints(days);   // before anything is compared
         all[name] = days;
         // The last score saved on or before a day, or null if history starts after it
         Func<DateTime, object> at = d => { string k = d.ToString("yyyy-MM-dd"); var o = days.LastOrDefault(x => string.CompareOrdinal(Str(x, "d"), k) <= 0); return o == null ? null : (object)Num(o, "s"); };
@@ -1098,6 +1099,7 @@ public class OrbitStore
             if (had == null || !had.TryGetValue(k, out was) || pts(was) != pts(got)) n[k] = Json.Str(x, "note");
         }
         day["p"] = p; if (n.Count > 0) day["n"] = n;
+        int? set = TechHealth.PointsOf(health); if (set != null) day["w"] = set.Value;
     }
 
     // One list from the saved data, made if it isn't there yet. That's why a new list needs no change to old files

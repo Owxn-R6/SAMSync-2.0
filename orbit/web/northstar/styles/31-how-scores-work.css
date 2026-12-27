@@ -4,7 +4,7 @@
 .swp [data-sw] { --s: color-mix(in srgb, var(--pink) calc(100% - var(--n) * 24%), var(--purple)); }
 .sw-bar { display: flex; gap: 5px; margin-bottom: 16px; }
 .sw-bar i { display: flex; align-items: baseline; gap: 9px; min-width: 0; padding: 12px 15px; border-radius: 12px; font-style: normal; color: #fff; background: color-mix(in srgb, var(--s) 62%, #1a1030); transition: transform .2s var(--ease), opacity .2s; }
-.sw-bar b { font-size: 23px; font-weight: 650; line-height: 1.1; } .sw-bar span { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sw-bar b { font-size: 23px; font-weight: 650; line-height: 1.1; } .sw-bar span { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .sw-bar i:last-child { min-width: max-content; }   /* 5 points is too narrow for its name */
 .swp[data-on]:not([data-on=""]) .sw-bar i:not(.on) { opacity: .42; } .sw-bar i.on { transform: translateY(-2px); }
 .sw-card { margin-bottom: 14px; padding: 6px 22px; } .sw-card table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .sw-card th, .sw-card td { padding: 12px 18px 12px 0; font-size: 14.5px; font-weight: 400; line-height: 1.4; text-align: left; vertical-align: middle; color: var(--text-2); } .sw-card tbody tr > * { border-top: 1px solid var(--line); }

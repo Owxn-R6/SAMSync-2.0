@@ -113,6 +113,7 @@ const canLink = () => !IN_APP && /^https?:$/.test(location.protocol);
 const custLink = (c) => location.origin + location.pathname + placeUrl({ v: 'customers', c: custKey(c) });
 const linkBtn = (c) => (canLink() ? `<button class="lnk" data-link="${custKey(c)}" title="A link to this page for a colleague. It doesn't have the customer's name in it">${ic('link')}<span>Copy link</span></button>` : '');
 const copyLink = (c) => navigator.clipboard.writeText(custLink(c)).then(() => true, () => false);
+const copyLinkSay = (c) => copyLink(c).then((ok) => toast(ok ? 'Link copied' : "The link couldn't be copied"));   // from the search bar, which has no button to say it on
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-link]'); if (!b) return; e.stopPropagation(); const c = custOf(b.dataset.link), say = b.querySelector('span'), ok = !!c && await copyLink(c);
   say.textContent = ok ? 'Copied' : "It couldn't be copied"; clearTimeout(b.t); b.t = setTimeout(() => { say.textContent = 'Copy link'; }, 2200);
