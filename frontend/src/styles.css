@@ -4936,3 +4936,181 @@ table.data-table th.num, table.data-table td.num { text-align: right; font-varia
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* How Sync moves. Going from page to page is in utils/motion.ts. KEEP IN STEP: the same feel as ORBIT, in orbit/web/northstar/styles/22-motion.css.
+   Anyone who asked their computer for less movement gets none of this (the rule near the top of this file) */
+
+/* The menu's highlight, which slides (NavPill). The items sit in front of it */
+.nav-list {
+  position: relative;
+}
+
+.nav-list .nav-item {
+  position: relative;
+  z-index: 1;
+}
+
+.nav-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: 9px;
+  background: var(--side-active);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(20, 8, 40, 0.25);
+  pointer-events: none;
+}
+
+.nav-pill::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--softcat-green);
+}
+
+.sidebar .nav-list .nav-item.active {
+  background: none;
+  box-shadow: none;
+}
+
+.sidebar .nav-list .nav-item.active::before {
+  content: none;
+}
+
+/* A page opening from its row is solid until the old one has gone, right out to the edges of the panel */
+.page-motion[data-opening] {
+  position: relative;
+  z-index: 1;
+  animation: page-sheet 0.48s linear both;
+}
+
+@keyframes page-sheet {
+  0%,
+  60% {
+    background-color: var(--canvas);
+    box-shadow: 0 0 0 64px var(--canvas);
+  }
+
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 64px transparent;
+  }
+}
+
+/* The old page on its way out. Nobody can click it */
+.page-ghost {
+  position: fixed;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+.page-ghost.above {
+  z-index: 40;
+  background: var(--canvas);
+}
+
+.page-ghost > div {
+  position: absolute;
+}
+
+/* Side panels slide in and boxes lift into place. They fade away when they close (utils/softClose.ts) */
+.overlay,
+.overlay-center {
+  animation: soft-fade 0.2s ease-out;
+}
+
+.drawer {
+  animation: drawer-in 0.28s var(--ease);
+}
+
+.modal,
+.cmdk-modal {
+  animation: box-in 0.24s var(--ease);
+}
+
+.notif-popover {
+  animation: plat-in 0.16s ease-out;
+}
+
+/* KEEP IN STEP: LEAVE_MS in utils/motion.ts */
+.leaving {
+  display: contents;
+}
+
+.leaving .overlay,
+.leaving .overlay-center {
+  pointer-events: none;
+  animation: soft-gone 0.18s ease-out both;
+}
+
+.leaving .drawer {
+  animation: drawer-out 0.18s ease-in both;
+}
+
+.leaving .modal,
+.leaving .cmdk-modal {
+  animation: box-out 0.18s ease-in both;
+}
+
+/* Messages in the corner */
+.toast {
+  animation: drawer-in 0.26s var(--ease);
+}
+
+.toast-leaving {
+  pointer-events: none;
+  animation: drawer-out 0.18s ease-in both;
+}
+
+@keyframes soft-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes soft-gone {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@keyframes drawer-out {
+  to {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@keyframes box-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+
+@keyframes box-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media print {
+  .page-ghost,
+  .leaving {
+    display: none;
+  }
+}

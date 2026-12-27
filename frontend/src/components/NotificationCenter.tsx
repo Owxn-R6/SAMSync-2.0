@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { openReconnectingEventSource } from './sseReconnect';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -776,9 +777,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
         </div>
       )}
 
-      {pushModalOpen && canPush && (
+      {/* On the page itself, not in the menu, which is where this button is */}
+      {pushModalOpen && canPush && createPortal(
         <div
-          className="modal-backdrop" data-dismiss
+          className="overlay-center" data-dismiss
           role="presentation"
           onClick={() => !sendingPush && setPushModalOpen(false)}
         >
@@ -1011,7 +1013,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
