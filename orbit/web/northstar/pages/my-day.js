@@ -21,7 +21,7 @@ const dayMore = (c) => { const d = renewsIn(c); return (hotOf(c) ? 35 : 0) + (my
 /* SAM Technical. w is how urgent: a ticket nobody has starts at 50 and goes up the longer it waits (so between two old ones, the oldest is first), a red problem with no case at 45 and an amber one at 20, plus the points it's worth.
    Your own cases: one the customer is waiting on (55), one with no news for five days (50 and up), and one that can be closed (35). A job from the Monday meeting: 48, or 60 once it has carried over */
 function dayTech() {
-  const l = taQueue().map((x) => ({ n: x.n, t: x.t, s: `Nobody has this ticket${x.h == null ? '' : `. Waiting ${taFor(x.h)}`}`, w: 50 + Math.min(30, (x.h || 0) / 4) + (x.h || 0) / 1e4, a: { tacase: x.no } }));
+  const l = taQueue().map((x) => ({ n: x.n, t: x.t, s: `Nobody has this case${x.h == null ? '' : `. Waiting ${taFor(x.h)}`}`, w: 50 + Math.min(30, (x.h || 0) / 4) + (x.h || 0) / 1e4, a: { tacase: x.no } }));
   taIn('raise').forEach((x) => { const go = x.key && x.ok && canRaise(); l.push({ n: x.n, t: x.t, s: !x.key || !x.ok ? x.s : `No case yet${x.gain ? `. Worth ${plural(x.gain, 'point')}` : ''}`, w: (x.lv === 'r' ? 45 : 20) + Math.min(20, x.gain || 0) - (x.key && !x.ok ? 40 : 0), a: go ? { ready: x.n, rk: x.key } : null }); });
   taIn('going').forEach((x) => { if (x.reply) { l.push({ n: x.n, t: x.t, s: "You have it, and they're waiting for us", w: 55 }); return; } if (!x.k || x.who !== ME.name) return;
     const at = caseTime(x.k.updatedAt), quiet = at ? Math.floor((Date.now() - at) / DAY) : 0;
@@ -75,6 +75,6 @@ function dayNews() {
   });
   const today = taToday();
   taRecent().forEach((k) => { const c = names.get(k.n); if (!c) return; const cust = k.via === 'cust';
-    if (k.done) add(c, 15, 'g', dayOf(k.done), `Finished: ${k.t}`, k.no); else add(c, cust ? 40 : 25, 'a', k.d - today, `${cust ? 'New ticket' : 'Case raised'}: ${k.t}`, k.who ? `${k.who === ME.name ? 'You have' : `${k.who} has`} it` : 'Nobody has it yet'); });
+    if (k.done) add(c, 15, 'g', dayOf(k.done), `Finished: ${k.t}`, k.no); else add(c, cust ? 40 : 25, 'a', k.d - today, `${cust ? 'New case' : 'Case raised'}: ${k.t}`, k.who ? `${k.who === ME.name ? 'You have' : `${k.who} has`} it` : 'Nobody has it yet'); });
   return [...by.values()].map((l) => { l.sort((a, b) => b.w - a.w); return { ...l[0], more: l.length - 1 }; }).sort((a, b) => b.w - a.w || b.d - a.d || a.n.localeCompare(b.n));
 }

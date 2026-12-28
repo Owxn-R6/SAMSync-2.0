@@ -54,7 +54,7 @@ public class OrbitStore
         { "aternitydex", "dex" }, { "aternity", "dex" }, { "dex", "dex" }, { "customerjourney", "cjt" }, { "cjt", "cjt" }, { "cjtoperations", "cjt" }, { "finops", "finops" } };
     // Each store in the log: what the action is called, and the words for it
     static readonly Dictionary<string, string[]> Said = new Dictionary<string, string[]> { { "cust", new[] { "Customer", "details" } }, { "plats", new[] { "Platforms", "platforms" } }, { "am", new[] { "AccountManager", "account manager" } }, { "svc", new[] { "Services", "services and contacts" } },
-        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } }, { "takes", new[] { "Ticket", "ticket" } }, { "monday", new[] { "Monday", "Monday meeting" } } };
+        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } }, { "takes", new[] { "Case", "case" } }, { "monday", new[] { "Monday", "Monday meeting" } } };
     // What can be saved, each filed by customer name, except looks. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
@@ -520,7 +520,7 @@ public class OrbitStore
     // It changes nothing in ServiceNow, so they still put their name on it there. After two weeks it's forgotten: by then ServiceNow has a name, or it's nobody's again
     object Take(Dictionary<string, object> me, string key, object value)
     {
-        if (!Bool(me, "admin") && Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can take these tickets.");
+        if (!Bool(me, "admin") && Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can take these cases.");
         if (!Regex.IsMatch(key, @"\A[A-Z]{2,8}[0-9]{3,12}\z") || !(value == null || value is bool && (bool)value)) throw new Refused("bad", "That request wasn't understood.");
         var all = Bag(Data, "takes"); foreach (var k in all.Where(x => Date((Dictionary<string, object>)x.Value, "at") < DateTime.UtcNow.AddDays(-14)).Select(x => x.Key).ToList()) all.Remove(k);
         var had = Json.Dict(all, key);
