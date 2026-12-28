@@ -5,7 +5,7 @@ import { useReconnectCount } from '../api/connection';
 import { TabPanel, Tabs } from '../components/Tabs';
 import { useTabParam } from '../hooks/useTabParam';
 import { confirmDialog } from '../utils/confirmDialog';
-import { RunHistory } from './RunHistory';
+import { LoadRow, RunHistory } from './RunHistory';
 
 // Issue #565: every job that runs on a timer, and Run now. The API decides who may (Admins only) and refuses a second run while one is going
 export interface ScheduledJob {
@@ -36,20 +36,35 @@ export const ScheduledJobsPage: React.FC<ScheduledJobsPageProps> = ({ onToast })
   const [refreshes, setRefreshes] = useState(0);
   const [jobs, setJobs] = useState<ScheduledJob[] | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [polling, setPolling] = useState(false);
   const reconnects = useReconnectCount();
 
   const load = useCallback(
     () =>
       adminApi
         .get<ScheduledJob[]>('/api/scheduled-jobs')
-        .then(setJobs)
-        .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load the scheduled jobs.', 'error')),
+        .then((list) => {
+          setJobs(list);
+          setFailed(false);
+          setPolling(list.some((j) => j.running));
+        })
+        .catch((err) => {
+          setFailed(true);
+          onToast(err instanceof ApiError ? err.message : 'Failed to load the scheduled jobs.', 'error');
+        }),
     [onToast]
   );
 
   useEffect(() => {
     void load();
   }, [load, reconnects]);
+
+  useEffect(() => {
+    if (!polling || tab !== 'jobs') return;
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [polling, tab, load]);
 
   const runNow = async (job: ScheduledJob) => {
     if (!(await confirmDialog({ title: `Run "${job.name}" now?`, message: `It does exactly what its ${job.schedule.toLowerCase()} run does.`, confirmLabel: 'Run now' }))) return;
@@ -61,7 +76,8 @@ export const ScheduledJobsPage: React.FC<ScheduledJobsPageProps> = ({ onToast })
       onToast(err instanceof ApiError ? err.message : 'It could not be started.', 'error');
     } finally {
       setStarting(null);
-      void load();
+      // Look at least once more after 5 s, in case the run doesn't show as running yet
+      void load().then(() => setPolling(true));
     }
   };
 
@@ -105,6 +121,7 @@ export const ScheduledJobsPage: React.FC<ScheduledJobsPageProps> = ({ onToast })
                 </tr>
               </thead>
               <tbody>
+                <LoadRow cols={6} failed={failed} loading={jobs === null} onRetry={() => { setFailed(false); void load(); }} />
                 {jobs?.length === 0 && (
                   <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>No scheduled jobs.</td></tr>
                 )}
