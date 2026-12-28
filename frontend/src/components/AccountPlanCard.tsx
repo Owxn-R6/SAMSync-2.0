@@ -10,6 +10,7 @@ import { AccountPlan, AccountPlanItem, PLAN_KINDS, PlanKind, QBR_CADENCES, caden
 import { localDate } from '../utils/localDate';
 import { Combobox } from './Combobox';
 import { PersonPicker } from './PersonPicker';
+import { confirmDialog } from './confirmDialog';
 
 type Draft = { id?: string; kind: PlanKind; title: string; notes: string; ownerUserId: string; ownerName: string; reviewDate: string; consultancyProjectId?: string | null };
 
@@ -102,8 +103,8 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
     if (ok) setDraft(null);
   };
 
-  const remove = (item: AccountPlanItem) => {
-    if (!window.confirm(`Delete "${item.title}" from the plan?`)) return;
+  const remove = async (item: AccountPlanItem) => {
+    if (!(await confirmDialog({ title: 'Delete plan item?', message: `"${item.title}" will be deleted from the plan. This can't be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     void run(() => apiJson<void>(`/account-plans/${accountId}/items/${item.id}`, role, { method: 'DELETE' }), 'Removed from the plan', "It wasn't removed.");
   };
 

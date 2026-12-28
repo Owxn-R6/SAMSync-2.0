@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { adminApi, ApiError } from './api/adminApi';
 import { useReconnectCount } from './api/connection';
 import { draftKeeper } from './utils/draftKeeper';
@@ -14,6 +15,7 @@ import { DatabaseExplorerPage } from './pages/DatabaseExplorerPage';
 import { DocsPage } from './pages/DocsPage';
 import { DocumentStudioPage } from './pages/DocumentStudioPage';
 import { ImportPage } from './pages/ImportPage';
+import { ListsPage } from './pages/ListsPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PageStudioPage } from './pages/PageStudioPage';
@@ -39,13 +41,16 @@ export const App: React.FC = () => {
   const [sessionExpired, setSessionExpired] = useState(false);
   const reconnects = useReconnectCount();
 
+  const closeToast = useCallback((id: number) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
+
   const pushToast = useCallback((msg: string, kind: 'info' | 'error' = 'info') => {
     const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, msg, kind }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
-  }, []);
+    // A repeated error replaces itself instead of piling up
+    setToasts((prev) => [...prev.filter((t) => t.kind !== 'error' || t.msg !== msg), { id, msg, kind }]);
+    // Errors stay until closed
+    if (kind === 'error') return;
+    window.setTimeout(() => closeToast(id), 4000);
+  }, [closeToast]);
 
   const refreshAccessRequestsCount = useCallback(async () => {
     try {
@@ -207,6 +212,7 @@ export const App: React.FC = () => {
           <Route path="/snow-atlas" element={<Navigate to="/connections" replace />} />
           <Route path="/import" element={<ImportPage onToast={pushToast} />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/lists" element={<ListsPage />} />
           <Route path="/database" element={<DatabaseExplorerPage />} />
           <Route path="/audit" element={<AuditLogPage onToast={pushToast} />} />
           <Route path="/docs" element={<DocsPage health={health} onToast={pushToast} />} />
@@ -218,7 +224,12 @@ export const App: React.FC = () => {
         <div className="toast-stack" role="status" aria-live="polite">
           {toasts.map((t) => (
             <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`}>
-              {t.msg}
+              <span>{t.msg}</span>
+              {t.kind === 'error' && (
+                <button type="button" className="btn btn-sm btn-ghost" aria-label="Close" onClick={() => closeToast(t.id)}>
+                  <X size={13} />
+                </button>
+              )}
             </div>
           ))}
         </div>

@@ -2,7 +2,7 @@
 import axe from 'axe-core';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseOption } from '../components/chooseOption';
 
@@ -70,6 +70,25 @@ describe('ReportingPage', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+  });
+
+  it('follows a ?tab= link while open, and keeps the tab on a plain link', async () => {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={['/reporting']}>
+          <Link to="/reporting?tab=cases">to cases</Link>
+          <Link to="/reporting">plain</Link>
+          <ReportingPage />
+        </MemoryRouter>
+      )
+    );
+    const selected = () => container.querySelector('[role="tab"][aria-selected="true"]')!.textContent;
+    const follow = (text: string) =>
+      act(async () => [...container.querySelectorAll('a')].find((a) => a.textContent === text)!.click());
+    await follow('to cases');
+    expect(selected()).toBe('Case analytics');
+    await follow('plain');
+    expect(selected()).toBe('Case analytics');
   });
 
   it('separates key metrics, filters, and detailed results on Renewals', async () => {

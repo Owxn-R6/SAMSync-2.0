@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 interface EligibleApprover {
   id: string;
@@ -67,6 +68,7 @@ export const SowApprovalCard: React.FC = () => {
     Boolean(state?.available) &&
     (requireApproval !== state?.requireApprovalForFinal ||
       JSON.stringify(sortedSelected) !== JSON.stringify(sortedSaved));
+  useUnsavedWarning(changed);
 
   return (
     <div className="card" style={{ marginBottom: 16 }}>

@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let permissions: string[] = [];
 vi.mock('../auth/RoleContext', () => ({
-  useRole: () => ({ role: 'ReadOnly', currentUserName: 'Sam', can: () => false, authStatus: 'authenticated' }),
+  useRole: () => ({ role: 'ReadOnly', currentUserName: 'Sam', can: (p: string) => permissions.includes(p), authStatus: 'authenticated' }),
 }));
 vi.mock('../context/PageContentContext', () => ({
   usePageContent: () => ({ customPages: [], getOverride: () => undefined }),
@@ -27,6 +28,8 @@ describe('Layout', () => {
   let root: Root;
 
   beforeEach(() => {
+    localStorage.clear();
+    permissions = [];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
     vi.stubGlobal('scrollTo', vi.fn());
     container = document.createElement('div');
@@ -50,6 +53,64 @@ describe('Layout', () => {
   const click = (selector: string) => act(() => container.querySelector<HTMLElement>(selector)!.click());
   const isOpen = () => container.querySelector('.sidebar')!.classList.contains('mobile-open');
   const open = () => click('[aria-label="Open navigation menu"]');
+
+  const links = () => [...container.querySelectorAll('.nav-list a')].map((a) => a.getAttribute('href'));
+  const fold = (label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>('.nav-group-toggle')].find((b) => b.title === label);
+  const redraw = () => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(<MemoryRouter><Layout /></MemoryRouter>));
+  };
+  const top = ['/', '/accounts', '/cases', '/hot', '/consultancy', '/documents', '/calendar'];
+
+  it('shows the top pages, with the groups folded', () => {
+    expect(links()).toEqual(top);
+    expect(fold('Insights')!.getAttribute('aria-expanded')).toBe('false');
+    act(() => fold('Insights')!.click());
+    expect(links()).toEqual([...top, '/reporting', '/estate-health', '/problems', '/releases']);
+  });
+
+  it('remembers an unfolded group and the folded menu', () => {
+    act(() => fold('Insights')!.click());
+    click('[aria-label="Collapse sidebar navigation"]');
+    redraw();
+    expect(fold('Insights')!.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('.sidebar')!.classList.contains('collapsed')).toBe(true);
+  });
+
+  it('unfolds a group for the page you are on, and marks it as current', () => {
+    act(() => fold('Insights')!.click());
+    click('a.nav-item[href="/problems"]');
+    act(() => fold('Insights')!.click());
+    redraw(); // back on Home: folded as it was left
+    expect(fold('Insights')!.getAttribute('aria-expanded')).toBe('false');
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(<MemoryRouter initialEntries={['/problems']}><Layout /></MemoryRouter>));
+    expect(fold('Insights')!.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('[aria-current="page"]')!.getAttribute('href')).toBe('/problems');
+  });
+
+  it('keeps the phone drawer open while unfolding a group', () => {
+    open();
+    act(() => fold('Insights')!.click());
+    expect(isOpen()).toBe(true);
+  });
+
+  const lead = ['dataquality:read', 'mappings:write', 'calendar:manage'];
+  it.each([
+    ['Admin', [...lead, 'mailing:export'], ['/mappings', '/data-quality', '/mailing-list', '/calendar-admin']],
+    ['Lead', lead, ['/mappings', '/data-quality', '/calendar-admin']],
+    ['Support and CJT', ['mappings:write'], ['/mappings']],
+    ['Consultant and ReadOnly', [], []],
+  ])('Admin group for %s', (_role, can, pages) => {
+    permissions = can;
+    redraw();
+    expect(!!fold('Admin')).toBe(pages.length > 0);
+    if (fold('Admin')) act(() => fold('Admin')!.click());
+    expect(links()).toEqual([...top, ...pages]);
+  });
 
   it('opens, then closes on Escape', () => {
     expect(isOpen()).toBe(false);

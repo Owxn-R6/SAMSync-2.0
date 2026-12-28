@@ -49,7 +49,7 @@ export const DocumentCommandBar: React.FC<Props> = ({
         <ArrowLeft size={15} /> Documents
       </Link>
       <span style={{ color: 'var(--muted)' }}>/</span>
-      <strong style={{ fontSize: 15 }}>{draft.documentName}</strong>
+      <h1 style={{ fontSize: 15, margin: 0 }}>{draft.documentName}</h1>
       <span className={`badge ${draft.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
         {draft.status}
       </span>

@@ -8,6 +8,9 @@ import { useAssetUpload } from './useAssetUpload';
 import { useSectionLibrary } from './useSectionLibrary';
 import { useThemeForm } from './useThemeForm';
 
+const confirm = vi.hoisted(() => vi.fn<(o: { title: string; message?: string }) => Promise<boolean>>());
+vi.mock('../../utils/confirmDialog', () => ({ confirmDialog: confirm }));
+
 vi.mock('../../api/adminApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/adminApi')>()),
   adminApi: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), postFormData: vi.fn() },
@@ -185,7 +188,7 @@ describe('useThemeForm', () => {
   it('archiving the selected theme loads the next one', async () => {
     const { result } = setup([theme('a'), theme('b')]);
     act(() => result.current.loadThemeIntoForm(result.current.themes[0]));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    confirm.mockResolvedValue(true);
     vi.mocked(adminApi.del).mockResolvedValue(undefined);
     await act(() => result.current.handleDeleteTheme(result.current.themes[0]));
     expect(result.current.themes.map((t) => t.id)).toEqual(['b']);

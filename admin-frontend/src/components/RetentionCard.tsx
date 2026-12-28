@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
+import { confirmDialog } from '../utils/confirmDialog';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 interface DataSet {
   key: string;
@@ -46,6 +48,7 @@ export const RetentionCard: React.FC = () => {
 
   const changed = JSON.stringify(rows) !== JSON.stringify(state?.dataSets ?? []);
   const set = (key: string, patch: Partial<DataSet>) => setRows((r) => r.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+  useUnsavedWarning(changed);
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -62,7 +65,15 @@ export const RetentionCard: React.FC = () => {
   const save = () =>
     run(async () => {
       const turnedOn = rows.filter((d) => d.enabled && !state?.dataSets?.find((o) => o.key === d.key)?.enabled);
-      if (turnedOn.length > 0 && !window.confirm(`Switch on ${turnedOn.map((d) => d.label).join(', ')}? From tonight's run, records older than the period are anonymised or deleted. This cannot be undone.`)) return;
+      const ok =
+        turnedOn.length === 0 ||
+        (await confirmDialog({
+          title: `Switch on ${turnedOn.map((d) => d.label).join(', ')}?`,
+          message: "From tonight's run, records older than the period are anonymised or deleted. This cannot be undone.",
+          confirmLabel: 'Switch on',
+          word: 'DELETE',
+        }));
+      if (!ok) return;
       show(await adminApi.put<RetentionState>('/api/retention', { rules: Object.fromEntries(rows.map((d) => [d.key, { enabled: d.enabled, days: d.days }])) }));
       setPreview(null);
     });
