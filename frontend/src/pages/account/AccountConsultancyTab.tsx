@@ -1,14 +1,20 @@
+import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SortFilterHead } from '../../components/TableControls';
 import type { TableControls } from '../../components/useTableControls';
 import { ConsultancyProject } from '../../types';
 
 /** The account's consultancy projects. */
-export function AccountConsultancyTab({ table }: { table: TableControls<ConsultancyProject> }) {
+export function AccountConsultancyTab({ table, newHref }: { table: TableControls<ConsultancyProject>; newHref?: string }) {
   return (
     <div className="card">
       <div className="card-header">
         <h3>Consultancy Projects</h3>
+        {newHref && (
+          <Link className="btn btn-primary" to={newHref}>
+            <Plus size={14} aria-hidden="true" /> New project
+          </Link>
+        )}
       </div>
       <div className="card-body">
         <table className="data-table">
