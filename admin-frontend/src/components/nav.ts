@@ -69,6 +69,7 @@ const PARTS: Record<string, [string, string][]> = {
   '/connections': [
     ['Data it reads', '?tab=datasets'],
     ['Outbound queue and test logs', '?tab=operations'],
+    ['Server monitor', '?tab=server-monitor'],
   ],
   '/automation': [['Job runs and watermarks', '?tab=runs']],
   '/document-studio': [

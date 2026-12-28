@@ -16,6 +16,8 @@ Output: `backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-
 
 ## Interactive Install
 
+Download the installer from the admin console (**Connections > Server monitor**) or directly from the [latest release](https://github.com/Owxn-R6/SAMSync-2.0/releases/download/service-monitor-latest/SyncServiceMonitor-win-x64.msi).
+
 Double-click `SyncServiceMonitor-win-x64.msi` (requires Administrator):
 1. Choose installation folder (`C:\Program Files\Sync Service Monitor\` by default).
 2. **Sync Connection & Server Identity**: Optionally point to a `.json` setup file downloaded from Sync, or enter `SyncBaseUrl`, `ClientId`, masked `ClientSecret` (`servers:write` scope), `ServerName`, `ServerId` (works for both **Dedicated** and shared **SPE** servers), and optional `AccountId`.

@@ -89,6 +89,7 @@ describe('menu', () => {
   it('searches pages, tabs and cards, from Ctrl+K to Enter', async () => {
     expect(searchNav('retention').map((e) => e.to)).toEqual(['/settings#retention']);
     expect(searchNav('automation job').map((e) => e.to)).toEqual(['/automation?tab=runs', '/scheduled-jobs']);
+    expect(searchNav('server monitor').map((e) => e.to)).toEqual(['/connections?tab=server-monitor']);
     expect(searchNav('  ')).toEqual([]);
 
     const host = await show('/', layout);

@@ -39,6 +39,7 @@ it.each([
   ['automation', '/automation', <AutomationPage onToast={toast} />],
   ['scheduled jobs', '/scheduled-jobs', <ScheduledJobsPage onToast={toast} />],
   ['connections', '/connections', <ConnectionsPage onToast={toast} currentUserId="u1" />],
+  ['server monitor', '/connections?tab=server-monitor', <ConnectionsPage onToast={toast} currentUserId="u1" syncUrl="https://sync.example.com" />],
   ['import', '/import', <ImportPage onToast={toast} />],
   ['settings', '/settings', <SettingsPage />],
   ['lists and templates', '/lists', <ListsPage />],

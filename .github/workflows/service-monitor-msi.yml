@@ -21,6 +21,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MSI_VERSION: '2.0.0'
+
 jobs:
   build-msi:
     name: Test agent & build Windows MSI
@@ -37,7 +40,7 @@ jobs:
         run: dotnet test backend/Sync.ServiceMonitor.Tests/Sync.ServiceMonitor.Tests.csproj -c Release
       - name: Build WiX v5 MSI installer
         shell: pwsh
-        run: ./backend/Sync.ServiceMonitor.Installer/build-msi.ps1 -Configuration Release -Version 2.0.0
+        run: ./backend/Sync.ServiceMonitor.Installer/build-msi.ps1 -Configuration Release -Version $env:MSI_VERSION
       - name: Verify MSI artifact exists
         shell: pwsh
         run: |
@@ -48,3 +51,28 @@ jobs:
         with:
           name: sync-service-monitor-msi
           path: backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi
+
+  release:
+    name: Publish MSI release
+    needs: build-msi
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: service-monitor-release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sync-service-monitor-msi
+      - name: Create or update the rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=service-monitor-latest
+          notes="Version $MSI_VERSION, built from commit $GITHUB_SHA."
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Sync Service Monitor" --notes "$notes" --latest=false
+          gh release upload "$tag" SyncServiceMonitor-win-x64.msi --clobber
+          gh release edit "$tag" --title "Sync Service Monitor" --notes "$notes" --prerelease=false --latest=false

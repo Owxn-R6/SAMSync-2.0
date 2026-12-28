@@ -527,6 +527,7 @@ input[type='password'],
 input[type='number'],
 input[type='url'],
 input[type='date'],
+input[type='search'],
 select,
 .combobox,
 textarea {
@@ -2040,6 +2041,8 @@ tr.group-row th {
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.2);
 }
+/* The accent ring is too faint on the dark purple menu */
+.sidebar .nav-search input:focus { outline-color: #ffffff; }
 .sidebar .nav-search input::placeholder { color: rgba(237, 238, 242, 0.75); }
 .nav-results { list-style: none; margin: 6px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .nav-results a { display: block; padding: 6px 10px; border-radius: 6px; color: #edeef2; text-decoration: none; font-size: 13px; }

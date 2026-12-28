@@ -45,6 +45,7 @@ import { Area, ConnectionsView, groupByArea, loadView, saveView } from './connec
 import { PollAllProgress } from './PollAllRun';
 import { summaryOf, usePollAllRun } from './pollAll';
 import { Combobox } from '../components/Combobox';
+import { ServerMonitorCard } from '../components/ServerMonitorCard';
 
 import { SLM_TEST_STEPS } from './snowSlm';
 import { TabPanel, Tabs } from '../components/Tabs';
@@ -57,12 +58,14 @@ interface ConnectionsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
   // Keeps the chosen view per admin
   currentUserId?: string;
+  // Where Sync is, for links into it
+  syncUrl?: string | null;
 }
 
 // Stands for "every shown connection" where a connection id goes
 const ALL = 'all';
 
-type ControlPlaneTab = 'connections' | 'datasets' | 'operations';
+type ControlPlaneTab = 'connections' | 'datasets' | 'operations' | 'server-monitor';
 
 // With more connections than this, a platform's page gets a search box
 const SEARCH_FROM = 7;
@@ -102,14 +105,14 @@ function statusPillClass(status: string | null | undefined): string {
   }
 }
 
-export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, currentUserId }) => {
+export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, currentUserId, syncUrl }) => {
   // Where we are comes from the address: /connections, then a vendor, then one of its platforms, and ?tab= for the tab
   const params = useParams();
   const vendor = vendorBySlug(params.vendor);
   const platform = platformFor(vendor, params.platform);
   const [query, setQuery] = useSearchParams();
   const tabAsked = query.get('tab');
-  const activeTab: ControlPlaneTab = (tabAsked === 'datasets' && !platform?.signInOnly) || (tabAsked === 'operations' && !vendor) ? tabAsked : 'connections';
+  const activeTab: ControlPlaneTab = (tabAsked === 'datasets' && !platform?.signInOnly) || ((tabAsked === 'operations' || tabAsked === 'server-monitor') && !vendor) ? tabAsked : 'connections';
   const setActiveTab = (tab: ControlPlaneTab) => setQuery(tab === 'connections' ? {} : { tab });
   const showTabs = !vendor || !!platform;
 
@@ -638,7 +641,12 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
           tabs={[
             { id: 'connections', label: platform ? `Connections (${shown.length})` : 'Vendors' },
             ...(platform?.signInOnly ? [] : [{ id: 'datasets' as const, label: 'Data it reads' }]),
-            ...(vendor ? [] : [{ id: 'operations' as const, label: 'Outbound queue and test logs' }]),
+            ...(vendor
+              ? []
+              : [
+                  { id: 'operations' as const, label: 'Outbound queue and test logs' },
+                  { id: 'server-monitor' as const, label: 'Server monitor' },
+                ]),
           ]}
         />
       )}
@@ -1347,6 +1355,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
         </div>
       )}
 
+      {activeTab === 'server-monitor' && <ServerMonitorCard syncUrl={syncUrl} />}
       </TabPanel>
 
       {previewShown && <ReadPreviewOverlay title={previewShown.title} preview={previewShown.preview} onClose={closePreview} />}
