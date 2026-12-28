@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
 
-// Master servers on the Servers tab.
+// Master servers on the Servers tab and Estate Health dashboard.
 public sealed partial class PostgresSamSyncRepository
 {
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default) => ListServersAsync(null, ct);
@@ -15,21 +16,94 @@ public sealed partial class PostgresSamSyncRepository
         var servers = await db.MasterServers.AsNoTracking()
             .Where(s => s.ArchivedAt == null && (onlyId == null || s.Id == onlyId))
             .ToListAsync(ct);
-        var accountIds = servers.Select(s => s.AccountId).OfType<Guid>().Distinct().ToList();
-        var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        if (servers.Count == 0) return [];
+
+        var serverIds = servers.Select(s => s.Id).ToList();
+        var serverAccounts = await db.ServerAccounts.AsNoTracking()
+            .Where(sa => serverIds.Contains(sa.ServerId))
+            .ToListAsync(ct);
+        var linksByServer = serverAccounts
+            .GroupBy(sa => sa.ServerId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.AccountId).Distinct().ToList());
+
+        var accounts = await db.Accounts.AsNoTracking()
+            .Select(a => new { a.Id, a.Name, a.ArchivedAt, a.RetiredAt })
+            .ToListAsync(ct);
+        var accountMap = accounts.ToDictionary(a => a.Id);
+
+        var activeAccountIds = accounts.Where(a => a.ArchivedAt == null && a.RetiredAt == null).Select(a => a.Id).ToList();
+        var profiles = await db.AccountProfiles.AsNoTracking()
+            .Where(p => activeAccountIds.Contains(p.AccountId))
+            .Select(p => new { p.AccountId, p.PlatformLookupId, p.PlatformLocationLookupId, p.IsHotCustomer })
+            .ToListAsync(ct);
+
+        var lookupIds = profiles
+            .SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId })
+            .OfType<Guid>().Distinct().ToList();
+        var lookups = lookupIds.Count > 0
+            ? await refDb.LookupCatalog.AsNoTracking()
+                .Where(l => lookupIds.Contains(l.Id))
+                .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct)
+            : new Dictionary<Guid, string>();
+
+        var profileByAccount = profiles.ToDictionary(p => p.AccountId);
+        var speCustomers = new Dictionary<string, List<ServerImpactedAccount>>(StringComparer.Ordinal);
+        foreach (var p in profiles)
+        {
+            if (p.PlatformLookupId is not Guid platId || p.PlatformLocationLookupId is not Guid locId) continue;
+            if (!lookups.TryGetValue(platId, out var plat) || !string.Equals(plat, "SPE", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!lookups.TryGetValue(locId, out var loc) || !ServerValidation.SpeEnvironments.Contains(loc)) continue;
+            if (!accountMap.TryGetValue(p.AccountId, out var acc) || acc.ArchivedAt != null || acc.RetiredAt != null) continue;
+            if (!speCustomers.TryGetValue(loc, out var list))
+            {
+                list = [];
+                speCustomers[loc] = list;
+            }
+            list.Add(new ServerImpactedAccount { Id = acc.Id.ToString(), Name = acc.Name, IsHotCustomer = p.IsHotCustomer });
+        }
 
         var now = DateTimeOffset.UtcNow;
         return servers.Select(s =>
         {
+            var hostingType = ServerValidation.NormalizeHostingType(s.HostingType);
+            var speEnv = ServerValidation.NormalizeSpeEnvironment(hostingType, s.SpeEnvironment);
+            var linkedIds = linksByServer.GetValueOrDefault(s.Id) ?? [];
+
+            var impactedMap = new Dictionary<string, ServerImpactedAccount>(StringComparer.Ordinal);
+            if (s.AccountId is Guid primaryId && accountMap.TryGetValue(primaryId, out var primaryAcc) && primaryAcc.ArchivedAt == null && primaryAcc.RetiredAt == null)
+            {
+                var isHot = profileByAccount.TryGetValue(primaryId, out var prof) && prof.IsHotCustomer;
+                impactedMap[primaryAcc.Id.ToString()] = new ServerImpactedAccount { Id = primaryAcc.Id.ToString(), Name = primaryAcc.Name, IsHotCustomer = isHot };
+            }
+            foreach (var lid in linkedIds)
+            {
+                if (accountMap.TryGetValue(lid, out var linkedAcc) && linkedAcc.ArchivedAt == null && linkedAcc.RetiredAt == null)
+                {
+                    var isHot = profileByAccount.TryGetValue(lid, out var prof) && prof.IsHotCustomer;
+                    impactedMap[linkedAcc.Id.ToString()] = new ServerImpactedAccount { Id = linkedAcc.Id.ToString(), Name = linkedAcc.Name, IsHotCustomer = isHot };
+                }
+            }
+            if (hostingType == "SPE" && speEnv is not null && speCustomers.TryGetValue(speEnv, out var envList))
+            {
+                foreach (var imp in envList)
+                {
+                    impactedMap[imp.Id] = imp;
+                }
+            }
+
             var folders = DeserializeList<ServerFolderStatus>(s.FoldersJson);
-            return new MasterServer
+            var dto = new MasterServer
             {
                 Id = s.Id.ToString(),
                 ServerName = s.ServerName,
                 AccountId = s.AccountId?.ToString() ?? string.Empty,
-                AccountName = s.AccountId is Guid aid && accounts.TryGetValue(aid, out var an) ? an : string.Empty,
+                AccountName = s.AccountId is Guid aid && accountMap.TryGetValue(aid, out var an) ? an.Name : string.Empty,
                 Owner = s.ServerOwner,
                 Purpose = s.ServerPurpose,
+                HostingType = hostingType,
+                SpeEnvironment = speEnv,
+                LinkedAccountIds = linkedIds.Select(x => x.ToString()).ToList(),
+                ImpactedAccounts = impactedMap.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList(),
                 ApplicationVersion = s.AppVersion ?? string.Empty,
                 OperatingSystem = s.OperatingSystem ?? string.Empty,
                 CpuSpec = s.CpuSpec ?? string.Empty,
@@ -54,6 +128,8 @@ public sealed partial class PostgresSamSyncRepository
                 Folders = folders.Count > 0 || s.LastTelemetryAt.HasValue ? folders : null,
                 Database = DeserializeObject<ServerDatabaseStatus>(s.DatabaseJson)
             };
+            dto.ActiveIssues = ServerMonitorRules.DescribeIssues(dto, now);
+            return dto;
         }).ToList();
     }
 
@@ -65,14 +141,31 @@ public sealed partial class PostgresSamSyncRepository
             return new ServerMutationResult(ServerMutationStatus.NameTaken);
         }
 
+        var hostingType = ServerValidation.NormalizeHostingType(server.HostingType);
         Guid? accountId = null;
-        if (Guid.TryParse(server.AccountId, out var aid))
+        if (!string.IsNullOrWhiteSpace(server.AccountId))
         {
-            if (!await db.Accounts.AnyAsync(a => a.Id == aid && a.ArchivedAt == null, ct))
+            if (!Guid.TryParse(server.AccountId, out var aid)
+                || !await db.Accounts.AnyAsync(a => a.Id == aid && a.ArchivedAt == null, ct))
             {
                 return new ServerMutationResult(ServerMutationStatus.AccountNotFound);
             }
             accountId = aid;
+        }
+
+        var linkedGuids = new HashSet<Guid>();
+        foreach (var raw in server.LinkedAccountIds ?? [])
+        {
+            if (!Guid.TryParse(raw, out var lid)
+                || !await db.Accounts.AnyAsync(a => a.Id == lid && a.ArchivedAt == null, ct))
+            {
+                return new ServerMutationResult(ServerMutationStatus.AccountNotFound);
+            }
+            linkedGuids.Add(lid);
+        }
+        if (hostingType == "Dedicated" && accountId.HasValue)
+        {
+            linkedGuids.Add(accountId.Value);
         }
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
@@ -87,7 +180,12 @@ public sealed partial class PostgresSamSyncRepository
         };
         ApplyServerFields(entity, server, actor?.Id, now);
         db.MasterServers.Add(entity);
-        AddAuditLog(actor?.Id, actorEmail, "ServerCreated", "samsync", "master_servers", entity.Id, new { entity.ServerName, entity.AccountId }, now);
+        foreach (var lid in linkedGuids)
+        {
+            db.ServerAccounts.Add(new SamServerAccount { ServerId = entity.Id, AccountId = lid, CreatedAt = now });
+        }
+        AddAuditLog(actor?.Id, actorEmail, "ServerCreated", "samsync", "master_servers", entity.Id,
+            new { entity.ServerName, entity.AccountId, entity.HostingType, entity.SpeEnvironment }, now);
         await db.SaveChangesAsync(ct);
 
         return new ServerMutationResult(ServerMutationStatus.Success, (await ListServersAsync(entity.Id, ct)).Single());
@@ -112,8 +210,34 @@ public sealed partial class PostgresSamSyncRepository
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
         ApplyServerFields(entity, updated, actor?.Id, now);
+
+        if (updated.LinkedAccountIds is not null && updated.LinkedAccountIds.Count > 0)
+        {
+            var desired = new HashSet<Guid>();
+            foreach (var raw in updated.LinkedAccountIds)
+            {
+                if (!Guid.TryParse(raw, out var lid)
+                    || !await db.Accounts.AnyAsync(a => a.Id == lid && a.ArchivedAt == null, ct))
+                {
+                    return new ServerMutationResult(ServerMutationStatus.AccountNotFound);
+                }
+                desired.Add(lid);
+            }
+
+            var existingLinks = await db.ServerAccounts.Where(sa => sa.ServerId == serverId).ToListAsync(ct);
+            foreach (var remove in existingLinks.Where(l => !desired.Contains(l.AccountId)))
+            {
+                db.ServerAccounts.Remove(remove);
+            }
+            var existingSet = existingLinks.Select(l => l.AccountId).ToHashSet();
+            foreach (var add in desired.Where(gid => !existingSet.Contains(gid)))
+            {
+                db.ServerAccounts.Add(new SamServerAccount { ServerId = serverId, AccountId = add, CreatedAt = now });
+            }
+        }
+
         AddAuditLog(actor?.Id, actorEmail, "ServerUpdated", "samsync", "master_servers", entity.Id,
-            new { entity.ServerName, entity.AppVersion, entity.HwSpecRag, entity.AppVersionRag }, now);
+            new { entity.ServerName, entity.AppVersion, entity.HwSpecRag, entity.AppVersionRag, entity.HostingType, entity.SpeEnvironment }, now);
         await db.SaveChangesAsync(ct);
 
         return new ServerMutationResult(ServerMutationStatus.Success, (await ListServersAsync(serverId, ct)).Single());
@@ -133,8 +257,11 @@ public sealed partial class PostgresSamSyncRepository
             var name = heartbeat.ServerName.Trim();
             Guid? accountId = Guid.TryParse(heartbeat.AccountId, out var aid) ? aid : null;
             var lowered = name.ToLowerInvariant();
-            entity = await db.MasterServers.FirstOrDefaultAsync(
-                s => s.ArchivedAt == null && s.AccountId == accountId && s.ServerName.ToLower() == lowered, ct);
+            entity = accountId.HasValue
+                ? await db.MasterServers.FirstOrDefaultAsync(
+                    s => s.ArchivedAt == null && s.AccountId == accountId && s.ServerName.ToLower() == lowered, ct)
+                : await db.MasterServers.FirstOrDefaultAsync(
+                    s => s.ArchivedAt == null && s.ServerName.ToLower() == lowered, ct);
 
             if (entity is null)
             {
@@ -157,10 +284,12 @@ public sealed partial class PostgresSamSyncRepository
                     ServerName = name,
                     ServerOwner = "Softcat Owned",
                     ServerPurpose = string.IsNullOrWhiteSpace(heartbeat.Purpose) ? "SLM" : heartbeat.Purpose.Trim(),
+                    HostingType = "Dedicated",
                     CreatedAt = createdAt,
                     UpdatedAt = createdAt
                 };
                 db.MasterServers.Add(entity);
+                db.ServerAccounts.Add(new SamServerAccount { ServerId = entity.Id, AccountId = validAccountId, CreatedAt = createdAt });
             }
         }
 
@@ -168,6 +297,7 @@ public sealed partial class PostgresSamSyncRepository
         var telemetryAt = heartbeat.CheckedAt is { } checkedAt && checkedAt <= now ? checkedAt : now;
         var ramTotalGb = heartbeat.RamTotalGb is > 0 ? heartbeat.RamTotalGb.Value : entity.RamGb;
         var eval = ServerMonitorRules.Evaluate(heartbeat, ramTotalGb);
+        var previousAlertRag = entity.LastAlertedRag ?? "Green";
 
         if (!string.IsNullOrWhiteSpace(heartbeat.Purpose)) entity.ServerPurpose = heartbeat.Purpose.Trim();
         if (!string.IsNullOrWhiteSpace(heartbeat.OperatingSystem)) entity.OperatingSystem = heartbeat.OperatingSystem.Trim();
@@ -183,6 +313,16 @@ public sealed partial class PostgresSamSyncRepository
         entity.LastTelemetryAt = telemetryAt;
         entity.UpdatedAt = now;
 
+        var shouldAlert = ServerMonitorRules.IsWorseRag(previousAlertRag, eval.MonitorRag);
+        if (shouldAlert)
+        {
+            entity.LastAlertedRag = eval.MonitorRag;
+        }
+        else if (eval.MonitorRag == "Green" && !string.Equals(entity.LastAlertedRag, "Green", StringComparison.OrdinalIgnoreCase))
+        {
+            entity.LastAlertedRag = "Green";
+        }
+
         db.ServerPerformanceLogs.Add(new SamServerPerformanceLog
         {
             Id = Guid.NewGuid(),
@@ -193,7 +333,204 @@ public sealed partial class PostgresSamSyncRepository
         });
 
         await db.SaveChangesAsync(ct);
-        return new ServerMutationResult(ServerMutationStatus.Success, (await ListServersAsync(entity.Id, ct)).Single());
+        var resultDto = (await ListServersAsync(entity.Id, ct)).Single();
+
+        if (shouldAlert)
+        {
+            await RaiseServerAlertNotificationsAsync(resultDto, eval.MonitorRag, now, ct);
+        }
+
+        return new ServerMutationResult(ServerMutationStatus.Success, resultDto);
+    }
+
+    private async Task RaiseServerAlertNotificationsAsync(MasterServer server, string rag, DateTimeOffset now, CancellationToken ct)
+    {
+        var impactedGuids = server.ImpactedAccounts
+            .Select(a => Guid.TryParse(a.Id, out var g) ? g : Guid.Empty)
+            .Where(g => g != Guid.Empty)
+            .Distinct()
+            .ToList();
+
+        var recipientIds = new HashSet<Guid>();
+        if (impactedGuids.Count > 0)
+        {
+            var ownerIds = await db.AccountProfiles.AsNoTracking()
+                .Where(p => impactedGuids.Contains(p.AccountId))
+                .Select(p => new { p.SamSupportUserId, p.L3EscalationUserId })
+                .ToListAsync(ct);
+            foreach (var o in ownerIds)
+            {
+                if (o.SamSupportUserId is Guid sId) recipientIds.Add(sId);
+                if (o.L3EscalationUserId is Guid lId) recipientIds.Add(lId);
+            }
+        }
+
+        var activeRecipients = recipientIds.Count > 0
+            ? await db.Users.AsNoTracking()
+                .Where(u => u.IsActive && u.ArchivedAt == null && recipientIds.Contains(u.Id))
+                .Select(u => u.Id)
+                .ToListAsync(ct)
+            : [];
+
+        if (activeRecipients.Count == 0)
+        {
+            activeRecipients = await db.Users.AsNoTracking()
+                .Where(u => u.IsActive && u.ArchivedAt == null && (u.AppRole == Roles.Support || u.AppRole == Roles.Admin))
+                .Select(u => u.Id)
+                .Take(25)
+                .ToListAsync(ct);
+        }
+
+        if (activeRecipients.Count == 0) return;
+
+        var scopeLabel = server.HostingType == "SPE" && !string.IsNullOrWhiteSpace(server.SpeEnvironment)
+            ? $"Shared SPE {server.SpeEnvironment}"
+            : "Dedicated";
+        var impactedText = server.ImpactedAccounts.Count == 1
+            ? $"Impacts {server.ImpactedAccounts[0].Name}."
+            : server.ImpactedAccounts.Count > 1
+                ? $"Impacts {server.ImpactedAccounts.Count} customers."
+                : "No linked customers.";
+        var issueSummary = server.ActiveIssues.Count > 0
+            ? $" Issues: {string.Join("; ", server.ActiveIssues.Take(3))}."
+            : string.Empty;
+        var title = $"[{rag}] {server.ServerName} ({scopeLabel}) health alert";
+        var message = $"{server.ServerName} moved to {rag}. {impactedText}{issueSummary}";
+        var logsJson = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new { channel = "in_app", status = "Delivered", at = now }
+        }, JsonOptions);
+
+        foreach (var recipientId in activeRecipients.Take(25))
+        {
+            db.Notifications.Add(new PlatformNotification
+            {
+                Id = Guid.NewGuid(),
+                RecipientUserId = recipientId,
+                SourceApp = "samsync",
+                EventType = "samsync.server.health_alert",
+                DedupeKey = $"srv-{server.Id}-{rag}-{now:yyyyMMddHHmm}-{recipientId:N}",
+                Title = title,
+                Message = message,
+                DeepLinkUrl = $"/estate-health?server={server.Id}",
+                IsRead = false,
+                DeliveryLogsJson = logsJson,
+                CreatedAt = now
+            });
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<EstateHealthResponse> GetEstateHealthAsync(CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var servers = await GetServersAsync(ct);
+        var accounts = (await GetAccountsAsync(ct)).Where(a => !a.IsRetired).ToList();
+        var speSummaries = ServerMonitorRules.BuildSpeSummaries(servers, accounts);
+
+        var tenants = new List<EstateSnowAtlasTenant>();
+        var slmTenants = new List<EstateSnowSlmTenant>();
+        var checksAvailable = true;
+        List<SharedPlatformConnection> connections = [];
+        Dictionary<Guid, OrbitPlatformCheck> latestAtlasChecks = [];
+        Dictionary<Guid, OrbitPlatformCheck> latestSlmChecks = [];
+        try
+        {
+            connections = await db.PlatformConnections.AsNoTracking()
+                .Where(c => c.PlatformType == "SnowAtlas" || c.PlatformType == "SnowSLM")
+                .ToListAsync(ct);
+            var checks = await OrbitDbContext.On(db).PlatformChecks.AsNoTracking()
+                .Where(c => c.SourcePlatform == "SnowAtlas" || c.SourcePlatform == "SnowSLM")
+                .OrderByDescending(c => c.CheckedAt)
+                .ToListAsync(ct);
+            foreach (var chk in checks)
+            {
+                if (chk.SourcePlatform == "SnowSLM")
+                    latestSlmChecks.TryAdd(chk.AccountId, chk);
+                else
+                    latestAtlasChecks.TryAdd(chk.AccountId, chk);
+            }
+        }
+        catch (Exception e) when (SnowAtlasReader.NotSetUp(e) || e is InvalidOperationException)
+        {
+            checksAvailable = false;
+        }
+
+        IReadOnlyList<OrbitIndicatorRow> orbitRows = [];
+        try
+        {
+            orbitRows = await GetOrbitIndicatorRowsAsync(ct);
+        }
+        catch (Exception e) when (SnowAtlasReader.NotSetUp(e) || e is InvalidOperationException)
+        {
+            orbitRows = [];
+        }
+        var orbitById = OrbitIndicatorReader.ById(orbitRows);
+
+        var atlasConnectionsByAccount = connections
+            .Where(c => c.PlatformType == "SnowAtlas" && c.AccountId.HasValue)
+            .GroupBy(c => c.AccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var slmConnections = connections.Where(c => c.PlatformType == "SnowSLM").ToList();
+        var slmConnectionsById = slmConnections.ToDictionary(c => c.Id);
+        var slmConnectionsByAccount = slmConnections
+            .Where(c => c.AccountId.HasValue)
+            .GroupBy(c => c.AccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var account in accounts)
+        {
+            if (!Guid.TryParse(account.Id, out var aid)) continue;
+            var orbit = OrbitIndicatorReader.Map(orbitById(account.Id)).TechnicalHealth;
+
+            var hasAtlasConn = atlasConnectionsByAccount.TryGetValue(aid, out var accAtlasConns);
+            var hasAtlasCheck = latestAtlasChecks.TryGetValue(aid, out var latestAtlasCheck);
+            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
+            if (isAtlasPlatform || hasAtlasConn || hasAtlasCheck)
+            {
+                var summary = checksAvailable
+                    ? SnowAtlasReader.Build(accAtlasConns ?? [], latestAtlasCheck)
+                    : new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
+                tenants.Add(ServerMonitorRules.BuildSnowAtlasTenant(account, summary, orbit));
+            }
+
+            var hasOwnSlmConn = slmConnectionsByAccount.TryGetValue(aid, out var accSlmConns);
+            var hasSlmCheck = latestSlmChecks.TryGetValue(aid, out var latestSlmCheck);
+            var isSlmPlatform = ServerMonitorRules.IsSlmPlatform(account.Platform);
+            if (isSlmPlatform || hasOwnSlmConn || hasSlmCheck)
+            {
+                var candidateSlmConns = new List<SharedPlatformConnection>();
+                if (accSlmConns is not null) candidateSlmConns.AddRange(accSlmConns);
+                if (latestSlmCheck?.ConnectionId is Guid connId && slmConnectionsById.TryGetValue(connId, out var linkedConn)
+                    && candidateSlmConns.All(c => c.Id != linkedConn.Id))
+                {
+                    candidateSlmConns.Add(linkedConn);
+                }
+
+                var slmSummary = checksAvailable
+                    ? SnowSlmReader.Build(candidateSlmConns, latestSlmCheck)
+                    : new SnowSlmSummary { Status = SnowSlmReader.Unavailable };
+                var matchedConn = latestSlmCheck?.ConnectionId is Guid cid && slmConnectionsById.TryGetValue(cid, out var mc)
+                    ? mc
+                    : candidateSlmConns.OrderByDescending(c => !c.IsSpeShared).ThenByDescending(c => c.IsEnabled).FirstOrDefault();
+                slmTenants.Add(ServerMonitorRules.BuildSnowSlmTenant(
+                    account,
+                    slmSummary,
+                    orbit,
+                    matchedConn?.IsSpeShared,
+                    matchedConn?.TenantOrSiteKey));
+            }
+        }
+
+        return new EstateHealthResponse
+        {
+            GeneratedAt = now.ToString("O"),
+            Servers = servers.OrderByDescending(s => ServerMonitorRules.RagRank(s.MonitorRag)).ThenBy(s => s.ServerName, StringComparer.OrdinalIgnoreCase).ToList(),
+            SpeEnvironments = speSummaries,
+            SnowAtlasTenants = tenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList(),
+            SnowSlmTenants = slmTenants.OrderByDescending(t => t.NeedsAttention).ThenBy(t => t.AccountName, StringComparer.OrdinalIgnoreCase).ToList()
+        };
     }
 
     /// <summary>
@@ -202,8 +539,11 @@ public sealed partial class PostgresSamSyncRepository
     /// </summary>
     private static void ApplyServerFields(SamMasterServer entity, MasterServer src, Guid? actorId, DateTimeOffset now)
     {
+        var hostingType = ServerValidation.NormalizeHostingType(src.HostingType);
         entity.ServerOwner = src.Owner;
         entity.ServerPurpose = src.Purpose;
+        entity.HostingType = hostingType;
+        entity.SpeEnvironment = ServerValidation.NormalizeSpeEnvironment(hostingType, src.SpeEnvironment);
         entity.AppVersion = NullIfBlank(src.ApplicationVersion);
         entity.OperatingSystem = NullIfBlank(src.OperatingSystem);
         entity.CpuSpec = NullIfBlank(src.CpuSpec);

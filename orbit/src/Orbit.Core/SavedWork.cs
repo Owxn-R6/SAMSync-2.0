@@ -22,8 +22,8 @@ public interface ISavedWork
 public class Done { public string Who, Name, Action, What, Customer; public Paper Paper; public SharedChange Shared; public Score Score; public OwnChange Own; public string NewsSeen; }
 
 // One customer's health for one UK day, by SAMSync account (orbit.account_metrics_daily, db/060). Value: the reading's own score, before their target, or null
-// when it couldn't be scored. Health: what the pages show (TechHealth.Rescore's answer), as JSON
-public class Score { public Guid Account; public DateTime Day; public int? Value; public string Health; }
+// when it couldn't be scored. Health: what the pages show (TechHealth.Rescore's answer), as JSON. SourcePlatform: 'SnowAtlas' or 'SnowSLM' (defaults to SnowAtlas).
+public class Score { public Guid Account; public DateTime Day; public int? Value; public string Health, SourcePlatform; }
 
 // A customer's own target and window (rules), logo (logos) or SAM Intelligence month (service), for ORBIT's own tables (db/060), saved with the log line.
 // Value: what was saved, as JSON, or null when it was cleared. Health: their reading scored with the new rules, so SAMSync shows the same score

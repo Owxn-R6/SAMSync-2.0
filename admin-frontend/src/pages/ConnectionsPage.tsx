@@ -46,7 +46,10 @@ import { PollAllProgress } from './PollAllRun';
 import { summaryOf, usePollAllRun } from './pollAll';
 import { Combobox } from '../components/Combobox';
 
+import { SLM_TEST_STEPS } from './snowSlm';
 const SNOW_ATLAS = 'SnowAtlas';
+const SNOW_SLM = 'SnowSLM';
+const isStepTestPlatform = (platformType: string) => platformType === SNOW_ATLAS || platformType === SNOW_SLM;
 
 interface ConnectionsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -288,7 +291,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
     try {
       const res = await adminApi.post<ConnectorTestResponse>(`/api/connections/${c.id}/test`);
       setLastSingleTest(res);
-      if (c.platformType === SNOW_ATLAS) {
+      if (isStepTestPlatform(c.platformType)) {
         setAtlasSteps((t) => ({ ...t, [c.id]: { steps: (res.steps ?? []) as SnowAtlasStep[], succeeded: res.succeeded, message: res.message } }));
         setOpenStepsId(c.id);
         const preview = res.preview;
@@ -743,6 +746,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                     <tbody>
                       {rows.map((c) => {
                         const isAtlas = c.platformType === SNOW_ATLAS;
+                        const isSlm = c.platformType === SNOW_SLM;
+                        const hasSteps = isAtlas || isSlm;
                         const [stateText, statePill] = STATE_TEXT[connectionState(c)];
                         return (
                           <React.Fragment key={c.id}>
@@ -767,7 +772,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                                     {c.lastError.length > 80 ? `${c.lastError.slice(0, 80)}…` : c.lastError}
                                   </div>
                                 )}
-                                {isAtlas && atlasSteps[c.id] && atlasSteps[c.id] !== 'waiting' && (
+                                {hasSteps && atlasSteps[c.id] && atlasSteps[c.id] !== 'waiting' && (
                                   <div style={{ marginTop: 4 }}>
                                     <button
                                       type="button"
@@ -853,10 +858,21 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                                 </div>
                               </td>
                             </tr>
-                            {isAtlas && openStepsId === c.id && atlasSteps[c.id] && (
+                            {hasSteps && openStepsId === c.id && atlasSteps[c.id] && (
                               <tr className="atlas-detail-row">
                                 <td colSpan={5}>
-                                  <StepList outcome={atlasSteps[c.id]} />
+                                  <StepList
+                                    outcome={atlasSteps[c.id]}
+                                    waitingSteps={isSlm ? SLM_TEST_STEPS : undefined}
+                                    verdictText={
+                                      isSlm
+                                        ? {
+                                            ok: 'Everything the SLM health reading needs is there.',
+                                            part: "It connects, but something optional couldn't be read.",
+                                          }
+                                        : undefined
+                                    }
+                                  />
                                 </td>
                               </tr>
                             )}

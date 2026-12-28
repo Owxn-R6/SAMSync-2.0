@@ -28,12 +28,14 @@ public sealed partial class PlatformDbContext
     public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
     public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
+    public DbSet<SamServerAccount> ServerAccounts => Set<SamServerAccount>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
     public DbSet<SamService> Services => Set<SamService>();
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
     public DbSet<SamEmailTemplate> EmailTemplates => Set<SamEmailTemplate>();
+    public DbSet<SamCustomReport> CustomReports => Set<SamCustomReport>();
 
     private static void ConfigureSamSync(ModelBuilder modelBuilder)
     {
@@ -204,6 +206,12 @@ public sealed partial class PlatformDbContext
             e.Property(x => x.DatabaseJson).HasColumnType("jsonb");
         });
 
+        modelBuilder.Entity<SamServerAccount>(e =>
+        {
+            e.ToTable("server_accounts", "samsync");
+            e.HasKey(x => new { x.ServerId, x.AccountId });
+        });
+
         modelBuilder.Entity<SamServerPerformanceLog>(e =>
         {
             e.ToTable("server_performance_logs", "samsync");
@@ -238,6 +246,13 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("email_templates", "samsync");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamCustomReport>(e =>
+        {
+            e.ToTable("custom_reports", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PagesJson).HasColumnType("jsonb");
         });
     }
 }

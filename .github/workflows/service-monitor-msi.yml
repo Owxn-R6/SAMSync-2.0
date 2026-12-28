@@ -1,0 +1,50 @@
+name: Build Sync Service Monitor MSI
+
+on:
+  pull_request:
+    paths:
+      - 'backend/Sync.ServiceMonitor/**'
+      - 'backend/Sync.ServiceMonitor.Configurator/**'
+      - 'backend/Sync.ServiceMonitor.Installer/**'
+      - 'backend/Sync.ServiceMonitor.Tests/**'
+      - '.github/workflows/service-monitor-msi.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/Sync.ServiceMonitor/**'
+      - 'backend/Sync.ServiceMonitor.Configurator/**'
+      - 'backend/Sync.ServiceMonitor.Installer/**'
+      - 'backend/Sync.ServiceMonitor.Tests/**'
+      - '.github/workflows/service-monitor-msi.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-msi:
+    name: Test agent & build Windows MSI
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run Service Monitor tests
+        run: dotnet test backend/Sync.ServiceMonitor.Tests/Sync.ServiceMonitor.Tests.csproj -c Release
+      - name: Build WiX v5 MSI installer
+        shell: pwsh
+        run: ./backend/Sync.ServiceMonitor.Installer/build-msi.ps1 -Configuration Release -Version 2.0.0
+      - name: Verify MSI artifact exists
+        shell: pwsh
+        run: |
+          $msi = 'backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi'
+          if (-not (Test-Path $msi) -or (Get-Item $msi).Length -eq 0) { throw "Missing or empty MSI at $msi" }
+      - name: Upload MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-service-monitor-msi
+          path: backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi

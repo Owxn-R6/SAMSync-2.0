@@ -248,7 +248,7 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         Assert.Equal(accounts.Count, all.Count);
         var first = all.Single(h => (string?)h!["accountId"] == scored.Id)!;
         Assert.Equal((68, "Amber"), ((int?)first["score"], (string?)first["rag"]));
-        Assert.Equal(12, first["signals"]!.AsArray().Count);
+        Assert.Equal(13, first["signals"]!.AsArray().Count);
         Assert.All(all.Where(h => (string?)h!["accountId"] != scored.Id), h => Assert.Null(h!["score"]));
         // The account page's ORBIT card and its badge can't disagree: both are the same saved score
         var card = (await client.GetFromJsonAsync<JsonObject>($"/api/accounts/{scored.Id}/orbit"))!;

@@ -485,6 +485,30 @@ public sealed partial class PostgresSamSyncRepository
         }
     }
 
+    public async Task<SnowSlmSummary?> GetSnowSlmAsync(string accountId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(accountId, out var id)) return null;
+        if (!await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == id && a.ArchivedAt == null, ct)) return null;
+        try
+        {
+            var connections = await db.PlatformConnections.AsNoTracking()
+                .Where(c => c.PlatformType == "SnowSLM" && (c.AccountId == id || c.IsSpeShared))
+                .ToListAsync(ct);
+            await using var orbit = OrbitDbContext.On(db);
+            var latest = await orbit.PlatformChecks.AsNoTracking()
+                .Where(c => c.AccountId == id && c.SourcePlatform == "SnowSLM")
+                .OrderByDescending(c => c.CheckedAt)
+                .FirstOrDefaultAsync(ct);
+            // Only show a shared SPE connection as "no-reading" when there's an account-specific check or direct link
+            var ownConnections = connections.Where(c => c.AccountId == id || (latest is not null && c.Id == latest.ConnectionId)).ToList();
+            return SnowSlmReader.Build(ownConnections, latest);
+        }
+        catch (Exception e) when (SnowAtlasReader.NotSetUp(e))
+        {
+            return new SnowSlmSummary { Status = SnowSlmReader.Unavailable };
+        }
+    }
+
     // Issue #548: the last LicenceDays days of licence positions. Empty, not a failure, until db/128 has been run
     private async Task<List<SharedLicencePosition>> LicencePositionsAsync(Guid id, CancellationToken ct)
     {

@@ -106,6 +106,8 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default);
     /// <summary>The account's latest Snow Atlas reading, or null when there's no such account.</summary>
     Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default);
+    /// <summary>The account's latest Snow License Manager (SLM / SPE) reading, or null when there's no such account.</summary>
+    Task<SnowSlmSummary?> GetSnowSlmAsync(string accountId, CancellationToken ct = default);
     /// <summary>A shared.app_settings value (edited in the admin console), or null when unset or there's no database.</summary>
     Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default);
 
@@ -139,6 +141,7 @@ public interface ISamSyncRepository
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default);
+    Task<EstateHealthResponse> GetEstateHealthAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default);
     Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default);
@@ -194,4 +197,18 @@ public interface ISamSyncRepository
     Task<NotificationPreferencesDto> GetNotificationPreferencesAsync(Guid? userId, CancellationToken ct = default);
     Task<NotificationPreferencesDto> UpdateNotificationPreferencesAsync(Guid? userId, NotificationPreferencesDto preferences, CancellationToken ct = default);
     Task<int> DispatchDirectNotificationsAsync(AdminNotificationDispatch dispatch, CancellationToken ct = default);
+
+    Task<IReadOnlyList<CustomReportDto>> GetCustomReportsAsync(Guid? actorUserId, string actorEmail, bool isElevated, CancellationToken ct = default);
+    Task<CustomReportDto> CreateCustomReportAsync(SaveCustomReportRequest req, Guid? actorUserId, string actorEmail, string actorName, CancellationToken ct = default);
+    Task<CustomReportMutationResult> UpdateCustomReportAsync(string id, SaveCustomReportRequest req, Guid? actorUserId, string actorEmail, string actorName, bool isElevated, CancellationToken ct = default);
+    Task<CustomReportMutationStatus> DeleteCustomReportAsync(string id, Guid? actorUserId, string actorEmail, bool isElevated, CancellationToken ct = default);
 }
+
+public enum CustomReportMutationStatus
+{
+    Success,
+    NotFound,
+    Forbidden
+}
+
+public sealed record CustomReportMutationResult(CustomReportMutationStatus Status, CustomReportDto? Report = null);

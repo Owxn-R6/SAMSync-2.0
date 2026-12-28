@@ -43,6 +43,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sync.ServiceMonitor", "back
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sync.ServiceMonitor.Tests", "backend\Sync.ServiceMonitor.Tests\Sync.ServiceMonitor.Tests.csproj", "{D47B2C18-5F9E-4A21-8C4B-6E1F2A9034B7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sync.ServiceMonitor.Configurator", "backend\Sync.ServiceMonitor.Configurator\Sync.ServiceMonitor.Configurator.csproj", "{1F745179-C85D-44CE-94BE-7F7121745C39}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -281,6 +283,18 @@ Global
 		{D47B2C18-5F9E-4A21-8C4B-6E1F2A9034B7}.Release|x64.Build.0 = Release|Any CPU
 		{D47B2C18-5F9E-4A21-8C4B-6E1F2A9034B7}.Release|x86.ActiveCfg = Release|Any CPU
 		{D47B2C18-5F9E-4A21-8C4B-6E1F2A9034B7}.Release|x86.Build.0 = Release|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Debug|x64.Build.0 = Debug|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Debug|x86.Build.0 = Debug|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Release|x64.ActiveCfg = Release|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Release|x64.Build.0 = Release|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Release|x86.ActiveCfg = Release|Any CPU
+		{1F745179-C85D-44CE-94BE-7F7121745C39}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -297,5 +311,6 @@ Global
 		{4C4F9028-8777-45AD-9124-165D89684E89} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 		{EC89A5AD-874A-4391-9232-835A814C2E31} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 		{D47B2C18-5F9E-4A21-8C4B-6E1F2A9034B7} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
+		{1F745179-C85D-44CE-94BE-7F7121745C39} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 	EndGlobalSection
 EndGlobal

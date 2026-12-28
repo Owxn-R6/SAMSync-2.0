@@ -25,6 +25,7 @@ import {
   loadProblemsPage,
   loadMailingListPage,
   loadHelpPage,
+  loadEstateHealthPage,
 } from './routePrefetch';
 
 const HomePage = lazy(() => loadHomePage().then((m) => ({ default: m.HomePage })));
@@ -72,6 +73,9 @@ const ProblemDetailPage = lazy(() => loadProblemsPage().then((m) => ({ default: 
 const MailingListPage = lazy(() => loadMailingListPage().then((m) => ({ default: m.MailingListPage })));
 const DataQualityPage = lazy(() => loadDataQualityPage().then((m) => ({ default: m.DataQualityPage })));
 const HelpPage = lazy(() => loadHelpPage().then((m) => ({ default: m.HelpPage })));
+const EstateHealthPage = lazy(() =>
+  loadEstateHealthPage().then((m) => ({ default: m.EstateHealthPage }))
+);
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
@@ -84,6 +88,7 @@ export const AuthenticatedApp: React.FC = () => {
           <Routes>
             <Route element={<Layout />}>
               <Route path="/" element={<HomePage />} />
+              <Route path="/estate-health" element={<EstateHealthPage />} />
               <Route path="/accounts" element={<AccountsPage />} />
               <Route path="/accounts/:id" element={<AccountDetailPage />} />
               <Route path="/consultancy" element={<ConsultancyPage />} />

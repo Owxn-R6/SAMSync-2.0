@@ -48,12 +48,14 @@ interface CustomerEmailStatus {
   canSend: boolean;
   smtpConfigured: boolean;
   isDemo: boolean;
+  simulated?: boolean;
   reason?: string | null;
 }
 
 interface SendCustomerEmailResult {
   sentAccountCount: number;
   sentRecipientCount: number;
+  simulated?: boolean;
   activityIds: string[];
   skipped: { contactId?: string | null; name: string; reason: string }[];
   failed: { accountId: string; accountName: string; reason: string }[];
@@ -377,6 +379,8 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
     }
   };
 
+  const isSimulatedDemo = Boolean(status?.canSend && (status.simulated || status.isDemo));
+
   const handleSend = async () => {
     if (!canClickSend) return;
     setSending(true);
@@ -416,7 +420,9 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
 
       const skipNote = result.skipped.length > 0 ? ` (${result.skipped.length} skipped)` : '';
       showToast(
-        `Sent email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} account${result.sentAccountCount === 1 ? '' : 's'}${skipNote}.`
+        result.simulated || isSimulatedDemo
+          ? `Simulated email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} account${result.sentAccountCount === 1 ? '' : 's'}${skipNote} (demo mode — no real email sent).`
+          : `Sent email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} account${result.sentAccountCount === 1 ? '' : 's'}${skipNote}.`
       );
       onClose();
     } catch (err) {
@@ -447,9 +453,11 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
 
         <div className="modal-body" style={{ display: 'grid', gap: 12 }}>
           <div className="alert-info" role="note" style={{ marginBottom: 0 }}>
-            {status?.canSend
-              ? 'Edit the text below for this send without changing the shared template. Sent emails are logged automatically as an Email activity.'
-              : `${status?.reason ? `${status.reason} ` : ''}Edit the text below and copy it into your own mail client without changing the shared template.`}
+            {isSimulatedDemo
+              ? 'Demo mode: emails are simulated (nothing is emailed). Sending runs the full workflow and logs an Email activity on the account(s).'
+              : status?.canSend
+                ? 'Edit the text below for this send without changing the shared template. Sent emails are logged automatically as an Email activity.'
+                : `${status?.reason ? `${status.reason} ` : ''}Edit the text below and copy it into your own mail client without changing the shared template.`}
           </div>
 
           {error && (
@@ -765,7 +773,10 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
               disabled={!canClickSend}
               onClick={() => void handleSend()}
             >
-              <Send size={14} aria-hidden="true" /> {sending ? 'Sending...' : 'Send & log to account(s)'}
+              <Send size={14} aria-hidden="true" />{' '}
+              {isSimulatedDemo
+                ? (sending ? 'Simulating...' : 'Simulate send & log to account(s)')
+                : (sending ? 'Sending...' : 'Send & log to account(s)')}
             </button>
             <button type="button" className="btn" onClick={onClose}>
               Close

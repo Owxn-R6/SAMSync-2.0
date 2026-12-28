@@ -300,14 +300,19 @@ public sealed class ConnectorAdaptersTests
             Assert.Equal("slm-api-key", req.Headers.GetValues("X-API-Key").Single());
             if (req.RequestUri!.AbsolutePath == "/api/customers")
                 return JsonResponse(new { items = new[] { new { customerId = "c1", customerName = "Fabrikam", serverName = "SLM-01", appVersion = "9.34", updatedAt = "2026-12-10T10:00:00Z" } } });
+            if (req.RequestUri.AbsolutePath == "/api/customers/c1/computers")
+                return JsonResponse(new { Meta = new { Count = 1 }, Body = new[] { new { Status = "Active", OperatingSystem = "Windows 11", ClientVersion = "7.3.0", LastScanDate = "2026-12-25T10:00:00Z" } } });
+            if (req.RequestUri.AbsolutePath is "/api/customers/c1/users" or "/api/customers/c1/applications" or "/api/customers/c1/licenses")
+                return JsonResponse(new { Meta = new { Count = 0 }, Body = Array.Empty<object>() });
             if (req.RequestUri.AbsolutePath == "/api/health-metrics")
                 return JsonResponse(new { items = new[] { new { customerId = "c1", totalDevices = 200, activeDevices = 195, staleDevices = 5, quarantineCount = 0, dujStatus = "OK", updatedAt = "2026-12-10T11:00:00Z" } } });
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
         var slm = new SnowSlmConnectorAdapter(validator, new MockConnectorHttpClientFactory(slmHandler));
-        var slmCtx = new ConnectorConnectionContext(Guid.NewGuid(), "SnowSLM", "https://slm.example.com", "BasicApiKey", "UK-01", new ConnectorCredentials(ApiKey: "slm-api-key", Username: "svc", Password: "pw"));
+        var slmCtx = new ConnectorConnectionContext(Guid.NewGuid(), "SnowSLM", "https://slm.example.com", "BasicApiKey", "c1", new ConnectorCredentials(ApiKey: "slm-api-key", Username: "svc", Password: "pw"));
         Assert.True((await slm.TestConnectionAsync(slmCtx)).Succeeded);
         Assert.Single((await slm.PollDatasetAsync(slmCtx, new("customers"))).Records);
+        Assert.Single((await slm.PollDatasetAsync(slmCtx, new("technical_health"))).Records);
         Assert.Single((await slm.PollDatasetAsync(slmCtx, new("health_metrics"))).Records);
 
         // Aternity (OData pagination)

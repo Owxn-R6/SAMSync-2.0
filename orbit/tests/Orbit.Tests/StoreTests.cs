@@ -337,6 +337,15 @@ static class StoreTests
         var bare = new OrbitEngine(engineFolder).ScoreStored(new Dictionary<string, Dictionary<string, object>> { { "x", With("total", 400, "reporting", 390) } }, monday);
         Check("a reading with only its device counts still scores (PostgresTests relies on it)", Json.Int(bare["x"], "score") != null);
         Check("without the tables (a PC, or before db/060) nothing goes to them", new Shared().Lines.Count == 0 && Stores(new Shared()));
+        string slmId = Guid.NewGuid().ToString(); var slmWork = new Tables { Have = With("health", With(), "rules", With(), "logos", With(), "service", With(), "history", With()) };
+        var slmStore = new OrbitStore(slmWork, "samsync");
+        int slmCount = slmStore.TakeStored(new List<StoredReading> { new StoredReading { CheckId = "slm1", AccountId = slmId, Name = "Contoso SLM", CheckedAt = monday, SourcePlatform = "SnowSLM",
+            Reading = With("platform", "Snow License Manager", "total", 120, "reporting", 108, "reportingDays", 7, "newestScan", monday.AddHours(-80).ToString("o"), "errors", With(), "agents", With("7.0", 108)) } }, engine.ScoreStored, monday);
+        var slmScore = slmWork.Lines.Where(d => d.Score != null).Select(d => d.Score).Single();
+        var slmHealth = (Dictionary<string, object>)Json.Read(slmScore.Health);
+        Check("a SnowSLM reading keeps sourcePlatform and platform, and uses Snow Inventory Server in scan fixes", slmCount == 1 && slmScore.SourcePlatform == "SnowSLM"
+            && Json.Str(slmHealth, "sourcePlatform") == "SnowSLM" && Json.Str(slmHealth, "platform") == "Snow License Manager"
+            && Json.List(slmHealth, "fixes").Any(f => Json.Str(f, "key") == "arriving|scans" && Json.Str(f, "text").Contains("Snow Inventory Server")));
     }
     static bool Stores(Shared work)
     {

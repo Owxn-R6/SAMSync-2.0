@@ -46,10 +46,15 @@ public sealed class InMemoryStore
     /// <summary>Each account's Snow Atlas connections and stored readings, standing in for shared.platform_connections and
     /// orbit.platform_checks. Null means those tables can't be read.</summary>
     public Dictionary<string, (List<SharedPlatformConnection> Connections, List<OrbitPlatformCheck> Checks)>? SnowAtlas { get; set; } = [];
+    public Dictionary<string, (List<SharedPlatformConnection> Connections, List<OrbitPlatformCheck> Checks)>? SnowSlm { get; set; } = [];
     /// <summary>Issue #548: each account's saved licence positions (shared.licence_positions).</summary>
     public Dictionary<string, List<SharedLicencePosition>> LicencePositions { get; set; } = [];
     /// <summary>Customer Journey services (samsync.services).</summary>
     public List<ServiceOption> Services { get; } = [];
+    /// <summary>In-app notifications raised by hosted server health alerts in tests.</summary>
+    public List<PlatformNotification> ServerAlertNotifications { get; } = [];
+    /// <summary>Custom Power BI-style reports in local demo / test mode.</summary>
+    public List<SamCustomReport> CustomReports { get; } = [];
 
     public List<Account> Accounts { get; } =
     [

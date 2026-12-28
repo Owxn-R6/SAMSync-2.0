@@ -513,6 +513,13 @@ public sealed class ServerHeartbeatRequest
     public DateTimeOffset? CheckedAt { get; set; }
 }
 
+public sealed class ServerImpactedAccount
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool IsHotCustomer { get; set; }
+}
+
 public sealed class MasterServer
 {
     public string Id { get; set; } = string.Empty;
@@ -521,6 +528,11 @@ public sealed class MasterServer
     public string AccountName { get; set; } = string.Empty;
     public string Owner { get; set; } = "Softcat Owned";
     public string Purpose { get; set; } = "SLM";
+    public string HostingType { get; set; } = "Dedicated";
+    public string? SpeEnvironment { get; set; }
+    public List<string> LinkedAccountIds { get; set; } = [];
+    public List<ServerImpactedAccount> ImpactedAccounts { get; set; } = [];
+    public List<string> ActiveIssues { get; set; } = [];
     public string ApplicationVersion { get; set; } = string.Empty;
     public string OperatingSystem { get; set; } = string.Empty;
     public string CpuSpec { get; set; } = string.Empty;
@@ -542,6 +554,134 @@ public sealed class MasterServer
     public string? MonitorRag { get; set; }
     public List<ServerFolderStatus>? Folders { get; set; }
     public ServerDatabaseStatus? Database { get; set; }
+}
+
+public sealed class SyncMonitorSetupFolder
+{
+    public string Path { get; set; } = string.Empty;
+    public bool IsErrorFolder { get; set; }
+}
+
+public sealed class SyncMonitorSetupMonitor
+{
+    public string SyncBaseUrl { get; set; } = string.Empty;
+    public string? ServerId { get; set; }
+    public string? AccountId { get; set; }
+    public string ServerName { get; set; } = string.Empty;
+    public string Purpose { get; set; } = "SLM";
+    public string HostingType { get; set; } = "Dedicated";
+    public string? SpeEnvironment { get; set; }
+    public int IntervalSeconds { get; set; } = 300;
+    public List<string> Services { get; set; } = [];
+    public List<SyncMonitorSetupFolder> Folders { get; set; } = [];
+    public object? Database { get; set; }
+}
+
+/// <summary>Secret-free setup file exported from Sync for one-click import into the Service Monitor Configurator.</summary>
+public sealed class SyncMonitorSetupBundle
+{
+    public int SchemaVersion { get; set; } = 1;
+    public SyncMonitorSetupMonitor Monitor { get; set; } = new();
+}
+
+public sealed class EstateSpeEnvironmentSummary
+{
+    public string SpeEnvironment { get; set; } = string.Empty;
+    public string WorstRag { get; set; } = "Green";
+    public int ServerCount { get; set; }
+    public int CustomerCount { get; set; }
+    public int ActiveIssueCount { get; set; }
+    public List<string> Servers { get; set; } = [];
+    public List<ServerImpactedAccount> ImpactedAccounts { get; set; } = [];
+}
+
+public sealed record EstateSnowAtlasExtender(
+    string Name,
+    string? Status,
+    string? Release,
+    string? LastHeartbeat,
+    bool Disabled,
+    string? State = null);
+
+public sealed class EstateSnowAtlasTenant
+{
+    public string AccountId { get; set; } = string.Empty;
+    public string AccountName { get; set; } = string.Empty;
+    public string PlatformLocation { get; set; } = string.Empty;
+    public bool IsHotCustomer { get; set; }
+    public string SamSupportOwner { get; set; } = string.Empty;
+    public string SamSupportOwnerUserId { get; set; } = string.Empty;
+    public int? OrbitScore { get; set; }
+    public string? OrbitRag { get; set; }
+    public string? OrbitCheckedAt { get; set; }
+    public string Status { get; set; } = "unavailable";
+    public string? ConnectionName { get; set; }
+    public bool? ConnectionEnabled { get; set; }
+    public string? LastTestStatus { get; set; }
+    public string? CheckedAt { get; set; }
+    public int? ActiveDevices { get; set; }
+    public int? ReportingDevices { get; set; }
+    public decimal? ReportingPct { get; set; }
+    public int? TargetPct { get; set; }
+    public int? Unseen90Days { get; set; }
+    public string? NewestScan { get; set; }
+    public IReadOnlyList<EstateSnowAtlasExtender> Extenders { get; set; } = [];
+    public int ConnectorCount { get; set; }
+    public int FailingConnectorCount { get; set; }
+    public IReadOnlyList<string> ConnectorAlerts { get; set; } = [];
+    public IReadOnlyList<string> ReadProblems { get; set; } = [];
+    public bool NeedsAttention { get; set; }
+    public IReadOnlyList<string> AttentionReasons { get; set; } = [];
+}
+
+public sealed class EstateSnowSlmTenant
+{
+    public string AccountId { get; set; } = string.Empty;
+    public string AccountName { get; set; } = string.Empty;
+    public string Platform { get; set; } = string.Empty;
+    public string PlatformLocation { get; set; } = string.Empty;
+    public bool IsHotCustomer { get; set; }
+    public string SamSupportOwner { get; set; } = string.Empty;
+    public string SamSupportOwnerUserId { get; set; } = string.Empty;
+    public int? OrbitScore { get; set; }
+    public string? OrbitRag { get; set; }
+    public string? OrbitCheckedAt { get; set; }
+    public string Status { get; set; } = "unavailable";
+    public string? ConnectionName { get; set; }
+    public bool? ConnectionEnabled { get; set; }
+    public string? LastTestStatus { get; set; }
+    public bool? IsSpeShared { get; set; }
+    public string? SpeEnvironment { get; set; }
+    public string? CheckedAt { get; set; }
+    public string? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
+    public int? ActiveDevices { get; set; }
+    public int? InactiveDevices { get; set; }
+    public int? QuarantinedDevices { get; set; }
+    public int? ReportingDevices { get; set; }
+    public int? ReportingDays { get; set; }
+    public decimal? ReportingPct { get; set; }
+    public int? TargetPct { get; set; }
+    public int? Unseen90Days { get; set; }
+    public string? NewestScan { get; set; }
+    public int? UsersCount { get; set; }
+    public int? ApplicationsCount { get; set; }
+    public int? LicencesCount { get; set; }
+    public int AgentVersionsCount { get; set; }
+    public int? AgentsChecked { get; set; }
+    public bool AgentsSampled { get; set; }
+    public IReadOnlyList<string> ReadProblems { get; set; } = [];
+    public bool NeedsAttention { get; set; }
+    public IReadOnlyList<string> AttentionReasons { get; set; } = [];
+}
+
+public sealed class EstateHealthResponse
+{
+    public string GeneratedAt { get; set; } = string.Empty;
+    public IReadOnlyList<MasterServer> Servers { get; set; } = [];
+    public IReadOnlyList<EstateSpeEnvironmentSummary> SpeEnvironments { get; set; } = [];
+    public IReadOnlyList<EstateSnowAtlasTenant> SnowAtlasTenants { get; set; } = [];
+    public IReadOnlyList<EstateSnowSlmTenant> SnowSlmTenants { get; set; } = [];
 }
 
 public sealed class SupportCase
@@ -676,6 +816,7 @@ public sealed class PageOverride
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string CustomHtml { get; set; } = string.Empty;
+    public string? LayoutJson { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public string UpdatedAt { get; set; } = string.Empty;
 }
@@ -686,9 +827,31 @@ public sealed class CustomPage
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string HtmlContent { get; set; } = string.Empty;
+    public string? LayoutJson { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public string UpdatedAt { get; set; } = string.Empty;
 }
+
+public sealed class CustomReportDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Visibility { get; set; } = "Shared";
+    public string PagesJson { get; set; } = "[]";
+    public string? CreatedByUserId { get; set; }
+    public string CreatedByName { get; set; } = string.Empty;
+    public string UpdatedByName { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = string.Empty;
+    public string UpdatedAt { get; set; } = string.Empty;
+    public bool CanEdit { get; set; }
+}
+
+public sealed record SaveCustomReportRequest(
+    string Name,
+    string? Description,
+    string? Visibility,
+    string? PagesJson);
 
 public sealed class NoteAttachment
 {

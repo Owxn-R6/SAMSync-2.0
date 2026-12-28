@@ -152,7 +152,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
         return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct: ct), await repo.GetRenewalsAsync(accountId, ct),
             await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings, DateTimeOffset.UtcNow,
-            await repo.GetLastTouchAsync(ct));
+            await repo.GetLastTouchAsync(ct), await repo.GetServersAsync(ct));
     }
 
     /// <summary>
@@ -175,6 +175,17 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<SnowAtlasSummary>> GetSnowAtlas(string id, CancellationToken ct)
     {
         var result = await repo.GetSnowAtlasAsync(id, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    /// <summary>
+    /// The account's latest Snow License Manager (SLM / SPE) reading, as the automation engine stored it (figures only, nothing scored here).
+    /// </summary>
+    [HttpGet("{id}/snow-slm")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<SnowSlmSummary>> GetSnowSlm(string id, CancellationToken ct)
+    {
+        var result = await repo.GetSnowSlmAsync(id, ct);
         return result is null ? NotFound() : Ok(result);
     }
 
@@ -575,6 +586,16 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
         return ToResult(res, created: false);
     }
 
+    [HttpGet("{id}/agent-config")]
+    [Authorize(Policy = AuthorizationPolicies.ServersRead)]
+    public async Task<ActionResult<SyncMonitorSetupBundle>> GetAgentConfig(string id, CancellationToken ct)
+    {
+        var server = (await repo.GetServersAsync(ct)).FirstOrDefault(s => s.Id == id);
+        if (server is null) return NotFound();
+        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        return Ok(ServerMonitorRules.BuildSetupBundle(server, baseUrl));
+    }
+
     private ActionResult<MasterServer> ToResult(ServerMutationResult res, bool created) => res.Status switch
     {
         ServerMutationStatus.NotFound => NotFound(),
@@ -583,6 +604,16 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
         _ when created => CreatedAtAction(nameof(GetAll), new { id = res.Server!.Id }, res.Server),
         _ => Ok(res.Server)
     };
+}
+
+[ApiController]
+[Route("api/estate-health")]
+[Authorize(Policy = AuthorizationPolicies.ServersRead)]
+public sealed class EstateHealthController(ISamSyncRepository repo) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<EstateHealthResponse>> Get(CancellationToken ct)
+        => Ok(await repo.GetEstateHealthAsync(ct));
 }
 
 /// <summary>Customer contacts. They are account data, so they use the account policies.</summary>

@@ -317,23 +317,68 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
             await db.SaveChangesAsync();
         }
 
-        // 1. Demo mode rejected with 409
+        // 1. Demo mode runs the full simulated workflow against the demo database without contacting SMTP/engine or touching live DB
         var engine = new FakeCustomerEmailEngine();
-        await using (var demoApp = CreateApp(dbName, engine, isDemo: true))
+        var demoDbName = $"{dbName}-demo";
+        await using (var demoDb = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(demoDbName).Options))
+        {
+            demoDb.Accounts.Add(new SharedAccount { Id = accId, Name = "Demo Contoso" });
+            demoDb.Contacts.AddRange(
+                new SharedContact { Id = optedOutId, AccountId = accId, FullName = "Demo Opted Out", Email = "out@contoso.test" },
+                new SharedContact { Id = activeId, AccountId = accId, FullName = "Demo Active", Email = "active@contoso.test" },
+                new SharedContact { Id = snowId, AccountId = accId, FullName = "Demo Snow Bot", Email = "bot@service-now.com" });
+            demoDb.ContactSuppressions.Add(new SharedContactSuppression { Email = Retention.HashEmail("out@contoso.test") });
+            demoDb.Users.Add(new SharedUser { Id = actorId, FullName = "Jordan", Email = "jordan@softcat.test", IsActive = true });
+            await demoDb.SaveChangesAsync();
+        }
+
+        await using (var demoApp = CreateApp(dbName, engine, demoDbName: demoDbName, isDemo: true))
         {
             var demoClient = ClientFor(demoApp, Roles.Admin, "jordan@softcat.test");
             var status = await demoClient.GetFromJsonAsync<JsonElement>("/api/customer-emails/status");
-            Assert.False(status.GetProperty("canSend").GetBoolean());
+            Assert.True(status.GetProperty("canSend").GetBoolean());
             Assert.True(status.GetProperty("isDemo").GetBoolean());
+            Assert.True(status.GetProperty("simulated").GetBoolean());
+
+            var demoSnowRes = await demoClient.PostAsJsonAsync("/api/customer-emails/send", new
+            {
+                accountId = accId,
+                toContactIds = new[] { snowId },
+                subject = "Sub",
+                body = "Body",
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, demoSnowRes.StatusCode);
 
             var demoRes = await demoClient.PostAsJsonAsync("/api/customer-emails/send", new
             {
                 accountId = accId,
-                toContactIds = new[] { activeId },
-                subject = "Sub",
-                body = "Body",
+                toContactIds = new[] { activeId, optedOutId },
+                subject = "Demo hello {{customerName}}",
+                body = "Hi {{contactName}}, testing demo send.",
+                includeUnsubscribeLink = true,
             });
-            Assert.Equal(HttpStatusCode.Conflict, demoRes.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, demoRes.StatusCode);
+            var demoBody = await demoRes.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(demoBody.GetProperty("simulated").GetBoolean());
+            Assert.Equal(1, demoBody.GetProperty("sentAccountCount").GetInt32());
+            Assert.Equal(1, demoBody.GetProperty("sentRecipientCount").GetInt32());
+            Assert.Single(demoBody.GetProperty("skipped").EnumerateArray());
+            Assert.Empty(engine.Sent);
+        }
+
+        await using (var verifyDemoDb = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(demoDbName).Options))
+        {
+            var act = await verifyDemoDb.AccountActivities.SingleAsync();
+            Assert.Equal("Email", act.ActivityType);
+            Assert.Contains("Simulated in demo mode", act.Outcome);
+            Assert.Single(await verifyDemoDb.ActivityContacts.ToListAsync());
+            var audit = await verifyDemoDb.AuditLogs.SingleAsync(l => l.Action == CustomerEmailsController.SentAction);
+            Assert.Contains("\"simulated\":true", audit.DiffJson);
+        }
+
+        await using (var verifyLiveDb = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        {
+            Assert.Empty(await verifyLiveDb.AccountActivities.ToListAsync());
         }
 
         await using var app = CreateApp(dbName, engine);

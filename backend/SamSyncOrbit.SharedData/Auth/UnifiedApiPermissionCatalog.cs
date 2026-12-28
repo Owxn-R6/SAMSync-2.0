@@ -50,6 +50,7 @@ public static class UnifiedApiPermissionCatalog
         new("calendar", "Calendar", "Calendar events", "samsync", SupportsWrite: true, SupportsDelete: false),
         new("calendar_manage", "Calendar Rules", "Create and change the calendar rules", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "calendar:manage"),
         new("releases", "Vendor Releases", "Vendor product versions synced from release notes pages", "samsync", SupportsWrite: true, SupportsDelete: false),
+        new("reporting", "Custom Reports", "Power BI-style custom report definitions", "samsync", SupportsWrite: true, SupportsDelete: true),
 
         // Shared Platform resources
         new("pages", "Page Studio", "Built-in page overrides and custom HTML pages", "platform", SupportsWrite: true, SupportsDelete: true),

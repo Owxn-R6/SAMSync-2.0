@@ -18,7 +18,7 @@ public static class SnowAtlasAccountFill
     public const string Source = "SnowAtlas";
     private const string CatalogueSet = "Snow Atlas", CatalogueVendor = "Flexera", DefaultProductName = "Snow Atlas licence";
 
-    public static async Task FillDeviceCountAsync(PlatformDbContext db, Guid accountId, int activeDevices, DateTimeOffset readAt, CancellationToken ct)
+    public static async Task FillDeviceCountAsync(PlatformDbContext db, Guid accountId, int activeDevices, DateTimeOffset readAt, CancellationToken ct, string source = Source)
     {
         var profile = await db.AccountProfiles.FirstOrDefaultAsync(p => p.AccountId == accountId, ct);
         if (profile is null)
@@ -31,19 +31,29 @@ public static class SnowAtlasAccountFill
             return;
         }
 
-        // Filled when empty, when it came from Snow Atlas before, or when it's the 0 the database used to put in (never set: no date)
-        var fillable = profile.DeviceCount is null || profile.DeviceCountSource == Source || (profile.DeviceCount == 0 && profile.DeviceCountSetAt is null);
+        // Filled when empty, when it came from the same source before, or when it's the 0 the database used to put in (never set: no date)
+        var fillable = profile.DeviceCount is null || profile.DeviceCountSource == source || (profile.DeviceCount == 0 && profile.DeviceCountSetAt is null);
         if (!fillable) return;
 
         profile.DeviceCount = activeDevices;
-        profile.DeviceCountSource = Source;
+        profile.DeviceCountSource = source;
         profile.DeviceCountSetAt = readAt;
         profile.UpdatedAt = readAt;
     }
 
-    /// <param name="licences">The reading's "licences" list, as SnowAtlas.cs wrote it: ref, product, quantity, start, end.</param>
-    public static async Task FillLicencesAsync(PlatformDbContext db, Guid accountId, JsonArray licences, DateTimeOffset readAt, CancellationToken ct)
+    /// <param name="licences">The reading's "licences" list: ref, product, quantity, start, end.</param>
+    public static async Task FillLicencesAsync(
+        PlatformDbContext db,
+        Guid accountId,
+        JsonArray licences,
+        DateTimeOffset readAt,
+        CancellationToken ct,
+        string source = Source,
+        string? catalogueSet = null,
+        string? notePrefix = null)
     {
+        var effectiveSet = string.IsNullOrWhiteSpace(catalogueSet) ? CatalogueSet : catalogueSet;
+        var effectiveNotePrefix = string.IsNullOrWhiteSpace(notePrefix) ? "From Snow Atlas licence " : notePrefix;
         var today = DateOnly.FromDateTime(readAt.UtcDateTime);
         var read = licences.OfType<JsonObject>()
             .Select(l => (Ref: Text(l, "ref", 200), Product: Text(l, "product", 200) ?? DefaultProductName, Quantity: Count(l, "quantity"), Start: Date(l, "start"), End: Date(l, "end")))
@@ -52,7 +62,7 @@ public static class SnowAtlasAccountFill
             .ToList();
 
         var existing = await db.AccountProducts
-            .Where(p => p.AccountId == accountId && p.Source == Source && p.ArchivedAt == null)
+            .Where(p => p.AccountId == accountId && p.Source == source && p.ArchivedAt == null)
             .ToListAsync(ct);
         var productIds = existing.Select(p => p.Id).ToList();
         var links = await db.RenewalProducts.Where(l => productIds.Contains(l.AccountProductId)).ToListAsync(ct);
@@ -70,8 +80,8 @@ public static class SnowAtlasAccountFill
                 {
                     Id = Guid.NewGuid(),
                     AccountId = accountId,
-                    ProductId = (await FindOrAddCatalogueProductAsync(db, licence.Product, readAt, ct)).Id,
-                    Source = Source,
+                    ProductId = (await FindOrAddCatalogueProductAsync(db, licence.Product, effectiveSet, readAt, ct)).Id,
+                    Source = source,
                     SourceRef = licence.Ref,
                     CreatedAt = readAt,
                 };
@@ -79,7 +89,7 @@ public static class SnowAtlasAccountFill
                 existing.Add(product);
             }
             product.OrderRef = licence.Ref;
-            product.EndedAt = null;   // back in Snow Atlas
+            product.EndedAt = null;   // back in the source platform
             product.UpdatedAt = readAt;
 
             // Renewal tracking needs an end date; a licence without one is still listed as a product
@@ -91,7 +101,7 @@ public static class SnowAtlasAccountFill
                 {
                     Id = Guid.NewGuid(),
                     AccountId = accountId,
-                    Note = "From Snow Atlas licence " + licence.Ref,
+                    Note = effectiveNotePrefix + licence.Ref,
                     CreatedAt = readAt,
                 };
                 db.AccountRenewals.Add(renewal);
@@ -173,12 +183,12 @@ public static class SnowAtlasAccountFill
     }
 
     // shared.products is one catalogue keyed by name (uq_products_product_name)
-    private static async Task<SharedProduct> FindOrAddCatalogueProductAsync(PlatformDbContext db, string name, DateTimeOffset now, CancellationToken ct)
+    private static async Task<SharedProduct> FindOrAddCatalogueProductAsync(PlatformDbContext db, string name, string catalogueSet, DateTimeOffset now, CancellationToken ct)
     {
         var found = db.Products.Local.FirstOrDefault(p => p.ProductName == name)
             ?? await db.Products.FirstOrDefaultAsync(p => p.ProductName == name, ct);
         if (found is not null) return found;
-        var added = new SharedProduct { Id = Guid.NewGuid(), ProductName = name, ProductSet = CatalogueSet, ProductVendor = CatalogueVendor, CreatedAt = now, UpdatedAt = now };
+        var added = new SharedProduct { Id = Guid.NewGuid(), ProductName = name, ProductSet = catalogueSet, ProductVendor = CatalogueVendor, CreatedAt = now, UpdatedAt = now };
         db.Products.Add(added);
         return added;
     }

@@ -26,21 +26,38 @@ public static class AccountHealthRules
         IReadOnlyList<Account> accounts, IReadOnlyList<SupportCase> cases, IReadOnlyList<AccountRenewal> renewals,
         IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, IReadOnlyList<OrbitIndicatorRow> orbit,
         HealthScoreSettings s, DateTimeOffset now,
-        IReadOnlyDictionary<string, string> lastTouch)
+        IReadOnlyDictionary<string, string> lastTouch,
+        IReadOnlyList<MasterServer>? servers = null)
     {
         var orbitFor = OrbitIndicatorReader.ById(orbit);
         var casesBy = cases.ToLookup(c => c.AccountId);
         var renewalsBy = renewals.ToLookup(r => r.AccountId);
         var contactsBy = contacts.ToLookup(c => c.AccountId);
         var hotBy = hotPeriods.ToLookup(p => p.AccountId);
-        return accounts.Select(a => ComputeOne(a, casesBy[a.Id].ToList(), renewalsBy[a.Id].ToList(), contactsBy[a.Id].ToList(), hotBy[a.Id].ToList(),
-            OrbitIndicatorReader.Map(orbitFor(a.Id)).TechnicalHealth, s, now, lastTouch.GetValueOrDefault(a.Id))).ToList();
+        return accounts.Select(a =>
+        {
+            var matchedServers = servers is null ? null : MatchServers(servers, a);
+            return ComputeOne(a, casesBy[a.Id].ToList(), renewalsBy[a.Id].ToList(), contactsBy[a.Id].ToList(), hotBy[a.Id].ToList(),
+                OrbitIndicatorReader.Map(orbitFor(a.Id)).TechnicalHealth, s, now, lastTouch.GetValueOrDefault(a.Id), matchedServers);
+        }).ToList();
     }
+
+    private static List<MasterServer> MatchServers(IReadOnlyList<MasterServer> servers, Account account) =>
+        servers.Where(srv =>
+            srv.AccountId == account.Id
+            || (srv.ImpactedAccounts?.Any(i => i.Id == account.Id) ?? false)
+            || (srv.LinkedAccountIds?.Contains(account.Id) ?? false)
+            || (srv.HostingType == "SPE"
+                && !string.IsNullOrEmpty(srv.SpeEnvironment)
+                && string.Equals(account.Platform, "SPE", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(account.PlatformLocation, srv.SpeEnvironment, StringComparison.Ordinal)))
+            .ToList();
 
     public static AccountHealth ComputeOne(
         Account account, IReadOnlyList<SupportCase> cases, IReadOnlyList<AccountRenewal> renewals,
         IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, OrbitTechnicalHealth? orbit,
-        HealthScoreSettings s, DateTimeOffset now, string? lastTouch)
+        HealthScoreSettings s, DateTimeOffset now, string? lastTouch,
+        IReadOnlyList<MasterServer>? accountServers = null)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var open = cases.Where(c => c.IsActive).ToList();
@@ -110,6 +127,32 @@ public static class AccountHealthRules
             Signal("currentlyHot", "Currently HOT", account.IsHotCustomer, account.IsHotCustomer ? account.HotEscalationLevel ?? "HOT" : "No"),
             Signal("repeatHot", "HOT repeatedly in 12 months", hotSpells >= s.RepeatHotCount, $"{hotSpells} times"),
         };
+
+        if (accountServers is not null)
+        {
+            var alerting = accountServers
+                .Where(srv => srv.MonitorRag is "Red" or "Amber"
+                    || srv.HardwareSpecStatus == "Red"
+                    || srv.ApplicationVersionStatus == "Red")
+                .ToList();
+            if (alerting.Count > 0)
+            {
+                var summary = string.Join(", ", alerting.Take(3).Select(srv =>
+                {
+                    var label = srv.HostingType == "SPE" && !string.IsNullOrEmpty(srv.SpeEnvironment)
+                        ? $"{srv.ServerName} (SPE {srv.SpeEnvironment})"
+                        : srv.ServerName;
+                    var worst = ServerMonitorRules.Worst(srv.MonitorRag ?? "Green", srv.HardwareSpecStatus, srv.ApplicationVersionStatus);
+                    return $"{label}: {worst}";
+                }));
+                if (alerting.Count > 3) summary += $" (+{alerting.Count - 3} more)";
+                signals.Add(Signal("hostedServerAlert", "Hosted server alert", true, summary));
+            }
+            else if (accountServers.Count > 0)
+            {
+                signals.Add(Signal("hostedServerAlert", "Hosted server alert", false, $"{accountServers.Count} healthy"));
+            }
+        }
 
         // The score and its colour come together or not at all, so a number never shows without ORBIT's own band beside it
         var rag = orbit?.Score is null ? null : orbit.Band switch { "green" => Green, "amber" => Amber, "red" => Red, _ => null };

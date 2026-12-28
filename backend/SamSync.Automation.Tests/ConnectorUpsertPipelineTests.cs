@@ -415,6 +415,98 @@ public sealed class ConnectorUpsertPipelineTests
     }
 
     [Fact]
+    public async Task UpsertAndProject_SnowSlmTechnicalHealth_StoresUnscoredReadingFillsDeviceCountAndLicences()
+    {
+        await using var db = CreateInMemoryDb();
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+
+        var speAccId = Guid.NewGuid();
+        var manualAccId = Guid.NewGuid();
+        db.Accounts.AddRange(
+            new SharedAccount { Id = speAccId, Name = "SPE Customer", IsActive = true },
+            new SharedAccount { Id = manualAccId, Name = "Manual Count Customer", IsActive = true });
+        db.AccountProfiles.Add(new SamAccountProfile
+        {
+            AccountId = manualAccId,
+            DeviceCount = 999,
+            DeviceCountSource = "Manual",
+            DeviceCountSetAt = DateTimeOffset.UtcNow.AddDays(-1)
+        });
+        db.AccountIdentifiers.Add(new SharedAccountIdentifier
+        {
+            Id = Guid.NewGuid(),
+            AccountId = speAccId,
+            IdentifierType = "snow_slm_customer_id",
+            IdentifierValue = "cid-42",
+            IsPrimary = true
+        });
+        var speConn = new SharedPlatformConnection
+        {
+            Id = Guid.NewGuid(),
+            PlatformType = "SnowSLM",
+            ConnectionName = "SPE UK",
+            IsSpeShared = true,
+            AuthMode = "BasicApiKey"
+        };
+        var dedicatedConn = new SharedPlatformConnection
+        {
+            Id = Guid.NewGuid(),
+            AccountId = manualAccId,
+            PlatformType = "SnowSLM",
+            ConnectionName = "Manual Dedicated",
+            IsSpeShared = false,
+            AuthMode = "BasicApiKey"
+        };
+        db.PlatformConnections.AddRange(speConn, dedicatedConn);
+        await db.SaveChangesAsync();
+
+        var speRes = await pipeline.UpsertAndProjectAsync(db, speConn, null, "technical_health",
+        [
+            new("cid-42", """
+                {
+                  "customerId": "cid-42",
+                  "customerName": "SPE Customer",
+                  "total": 400,
+                  "inactive": 5,
+                  "quarantined": 3,
+                  "reporting": 360,
+                  "reportingDays": 7,
+                  "old90": 12,
+                  "usersCount": 800,
+                  "applicationsCount": 210,
+                  "licencesCount": 1,
+                  "errors": {},
+                  "licences": [{"ref":"SLM-L1","product":"Snow Inventory","quantity":400,"start":"2026-01-01","end":"2027-01-01","vendor":"Flexera"}]
+                }
+                """, DateTimeOffset.UtcNow)
+        ]);
+        Assert.Equal(1, speRes.CanonicalProjectedCount);
+
+        var check = await OrbitDbContext.On(db).PlatformChecks.SingleAsync(c => c.AccountId == speAccId);
+        Assert.Equal("SnowSLM", check.SourcePlatform);
+        Assert.Equal("Unknown", check.Status);
+        Assert.Equal(12, check.StaleDeviceCount);
+        Assert.Equal(3, check.QuarantineCount);
+
+        var profile = await db.AccountProfiles.SingleAsync(p => p.AccountId == speAccId);
+        Assert.Equal(400, profile.DeviceCount);
+        Assert.Equal("SnowSLM", profile.DeviceCountSource);
+
+        var accountProduct = await db.AccountProducts.SingleAsync(p => p.AccountId == speAccId);
+        Assert.Equal("SnowSLM", accountProduct.Source);
+        Assert.Equal("SLM-L1", accountProduct.SourceRef);
+
+        // Hand-typed device count on dedicated account must NOT be overwritten
+        await pipeline.UpsertAndProjectAsync(db, dedicatedConn, null, "technical_health",
+        [
+            new("cid-99", """{"customerId":"cid-99","total":123,"reporting":100,"old90":2,"errors":{}}""", DateTimeOffset.UtcNow)
+        ]);
+        var manualProfile = await db.AccountProfiles.SingleAsync(p => p.AccountId == manualAccId);
+        Assert.Equal(999, manualProfile.DeviceCount);
+        Assert.Equal("Manual", manualProfile.DeviceCountSource);
+    }
+
+    [Fact]
     public async Task FlexeraReleaseNotes_UpsertByUrl_ChecksEveryReadAndMarksChangesOnlyWhenTheTextChanges()
     {
         await using var db = CreateInMemoryDb();

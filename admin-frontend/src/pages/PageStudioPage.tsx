@@ -5,6 +5,8 @@ import { BuiltInRouteMeta, CustomPageItem, PageOverrideItem } from '../types';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 import { BANNER_COLOURS, BannerColour, buildTextBanner, readTextBanner } from '../utils/textBanner';
 import { Combobox } from '../components/Combobox';
+import { PageLayoutDesigner } from '../components/PageLayoutDesigner';
+import { EMPTY_LAYOUT, PageLayoutConfig, parseLayoutJson, serializeLayoutJson } from '../components/pageLayoutTypes';
 
 interface PageStudioPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -24,12 +26,14 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
   const [bannerColour, setBannerColour] = useState<BannerColour>('info');
   // Banners written as HTML before the simple editor existed open in HTML mode so nothing is lost
   const [htmlMode, setHtmlMode] = useState(false);
+  const [overrideLayout, setOverrideLayout] = useState<PageLayoutConfig>(() => ({ ...EMPTY_LAYOUT, hiddenSections: [], sectionOrder: [], widgets: [] }));
   const bannerHtml = htmlMode ? sanitizeHtml(customHtml) : buildTextBanner(bannerText, bannerColour);
 
   const [customSlug, setCustomSlug] = useState('');
   const [customTitle, setCustomTitle] = useState('');
   const [customDesc, setCustomDesc] = useState('');
   const [customHtmlContent, setCustomHtmlContent] = useState('');
+  const [customLayout, setCustomLayout] = useState<PageLayoutConfig>(() => ({ ...EMPTY_LAYOUT, hiddenSections: [], sectionOrder: [], widgets: [] }));
   const [selectedCustomSlug, setSelectedCustomSlug] = useState<string | null>(null);
 
   const showRoute = useCallback(
@@ -45,6 +49,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
       setHtmlMode(simple === null);
       setBannerText(simple?.text ?? '');
       setBannerColour(simple?.colour ?? 'info');
+      setOverrideLayout(parseLayoutJson(ov?.layoutJson));
     },
     []
   );
@@ -86,6 +91,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
         title,
         description,
         customHtml: bannerHtml,
+        layoutJson: serializeLayoutJson(overrideLayout),
       });
       onToast(`Saved ${appKey.toUpperCase()} override for ${selectedRoute}`);
       await loadApp(appKey, selectedRoute);
@@ -116,6 +122,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
         title: customTitle.trim(),
         description: customDesc.trim(),
         htmlContent: sanitizeHtml(customHtmlContent),
+        layoutJson: serializeLayoutJson(customLayout),
       });
       onToast(`Saved custom page "${cleanSlug}" for ${appKey.toUpperCase()}`);
       setSelectedCustomSlug(cleanSlug);
@@ -136,6 +143,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
         setCustomTitle('');
         setCustomDesc('');
         setCustomHtmlContent('');
+        setCustomLayout({ ...EMPTY_LAYOUT, hiddenSections: [], sectionOrder: [], widgets: [] });
       }
       await loadApp(appKey, selectedRoute);
     } catch (err) {
@@ -248,6 +256,11 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
                 />
               </div>
             )}
+            <PageLayoutDesigner
+              value={overrideLayout}
+              onChange={setOverrideLayout}
+              routePath={selectedRoute}
+            />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               {overrides[selectedRoute] && (
                 <button type="button" className="btn" onClick={() => void handleResetOverride()}>
@@ -275,6 +288,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
                 setCustomTitle('');
                 setCustomDesc('');
                 setCustomHtmlContent('');
+                setCustomLayout({ ...EMPTY_LAYOUT, hiddenSections: [], sectionOrder: [], widgets: [] });
               }}
             >
               <Plus size={13} />
@@ -308,6 +322,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
                               setCustomTitle(cp.title);
                               setCustomDesc(cp.description);
                               setCustomHtmlContent(cp.htmlContent);
+                              setCustomLayout(parseLayoutJson(cp.layoutJson));
                             }}
                           >
                             Edit
@@ -350,6 +365,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
               <label>HTML Content</label>
               <textarea aria-label="HTML Content" rows={5} className="mono" value={customHtmlContent} onChange={(e) => setCustomHtmlContent(e.target.value)} />
             </div>
+            <PageLayoutDesigner value={customLayout} onChange={setCustomLayout} />
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary">
                 <Save size={13} />

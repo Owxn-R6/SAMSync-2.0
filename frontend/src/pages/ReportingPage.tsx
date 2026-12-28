@@ -17,6 +17,38 @@ import { Combobox } from '../components/Combobox';
 import { RenewalForecastCard } from '../components/RenewalForecast';
 import { SavingsSummaryCard } from '../components/SavingsLedger';
 import { VendorAuditsPortfolioCard } from '../components/VendorAudits';
+import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
+import type { VisualWidgetConfig } from '../components/charts/chartTypes';
+import { useOptionalPageOverride } from '../context/PageContentContext';
+import { ReportDesigner } from './ReportDesigner';
+
+const RENEWAL_VISUALS: VisualWidgetConfig[] = [
+  {
+    id: 'reporting-ren-status',
+    title: 'Renewals by Time Horizon',
+    subtitle: 'Click a slice to cross-filter',
+    visualType: 'donut',
+    dataset: 'renewals',
+    groupBy: 'statusBucket',
+    aggregation: 'count',
+    span: 6,
+    palette: 'rag',
+    showLegend: true,
+  },
+  {
+    id: 'reporting-ren-platform',
+    title: 'Licences by Platform',
+    subtitle: 'Total renewal licence counts',
+    visualType: 'horizontal-bar',
+    dataset: 'renewals',
+    groupBy: 'platform',
+    valueField: 'licenseCount',
+    aggregation: 'sum',
+    span: 6,
+    palette: 'brand',
+    showValues: true,
+  },
+];
 
 interface ReportRow {
   accountId: string;
@@ -47,12 +79,27 @@ const COLUMNS: TableColumn<ReportRow>[] = [
 
 export const ReportingPage: React.FC = () => {
   const { can } = useRole();
-  const { accounts, accountProducts, renewals } = useSamSyncData();
+  const { accounts, accountProducts, renewals, cases, projects, tasks, servers } = useSamSyncData();
   const { showToast } = useToast();
+  const reportingOverride = useOptionalPageOverride('/reporting');
+  const hideDefaultVisuals = useMemo(() => {
+    if (!reportingOverride?.layoutJson) return false;
+    try {
+      const parsed = JSON.parse(reportingOverride.layoutJson) as { hiddenSections?: string[] };
+      return Array.isArray(parsed.hiddenSections) && parsed.hiddenSections.includes('visuals');
+    } catch {
+      return false;
+    }
+  }, [reportingOverride?.layoutJson]);
 
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<'renewals' | 'cases' | 'escalations'>(
-    params.get('tab') === 'escalations' && can('escalations:read') ? 'escalations' : 'renewals'
+  const initialTab = params.get('tab');
+  const [tab, setTab] = useState<'renewals' | 'cases' | 'escalations' | 'designer'>(
+    initialTab === 'escalations' && can('escalations:read')
+      ? 'escalations'
+      : initialTab === 'designer'
+        ? 'designer'
+        : 'renewals'
   );
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
@@ -148,7 +195,7 @@ export const ReportingPage: React.FC = () => {
         <div>
           <h1>Reporting</h1>
           <p className="page-desc">
-            Renewal exposure, case analytics, and escalation tracking across managed customers.
+            Renewal exposure, case analytics, escalation tracking, and custom report designer.
           </p>
         </div>
         {tab === 'renewals' && (
@@ -175,9 +222,14 @@ export const ReportingPage: React.FC = () => {
             Escalations
           </button>
         )}
+        <button type="button" role="tab" aria-selected={tab === 'designer'} className={`tab-btn ${tab === 'designer' ? 'active' : ''}`} onClick={() => setTab('designer')}>
+          Report Designer
+        </button>
       </div>
 
-      {tab === 'escalations' ? (
+      {tab === 'designer' ? (
+        <ReportDesigner />
+      ) : tab === 'escalations' ? (
         <EscalationsReport />
       ) : tab === 'cases' ? (
         <CaseAnalyticsReport />
@@ -202,6 +254,14 @@ export const ReportingPage: React.FC = () => {
                 <div className="kpi-value">{renewalSummary.expired}</div>
               </div>
             </div>
+            {!hideDefaultVisuals && (
+              <DashboardWidgetGrid
+                widgets={RENEWAL_VISUALS}
+                bundle={{ accounts, cases, renewals, projects, tasks, servers }}
+                compact
+                title="Visual summary"
+              />
+            )}
             <RenewalForecastCard />
             <SavingsSummaryCard />
             <VendorAuditsPortfolioCard />

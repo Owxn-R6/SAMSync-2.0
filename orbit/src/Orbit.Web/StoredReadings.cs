@@ -8,9 +8,9 @@ public static class StoredReadings
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(15);
 
-    // The latest reading per SAMSync customer that isn't archived. Fixed text, nothing from outside in it
-    const string Latest = "SELECT DISTINCT ON (pc.account_id) pc.id::text, a.name, pc.checked_at, pc.detail_json::text, pc.account_id::text FROM orbit.platform_checks pc"
-        + " JOIN shared.accounts a ON a.id = pc.account_id WHERE pc.source_platform = 'SnowAtlas' AND a.archived_at IS NULL"
+    // The latest reading per SAMSync customer that isn't archived (SnowAtlas or SnowSLM). Fixed text, nothing from outside in it
+    const string Latest = "SELECT DISTINCT ON (pc.account_id) pc.id::text, a.name, pc.checked_at, pc.detail_json::text, pc.account_id::text, pc.source_platform FROM orbit.platform_checks pc"
+        + " JOIN shared.accounts a ON a.id = pc.account_id WHERE pc.source_platform IN ('SnowAtlas', 'SnowSLM') AND a.archived_at IS NULL"
         + " ORDER BY pc.account_id, pc.checked_at DESC";
 
     // Issue #548: each publisher whose licence shortfall has grown in about four weeks (db/128). Fixed text, nothing from outside in it
@@ -31,7 +31,7 @@ public static class StoredReadings
                 {
                     var reading = Parse(r.IsDBNull(3) ? "" : r.GetString(3));
                     if (reading == null || r.IsDBNull(1)) continue;
-                    all.Add(new StoredReading { CheckId = r.GetString(0), AccountId = r.GetString(4), Name = r.GetString(1), CheckedAt = DateTime.SpecifyKind(r.GetDateTime(2), DateTimeKind.Utc), Reading = reading });
+                    all.Add(new StoredReading { CheckId = r.GetString(0), AccountId = r.GetString(4), Name = r.GetString(1), CheckedAt = DateTime.SpecifyKind(r.GetDateTime(2), DateTimeKind.Utc), SourcePlatform = r.IsDBNull(5) ? "SnowAtlas" : r.GetString(5), Reading = reading });
                 }
         }
         catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return new List<StoredReading>(); }

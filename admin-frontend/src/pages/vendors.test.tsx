@@ -131,6 +131,11 @@ describe('the buttons and the form', () => {
     expect(cco).toContain('Organisation ID');
     expect(cco).not.toContain('id="conn-url"');
     expect(form('SnowAtlas')).toContain('id="atlas-region"');
+    const slm = form('SnowSLM');
+    expect(slm).toContain('Customer ID (CID)');
+    expect(slm).toContain('id="slm-reporting-days"');
+    expect(slm).toContain('id="slm-target-pct"');
+    expect(slm).toContain('id="slm-read-licences"');
   });
 
   it('keeps an old address and way of signing in when editing', () => {

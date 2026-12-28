@@ -731,12 +731,23 @@ public sealed class SamMasterServer
     public string FoldersJson { get; set; } = "[]";
     public string? DatabaseJson { get; set; }
     public string MonitorRag { get; set; } = "Green";
+    public string HostingType { get; set; } = "Dedicated";
+    public string? SpeEnvironment { get; set; }
+    public string? LastAlertedRag { get; set; }
     public DateTimeOffset? LastTelemetryAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+/// <summary>Many-to-many link between hosted servers and customer accounts (db/144).</summary>
+public sealed class SamServerAccount
+{
+    public Guid ServerId { get; set; }
+    public Guid AccountId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class SamServerPerformanceLog
@@ -1100,6 +1111,7 @@ public sealed class SharedPageOverride
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string CustomHtml { get; set; } = string.Empty;
+    public string? LayoutJson { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -1111,6 +1123,7 @@ public sealed class SharedCustomPage
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string HtmlContent { get; set; } = string.Empty;
+    public string? LayoutJson { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -1310,4 +1323,20 @@ public sealed class PlatformOutboundSyncJob
     public string? ResponseJson { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ProcessedAt { get; set; }
+}
+
+public sealed class SamCustomReport
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Visibility { get; set; } = "Shared";
+    public string PagesJson { get; set; } = "[]";
+    public Guid? CreatedByUserId { get; set; }
+    public string CreatedByName { get; set; } = string.Empty;
+    public Guid? UpdatedByUserId { get; set; }
+    public string UpdatedByName { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ArchivedAt { get; set; }
 }

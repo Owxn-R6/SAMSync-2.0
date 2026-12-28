@@ -352,8 +352,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         {
             return key switch
             {
-                "customers" => await ProjectSnowSlmCustomerAsync(db, connection, externalId, root, sourceUpdatedAt, now, ct),
-                "health_metrics" => await ProjectSnowSlmHealthMetricsAsync(db, orbit, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
+                SnowSlmDatasets.Customers => await ProjectSnowSlmCustomerAsync(db, connection, externalId, root, sourceUpdatedAt, now, ct),
+                SnowSlmDatasets.TechnicalHealth => await ProjectSnowSlmTechnicalHealthAsync(db, orbit, connection, externalId, rawPayloadJson, now, ct),
+                SnowSlmDatasets.HealthMetrics => await ProjectSnowSlmHealthMetricsAsync(db, orbit, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
                 _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
             };
         }
@@ -1000,11 +1001,36 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             }
             else
             {
-                if (resolvedAccountId.HasValue) server.AccountId = resolvedAccountId.Value;
+                if (resolvedAccountId.HasValue)
+                {
+                    if (server.AccountId.HasValue && server.AccountId.Value != resolvedAccountId.Value)
+                    {
+                        server.HostingType = "SPE";
+                    }
+                    else
+                    {
+                        server.AccountId = resolvedAccountId.Value;
+                    }
+                }
                 server.ConnectionId = connection.Id;
                 if (!string.IsNullOrWhiteSpace(appVersion)) server.AppVersion = appVersion;
                 server.LastTelemetryAt = sourceUpdatedAt ?? now;
                 server.UpdatedAt = now;
+            }
+
+            if (resolvedAccountId.HasValue)
+            {
+                var linked = db.ServerAccounts.Local.Any(sa => sa.ServerId == server.Id && sa.AccountId == resolvedAccountId.Value)
+                    || await db.ServerAccounts.AnyAsync(sa => sa.ServerId == server.Id && sa.AccountId == resolvedAccountId.Value, ct);
+                if (!linked)
+                {
+                    db.ServerAccounts.Add(new SamServerAccount
+                    {
+                        ServerId = server.Id,
+                        AccountId = resolvedAccountId.Value,
+                        CreatedAt = now
+                    });
+                }
             }
 
             return (resolvedAccountId, "samsync.master_servers", server.Id, true, false);
@@ -1016,6 +1042,149 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         }
 
         return (null, null, null, false, true);
+    }
+
+    /// <summary>
+    /// Modernised Snow SLM technical health reading, mirroring Snow Atlas:
+    /// stores the raw reading in orbit.platform_checks (Status="Unknown" so ORBIT owns scoring),
+    /// upserts orbit.account_metrics_daily, fills account device_count (never overwriting hand-typed values),
+    /// and optionally fills licences into account products/renewals when included in the reading.
+    /// </summary>
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmTechnicalHealthAsync(
+        PlatformDbContext db,
+        OrbitDbContext orbit,
+        SharedPlatformConnection connection,
+        string externalId,
+        string rawPayloadJson,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        JsonObject reading;
+        try
+        {
+            reading = JsonNode.Parse(rawPayloadJson) as JsonObject ?? throw new JsonException("Not an object");
+        }
+        catch (JsonException)
+        {
+            logger.LogWarning("SnowSLM reading for connection {ConnectionId} isn't a JSON object, so it was only staged.", connection.Id);
+            return (connection.AccountId, null, null, false, false);
+        }
+
+        static int? Count(JsonObject o, string key) =>
+            o[key] is JsonValue v && v.TryGetValue<int>(out var n) && n >= 0 ? n : null;
+        static string? Str(JsonObject o, string key) =>
+            o[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
+
+        var cid = Str(reading, "customerId") ?? connection.TenantOrSiteKey?.Trim() ?? externalId;
+        var customerName = Str(reading, "customerName");
+
+        Guid? accountId;
+        if (!connection.IsSpeShared && connection.AccountId.HasValue)
+        {
+            accountId = connection.AccountId.Value;
+        }
+        else
+        {
+            accountId = await ResolveAccountIdAsync(
+                db,
+                connection,
+                [
+                    ("snow_slm_customer_id", cid),
+                    ("snow_slm_customer_name", customerName)
+                ],
+                ct) ?? (connection.IsSpeShared ? null : connection.AccountId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(cid))
+        {
+            await UpsertAccountIdentifierAsync(db, accountId, "snow_slm_customer_id", cid, customerName ?? connection.ConnectionName, connection.TenantOrSiteKey, isPrimary: true, now, ct);
+        }
+        if (!string.IsNullOrWhiteSpace(customerName))
+        {
+            await UpsertAccountIdentifierAsync(db, accountId, "snow_slm_customer_name", customerName, customerName, connection.TenantOrSiteKey, isPrimary: false, now, ct);
+        }
+
+        if (!accountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var counts = new JsonObject
+        {
+            ["customerId"] = cid,
+            ["total"] = Count(reading, "total"),
+            ["inactive"] = Count(reading, "inactive"),
+            ["quarantined"] = Count(reading, "quarantined"),
+            ["reporting"] = Count(reading, "reporting"),
+            ["reportingDays"] = Count(reading, "reportingDays"),
+            ["old90"] = Count(reading, "old90"),
+            ["usersCount"] = Count(reading, "usersCount"),
+            ["applicationsCount"] = Count(reading, "applicationsCount"),
+            ["licencesCount"] = Count(reading, "licencesCount"),
+            ["newestScan"] = Str(reading, "newestScan"),
+            ["errors"] = reading["errors"] is JsonObject e ? new JsonArray(e.Select(x => (JsonNode?)JsonValue.Create(x.Key)).ToArray()) : new JsonArray(),
+        };
+
+        var check = new OrbitPlatformCheck
+        {
+            Id = Guid.NewGuid(),
+            AccountId = accountId.Value,
+            ConnectionId = connection.Id,
+            SourcePlatform = "SnowSLM",
+            Status = "Unknown",
+            CheckedAt = now,
+            StaleDeviceCount = Count(reading, "old90") ?? 0,
+            QuarantineCount = Count(reading, "quarantined") ?? 0,
+            SummaryJson = counts.ToJsonString(),
+            DetailJson = rawPayloadJson
+        };
+        orbit.PlatformChecks.Add(check);
+
+        if (Count(reading, "total") is int total)
+        {
+            var breakdown = new JsonObject
+            {
+                ["source"] = "SnowSLM",
+                ["platformCheckId"] = check.Id.ToString(),
+                ["checkedAt"] = now.ToString("O"),
+                ["customerId"] = cid,
+                ["reportingDays"] = Count(reading, "reportingDays"),
+                ["seen"] = reading["seen"] is JsonObject seen ? seen.DeepClone() : null,
+                ["newestScan"] = counts["newestScan"]?.DeepClone(),
+                ["agentsChecked"] = Count(reading, "agentsChecked"),
+                ["usersCount"] = Count(reading, "usersCount"),
+                ["applicationsCount"] = Count(reading, "applicationsCount"),
+                ["licencesCount"] = Count(reading, "licencesCount"),
+                ["errors"] = counts["errors"]?.DeepClone(),
+            };
+            await UpsertDailyMetricAsync(
+                orbit,
+                accountId.Value,
+                connection.Id,
+                DateOnly.FromDateTime(now.UtcDateTime),
+                "SnowSLM",
+                totalDevices: total,
+                activeDevices: Math.Min(Count(reading, "reporting") ?? 0, total),
+                staleDevices: Count(reading, "old90") ?? 0,
+                breakdownJson: breakdown.ToJsonString(),
+                ct);
+            await SnowAtlasAccountFill.FillDeviceCountAsync(db, accountId.Value, total, now, ct, source: "SnowSLM");
+        }
+
+        if (reading["licences"] is JsonArray licences && !(reading["errors"] is JsonObject failed && failed.ContainsKey("licences")))
+        {
+            await SnowAtlasAccountFill.FillLicencesAsync(
+                db,
+                accountId.Value,
+                licences,
+                now,
+                ct,
+                source: "SnowSLM",
+                catalogueSet: "Snow License Manager",
+                notePrefix: "From Snow SLM licence ");
+        }
+
+        return (accountId.Value, "orbit.platform_checks", check.Id, true, false);
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmHealthMetricsAsync(

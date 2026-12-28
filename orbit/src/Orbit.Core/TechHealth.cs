@@ -164,7 +164,8 @@ public static class TechHealth
         {
             double got = age <= 24 ? ArrivingMax : age <= 72 ? ArrivingMax / 2 : 0; string since = Words.Ago(age.Value).Replace(" ago", "");
             part("arriving", "Data arriving", ArrivingMax, got, "Newest scan arrived " + Words.Ago(age.Value));
-            fix("No new scans for " + since + ": check the Extender and the agents are sending inventory.", ArrivingMax - got, got == 0 ? "red" : "amber", "arriving|scans", "No new inventory scans for " + since);
+            string checkTarget = Json.Str(snap, "platform") == "Snow License Manager" ? "Snow Inventory Server and the agents" : "the Extender and the agents";
+            fix("No new scans for " + since + ": check " + checkTarget + " are sending inventory.", ArrivingMax - got, got == 0 ? "red" : "amber", "arriving|scans", "No new inventory scans for " + since);
         }
         else part("arriving", "Data arriving", ArrivingMax, null, "Not known yet");
 

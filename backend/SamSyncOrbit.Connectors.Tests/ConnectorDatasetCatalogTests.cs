@@ -41,6 +41,12 @@ public sealed class ConnectorDatasetCatalogTests
         Assert.NotNull(slmCustomers);
         Assert.Contains(slmCustomers!.FixedColumnMappings, m => m.TargetTable == "samsync.master_servers");
 
+        var slmHealth = ConnectorDatasetCatalog.Find("SnowSLM", SnowSlmDatasets.TechnicalHealth);
+        Assert.NotNull(slmHealth);
+        Assert.Equal(("orbit", "platform_checks"), ConnectorDatasetCatalog.ResolveTarget("SnowSLM", "technical_health"));
+        Assert.Contains(slmHealth!.FixedColumnMappings, m => m.TargetTable == "orbit.platform_checks" && m.TargetColumn == "detail_json");
+        Assert.Null(ConnectorDatasetCatalog.Find("SnowSLM", "health_metrics"));
+
         var aternity = ConnectorDatasetCatalog.Find("Aternity", "device_health");
         Assert.NotNull(aternity);
         Assert.Contains(aternity!.FixedColumnMappings, m => m.TargetTable == "orbit.signals");

@@ -1,8 +1,13 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MasterServer, SamDocument } from '../../types';
-import { ServersTab } from './ServersTab';
+
+vi.mock('../../auth/RoleContext', () => ({
+  useRole: () => ({ role: 'Consultant', can: () => false }),
+}));
+
+const { ServersTab } = await import('./ServersTab');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,6 +28,8 @@ describe('ServersTab monitor telemetry', () => {
         accountName: 'Alpha Ltd',
         owner: 'Softcat Owned',
         purpose: 'SLM',
+        hostingType: 'SPE',
+        speEnvironment: '2',
         applicationVersion: '9.34.1',
         operatingSystem: 'Windows Server 2022',
         cpuSpec: '8 vCPU',
@@ -80,10 +87,13 @@ describe('ServersTab monitor telemetry', () => {
       );
     });
 
+    expect(container.textContent).toContain('SPE 2');
+    expect(container.textContent).toContain('Dedicated');
     expect(container.textContent).toContain('Amber');
     expect(container.textContent).toContain('Stale');
     expect(container.textContent).toContain('1 ok · 15 files');
     expect(container.textContent).toContain('Online (14 ms)');
     expect(container.textContent).toContain('Not monitored');
+    expect(container.textContent).toContain('Config');
   });
 });
