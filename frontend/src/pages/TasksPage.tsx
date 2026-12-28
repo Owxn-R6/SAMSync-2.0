@@ -5,7 +5,7 @@ import { CheckSquare } from 'lucide-react';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
-import { TableColumn } from '../utils/tableControls';
+import { SortState, sortRows, TableColumn } from '../utils/tableControls';
 import { ConsultancyTask } from '../types';
 import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
@@ -23,6 +23,9 @@ const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'status', label: 'Status', value: (t) => t.status },
 ];
 
+// Soonest due first, tasks with no date last.
+const byDueDate: SortState = { key: 'booked', direction: 'asc' };
+
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();
   const [statusFilter, setStatusFilter] = useListState('tasks.statusFilter', 'All');
@@ -38,7 +41,13 @@ export const TasksPage: React.FC = () => {
   );
   const overdueCount = tasks.filter((t) => isTaskOverdue(t, today)).length;
 
-  const table = useTableControls(filtered, taskColumns, null, 'tasks');
+  const table = useTableControls(
+    // Pre-sorted too, so "no sort" (third heading click, older saved views) is still due-date order
+    sortRows(filtered, taskColumns, byDueDate),
+    taskColumns,
+    byDueDate,
+    'tasks'
+  );
 
   return (
     <div>
