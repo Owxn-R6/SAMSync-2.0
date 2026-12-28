@@ -1,14 +1,20 @@
+import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SortFilterHead } from '../../components/TableControls';
 import type { TableControls } from '../../components/useTableControls';
 import { SamDocument } from '../../types';
 
 /** The account's healthchecks and buildsheets. */
-export function AccountDocumentsTab({ table }: { table: TableControls<SamDocument> }) {
+export function AccountDocumentsTab({ table, newHref }: { table: TableControls<SamDocument>; newHref?: string }) {
   return (
     <div className="card">
       <div className="card-header">
         <h3>Healthchecks &amp; Buildsheets</h3>
+        {newHref && (
+          <Link className="btn btn-primary" to={newHref}>
+            <Plus size={14} aria-hidden="true" /> New document
+          </Link>
+        )}
       </div>
       <div className="card-body">
         <table className="data-table">

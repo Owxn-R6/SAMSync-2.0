@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
+using SamSyncOrbit.Connectors.Adapters;
 
 namespace SamSync.FlexeraCases;
 
@@ -97,18 +98,29 @@ public sealed partial class CaseCollector(
                 }
             }
 
-            var viewWarning = await ChooseViewAsync(page);
-            await ShowMostEntriesAsync(page);
-            await LoadMoreRowsAsync(page, () => { lock (gate) return bodies.Count; }, ct);
-
-            Task[] waits;
-            lock (gate) waits = pending.ToArray();
-            await Task.WhenAll(waits);
-
-            lock (gate)
+            async Task<(string Warning, List<string> Bodies)> ReadViewAsync()
             {
-                return new CollectResult(true, $"Collected {bodies.Count} response(s) from the case list.{viewWarning}", bodies.ToList());
+                var warning = await ChooseViewAsync(page);
+                await ShowMostEntriesAsync(page);
+                await LoadMoreRowsAsync(page, () => { lock (gate) return bodies.Count; }, ct);
+
+                Task[] waits;
+                lock (gate) waits = pending.ToArray();
+                await Task.WhenAll(waits);
+                lock (gate) return (warning, bodies.ToList());
             }
+
+            var view = await ReadViewAsync();
+            if (!FlexeraCaseExtractor.Extract(view.Bodies).SawCaseData)
+            {
+                // The list now and then loads without its data; one more go usually gets it.
+                Console.Error.WriteLine("The case list sent no case data; loading it once more.");
+                await page.GotoAsync(settings.CasesUrl.ToString(), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                view = await ReadViewAsync();
+            }
+
+            return new CollectResult(true, $"Collected {view.Bodies.Count} response(s) from the case list.{view.Warning}", view.Bodies);
         }
         catch (TimeoutException ex)
         {
@@ -195,7 +207,18 @@ public sealed partial class CaseCollector(
             var tab = page.GetByRole(AriaRole.Tab, new() { Name = tabName, Exact = true })
                 .Or(page.GetByRole(AriaRole.Link, new() { Name = tabName, Exact = true }))
                 .Or(page.GetByRole(AriaRole.Button, new() { Name = tabName, Exact = true }));
-            if (await tab.CountAsync() > 0 && await tab.First.IsVisibleAsync())
+            // The tabs can render after the network has gone quiet, so give them a while before calling one missing.
+            var found = true;
+            try
+            {
+                await tab.First.WaitForAsync(new() { Timeout = 15_000 });
+            }
+            catch (TimeoutException)
+            {
+                found = false;
+            }
+
+            if (found)
             {
                 await tab.First.ClickAsync();
                 await SettleAsync(page);

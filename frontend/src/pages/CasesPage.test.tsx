@@ -112,11 +112,18 @@ describe('CasesPage', () => {
     expect(shown()).toContain('CS-VENDOR');
   });
 
-  it('leaves Show vendor cases alone on Clear filters', () => {
+  it('resets Show vendor cases and the column filters on Clear filters', () => {
     act(() => (container.querySelector('#show-vendor-cases') as HTMLInputElement).click());
-    act(() => (container.querySelector('#show-closed-cases') as HTMLInputElement).click());
+    act(() => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith('Filters'))!.click());
+    const column = container.querySelector<HTMLInputElement>('.data-table thead input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(column, 'nothing matches');
+      column.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(shown()).toEqual([]);
     const clear = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters')!;
     act(() => clear.click());
-    expect((container.querySelector('#show-vendor-cases') as HTMLInputElement).checked).toBe(true);
+    expect((container.querySelector('#show-vendor-cases') as HTMLInputElement).checked).toBe(false);
+    expect(shown()).toEqual(['CS-OPEN']);
   });
 });

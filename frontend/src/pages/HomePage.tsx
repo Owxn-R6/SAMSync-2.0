@@ -75,6 +75,9 @@ export const HOME_RISK_LIMIT = 6;
 /** Open projects listed on Home. */
 export const HOME_PROJECT_LIMIT = 6;
 
+/** HOT escalations listed on Home. */
+export const HOME_HOT_LIMIT = 6;
+
 type Section = 'risk' | 'escalations' | 'renewals' | 'cases' | 'projects';
 
 /** What each role's Home shows. Lead and ReadOnly weren't asked for, so they see everything, like Admin. Everyone sees health (#172). */
@@ -164,6 +167,17 @@ export const HomePage: React.FC = () => {
     setPicked(next);
     try {
       window.localStorage.setItem(scopeKey, next);
+    } catch {
+      // Storage blocked: the choice still applies until the page is left.
+    }
+  };
+
+  // Charts start folded; opening them is remembered in this browser.
+  const [chartsOpen, setChartsOpen] = useState(() => window.localStorage.getItem('samsync_home_charts') === '1');
+  const toggleCharts = () => {
+    setChartsOpen(!chartsOpen);
+    try {
+      window.localStorage.setItem('samsync_home_charts', chartsOpen ? '0' : '1');
     } catch {
       // Storage blocked: the choice still applies until the page is left.
     }
@@ -300,14 +314,24 @@ export const HomePage: React.FC = () => {
         ))}
       </div>
 
+      <div className="home-mine">
+        <MyFollowUps />
+        <MyPlanReviews />
+      </div>
+
       {showVisuals && accounts.length > 0 && (
         <div style={{ marginBottom: 16 }}>
-          <DashboardWidgetGrid
-            title="Visual overview"
-            widgets={HOME_DEFAULT_VISUALS}
-            bundle={homeBundle}
-            compact={homeLayout?.density === 'compact'}
-          />
+          <button type="button" className="btn btn-sm" aria-expanded={chartsOpen} onClick={toggleCharts}>
+            {chartsOpen ? 'Hide charts' : 'Show charts'}
+          </button>
+          {chartsOpen && (
+            <DashboardWidgetGrid
+              title="Visual overview"
+              widgets={HOME_DEFAULT_VISUALS}
+              bundle={homeBundle}
+              compact={homeLayout?.density === 'compact'}
+            />
+          )}
         </div>
       )}
 
@@ -393,7 +417,7 @@ export const HomePage: React.FC = () => {
 
         {shows('escalations') && (
           <Panel title="HOT escalations" to="/hot" linkText="HOT Customers" empty="No HOT customer escalations">
-            {hotAccounts.map((acc) => (
+            {hotAccounts.slice(0, HOME_HOT_LIMIT).map((acc) => (
               <Link key={acc.id} to={`/accounts/${acc.id}`} className="triage-item">
                 <div>
                   <div className="triage-item-title">{acc.name}</div>
@@ -407,13 +431,19 @@ export const HomePage: React.FC = () => {
                 </span>
               </Link>
             ))}
+            {hotAccounts.length > HOME_HOT_LIMIT && (
+              <Link key="all" to="/hot" className="table-link" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px' }}>
+                <span>See all {hotAccounts.length} HOT customers</span>
+                <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
+              </Link>
+            )}
           </Panel>
         )}
 
         {shows('renewals') && (
           <Panel title="Renewal follow-ups" to="/reporting" linkText="Full report" empty="No renewal follow-ups due">
             {renewalActions.slice(0, 5).map((ren) => (
-              <Link key={ren.id} to={`/accounts/${ren.accountId}`} className="triage-item">
+              <Link key={ren.id} to={`/accounts/${ren.accountId}?tab=renewals`} className="triage-item">
                 <div>
                   <div className="triage-item-title">{ren.accountName}</div>
                   <div className="triage-item-meta">
@@ -431,7 +461,7 @@ export const HomePage: React.FC = () => {
         {shows('renewals') && (
           <Panel title="Upcoming renewals" to="/reporting" linkText="Full report" empty="No renewals coming up">
             {upcomingRenewals.map((ren) => (
-              <Link key={ren.id} to={`/accounts/${ren.accountId}`} className="triage-item">
+              <Link key={ren.id} to={`/accounts/${ren.accountId}?tab=renewals`} className="triage-item">
                 <div>
                   <div className="triage-item-title">{ren.accountName}</div>
                   <div className="triage-item-meta">
@@ -444,10 +474,6 @@ export const HomePage: React.FC = () => {
           </Panel>
         )}
       </div>
-
-      <MyFollowUps />
-
-      <MyPlanReviews />
 
     </div>
   );

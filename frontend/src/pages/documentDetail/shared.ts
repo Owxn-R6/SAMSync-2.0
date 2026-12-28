@@ -7,22 +7,11 @@ import type {
   SamDocument,
 } from '../../types';
 
-export type DocTab =
-  | 'details'
-  | 'preview'
-  | 'history'
-  | 'signoff'
-  | 'overview'
-  | 'advice'
-  | 'servers'
-  | 'smacc'
-  | 'atlas'
-  | 'currency'
-  | 'connectors'
-  | 'users'
-  | 'agents'
-  | 'utilisation'
-  | 'modules';
+export const DOC_TABS = [
+  'details', 'preview', 'history', 'signoff', 'overview', 'advice', 'servers', 'smacc', 'atlas', 'currency',
+  'connectors', 'users', 'agents', 'utilisation', 'modules',
+] as const;
+export type DocTab = (typeof DOC_TABS)[number];
 
 /** What every editable tab gets from the page. */
 export interface DocTabProps {
