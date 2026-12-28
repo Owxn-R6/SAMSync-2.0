@@ -703,6 +703,9 @@ public sealed class SamDocumentRecommendation
 
 public sealed class SamMasterServer
 {
+    /// <summary>A server is late (and its monitor RAG Red) once its last heartbeat is older than this. The monitor's own interval isn't stored.</summary>
+    public static readonly TimeSpan LateAfter = TimeSpan.FromMinutes(30);
+
     public Guid Id { get; set; }
     public Guid? AccountId { get; set; }
     public Guid? ConnectionId { get; set; }

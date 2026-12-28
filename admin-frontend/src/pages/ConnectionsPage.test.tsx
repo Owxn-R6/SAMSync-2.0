@@ -26,10 +26,11 @@ const AREA_ORDER = ['Flexera › Snow Atlas (1)', 'Riverbed Aternity DEX (1)', '
 const connections = [conn('sn', 'ServiceNow', null), conn('atlas', 'SnowAtlas', 'Contoso'), conn('ater', 'Aternity', 'Northwind')];
 const datasets = [ds('d1', 'atlas'), ds('d2', 'sn'), ds('d3', 'sn', false), ds('gone', 'archived')];
 
-function mount(path: string, onToast: (msg: string, kind?: 'info' | 'error') => void = () => undefined, more: { connections: PlatformConnection[]; datasets: ConnectionDataset[] } = { connections: [], datasets: [] }) {
+function mount(path: string, onToast: (msg: string, kind?: 'info' | 'error') => void = () => undefined, more: { connections: PlatformConnection[]; datasets: ConnectionDataset[]; servers?: object[] } = { connections: [], datasets: [] }) {
   vi.mocked(adminApi.get).mockImplementation(async (url: string) => {
     if (url === '/api/connections') return { connections: [...connections, ...more.connections], accounts: [] } as never;
     if (url === '/api/connections/catalog') return { datasets: [] } as never;
+    if (url === '/api/server-monitor/status') return { servers: more.servers ?? [] } as never;
     if (url === '/api/connections/datasets') return { datasets: [...datasets, ...more.datasets] } as never;
     return { datasets: [] } as never;
   });
@@ -187,5 +188,20 @@ describe('server monitor tab', () => {
     expect(host.querySelectorAll('ol > li')).toHaveLength(3);
     expect(host.querySelector('a[href="/api-clients"]')).not.toBeNull();
     expect(host.querySelector('pre')!.textContent).toContain('msiexec /i SyncServiceMonitor-win-x64.msi');
+    expect(host.textContent).toContain('No servers have reported yet');
+    expect(host.querySelector('table')).toBeNull();
+  });
+
+  it('counts the servers reporting and lists each one', async () => {
+    const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const server = (serverName: string, status: string, lastHeartbeat: string | null) => ({ serverName, purpose: 'SLM', accountName: null, lastHeartbeat, status });
+    const { host } = mount('/connections?tab=server-monitor', undefined, {
+      connections: [],
+      datasets: [],
+      servers: [server('APP01', 'late', at(120)), server('APP02', 'ok', at(5)), server('APP03', 'never', null)],
+    });
+    await flush();
+    expect(host.textContent).toContain('Servers reporting: 1 of 3 monitored · last heartbeat 5 minutes ago');
+    expect([...host.querySelectorAll('tbody tr')].map((r) => r.lastElementChild!.textContent)).toEqual(['Late', 'OK', 'Never']);
   });
 });
