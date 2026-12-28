@@ -103,14 +103,5 @@ const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small cla
   ['Reporting / target', (x) => (x.reportingPct == null ? '—' : `${bar(Math.floor(x.reportingPct))} <small style="color:var(--muted)">/ ${x.target}%</small>`)],
   ['Extenders', (x) => thHosts(x) || thPart(x, 'extenders').note || '—'], ['SaaS and cloud connectors', (x) => thPart(x, 'connectors').note || '—'],
   ['Agents', (x) => { const s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), p = thPart(x, 'agents'); return p.got == null ? (p.note || '—') : `${Math.floor((100 * p.got) / p.max)}% current${end ? ` <span class="pill r">${end.toLocaleString('en-GB')} end of support</span>` : ''}`; }]];
-// How a customer's score is made up, on their page: the five parts with their points, then their agent versions. What to fix is the list above it (fixTab in pages/customer/customer-page.js)
-function thMade(c) {
-  const x = c.th, when = x.checkedAt ? new Date(x.checkedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  return `<div class="th"><p class="cl-about">${E(x.platform || 'Snow Atlas')}${when ? `, checked ${when}` : ''}. ${x.target}% of devices should check in within ${x.days || 7} days.${x.serviceNowId ? ` ServiceNow account ${E(x.serviceNowId)}.` : ''}${TH && TH.demo ? ' Demo data.' : ''}</p>
-    ${x.capped ? `<p class="thnote">Held at amber: reporting is under this customer's ${x.target}% target.</p>` : ''}
-    ${(x.licenceDrift || []).map((d) => `<p class="thnote">Licence drift (not part of the score): ${E(thDriftSays(d))}.</p>`).join('')}
-    ${thSurvey(x) ? `<p class="thnote">Customer feedback (not part of the score): ${E(thSurveySays(x.surveys))}.</p>` : ''}
-    ${thAtlas(x).length ? `<p class="thnote">Snow Atlas (not part of the score): ${E(thAtlasSays(thAtlas(x)))}.</p>` : ''}
-    <div class="thparts">${(x.parts || []).map(thBar).join('')}</div>
-    ${(x.agentVersions || []).length ? `<div class="thfix"><h4>Snow agent versions${x.agentsChecked ? ` · ${x.agentsChecked.toLocaleString('en-GB')} devices read` : ''}</h4><table class="agt">${x.agentVersions.map((v) => `<tr class="${v.support}"><td><b>${E(v.version)}</b></td><td>${v.devices.toLocaleString('en-GB')}</td><td><div class="thbar"><i class="fill ${v.support === 'supported' ? (v.current === 'current' ? 'g' : 'a') : 'r'}" style="width:${v.pct}%"></i></div></td><td>${v.pct}%</td><td>${v.support === 'supported' ? (v.current === 'current' ? '<span class="pill g">Current</span>' : v.current === 'one behind' ? '<span class="pill a">One behind</span>' : '<span class="pill a">Old</span>') : `<span class="pill r">${v.support === 'ending' ? 'End of life' : 'Out of support'}</span>`}<small>${E(v.support === 'supported' ? '' : v.supportLabel.replace(/^(End of life|Out of support) ?/, '').replace(/^s/, 'S'))}</small></td></tr>`).join('')}</table></div>` : ''}</div>`;
-}
+// What isn't part of the score but is worth knowing on their page, in words: licences running short, and what they said in a survey. How the score itself works is pages/how-scores-work.js
+const thAside = (x) => [...(x.licenceDrift || []).map(thDriftSays), ...(thSurvey(x) ? [thSurveySays(x.surveys)] : [])];

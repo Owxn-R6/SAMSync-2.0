@@ -97,8 +97,8 @@ export const ReportingPage: React.FC = () => {
   const [tab, setTab] = useState<'renewals' | 'cases' | 'escalations' | 'designer'>(
     initialTab === 'escalations' && can('escalations:read')
       ? 'escalations'
-      : initialTab === 'designer'
-        ? 'designer'
+      : initialTab === 'designer' || initialTab === 'cases'
+        ? initialTab
         : 'renewals'
   );
   const [search, setSearch] = useState('');

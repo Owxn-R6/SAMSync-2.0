@@ -5,14 +5,14 @@
      trail   How it got here: their score over time, and what happened along the way
      teams   Every team: one line from each team this person can see. TO CHANGE A TEAM'S LINE: sees in that team's team.js
      who     People: at Softcat and at the customer
-   Things looked at now and then, such as cases and how the score is made up, are folded under the tab they belong to (fold).
+   Things looked at now and then, such as cases, are folded under the tab they belong to (fold). How the score is made up is said once, on its own page (pages/how-scores-work.js).
    Somebody still being set up has their own page: setupPage in in-setup.js. So does a managed customer opened from SAM Intelligence: svPage in teams/sam-intelligence/service-page.js, and anybody opened from Customer Journey: jnCustPage in teams/customer-journey/journey-customer.js.
    CAREFUL: c.th is empty for a customer ORBIT hasn't measured, and c.th.score can be empty when too little of it could be read. scored(c) checks both */
 
-// What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open (how the score is made up starts open, so its bars can be seen)
+// What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open
 // · hist their saved scores, once they've been fetched, asked and miss while that's happening or didn't work, told everything that happened is showing (all three in trail.js).
 // It starts again for each customer: go() in motion.js empties it whenever the customer changes
-const custView = () => (S.cv && S.cv.n === S.cust ? S.cv : (S.cv = { n: S.cust, tab: 'fix', ticks: [], fix: null, folds: ['made'], hist: null }));
+const custView = () => (S.cv && S.cv.n === S.cust ? S.cv : (S.cv = { n: S.cust, tab: 'fix', ticks: [], fix: null, folds: [], hist: null }));
 const CTABS = [['fix', 'Technical health', (c) => fixTab(c)], ['trail', 'How it got here', (c) => trailTab(c)], ['teams', 'Every team', (c) => teamsTab(c)], ['who', 'People', (c) => whoTab(c)]];
 // Every team only makes sense for somebody who can see more than one
 const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1);
@@ -20,7 +20,7 @@ const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1)
 function story() {
   const c = find(S.cust); if (jnShown(c)) return jnCustPage(c); if (inSetup(c)) return setupPage(c); if (svOn(c)) return svPage(c);
   const v = custView(), tabs = custTabs(), at = tabs.find((t) => t[0] === v.tab) || tabs[0], x = c.th, dev = x && x.devices ? x.devices : CUST.includes(c) ? c.dev : 0;
-  return `${emberTop(c)}<div class="cl-page hp hp-one"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
+  return `${emberTop(c)}<div class="cl-page hp hp-one"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}${linkBtn(c)}</div>${signedNote(c)}
     <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1>${scored(c) ? hpFacts(c) : `<p class="cl-lead">${leadOf(c)}</p>`}
       <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
       <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}${packHealth(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
@@ -70,7 +70,7 @@ function fixTab(c) {
   const todo = `<section class="card hp-do"><header><h2>What to fix</h2><span>${jobs.length ? plural(jobs.length, 'job') : ''}${can && jobs.length > 1 ? `<button data-fixall="1">${ticked(c).length === jobs.length ? 'Untick all' : 'Tick all'}</button>` : ''}</span></header>${jobs.length ? `${jobs.map((f, i) => fixRow(c, f, i, can)).join('')}<p class="cl-told" role="status">${toldOf(c)}</p>` : '<p class="cl-none">Everything is healthy. Nothing to fix.</p>'}
     ${know.length ? `<h4 class="cl-sub">Also worth knowing</h4>${know.map((f, i) => fixRow(c, f, 'k' + i, false)).join('')}` : ''}</section>`;
   return `<div class="hp-top">${can ? hpNow(c) : ''}${todo}</div>${hpWay(c)}<div class="hp-g" role="group" aria-label="Their technical health">${hpTabs(c)}</div><div id="hpd">${hpPart(c)}</div>${hpSrc(c)}
-    ${duj}${cases}${fold('made', 'How the score is made up', can ? `${x.score} out of 100` : '', thMade(c))}`;
+    ${duj}${cases}`;
 }
 // One job: what's wrong, what to do, what it's worth, and who has it or the button to raise it. tick: it's worth points, so ticking it shows the score with it done. Opening it shows the rest
 function fixRow(c, f, i, tick) {
@@ -103,7 +103,7 @@ document.addEventListener('click', (e) => {
 function custTab(k) {
   const v = custView(), was = CTABS.findIndex((t) => t[0] === v.tab), at = CTABS.findIndex((t) => t[0] === k), box = document.getElementById('cpanel'); if (!box || v.tab === k) return; v.tab = k;
   document.querySelectorAll('[data-ctab]').forEach((b) => { const on = b.dataset.ctab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-  box.classList.remove('reveal'); box.setAttribute('aria-labelledby', 'ct-' + k); box.innerHTML = CTABS[at][2](find(S.cust)); trailLoad(); ringFill(calm()); if (v.ticks.length) setLight();
+  box.classList.remove('reveal'); box.setAttribute('aria-labelledby', 'ct-' + k); box.innerHTML = CTABS[at][2](find(S.cust)); trailLoad(); ringFill(calm()); placeKeep(); if (v.ticks.length) setLight();
   if (!calm()) box.animate([{ opacity: 0, transform: `translateX(${at > was ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
 }
 document.addEventListener('keydown', (e) => {

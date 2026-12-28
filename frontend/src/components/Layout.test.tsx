@@ -74,6 +74,15 @@ describe('Layout', () => {
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
+  it('shows the menu highlight only when the page is in the menu', () => {
+    const pill = () => container.querySelector<HTMLElement>('.nav-pill')!;
+    expect(pill().hidden).toBe(false);
+    click('a.nav-item[href="/cases"]');
+    expect(pill().hidden).toBe(false);
+    // Last, so it never counts as the first heading or link in the menu
+    expect(pill().nextElementSibling).toBeNull();
+  });
+
   it('says Demo, not Live, while the API is serving demo data', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ dataSource: 'demo' }) }));
     await act(async () => void window.dispatchEvent(new Event('online')));

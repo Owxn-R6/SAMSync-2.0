@@ -16,7 +16,7 @@ const placeNow = () => [S.view, S.team, S.tt, S.ep, S.srcv, S.cp, S.cust, S.set,
 // How deep into a page you are. Going deeper is "in", coming back is "out"
 const depthNow = () => (S.home ? 1 : 0) + (S.view === 'sources' && S.srcv ? 1 : 0) + (S.cust ? 2 : 0) + (S.set ? 4 : 0);
 // The place's position in the menu, from the top. TO ADD A PAGE: put its name here in the same order as the menu (shell in menu.js)
-const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, people: 30, sources: 31 }[S.view]; };
+const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, scoring: 4, people: 30, sources: 31 }[S.view]; };
 // The tab's position on a page that has tabs along the top: Engagement
 const tabPos = () => { const T = S.view === 'team' && S.tt === 'eng' && teamOf(S.team); return T && T.eng ? T.eng.indexOf(engAt(T)) : 0; };   // Customer Journey's Engagement has none
 const SCROLLS = {};   // how far down each place was, by its name
@@ -32,10 +32,10 @@ document.addEventListener('click', (e) => {
 // Use go() to move to a different page, and draw() or quietDraw() to refresh the one you're on. E.g. go(() => { S.view = 'customers'; })
 function go(change) {
   const was = { in: S.in, place: placeNow(), depth: S.in && depthNow(), menu: S.in && menuPos(), tab: S.in && tabPos(), ...S }, main = () => document.querySelector('.main');
-  if (main()) SCROLLS[was.place] = main().scrollTop;
+  if (main()) SCROLLS[was.place] = main().scrollTop; placeLeave();
   const hit = CLICK && Date.now() - CLICK.at < 1500 && CLICK, inPage = !!(hit && hit.el.closest('.canvas, #peek, .look, #live'));
   const snap = calm() || !S.in ? null : snapNow(inPage ? hit.el : null);   // before anything changes
-  const run = () => { closePeek(true); change(); if (S.cust !== was.cust) { S.cv = null; S.sv = null; S.svcv = null; S.jnv = null; if (S.jn) { S.jn.stop = ''; S.jn.more.pm = 0; } } draw(); };   // a customer's page always opens on its first tab, with nothing ticked
+  const run = () => { closePeek(true); change(); if (S.cust !== was.cust) { S.cv = null; S.sv = null; S.svcv = null; S.jnv = null; if (S.jn) { S.jn.stop = ''; S.jn.more.pm = 0; } } placeMore(); draw(); placeKeep(true); };   // a customer's page always opens on its first tab, with nothing ticked
   const kind = () => {
     if (!was.in || !S.in) return S.in ? 'enter' : was.in ? 'leave' : 'next';
     const d = depthNow() - was.depth, m = menuPos() - was.menu;
@@ -44,8 +44,8 @@ function go(change) {
     if (m) return inPage ? 'in' : m > 0 ? 'down' : 'up';
     return tabPos() < was.tab ? 'prev' : 'next';
   };
-  // Back on a list: to where it was. Anywhere else: to the top
-  const place = (k) => { if (main()) main().scrollTop = k === 'out' ? SCROLLS[placeNow()] || 0 : 0; };
+  // Back on a list, or the browser's Back and Forward (places.js): to where it was. Anywhere else: to the top
+  const place = (k) => { if (main()) main().scrollTop = k === 'out' || PLACE.pop ? SCROLLS[placeNow()] || 0 : 0; };
   run(); const k = kind(); place(k);
   if (calm()) return;
   // SPEED: only the page and the one before it move, and only their outline, position and see-through-ness, which any laptop draws
@@ -137,29 +137,22 @@ function stepBack() {
 }
 
 /* ---------- signing in: the launch ---------- */
-// Where the sign-in page's rings and logo are, just before it goes. Nothing when the sign-in page isn't showing (already signed in through SAMSync), or with less movement
+// Where ORBIT's name is on the sign-in page, just before it goes. Nothing when the sign-in page isn't showing (already signed in through SAMSync), or with less movement
 function launchFrom() {
-  const hero = document.querySelector('.signin .hero-logo'), brand = document.querySelector('.signin .brand'); if (!hero || calm()) return null;
-  const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, wm = hero.querySelector('.wm');
-  return { em: parseFloat(getComputedStyle(hero).fontSize), hero: box(hero), brand: box(brand), wm: box(wm), logo: wm.outerHTML };
+  const hero = document.querySelector('.signin .hero-logo .wm'); if (!hero || calm()) return null;
+  const r = hero.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, em: parseFloat(getComputedStyle(hero).fontSize), logo: hero.outerHTML };
 }
-// Straight after Home is drawn. The rings start exactly where they were, grow past the edges of the page round your greeting, and fade into it.
-// SPEED: only position, size and see-through-ness move, on five things, for about a second. Nothing waits for it: Home can be clicked straight away
+// Straight after Home is drawn. ORBIT's name glides from the sign-in page to its place at the top of the menu, the menu follows it in, and a ripple goes out through the light from where it was.
+// SPEED: only position, size and see-through-ness move, for just over half a second. Nothing waits for it: Home can be clicked straight away
 function launch(from) {
-  const to = document.querySelector('.main'), side = document.querySelector('.side .logo .wm'); if (!from || !to) return;
-  const el = document.createElement('div'), m = to.getBoundingClientRect(), cx = from.hero.x + from.hero.w / 2, cy = from.hero.y + from.hero.h / 2, ex = m.left + m.width / 2, ey = m.top + Math.min(260, m.height * .3);
-  el.className = 'launch'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = `<div class="lback"></div><i></i><i></i><i></i>${from.logo}`; document.body.appendChild(el);
-  const back = el.querySelector('.lback'); Object.assign(back.style, { left: `${from.brand.x}px`, top: `${from.brand.y}px`, width: `${from.brand.w}px`, height: `${from.brand.h}px` });
-  back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'both' });
-  // [how big it starts, in the logo's em (KEEP IN STEP with .ring a, b and c in 02-sign-in.css), how big it ends as a share of the page's width, how long it waits, how far it turns]
-  [[4.2, .62, 0, 0], [6.6, .98, 60, 120], [9.4, 1.4, 120, -90]].forEach(([em, end, delay, turn], n) => {
-    const i = el.querySelectorAll('i')[n], size = m.width * end, s = (from.em * em) / size;
-    Object.assign(i.style, { width: `${size}px`, height: `${size}px`, left: `${ex - size / 2}px`, top: `${ey - size / 2}px` });
-    i.animate([{ opacity: .9, transform: `translate(${cx - ex}px, ${cy - ey}px) scale(${s})` }, { opacity: .5, offset: .55 }, { opacity: 0, transform: `rotate(${turn}deg)` }], { duration: 1150, delay, easing: 'cubic-bezier(.22,.7,.2,1)', fill: 'both' });
-  });
-  const wm = el.querySelector('.wm'), b = side && side.getBoundingClientRect(); Object.assign(wm.style, { left: `${from.wm.x}px`, top: `${from.wm.y}px`, fontSize: `${from.em}px` });
-  wm.animate(b && b.width ? [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .8 }, { transform: `translate(${b.left - from.wm.x}px, ${b.top - from.wm.y}px) scale(${b.height / from.wm.h})`, opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 720, easing: 'cubic-bezier(.5,0,.15,1)', fill: 'both' });
-  setTimeout(() => el.remove(), 1400);
+  const side = document.querySelector('.side'), logo = side && side.querySelector('.logo .wm'); if (!from) return;
+  lightRipple(from.x + from.w / 2, from.y + from.h / 2); const to = logo && logo.getBoundingClientRect(); if (!to || !to.width) return;
+  const el = document.createElement('div'); el.className = 'launch'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = from.logo; Object.assign(el.style, { left: `${from.x}px`, top: `${from.y}px`, fontSize: `${from.em}px` }); document.body.append(el);
+  const t = { duration: 620, easing: 'cubic-bezier(.6,0,.15,1)', fill: 'forwards' };
+  [...side.children].forEach((x) => { if (!x.contains(logo)) x.animate([{ opacity: 0, transform: 'translateX(-18px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 160, easing: EASE, fill: 'backwards' }); });
+  logo.animate([{ opacity: 0 }, { opacity: 0, offset: .99 }, { opacity: 1 }], { duration: t.duration });   // the real one shows as the flying one lands on it
+  el.animate([{ transform: 'none' }, { transform: `translate(${to.left - from.x}px, ${to.top - from.y}px) scale(${to.height / from.h})` }], t);
+  setTimeout(() => el.remove(), t.duration + 20);
 }
 
 /* ---------- the menu: the highlight slides to its new place, and a team's choices drop down, instead of everything jumping ---------- */

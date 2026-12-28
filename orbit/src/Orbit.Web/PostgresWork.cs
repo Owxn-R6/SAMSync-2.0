@@ -77,6 +77,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
                     list.Add(day);
                 }
             }
+        foreach (List<object> list in history.Values) TechHealth.SamePoints(list.Cast<Dictionary<string, object>>().ToList());   // days from before the points changed
         var rules = new Dictionary<string, object>(); var logos = new Dictionary<string, object>(); var service = new Dictionary<string, object>();
         using (var ask = data.CreateCommand(Settings))
         using (var r = ask.ExecuteReader())

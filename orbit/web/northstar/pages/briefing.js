@@ -9,7 +9,7 @@ function brief() {
   return `<div class="hm ${on ? 'asked' : ''}">
     <div class="hm-hi"><time class="hm-t" id="hmt" aria-label="The time">${homeSpans(`${homeTwo(d.getHours())}:${homeTwo(d.getMinutes())}`)}<small>${homeSpans(homeTwo(d.getSeconds()))}</small></time>
       <h1><span id="hmh">${hello()}</span>, ${E(ME.name.split(' ')[0])}</h1><p>Welcome to ORBIT</p></div>
-    <div class="hm-f"><label class="hm-b">${ic('search')}<input id="askin" type="text" autocomplete="off" spellcheck="false" maxlength="200" role="combobox" aria-expanded="false" aria-controls="askl" placeholder="Search for a customer, or ask a question" aria-label="Search for a customer, or ask a question" value="${E(S.askt || '')}"><button class="hm-x" data-act="closeask" aria-label="Back to the clock" ${on ? '' : 'hidden'}>×</button></label>
+    <div class="hm-f"><label class="hm-b">${ic('search')}<input id="askin" type="text" autocomplete="off" spellcheck="false" maxlength="200" role="combobox" aria-expanded="false" aria-controls="askl" placeholder="Search, ask, or get something done" aria-label="Search, ask, or get something done" value="${E(S.askt || '')}"><button class="hm-x" data-act="closeask" aria-label="Back to the clock" ${on ? '' : 'hidden'}>×</button></label>
       <div class="hm-r" id="askl" role="listbox" aria-label="What it could be" hidden></div>
       <p class="hm-say">${ME.home ? 'We see everything, so nothing gets missed.' : "ORBIT doesn't know which team you're in. Ask whoever looks after the admin console to set it."}</p></div>
     <div class="hm-a" id="askbody" aria-live="polite">${on ? askBody() : ''}</div></div>`;

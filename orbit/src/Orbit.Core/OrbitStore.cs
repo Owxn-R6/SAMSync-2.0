@@ -1064,6 +1064,7 @@ public class OrbitStore
 
     // One score per customer per UK day, kept for a year (15 Dec 2026). The trend is the change since about a week ago.
     // past.week and past.month are the scores just before this Monday and before the 1st, for SAM Technical's health card and Present (null until history goes back that far)
+    // past.day is the score on the last working day, for the search bar's "What's changed since yesterday?". Only that day's own: with none saved then it's null, so an older score is never called yesterday's
     public const int HistoryDays = 366;
     void Trend(string name, Dictionary<string, object> health, DateTime when)
     {
@@ -1074,13 +1075,18 @@ public class OrbitStore
         var days = (all.TryGetValue(name, out had) ? ((IEnumerable)had).OfType<Dictionary<string, object>>() : new Dictionary<string, object>[0]).Where(d => Str(d, "d") != today).ToList();
         var entry = new Dictionary<string, object> { { "d", today }, { "s", score } }; Reasons(entry, days.LastOrDefault(), health); days.Add(entry);
         if (days.Count > HistoryDays) days = days.Skip(days.Count - HistoryDays).ToList();
+        TechHealth.SamePoints(days);   // before anything is compared
         all[name] = days;
         // The last score saved on or before a day, or null if history starts after it
         Func<DateTime, object> at = d => { string k = d.ToString("yyyy-MM-dd"); var o = days.LastOrDefault(x => string.CompareOrdinal(Str(x, "d"), k) <= 0); return o == null ? null : (object)Num(o, "s"); };
         object week = at(day.AddDays(-6));
         if (week != null) health["trend"] = (int)score - (int)week;
-        health["past"] = new Dictionary<string, object> { { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
+        string before = WorkDayBefore(day).ToString("yyyy-MM-dd"); var last = days.LastOrDefault(x => Str(x, "d") == before);
+        health["past"] = new Dictionary<string, object> { { "day", last == null ? null : (object)Num(last, "s") }, { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
     }
+
+    // Friday for a Monday and the weekend, otherwise the day before. KEEP IN STEP: dayBack in web/northstar/pages/my-day.js
+    public static DateTime WorkDayBefore(DateTime day) { return day.AddDays(day.DayOfWeek == DayOfWeek.Monday ? -3 : day.DayOfWeek == DayOfWeek.Sunday ? -2 : -1); }
 
     // What moved the score (#546). day.p is each part's points that day, { coverage: 30, arriving: 10, ... } (null when it wasn't measured), and day.n the note
     // of each part whose points changed since before (the day before), so How it got here can say which part moved it, from what to what, and why.
@@ -1097,6 +1103,7 @@ public class OrbitStore
             if (had == null || !had.TryGetValue(k, out was) || pts(was) != pts(got)) n[k] = Json.Str(x, "note");
         }
         day["p"] = p; if (n.Count > 0) day["n"] = n;
+        int? set = TechHealth.PointsOf(health); if (set != null) day["w"] = set.Value;
     }
 
     // One list from the saved data, made if it isn't there yet. That's why a new list needs no change to old files

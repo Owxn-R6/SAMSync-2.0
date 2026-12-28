@@ -99,12 +99,12 @@ async function sync() {
   const before = REV ? newsMap() : null;   // how everyone was, so the Live pill can say who has changed
   if (r.data) { hydrate(r.data); REV = r.rev; }
   // A customer SAMSync asked to open (#account=) whose details have only just arrived
-  if (r.samsync) { takeSamSync(r.samsync); linkTH(); const w = wanted(); if (w) S.cust = w; }
+  if (r.samsync) { takeSamSync(r.samsync); linkTH(); const w = wanted() || placeLate(); if (w) { S.cust = w; S.cv = S.sv = S.svcv = S.jnv = null; placeMore(); } }
   if (before && (r.data || r.samsync)) bandNews(before);
   if (r.data || r.samsync) taNews();
   // The customer on screen may have just been removed by somebody else
   const pk = document.getElementById('peek'); if (pk && pk.dataset.kind !== 'list' && !find(pk.dataset.c)) { toast(`${pk.dataset.c} has been removed.`); pk.remove(); }
   if (S.cust && !find(S.cust)) { toast(`${S.cust} has been removed.`); S.cust = null; }
-  if (r.data || r.samsync || me) { if (busy()) return; quietDraw(); }
+  if (r.data || r.samsync || me) { if (busy()) return; quietDraw(); placeKeep(); }
 }
 setInterval(() => { if (!document.hidden) sync(); }, 10000);

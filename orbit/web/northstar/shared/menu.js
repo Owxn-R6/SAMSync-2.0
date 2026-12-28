@@ -19,7 +19,7 @@ function draw(quiet) {
   const was = menuWas();
   root.innerHTML = S.in ? shell() : signin();
   closeLook(true); liveDraw();
-  if (!S.in) return;
+  if (!S.in) { setLight(); return; }
   if (quiet) root.firstElementChild.classList.add('still');
   menuNow(was); after(quiet);
 }
@@ -29,8 +29,8 @@ function draw(quiet) {
 // Admins also get the admin console at the bottom (ME.console is only filled in for them). A <details> opens and closes itself, so nothing about it is kept in S.
 // KEEP IN STEP with SAMSync's frontend/src/components/PlatformSwitcher.tsx
 function platSwitch() {
-  if (!ME.samsync) return `<div class="logo">${wm()}</div>`;
-  return `<details class="plat-switch"><summary class="logo" title="Switch between ORBIT and Sync" aria-label="ORBIT. Switch platform">${wm()}<span class="plat-chev" aria-hidden="true">${ic('chev')}</span></summary>
+  if (!ME.samsync) return `<div class="logo">${wmLive()}</div>`;
+  return `<details class="plat-switch"><summary class="logo" title="Switch between ORBIT and Sync" aria-label="ORBIT. Switch platform">${wmLive()}<span class="plat-chev" aria-hidden="true">${ic('chev')}</span></summary>
     <div class="plat-menu" role="menu" aria-label="Platforms"><div class="plat-menu-label">Your platforms</div>
       <span class="plat-item here" role="menuitem" aria-current="page"><span class="plat-logo orbit" aria-hidden="true"><img src="../orbit-mark.png" alt=""></span><span class="plat-text"><b>ORBIT</b><small>You're here</small></span><span class="plat-tick" aria-hidden="true">&#10003;</span></span>
       <a class="plat-item" role="menuitem" href="${E(ME.samsync)}"><img class="plat-logo" src="../platform-samsync.svg" alt=""><span class="plat-text"><b>Sync</b><small>Accounts, consultancy and cases</small></span></a>${ME.console ? `
@@ -49,11 +49,11 @@ function shell() {
   const hot = hotCust().length;
   return `<div class="shell"><aside class="side">
       ${platSwitch()}
-      ${nav('brief', 'home', 'Home')}${nav('customers', 'users', 'Customers', hot ? `<b class="nhot" title="${plural(hot, 'HOT customer')}">${FLAME}${hot}</b>` : '')}${nav('platform', 'spark', 'How ORBIT works')}
+      ${nav('brief', 'home', 'Home')}${nav('customers', 'users', 'Customers', hot ? `<b class="nhot" title="${plural(hot, 'HOT customer')}">${FLAME}${hot}</b>` : '')}${nav('platform', 'spark', 'How ORBIT works')}${nav('scoring', 'gauge', 'How scores work')}
       <div class="grp">Teams</div>${seen().map(teamNav).join('')}
       <div class="foot">${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}
         ${ME.admin && ME.areas.includes('tech') ? `<div class="adm"><small>Admin</small><button data-present="day" title="How the team has done over the last 3 to 12 months, for Asset Intelligence Team Days">${ic('play')}Presentation</button></div>` : ''}${meBox()}</div>
-    </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, sources, people, platform, team }[S.view]()}</div></div></main></div>`;
+    </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, sources, people, platform, scoring, team }[S.view]()}</div></div></main></div>`;
 }
 // Your name at the bottom. It opens everything that's about you or for admins, so the menu itself only has places to go. A <details>, like the logo's list
 // Next to SAMSync admins only have Sources and Team colours here: people are managed in the admin console both share, and customers come from SAMSync

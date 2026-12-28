@@ -68,7 +68,7 @@
 .cl-fold > summary:hover h3 { color: var(--text); } .cl-fold > summary:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
 /* A card inside a fold is just its words, not a panel in a panel */
 .cl-in { padding: 0 26px 18px; } :is(.canvas, .ghost) .cl-in .card { border-radius: 0; background: none; box-shadow: none; } .cl-in .card + .card { margin-top: 14px; border: 0; border-top: 1px solid var(--line); }
-.cl-in .card-h { padding: 12px 0 0; } .cl-in :is(.cases, .facts, .thparts, .thfix) { padding-left: 0; padding-right: 0; } .cl-in :is(.snid, .casesub, .thnote) { margin-left: 0; margin-right: 0; } .cl-in .packrow { padding-left: 0; padding-right: 0; } .cl-in .packrow:first-child { border-top: 0; }
+.cl-in .card-h { padding: 12px 0 0; } .cl-in :is(.cases, .facts) { padding-left: 0; padding-right: 0; } .cl-in :is(.snid, .casesub) { margin-left: 0; margin-right: 0; } .cl-in .packrow { padding-left: 0; padding-right: 0; } .cl-in .packrow:first-child { border-top: 0; }
 .cl-fold[data-fold="duj"] .card-h :is(h3, .tdot, .sp) { display: none; } .cl-in :is(.dujf, .testrow) { padding-left: 0; padding-right: 0; }
 .cl-about { margin: 0 0 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 
@@ -91,3 +91,5 @@
 @keyframes cl-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @media (max-width: 1100px) { .cl-top { grid-template-columns: minmax(0, 1fr) 160px; gap: 24px; } .cl-ring b { font-size: 48px; } .cl-teams { grid-template-columns: 1fr 1fr; } .cl-team:nth-child(3)::before { content: ''; } }
 @media (max-width: 760px) { .cl-top, .cl-who, .cl-teams { grid-template-columns: minmax(0, 1fr); } .cl-ring { width: 160px; } .cl-team:nth-child(2)::before { content: ''; } .cl-tabs { display: flex; overflow-x: auto; } .cl-panel, .cl-in { padding-left: 18px; padding-right: 18px; } .cl-fold > summary { padding: 16px 18px; } }
+/* Copy link, at the end of the line above a customer's name (linkBtn in shared/places.js) */
+.crumb:has(.lnk) { display: flex; align-items: center; gap: 0 5px; } .crumb .lnk { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 9px; border-radius: 9px; font-size: 13.5px; color: var(--text-2); } .crumb .lnk:hover { color: var(--text); background: var(--hover); } .lnk .i { width: 15px; height: 15px; }

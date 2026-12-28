@@ -418,13 +418,22 @@ static class StoreTests
         Check("each day keeps its parts' points, so the page can say what moved the score (#546)", days.All(d => cov(d) != "") && double.Parse(cov(days[0]), System.Globalization.CultureInfo.InvariantCulture) < double.Parse(cov(days[1]), System.Globalization.CultureInfo.InvariantCulture));
         Check("and the note of each part that changed: all of them on the first day, then only the ones that moved", Json.Dict(days[0], "n").Count == Json.Dict(days[0], "p").Count
             && Json.Str(Json.Dict(days[1], "n"), "coverage").Contains("95% of 400") && !Json.Dict(days[1], "n").ContainsKey("arriving"));
-        Check("and nothing else", days.All(d => d.Keys.All(k => k == "d" || k == "s" || k == "p" || k == "n")));
+        Check("and which points it was scored with, and nothing else", days.All(d => Json.Int(d, "w") == TechHealth.PointsSet && d.Keys.All(k => k == "d" || k == "s" || k == "p" || k == "n" || k == "w")));
         Check("a customer with no scores yet, or that isn't there, has an empty list", ask(new object[] { "op", "history", "token", token, "key", "Nobody Ltd" }).Ok && raw.Contains("\"days\":[]") && ask(new object[] { "op", "history", "token", token }).Ok && raw.Contains("\"days\":[]"));
         Check("nobody sees them without signing in", ask(new object[] { "op", "history", "token", "made-up", "key", "Northwind Ltd" }).Code == "signin" && !raw.Contains("days"));
         ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("they aren't sent with everything else", raw.Contains("Northwind Ltd") && !raw.Contains("2026-12-14\""));
         for (int i = 2; i < 5; i++) s.TakeStored(new List<StoredReading> { read(monday.AddDays(i), i == 4 ? 120 : 380) }, engine.ScoreStored, monday.AddDays(i));
         ask(new object[] { "op", "teamday", "token", token }); var moved = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(raw), "scores"), "Northwind Ltd");
         Check("Team Day gets only the days a score changed", string.Join(" ", moved.Select(d => Json.Str(d, "d"))) == "2026-12-14 2026-12-15 2026-12-18");
+        // What the search bar says changed since yesterday: the last working day's own score, so Friday's on a Monday, and nothing when none was saved that day
+        Func<string> dayBefore = () => Json.Str(Json.Dict(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health"), "Northwind Ltd"), "past"), "day");
+        Func<int, string> scoreOf = n => Json.Str(Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "history"), "Northwind Ltd").FirstOrDefault(d => Json.Str(d, "d") == monday.AddDays(n).ToString("yyyy-MM-dd")), "s");
+        string friday = scoreOf(4), thursday = scoreOf(3); bool sinceThursday = dayBefore() == thursday && friday != thursday;
+        s.TakeStored(new List<StoredReading> { read(monday.AddDays(6), 380) }, engine.ScoreStored, monday.AddDays(6)); bool sunday = dayBefore() == friday;
+        s.TakeStored(new List<StoredReading> { read(monday.AddDays(7), 200) }, engine.ScoreStored, monday.AddDays(7)); bool next = dayBefore() == friday && scoreOf(6) != friday;
+        s.TakeStored(new List<StoredReading> { read(monday.AddDays(9), 200) }, engine.ScoreStored, monday.AddDays(9));
+        Check("a reading comes with the score from the last working day: Friday's on a Sunday and a Monday", sinceThursday && sunday && next);
+        Check("and with none when that day has no score, so an older one is never called yesterday's", dayBefore() == "");
     }
 
     // "I'll take it" on SAM Technical's Team actions (25 Dec 2026)

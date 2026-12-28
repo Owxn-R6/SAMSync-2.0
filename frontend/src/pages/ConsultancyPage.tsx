@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Briefcase, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
+import { useOpenFromLink } from '../hooks/useOpenFromLink';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ConsultancyProject } from '../types';
@@ -82,6 +83,16 @@ export const ConsultancyPage: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showCreate]);
+
+  // /consultancy?new=1&account=ID opens the form for that customer. It waits for them to load, so it never opens for somebody else
+  useOpenFromLink(
+    (link) => can('consultancy:write') && (!link.accountId || accounts.some((a) => a.id === link.accountId)),
+    (link) => {
+      if (link.accountId) setAccountId(link.accountId);
+      setSubmitError('');
+      setShowCreate(true);
+    }
+  );
 
   const showFinance = can('consultancy:finance');
   const chargeableProjects = projects.filter((p) => p.chargeable);

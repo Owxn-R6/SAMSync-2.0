@@ -1,45 +1,51 @@
 /* ---------- sign in ---------- */
-/* Fits every screen: the row is at least the window's height and grows if the form needs more, and then the page scrolls rather than cutting anything off */
-.signin { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-auto-rows: minmax(100%, auto); height: 100%; overflow-y: auto; }
-/* Sign-in brand panel: the ORBIT wordmark, big and centred, with orbit rings circling it */
-.signin .brand { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 48px; color: #fff; background: #1b0d2e radial-gradient(ellipse 130% 115% at 50% 42%, #5a2275 0%, #34144f 45%, #1b0d2e 100%);   /* sized by the panel, so the glow looks the same on every screen */ -webkit-app-region: drag; app-region: drag; }
-/* Sized by the window's width AND height, so the logo and its rings fit a short laptop screen too */
-.hero-logo { position: relative; font-size: clamp(40px, min(6.2vw, 8.4vh), 92px); margin: 0 0 clamp(26px, 6vh, 54px); animation: rise .9s var(--ease) both; }
-.hero-logo .wm img { filter: drop-shadow(0 0 28px rgba(var(--pink-rgb), .55)) drop-shadow(0 6px 18px rgba(0,0,0,.35)); }
-.hero-logo .wm span { text-shadow: 0 6px 30px rgba(0,0,0,.35); }
-.signin .ring { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); transform: translate(-50%, -50%); pointer-events: none; }
-.signin .ring.a { width: 4.2em; height: 4.2em; border-color: rgba(255,255,255,.22); background: radial-gradient(circle, rgba(var(--pink-rgb), .16), transparent 68%); }
-.signin .ring.b { width: 6.6em; height: 6.6em; border-color: rgba(255,255,255,.14); animation: ringspin 26s linear infinite; }
-.signin .ring.c { width: 9.4em; height: 9.4em; border-color: rgba(255,255,255,.08); animation: ringspin 48s linear infinite reverse; }
-.signin .ring.b::after, .signin .ring.c::after { content: ""; position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.9), 0 0 24px rgba(var(--pink-rgb), .8); }
-.signin .ring.c::after { width: 6px; height: 6px; margin-left: -3px; top: -3px; opacity: .7; }
-/* Its own name on purpose: the loading spinner's spin (10-customer-settings.css) doesn't keep things centred */
-@keyframes ringspin { to { transform: translate(-50%, -50%) rotate(360deg); } }
-.signin h1 { position: relative; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.15; margin: 0 0 14px; font-weight: 650; animation: rise .9s .15s var(--ease) both; }
-.signin .brand p { position: relative; margin: 0; max-width: 420px; font-size: 15.5px; line-height: 1.55; opacity: .78; animation: rise .9s .25s var(--ease) both; }
+/* ORBIT, a few boxes and a button, straight on the moving light (shared/light.js, which also runs here). The page is pages/sign-in.js */
+/* Fits every screen: it's in the middle, and if the form needs more than the window has, the page scrolls rather than cutting anything off */
+.signin { display: grid; place-items: safe center; height: 100%; overflow-y: auto; padding: clamp(14px, 3vh, 40px) 20px; -webkit-app-region: drag; app-region: drag; }
+.si-in { display: grid; justify-items: center; width: min(620px, 100%); text-align: center; }
+.si-in > * { animation: rise .46s var(--ease) both; } .si-in > :nth-child(2) { animation-delay: .06s; } .si-in > :nth-child(3) { animation-delay: .12s; } .si-in > :nth-child(4) { animation-delay: .18s; }
+/* Sized by the window's height AND width, so the logo fits a short laptop screen and a phone too */
+.hero-logo { display: grid; font-size: clamp(40px, min(12vh, 15vw), 104px); }
+.signin h1 { margin: clamp(18px, 4.6vh, 46px) 0 0; font-size: clamp(26px, min(5.2vh, 9vw), 44px); line-height: 1.1; font-weight: 700; letter-spacing: -.03em; }
+.si-sub { margin: 6px 0 0; font-size: clamp(16px, 2.5vh, 20px); line-height: 1.4; color: var(--text-2); }
+.signin form { width: min(360px, 100%); margin-top: clamp(12px, 3.6vh, 38px); text-align: left; -webkit-app-region: no-drag; app-region: no-drag; }
+.signin label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.signin input { display: block; width: 100%; height: 46px; padding: 0 16px; border: 0; border-radius: 14px; outline: 0; font-size: 16px; background: var(--glass-c); box-shadow: var(--edge); }
+.signin input:focus { box-shadow: var(--edge), 0 0 0 2px var(--pink); }
+.signin form small { display: block; margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+/* Show, inside the password box */
+.si-pw { position: relative; display: block; } .si-pw input { padding-right: 72px; } .si-pw input::-ms-reveal { display: none; }   /* Edge adds an eye of its own */
+.si-show { position: absolute; right: 6px; top: 6px; height: 34px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.si-show:hover { background: var(--hover); color: var(--text); }
+/* What a new password needs. Each one lights up green as they type it */
+.si-rules { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--text-2); }
+.si-rules li { display: flex; align-items: center; gap: 6px; } .si-rules li::before { content: ''; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.si-rules .ok { color: var(--text); } .si-rules .ok::before { background: #2fd07f; box-shadow: 0 0 8px #2fd07f; }
+.signin .btn { width: 100%; height: 48px; margin-top: 18px; padding: 0 18px; justify-content: center; border-radius: 14px; font-size: 16px; }
+.signin .btn:disabled { opacity: .8; }
+.signin .gerr { font-size: 14.5px; font-weight: 600; } .signin .gerr:not(:empty) { margin-top: 12px; }
+[data-theme="dark"] .signin .gerr { color: #ff858c; } [data-theme="light"] .signin .gerr { color: #c21f36; }   /* on the light itself rather than on a panel, so a step stronger than --red */
+.si-note { margin: 0 0 4px; text-align: center; font-weight: 600; }
+.si-fine { display: flex; align-items: center; justify-content: center; gap: 9px; margin: 18px 0 0; font-size: 14px; color: var(--text-2); }
+.si-fine b { padding: 2px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 650; color: var(--text); background: color-mix(in srgb, var(--pink) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pink) 55%, transparent); }
+.si-help { margin: 8px 0 0; text-align: center; font-size: 13px; line-height: 1.45; color: var(--text-2); } .btn + .si-help { margin-top: 18px; }
+.signin .quit { display: block; margin: 12px auto 0; padding: 4px 8px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.signin .quit:hover { color: var(--text); } .signin :is(.btn, .quit, .si-show):focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+/* Setting ORBIT up and choosing a password have more boxes, so the logo gives them room */
+.signin.more .hero-logo { font-size: clamp(36px, min(8vh, 13vw), 72px); }
 /* Opening: the blank page while ORBIT checks whether they're already signed in (S.wait). The logo only fades in if that takes a moment */
 .opening { height: 100%; display: grid; place-items: center; font-size: 34px; background: var(--bg); -webkit-app-region: drag; app-region: drag; }
 .opening .wm { opacity: 0; animation: opening-in .5s .35s ease-out forwards; }
 @keyframes opening-in { to { opacity: .55; } }
-.signin .quit { display: block; margin: 14px auto 0; font-size: 12px; color: var(--muted); }
-.signin .quit:hover { color: var(--text); }
 /* Frameless app window: a thin invisible strip along the top moves the window (only inside the ORBIT app) */
 .dragbar { position: fixed; left: 0; right: 0; top: 0; height: 12px; z-index: 100; -webkit-app-region: drag; app-region: drag; }
 .side .logo { -webkit-app-region: drag; app-region: drag; }
 .fs .dragbar { display: none; }   /* a full screen window can't be moved */
-.fs .side .logo, .fs .signin .brand { -webkit-app-region: no-drag; app-region: no-drag; }
-/* Narrow windows and phones: the brand sits above the form instead of beside it */
-@media (max-width: 820px) {
-  .signin { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; }   /* max-content: never squash the brand to make room */
-  .signin .brand { padding: 44px 24px 36px; }
-  .hero-logo { font-size: 48px; margin-bottom: 30px; }
-  .signin .ring.c { display: none; }
-  .signin .brand p { font-size: 14.5px; }
-}
+.fs .side .logo, .fs .signin { -webkit-app-region: no-drag; app-region: no-drag; }
 /* Short windows, e.g. a laptop with Windows set to 125% or 150%: tighten the gaps */
 @media (max-height: 680px) {
-  .signin .brand { padding-block: 28px; }
-  .signin form p { margin-bottom: 18px; }
-  .signin label { margin-top: 12px; }
-  .signin .btn { margin-top: 20px; }
+  .hero-logo, .signin.more .hero-logo { font-size: 40px; }
+  .signin h1 { margin-top: 12px; }
+  .signin label { margin-top: 10px; }
+  .si-fine { margin-top: 12px; }
 }

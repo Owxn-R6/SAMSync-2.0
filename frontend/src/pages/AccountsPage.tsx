@@ -5,6 +5,7 @@ import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { useRole } from '../auth/RoleContext';
+import { useOpenFromLink } from '../hooks/useOpenFromLink';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { useToast } from '../context/ToastContext';
@@ -109,6 +110,16 @@ export const AccountsPage: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showCreate]);
+
+  // /accounts?new=1#Name opens the form with the name filled in
+  useOpenFromLink(
+    () => can('accounts:write'),
+    ({ name }) => {
+      setNewName(name);
+      setSubmitError('');
+      setShowCreate(true);
+    }
+  );
 
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 

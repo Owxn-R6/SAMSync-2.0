@@ -16,7 +16,8 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `web` | The pages. Each team has its own folder in `web/northstar/teams` |
 | `open-code` | Opens one team's code, or everyone's, in Visual Studio Code |
 | `tests/Orbit.Tests` | Every check, on throwaway data |
-| `tests/ask-rules.test.js` | What the Ask box understands. `build.ps1` runs it, and stops if Node.js isn't installed |
+| `tests/ask-rules.test.js` | How the search bar picks out customers. `build.ps1` runs it, and stops if Node.js isn't installed |
+| `tests/ask-answers.test.js` | Everything the search bar can answer and do. It asks every question on the list in `ask-do.js`, and checks nothing is saved or sent |
 | `tests/service-score.test.js` | SAM Intelligence's service score, and what a customer can see in a workshop. Run the same way |
 | `tests/team-day.test.js` | SAM Technical's Team Day: every sum behind it, and every slide for every period. Run the same way |
 | `tests/raise-case.test.js` | The words in every case ORBIT writes, that none says how a customer scores, and the Ready to raise list. Run the same way |
@@ -31,6 +32,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/how-it-flows.test.js` | How ORBIT works: it only says ORBIT reads what it really does, and only those send lights. Run the same way |
 | `tests/team-tables.test.js` | Service score, Licence positions, and what each team's pages are called. Run the same way |
 | `tests/customer-list.test.js` | Customers: who's there and in what order, the filters, the search, and that scores are lit. Run the same way |
+| `tests/places.test.js` | Back, Forward, refreshing and links: the right page, never one somebody can't see, and no customer's name in an address. Run the same way |
 | `tests/light.test.js` | The moving light is drawn in every browser that can draw it, with or without a graphics chip, and comes back by itself. Run the same way |
 | `tools/Orbit.DevServer` | Shows the pages in a browser while working on them |
 | `demo` | The made-up Snow Atlas and ServiceNow, and the scripts that make the demo data |
