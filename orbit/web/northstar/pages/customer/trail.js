@@ -195,7 +195,7 @@ const soonLine = (c) => { const s = scored(c) && custView().hist && aheadSoon(c)
 async function trailLoad() {
   if (!S.cust || S.set) return; const v = custView(), c = find(S.cust); if ((v.tab !== 'trail' && !document.getElementById('hpsoon')) || v.hist || v.asked || !c || inSetup(c) || !scored(c)) return;
   v.asked = true; const r = await api({ op: 'history', key: c.n }); if (r.ok) v.hist = r.days || []; else v.miss = r.error || 'Try again in a moment.';
-  if (S.cv !== v || S.set || !find(S.cust)) return; if (v.tab === 'trail') { ovDraw(); return; }
+  if (S.cv !== v || S.set || !find(S.cust)) return; const why = document.getElementById('why-week'); if (why) why.textContent = whyWeek(find(S.cust)); if (v.tab === 'trail') { ovDraw(); return; }
   const box = document.getElementById('hpsoon'); if (box) box.innerHTML = soonLine(find(S.cust));
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('[data-toldall]')) return; const c = find(S.cust); custView().told = true; document.getElementById('told').outerHTML = storyCard(c, scored(c) ? trailDays(c) : []); });

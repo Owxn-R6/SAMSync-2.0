@@ -158,8 +158,46 @@ const hpWith = (c) => (ticked(c).length ? custScore(c).score : reachOf(c.th).sco
 const hpWithSay = (c) => (ticked(c).length ? 'With what you ticked' : "Once it's all fixed");
 function hpNow(c) {
   const x = c.th, to = hpWith(c), up = to - x.score, more = reachOf(x).score > x.score, ring = (v, cls) => `<div class="cl-ring ${cls}" data-v="${v}"><svg viewBox="0 0 200 200" aria-hidden="true">${ringArt(v)}</svg><div><b class="display">${v}</b></div></div>`;
-  return `<section class="card hp-now ${thBand(x)}"><div class="hp-r"><div>${ring(x.score, '')}<b>Now</b><small>${hpWeek(x)}</small></div>${more ? `<div class="hp-gain"><em>${up ? '+' + up : 'Same'}</em><svg viewBox="0 0 50 14" aria-hidden="true"><path d="M2 7h44M40 2l6 5-6 5"/></svg></div><div>${ring(to, 'with')}<b>With our help</b><small id="hpwith">${hpWithSay(c)}</small></div>` : ''}</div>${x.capped ? `<p class="hp-cap">Stays at 74 until ${x.target}% of devices check in</p>` : ''}<div id="hpsoon">${soonLine(c)}</div></section>`;
+  return `<section class="card hp-now ${thBand(x)}"><div class="hp-r"><div>${ring(x.score, '')}<b>Now</b><small>${hpWeek(x)}</small><button class="btn sm q why-btn" data-why aria-haspopup="dialog">Why this score?</button></div>${more ? `<div class="hp-gain"><em>${up ? '+' + up : 'Same'}</em><svg viewBox="0 0 50 14" aria-hidden="true"><path d="M2 7h44M40 2l6 5-6 5"/></svg></div><div>${ring(to, 'with')}<b>With our help</b><small id="hpwith">${hpWithSay(c)}</small></div>` : ''}</div>${x.capped ? `<p class="hp-cap">Stays at 74 until ${x.target}% of devices check in</p>` : ''}<div id="hpsoon">${soonLine(c)}</div></section>`;
 }
+/* ---------- why this score: each check's points, and what moved it since last week. It only reads what TechHealth.cs worked out ---------- */
+// The section of their page behind each check: [which of the four, what the link says]
+const WHY_AT = { coverage: ['dev', 'See their devices'], arriving: ['dev', 'See their devices'], extenders: ['ext', 'See their Extenders'], connectors: ['con', 'See their connectors'], agents: ['ag', 'See their agents'] };
+// From the same day as the arrow under the ring: the last score saved before this Monday (past.week in OrbitStore.cs)
+function whyWeek(c) {
+  const v = custView(); if (!v.hist) return v.miss || 'Reading their saved scores…';
+  const l = trailDays(c), today = dayNo(ukDate.format(new Date())), monday = dayOn(today - ((new Date(dayOn(today)).getUTCDay() + 6) % 7));
+  let a = l.length - 1, b = a; while (a >= 0 && l[a].d >= monday) a--; while (b > a && !l[b].p) b--;
+  if (a < 0) return 'Nothing saved from before this week to compare with.';
+  const by = l[l.length - 1].s - l[a].s, why = b > a ? trailWhy(l, a, b, c.th.parts) : '', moved = by ? `${by > 0 ? 'Up' : 'Down'} ${Math.abs(by)} since last week` : 'Same score as last week';
+  if (!why) return by ? `${moved}. The saved days don't say which check moved it.` : `${moved}.`;
+  return `${moved}${by ? ' because' : ', though'} ${why.replace(/\.$/, '')}.`;
+}
+function whyBody(c) {
+  const x = c.th, parts = x.parts || [], on = parts.filter((p) => p.got != null), max = on.reduce((s, p) => s + p.max, 0), got = +on.reduce((s, p) => s + p.got, 0).toFixed(1);
+  const row = (p) => {
+    const no = p.got == null, met = !no && p.got >= p.max, at = WHY_AT[p.key];
+    return `<li class="${no ? 'no' : met ? 'g' : p.got ? 'a' : 'r'}"><div><b>${E(p.name)}</b><em>${no ? 'Not counted' : met ? 'Met' : 'Not met'}</em></div>
+      <p>${no ? `Worth ${p.max} points, left out of this score` : `${+p.got} of ${p.max} points · ${Math.round((100 * p.max) / max)}% of the score`}</p>${p.note ? `<small>${E(p.note)}</small>` : ''}${at ? `<button data-why-at="${at[0]}">${at[1]}<span aria-hidden="true"> ›</span></button>` : ''}</li>`;
+  };
+  return `<header><h2 id="why-h">Why ${E(c.n)} scores ${x.score}</h2><button class="btn sm q" data-why-x autofocus>Close</button></header>
+    <p>${got} of the ${max} points measured${max === 100 ? '' : ', scaled up to 100'}.${x.capped ? ` Held at 74 until ${x.target}% of devices check in.` : ''}</p>
+    <p class="why-week"><span id="why-week">${E(whyWeek(c))}</span>${x.samplePast ? smp() : ''}</p><ul>${parts.map(row).join('')}</ul>`;
+}
+const whyShut = (how) => document.getElementById('why')?.close(how);
+function whyOpen(c) {
+  const d = document.createElement('dialog'); d.id = 'why'; d.className = 'why hp'; d.setAttribute('aria-labelledby', 'why-h'); d.innerHTML = whyBody(c);
+  // The page may have been drawn again underneath, so the button is found again. Following a link goes there instead
+  d.addEventListener('close', () => { d.remove(); if (d.returnValue !== 'go') document.querySelector('[data-why]')?.focus(); });
+  document.body.append(d); d.showModal();
+}
+// The score's ring opens it too, for a mouse. The button is the way in from the keyboard
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-why], .hp-r .cl-ring:not(.with)')) { if (!document.getElementById('why')) whyOpen(find(S.cust)); return; }
+  if (e.target.id === 'why' || e.target.closest('[data-why-x]')) { whyShut(); return; }   // e.target is the dialog itself only outside its box
+  const at = e.target.closest('[data-why-at]'); if (!at) return; whyShut('go');
+  const tile = document.querySelector(`[data-hp="${at.dataset.whyAt}"]`); if (!tile) return; tile.click(); tile.focus({ preventScroll: true }); tile.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+});
 // Something was ticked: the second ring and the number between them move to match
 function hpMoved(c) { const to = hpWith(c), up = to - c.th.score, g = document.querySelector('.hp-gain em'), s = document.getElementById('hpwith'); ringTo(to); if (g) g.textContent = up ? '+' + up : 'Same'; if (s) s.textContent = hpWithSay(c); }
 // Where this came from and when, so nobody has to ask how fresh it is, then anything worth knowing that isn't in the score
