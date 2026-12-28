@@ -165,6 +165,44 @@ public sealed class FlexeraCaseJobTests
     }
 
     [Fact]
+    public async Task Collector_WaitsForATabThatRendersLate()
+    {
+        var chromium = TestEnvironment.Chromium;
+
+        var env = Good();
+        env["FLEXERA_MAX_SCROLLS"] = "3";
+        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var site = new FakeSite("bot@example.com", "pa55-word") { ApexTable = true, LateTabs = true };
+
+        var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("tab", result.Message, StringComparison.Ordinal);
+        var (cases, _) = FlexeraCaseExtractor.Extract(result.AuraBodies);
+        Assert.Equal(19, cases.Count(c => c.CaseNumber != "05099999"));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)] // only retried once
+    public async Task Collector_LoadsTheViewOnceMore_WhenNoCaseDataComes(int emptyViews, bool sawData)
+    {
+        var chromium = TestEnvironment.Chromium;
+
+        var env = Good();
+        env["FLEXERA_MAX_SCROLLS"] = "3";
+        env["FLEXERA_CASE_TAB"] = "none";
+        env["FLEXERA_ALL_COMPANY_CASES"] = "false";
+        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var site = new FakeSite("bot@example.com", "pa55-word") { EmptyViews = emptyViews };
+
+        var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
+
+        Assert.True(result.Succeeded, "collector: " + result.Message);
+        Assert.Equal(sawData, FlexeraCaseExtractor.Extract(result.AuraBodies).SawCaseData);
+        Assert.Equal(2, site.CaseListViews);
+    }
+
+    [Fact]
     public void Settings_ReadAllCompanyCasesOnTheAllCasesTab_ByDefault()
     {
         var s = JobSettings.FromEnvironment(Env(Good())).Settings!;
@@ -205,6 +243,13 @@ internal sealed class FakeSite(string username, string password)
     public bool PasswordSeenOffSite { get; private set; }
     public int LoginWaitMs { get; init; }
     public bool ApexTable { get; init; }
+
+    /// <summary>The tabs appear a few seconds after the page has gone quiet.</summary>
+    public bool LateTabs { get; init; }
+
+    /// <summary>How many loads of the case list, from the first, send no case data.</summary>
+    public int EmptyViews { get; init; }
+    public int CaseListViews { get; private set; }
 
     /// <summary>"label": clicking the tick box ticks it (like Flexera); "script": only a script click on the input does;
     /// "never": the box can't be ticked at all.</summary>
@@ -265,7 +310,8 @@ internal sealed class FakeSite(string username, string password)
                     await Redirect(route, LoginUrl);
                     return;
                 }
-                await route.FulfillAsync(new() { Status = 200, ContentType = "text/html", Body = ApexTable ? TickBoxHtml() : CasesHtml });
+                CaseListViews++;
+                await route.FulfillAsync(new() { Status = 200, ContentType = "text/html", Body = ApexTable ? CasesPageHtml() : CasesHtml });
                 return;
             }
 
@@ -294,6 +340,10 @@ internal sealed class FakeSite(string username, string password)
             {
                 var size = System.Web.HttpUtility.ParseQueryString(url.Query)["size"];
                 var body = size == "own" ? OwnCase : size is not null ? ApexPage(int.Parse(size)) : url.Query.Contains("page=2", StringComparison.Ordinal) ? AuraPage2 : AuraPage1;
+                if (CaseListViews <= EmptyViews)
+                {
+                    body = """{"actions":[]}""";
+                }
                 await route.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = body });
                 return;
             }
@@ -301,6 +351,16 @@ internal sealed class FakeSite(string username, string password)
             await route.FulfillAsync(new() { Status = 404, Body = "not found" });
         });
     }
+
+    private const string LateTabsScript = """
+        <script>
+          const tabs = document.querySelector('[role=tablist]'), tabsAt = tabs.nextSibling;
+          tabs.remove();
+          setTimeout(() => document.body.insertBefore(tabs, tabsAt), 4000);
+        </script></body>
+        """;
+
+    private string CasesPageHtml() => LateTabs ? TickBoxHtml().Replace("</body>", LateTabsScript, StringComparison.Ordinal) : TickBoxHtml();
 
     private string TickBoxHtml() => TickBox switch
     {
