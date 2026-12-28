@@ -12,6 +12,9 @@ import {
   X,
 } from 'lucide-react';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useRole } from '../auth/RoleContext';
+import { usePageContent } from '../context/PageContentContext';
+import { offersPage } from './pageAccess';
 
 interface CommandPaletteProps {
   onClose: () => void;
@@ -32,15 +35,29 @@ const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-accounts', label: 'Accounts', subtitle: 'CRM customer records', category: 'Navigate', to: '/accounts', icon: <Building2 size={15} /> },
   { id: 'nav-hot', label: 'HOT Customers', subtitle: 'Escalations, cases and HOT history', category: 'Navigate', to: '/hot', icon: <Flame size={15} /> },
   { id: 'nav-consultancy', label: 'Consultancy Projects', subtitle: 'Delivery & order pipeline', category: 'Navigate', to: '/consultancy', icon: <Briefcase size={15} /> },
-  { id: 'nav-tasks', label: 'Consultancy Tasks', subtitle: 'Project delivery tasks', category: 'Navigate', to: '/tasks', icon: <Compass size={15} /> },
+  { id: 'nav-tasks', label: 'Consultancy Tasks', subtitle: 'Project delivery tasks', category: 'Navigate', to: '/consultancy?tab=tasks', icon: <Compass size={15} /> },
   { id: 'nav-docs', label: 'Documents', subtitle: 'Healthchecks & Buildsheets', category: 'Navigate', to: '/documents', icon: <FileText size={15} /> },
   { id: 'nav-reporting', label: 'Reporting', subtitle: 'Joined renewal exposure report', category: 'Navigate', to: '/reporting', icon: <Compass size={15} /> },
   { id: 'nav-cases', label: 'Support Cases', subtitle: 'Active and closed tickets', category: 'Navigate', to: '/cases', icon: <Ticket size={15} /> },
   { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Account ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
+  ...[
+    ['/calendar', 'Calendar', 'Team bookings and renewals'],
+    ['/problems', 'Problems', 'Known problems behind cases'],
+    ['/releases', 'Product Releases', 'Release notes by product'],
+    ['/data-quality', 'Data quality', 'Gaps and stale records'],
+    ['/mailing-list', 'Mailing list', 'Contacts to export'],
+    ['/calendar-admin', 'Calendar Preplanning', 'Administration'],
+    ['/help', 'Help', 'Guides and how-tos'],
+    ['/reporting?tab=cases', 'Reporting — Case analytics', 'Case volumes and trends'],
+    ['/reporting?tab=escalations', 'Reporting — Escalations', 'Escalation tracking'],
+    ['/reporting?tab=designer', 'Reporting — Report Designer', 'Build a custom report'],
+  ].map(([to, label, subtitle]) => ({ id: `nav-${to}`, label, subtitle, category: 'Navigate', to, icon: <Compass size={15} /> })),
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   const { accounts, projects, documents, cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
+  const { can } = useRole();
+  const { customPages } = usePageContent();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -52,7 +69,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once when a search starts
   }, [searching]);
 
-  const allEntries = useMemo<PaletteEntry[]>(() => {
+  const pageEntries: PaletteEntry[] = [
+    ...ROUTE_ENTRIES.filter((e) => offersPage(can, e.to)),
+    ...customPages.map((cp) => ({ id: `custom-${cp.slug}`, label: cp.title, subtitle: 'Custom page', category: 'Navigate', to: `/custom/${cp.slug}`, icon: <Compass size={15} /> })),
+  ];
+
+  const recordEntries = useMemo<PaletteEntry[]>(() => {
     const accItems: PaletteEntry[] = accounts.map((a) => ({
       id: `acc-${a.id}`,
       label: a.name,
@@ -86,21 +108,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
       icon: <Ticket size={15} />,
     }));
 
-    return [...accItems, ...prjItems, ...docItems, ...caseItems, ...ROUTE_ENTRIES];
+    return [...accItems, ...prjItems, ...docItems, ...caseItems];
   }, [accounts, projects, documents, cases]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return allEntries.slice(0, 10);
-    return allEntries
-      .filter(
-        (item) =>
-          item.label.toLowerCase().includes(q) ||
-          item.subtitle.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q)
-      )
-      .slice(0, 12);
-  }, [allEntries, query]);
+  const q = query.trim().toLowerCase();
+  const matches = (item: PaletteEntry) =>
+    item.label.toLowerCase().includes(q) ||
+    item.subtitle.toLowerCase().includes(q) ||
+    item.category.toLowerCase().includes(q);
+  // A page searched for by name comes before records, or enough matching records would push it off the list
+  const named = (e: PaletteEntry) => e.label.toLowerCase().includes(q);
+  const filtered = !q
+    ? [...recordEntries, ...pageEntries].slice(0, 10)
+    : [...pageEntries.filter(named), ...recordEntries.filter(matches), ...pageEntries.filter((e) => !named(e) && matches(e))].slice(0, 12);
 
   const choose = (entry: PaletteEntry) => {
     navigate(entry.to);

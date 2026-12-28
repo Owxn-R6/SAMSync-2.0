@@ -1,5 +1,5 @@
 import React, { lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { PageContentProvider } from './context/PageContentProvider';
 import { SamSyncDataProvider } from './context/SamSyncDataProvider';
@@ -20,7 +20,6 @@ import {
   loadHomePage,
   loadReportingPage,
   loadServiceNowMappingPage,
-  loadTasksPage,
   loadProductReleasesPage,
   loadProblemsPage,
   loadMailingListPage,
@@ -39,7 +38,6 @@ const ConsultancyPage = lazy(() =>
 const ConsultancyDetailPage = lazy(() =>
   loadConsultancyDetailPage().then((m) => ({ default: m.ConsultancyDetailPage }))
 );
-const TasksPage = lazy(() => loadTasksPage().then((m) => ({ default: m.TasksPage })));
 const DocumentsPage = lazy(() => loadDocumentsPage().then((m) => ({ default: m.DocumentsPage })));
 const DocumentDetailPage = lazy(() =>
   loadDocumentDetailPage().then((m) => ({ default: m.DocumentDetailPage }))
@@ -80,6 +78,9 @@ const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
 
+// Reporting reads ?tab= only as it opens, so each visit (Ctrl+K to another tab) opens it afresh
+const Reporting: React.FC = () => <ReportingPage key={useLocation().key} />;
+
 export const AuthenticatedApp: React.FC = () => {
   return (
     <SamSyncDataProvider>
@@ -93,10 +94,10 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/accounts/:id" element={<AccountDetailPage />} />
               <Route path="/consultancy" element={<ConsultancyPage />} />
               <Route path="/consultancy/:id" element={<ConsultancyDetailPage />} />
-              <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/tasks" element={<Navigate to="/consultancy?tab=tasks" replace />} />
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
-              <Route path="/reporting" element={<ReportingPage />} />
+              <Route path="/reporting" element={<Reporting />} />
               <Route path="/hot" element={<HotCustomersPage />} />
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/:id" element={<CaseDetailPage />} />

@@ -14,7 +14,6 @@ export const loadAccountsPage = () => import('./pages/AccountsPage');
 export const loadAccountDetailPage = () => import('./pages/AccountDetailPage');
 export const loadConsultancyPage = () => import('./pages/ConsultancyPage');
 export const loadConsultancyDetailPage = () => import('./pages/ConsultancyDetailPage');
-export const loadTasksPage = () => import('./pages/TasksPage');
 export const loadDocumentsPage = () => import('./pages/DocumentsPage');
 export const loadDocumentDetailPage = () => import('./pages/DocumentDetailPage');
 export const loadReportingPage = () => import('./pages/ReportingPage');
@@ -41,7 +40,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/cases/', loader: loadCaseDetailPage },
   { prefix: '/accounts', loader: loadAccountsPage },
   { prefix: '/consultancy', loader: loadConsultancyPage },
-  { prefix: '/tasks', loader: loadTasksPage },
+  { prefix: '/tasks', loader: loadConsultancyPage },
   { prefix: '/documents', loader: loadDocumentsPage },
   { prefix: '/reporting', loader: loadReportingPage },
   { prefix: '/cases', loader: loadCasesPage },
