@@ -13,6 +13,8 @@ import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { MineToggle } from '../components/MineToggle';
+import { isMyDocument, useMe } from '../data/mine';
 
 const FALLBACK_TEMPLATES: PublishedTemplateSummary[] = [
   {
@@ -191,6 +193,8 @@ export const DocumentsPage: React.FC = () => {
 
   const [search, setSearch] = useListState('documents.search', '');
   const [statusFilter, setStatusFilter] = useListState<'All' | 'Draft' | 'Final'>('documents.statusFilter', 'All');
+  const [mineOnly, setMineOnly] = useListState('documents.mineOnly', false);
+  const me = useMe();
   const [templates, setTemplates] = useState<PublishedTemplateSummary[]>(FALLBACK_TEMPLATES);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -218,7 +222,12 @@ export const DocumentsPage: React.FC = () => {
   }, [role]);
 
   const canWrite = can('documents:write');
-  const hasFilters = search.trim() !== '' || statusFilter !== 'All';
+  const hasFilters = search.trim() !== '' || statusFilter !== 'All' || mineOnly;
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('All');
+    setMineOnly(false);
+  };
 
   const filtered = documents.filter((doc) => {
     const matchesText =
@@ -226,7 +235,7 @@ export const DocumentsPage: React.FC = () => {
       doc.accountName.toLowerCase().includes(search.toLowerCase()) ||
       doc.consultant.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === 'All' || doc.status === statusFilter;
-    return matchesText && matchesStatus;
+    return matchesText && matchesStatus && (!mineOnly || isMyDocument(me, doc));
   });
 
   const table = useTableControls(filtered, documentColumns, { key: 'date', direction: 'desc' }, 'documents', { viewKey: 'documents', userKey: user?.id ?? role });
@@ -387,14 +396,12 @@ export const DocumentsPage: React.FC = () => {
                 <option value="Final">Final</option>
               </Combobox>
               <FiltersToggle table={table} />
+              <MineToggle id="my-documents" label="My documents" checked={mineOnly} onChange={setMineOnly} />
               {hasFilters && (
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setStatusFilter('All');
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear filters
                 </button>
@@ -413,10 +420,7 @@ export const DocumentsPage: React.FC = () => {
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setStatusFilter('All');
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear filters
                 </button>
