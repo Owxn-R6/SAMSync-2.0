@@ -90,7 +90,7 @@ function openAsk(q) {
   // The bar glides to its new place, and the answer settles in under it
   const by = was - bar.getBoundingClientRect().top, up = (el, y, ms) => el.animate([{ opacity: y ? 0 : 1, transform: `translateY(${y || by}px)` }, { opacity: 1, transform: 'none' }], { duration: ms, easing: EASE });
   if (!calm()) { if (Math.abs(by) > 4) up(bar, 0, 380); [...box.querySelector(S.ask ? '#askbody' : '.hm-hi').children].forEach((el) => up(el, S.ask ? 14 : -14, 320)); }
-  focusAsk(); if (S.ask) document.getElementById('askin').select();
+  focusAsk(); if (S.ask) document.getElementById('askin').select(); placeKeep(true);   // so Back goes to the question before, or the clock
 }
 const closeAsk = () => openAsk('');
 function focusAsk() { const i = document.getElementById('askin'); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); } }

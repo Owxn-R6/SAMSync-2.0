@@ -17,10 +17,10 @@ const FRESH = { in: false, view: 'brief', cust: null, ask: null };
 // A SAMSync temporary password, kept in memory only while they choose their own (see gateGo). Emptied by leave()
 let TEMP = null;
 // Signed in: remember the token, take the saved data, and show the Briefing
-function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); takeSamSync(r.samsync); hydrate(r.data); REV = r.rev; const w = wanted(), from = launchFrom(); go(() => { S.in = true; S.wait = false; S.gate = null; S.gmsg = ''; if (w) S.cust = w; }); launch(from); }
+function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); takeSamSync(r.samsync); hydrate(r.data); REV = r.rev; const w = wanted(), from = launchFrom(); go(() => { S.in = true; S.wait = false; S.gate = null; S.gmsg = ''; if (w) S.cust = w; else placeFirst(); }); const m = document.querySelector('.main'); if (m && PLACE.top) m.scrollTop = PLACE.top; PLACE.top = 0; launch(from); }
 // Signed out, by choice or because the service said so. Closes every open box and empties everything that was loaded
 function leave(msg) {
-  TEMP = null;
+  TEMP = null; if (!msg) placeForget();   // signed out by the service, they come back to the page they were on
   ['raisewrap', 'pmodal', 'peek'].forEach((id) => document.getElementById(id)?.remove());
   closePresent(); TD.d = null; wsForget(); closePaint(); TOKEN = ''; REV = 0; LAST = []; WAS = []; liveClear(); closeLook(true); takeSamSync(null); hydrate({});
   go(() => { Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, FRESH, { gmsg: msg || '' }); });

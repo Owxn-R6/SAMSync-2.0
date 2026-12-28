@@ -68,7 +68,7 @@ const svGap = (r) => r.open.find((x) => x.tick) || r.open[0];
 const svLevel = (s) => `${s.level}${s.every === 6 ? ', with six-monthly licence positions' : ''}`;
 function svPage(c) {
   const r = svRead(c), v = svView(), at = SV_TABS.find((t) => t[0] === v.tab), dev = c.th && c.th.devices, next = r.kept.next;
-  return `${emberTop(c)}<div class="cl-page sv-page"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
+  return `${emberTop(c)}<div class="cl-page sv-page"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}${linkBtn(c)}</div>${signedNote(c)}
     <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1><p class="cl-lead">${E(svLead(r))}</p>
       <div class="meta">${hotPill(c)}<span class="pill sv-tier">${E(svLevel(r.s))}</span><span class="pill">Looked after by ${E(r.who)}</span>${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}${r.s.ren <= 120 ? `<span class="pill" title="Their own contract with Softcat. It isn't part of the score">Service renews in ${plural(r.s.ren, 'day')}</span>` : ''}${next && next >= svIso() ? `<span class="pill">Next workshop ${svDay(next)}</span>` : ''}<span class="pill" title="Made up until ORBIT reads licences from Snow">Sample numbers</span></div>
       <div class="acts">${wsBtn(c)}${svSwap(c, false)}${jnSwap(c, false)}${ssOpen(c)}</div></div>

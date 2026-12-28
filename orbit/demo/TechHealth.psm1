@@ -2,7 +2,7 @@
 # snapshot from a connector (e.g. SnowAtlas.psm1) and returns the score, its five parts, and what to fix (with points).
 
 # The weights live here, in one place, so they can be tuned once real numbers come in
-$script:W = [ordered]@{ coverage = 40; arriving = 10; extenders = 20; connectors = 15; agents = 15 }
+$script:W = [ordered]@{ coverage = 40; arriving = 5; extenders = 20; connectors = 25; agents = 10 }
 $script:Bands = @{ green = 75; amber = 50 }
 
 function Get-HoursSince([string]$When, [datetime]$Now) {
@@ -86,7 +86,7 @@ function Get-TechHealth($Snap, [int]$TargetPct, $AgentCredit, $ReleasesSeen, $Li
     if ($Snap.old90 -gt 0) { & $fix ("{0:N0} devices not seen for 90+ days are still in the estate: archive or delete them." -f [int]$Snap.old90) 0.1 'info' 'housekeeping|old90' 'Devices unseen for 90+ days still in the estate' }
   } else { & $part 'coverage' 'Inventory coverage' $W $null $(if ($Snap.errors.inventory) { $Snap.errors.inventory } else { 'No devices to measure' }) }
 
-  # 2. Data arriving (10): newest scan within 24 h = 10, within 72 h = 5, older = 0
+  # 2. Data arriving (5): newest scan within 24 h = 5, within 72 h = 2.5, older = 0
   $W = $script:W.arriving; $h = Get-HoursSince $Snap.newestScan $Now
   if ($null -ne $h) {
     $got = $(if ($h -le 24) { $W } elseif ($h -le 72) { $W / 2 } else { 0 })
@@ -112,7 +112,7 @@ function Get-TechHealth($Snap, [int]$TargetPct, $AgentCredit, $ReleasesSeen, $Li
     & $part 'extenders' 'Extenders' $W $sum $(if ($bad) { "$bad of $($ex.Count) not running properly" } else { "$($ex.Count) Extender$(if ($ex.Count -ne 1) { 's' }) running" })
   }
 
-  # 4. Connectors (15): verified and synced within 48 h = full; 2-7 days or testing = half; any failure or 7+ days = none
+  # 4. Connectors (25): verified and synced within 48 h = full; 2-7 days or testing = half; any failure or 7+ days = none
   $W = $script:W.connectors; $co = @($Snap.connectors | Where-Object { $_ -and -not $_.archived })
   if ($Snap.errors.connectors) { & $part 'connectors' 'SaaS and cloud connectors' $W $null $Snap.errors.connectors }
   elseif (-not $co.Count) { & $part 'connectors' 'SaaS and cloud connectors' $W $null 'No connectors: not counted' }
@@ -131,7 +131,7 @@ function Get-TechHealth($Snap, [int]$TargetPct, $AgentCredit, $ReleasesSeen, $Li
     & $part 'connectors' 'SaaS and cloud connectors' $W $sum $(if ($bad) { "$bad of $($co.Count) not working fully" } else { "$($co.Count) connector$(if ($co.Count -ne 1) { 's' }) working" })
   }
 
-  # 5. Agent versions (15): share of devices on a current agent. A version Flexera has ended (or is ending) support for
+  # 5. Agent versions (10): share of devices on a current agent. A version Flexera has ended (or is ending) support for
   # earns nothing, and is called out with its dates from agent-lifecycle.json.
   $W = $script:W.agents; $versions = @(); $supportSum = [ordered]@{ supported = 0; ending = 0; unsupported = 0 }
   if ($Snap.agents -and $Snap.agents.Count) {

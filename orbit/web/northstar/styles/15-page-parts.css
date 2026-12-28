@@ -32,6 +32,11 @@
 [data-theme="light"] .wm:not(.on-dark) .ink { display: inline; }
 [data-theme="light"] .wm:not(.on-dark) .glow { display: none; }
 .wm span { padding-left: .06em; margin-right: -.1em; }
+/* R B I T at the top of the menu (wmLive in helpers.js): the light is the colour of the letters themselves, so it can't be out of line with them. It crosses in about 2 seconds, then rests. 7s is WM_EVERY */
+@media (prefers-reduced-motion: no-preference) {
+  .wm-live span { color: transparent; background: linear-gradient(100deg, var(--text) 40%, var(--pink) 47%, var(--purple) 54%, var(--text) 61%) 100% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; animation: wm-lit 7s ease-in-out var(--go) infinite; }
+}
+@keyframes wm-lit { 0% { background-position: 100% 0; } 32%, 100% { background-position: 0 0; } }
 /* ORBIT's checkbox */
 .tick { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-2); font-size: 11px; }
 .tick.on { background: linear-gradient(135deg, var(--pink-ink), var(--purple-ink)); border-color: transparent; color: #fff; }

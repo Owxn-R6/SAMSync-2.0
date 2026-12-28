@@ -32,6 +32,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/how-it-flows.test.js` | How ORBIT works: it only says ORBIT reads what it really does, and only those send lights. Run the same way |
 | `tests/team-tables.test.js` | Service score, Licence positions, and what each team's pages are called. Run the same way |
 | `tests/customer-list.test.js` | Customers: who's there and in what order, the filters, the search, and that scores are lit. Run the same way |
+| `tests/places.test.js` | Back, Forward, refreshing and links: the right page, never one somebody can't see, and no customer's name in an address. Run the same way |
 | `tests/light.test.js` | The moving light is drawn in every browser that can draw it, with or without a graphics chip, and comes back by itself. Run the same way |
 | `tools/Orbit.DevServer` | Shows the pages in a browser while working on them |
 | `demo` | The made-up Snow Atlas and ServiceNow, and the scripts that make the demo data |

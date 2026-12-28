@@ -1,5 +1,6 @@
 // Checks how the Snow Atlas reader copes when Snow Atlas misbehaves. Uses a small pretend server on this PC only, and no real details.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -56,7 +57,7 @@ static class EngineTests
         var h = TechHealth.Score(With("total", 400, "reporting", 400, "agents", agents), 70, TechHealth.Judge(new[] { agents }), new string[0], life, DateTime.UtcNow);
         var part = Json.List(h, "parts").First(p => Json.Str(p, "key") == "agents"); var old = Json.List(h, "fixes").FirstOrDefault(f => Json.Str(f, "key") == "agents|older");
         Check("every device on an older agent is counted", Json.Str(old, "text").StartsWith("200 devices ") && Json.Str(old, "title").StartsWith("Upgrade 200 devices "));
-        Check("one version behind still loses only half the points", Convert.ToDouble(part["got"]) == 9.4);
+        Check("one version behind still loses only half the points", Convert.ToDouble(part["got"]) == 6.2);
 
         Systems();
 
@@ -74,7 +75,15 @@ static class EngineTests
         var stored = new OrbitEngine(Path.Combine(AppContext.BaseDirectory, "engine")).ScoreStored(new System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, object>> { { "Wide World Importers", reading } }, now)["Wide World Importers"];
         var alone = TechHealth.Score(reading, 70, TechHealth.Judge(new[] { Json.Dict(reading, "agents") }), new string[0], ReadLife(), now);
         Check("a stored reading is scored against the real readings only, never the sample fleet", File.Exists(Path.Combine(AppContext.BaseDirectory, "tech-health.json"))
-            && Json.Write(stored) == Json.Write(alone) && Json.Int(stored, "target") == 70 && Convert.ToDouble(Json.List(stored, "parts").First(p => Json.Str(p, "key") == "agents")["got"]) == 15);
+            && Json.Write(stored) == Json.Write(alone) && Json.Int(stored, "target") == 70 && Convert.ToDouble(Json.List(stored, "parts").First(p => Json.Str(p, "key") == "agents")["got"]) == 10);
+
+        // The points changed on 27 Dec 2026. Days saved before then go onto the new ones once there's a new score to compare them with, so a trend only ever shows what happened at the customer
+        Func<object, object, object, object, object, int, Dictionary<string, object>> before = (c, a, e, k, g, s) => With("d", "2026-12-20", "s", s, "p", With("coverage", c, "arriving", a, "extenders", e, "connectors", k, "agents", g));
+        var days = new List<Dictionary<string, object>> { before(30, 10, 20, 15, 15, 90), before(30, 10, 20, 0, 15, 75), before(20, 10, 20, 15, 15, 74), before(30, 5, null, 7.5, null, 65), With("d", "2026-11-01", "s", 61), With("d", "2026-12-27", "s", 66, "p", With("coverage", 30), "w", TechHealth.PointsSet) };
+        var early = days.Take(5).ToList(); TechHealth.SamePoints(early); Check("until there's a score on the new points, the old ones stay", string.Join(",", early.Select(d => Json.Str(d, "s"))) == "90,75,74,65,61");
+        TechHealth.SamePoints(days); string line = string.Join(",", days.Select(d => Json.Str(d, "s"))); Check("then every day is on the new points, still never green under target, and one with no parts is left alone", line == "90,65,74,64,61,66");
+        TechHealth.SamePoints(days); Check("and only once", string.Join(",", days.Select(d => Json.Str(d, "s"))) == line && Convert.ToDouble(Json.Dict(days[3], "p")["connectors"]) == 12.5 && Json.Dict(days[3], "p")["agents"] == null);
+        Check("a new reading says which points it used", TechHealth.PointsOf(stored) == TechHealth.PointsSet && TechHealth.PointsOf(With("parts", new[] { With("key", "connectors", "max", 15) })) == null);
     }
 
     // Which operating system each device is on, and that nobody is asked to install an agent it can't run

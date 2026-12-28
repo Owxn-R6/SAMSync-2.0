@@ -35,6 +35,12 @@ function open(chip, { day = false, saved = {} } = {}) {
   // In the middle of Team Day it goes back behind the slides, not behind the page they cover
   const t = open('yes', { day: true }); t.home = []; t.lose(); t.back(); assert.deepStrictEqual(t.home, ['present']);
 }
+{ // The light through R B I T at the top of the menu is the colour of the letters, never a second copy of them that can sit out of line (Rob, 27 Dec 2026), and both files agree how often
+  const web = path.join(__dirname, '..', 'web', 'northstar'), src = fs.readFileSync(path.join(web, 'shared', 'helpers.js'), 'utf8'), css = fs.readFileSync(path.join(web, 'styles', '15-page-parts.css'), 'utf8'), page = { performance: { now: () => 9500 } };
+  vm.createContext(page); vm.runInContext(src.split(/\r?\n/).filter((l) => /^const (wm |WM_EVERY)/.test(l)).join('\n'), page); const made = vm.runInContext('wmLive()', page);
+  assert.strictEqual(made.replace(/ style="[^"]*"| wm-live/g, ''), vm.runInContext('wm()', page), 'the same logo, only lit'); assert(made.includes('--go:-2.50s'), 'and it carries on where it was when the page is drawn again');
+  assert(css.includes(`wm-lit ${vm.runInContext('WM_EVERY', page)}s `) && !/\.wm-live[^{]*::(before|after)/.test(css));
+}
 { // The sign-in page has the light too, in ORBIT's own colours and moving, but the blank page before it (S.wait) doesn't
   const w = open('yes'); w.run('S = { in: false, view: "brief", wait: true }; lightOn = false'); w.frames = []; w.run('setLight()'); assert.strictEqual(w.frames.length, 0);
   w.run('S.wait = false; setLight()'); assert.strictEqual(w.frames.length, 1); assert.deepStrictEqual([w.run('LG.k'), w.run('LG.mv'), w.run('lightMood().a')], [.72, 1, w.run('LIGHT.a')]);

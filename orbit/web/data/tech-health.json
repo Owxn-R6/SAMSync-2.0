@@ -55,7 +55,7 @@
                           "name":  "Litware Inc",
                           "platform":  "Snow Atlas",
                           "checkedAt":  "2026-12-12T22:20:55Z",
-                          "score":  26,
+                          "score":  33,
                           "band":  "red",
                           "capped":  false,
                           "target":  70,
@@ -81,7 +81,7 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
+                                            "max":  5,
                                             "got":  0,
                                             "note":  "Newest scan arrived 4 days ago"
                                         },
@@ -95,15 +95,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  15,
+                                            "max":  25,
+                                            "got":  25,
                                             "note":  "1 connector working"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  8,
+                                            "max":  10,
+                                            "got":  5.3,
                                             "note":  "53% on a current agent (26.1 or 7.5); 41 on an end-of-support agent"
                                         }
                                     ],
@@ -125,7 +125,7 @@
                                         {
                                             "text":  "No new scans for 4 days: check the Extender and the agents are sending inventory.",
                                             "level":  "red",
-                                            "points":  10,
+                                            "points":  5,
                                             "key":  "arriving|scans",
                                             "title":  "No new inventory scans for 4 days"
                                         },
@@ -139,7 +139,7 @@
                                         {
                                             "text":  "230 devices are on an older (still supported) Snow agent: roll out 26.1.",
                                             "level":  "amber",
-                                            "points":  5,
+                                            "points":  3,
                                             "key":  "agents|older",
                                             "title":  "Upgrade 230 devices to Snow agent 26.1"
                                         },
@@ -252,7 +252,7 @@
                           "name":  "Northwind Traders",
                           "platform":  "Snow Atlas",
                           "checkedAt":  "2026-12-12T22:20:56Z",
-                          "score":  66,
+                          "score":  69,
                           "band":  "amber",
                           "capped":  false,
                           "target":  70,
@@ -278,8 +278,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived 5 hours ago"
                                         },
                                         {
@@ -292,15 +292,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  15,
+                                            "max":  25,
+                                            "got":  25,
                                             "note":  "1 connector working"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  7.1,
+                                            "max":  10,
+                                            "got":  4.7,
                                             "note":  "47% on a current agent (26.1 or 7.5); 210 on an end-of-support agent"
                                         }
                                     ],
@@ -315,7 +315,7 @@
                                         {
                                             "text":  "350 devices are on an older (still supported) Snow agent: roll out 26.1.",
                                             "level":  "amber",
-                                            "points":  4,
+                                            "points":  3,
                                             "key":  "agents|older",
                                             "title":  "Upgrade 350 devices to Snow agent 26.1"
                                         },
@@ -329,7 +329,7 @@
                                         {
                                             "text":  "160 devices (17.3%) are on agent 6.x: end of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days). Upgrade them to 26.1.",
                                             "level":  "red",
-                                            "points":  3,
+                                            "points":  2,
                                             "key":  "agents|6.x",
                                             "title":  "Upgrade 160 devices from Snow agent 6.x (end of support)"
                                         },
@@ -474,7 +474,7 @@
                           "name":  "Contoso Ltd",
                           "platform":  "Snow Atlas",
                           "checkedAt":  "2026-12-12T22:20:53Z",
-                          "score":  72,
+                          "score":  66,
                           "band":  "amber",
                           "capped":  false,
                           "target":  70,
@@ -500,8 +500,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived 2 hours ago"
                                         },
                                         {
@@ -514,15 +514,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  5,
+                                            "max":  25,
+                                            "got":  8.3,
                                             "note":  "2 of 3 not working fully"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  12.6,
+                                            "max":  10,
+                                            "got":  8.4,
                                             "note":  "84% on a current agent (26.1 or 7.5)"
                                         }
                                     ],
@@ -537,21 +537,21 @@
                                         {
                                             "text":  "Connector Azure (Production): sync failing, last good sync 2 days ago (Connection failure: 401 Unauthorized).",
                                             "level":  "red",
-                                            "points":  5,
+                                            "points":  8,
                                             "key":  "connector|Azure (Production)",
                                             "title":  "Snow Atlas connector Azure (Production): sync failing, last good sync 2 days ago"
                                         },
                                         {
                                             "text":  "Connector Microsoft 365: settings failing, last good sync 3 days ago (The client secret for the Entra ID app has expired).",
                                             "level":  "red",
-                                            "points":  5,
+                                            "points":  8,
                                             "key":  "connector|Microsoft 365",
                                             "title":  "Snow Atlas connector Microsoft 365: settings failing, last good sync 3 days ago"
                                         },
                                         {
                                             "text":  "296 devices are on an older (still supported) Snow agent: roll out 26.1.",
                                             "level":  "info",
-                                            "points":  2,
+                                            "points":  1,
                                             "key":  "agents|older",
                                             "title":  "Upgrade 296 devices to Snow agent 26.1"
                                         },
@@ -714,8 +714,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived 2 hours ago"
                                         },
                                         {
@@ -728,15 +728,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  15,
+                                            "max":  25,
+                                            "got":  25,
                                             "note":  "1 connector working"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  14.4,
+                                            "max":  10,
+                                            "got":  9.6,
                                             "note":  "96% on a current agent (26.1 or 7.5)"
                                         }
                                     ],
@@ -864,8 +864,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived 1 hours ago"
                                         },
                                         {
@@ -878,15 +878,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  11.2,
+                                            "max":  25,
+                                            "got":  18.7,
                                             "note":  "1 of 2 not working fully"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  10.2,
+                                            "max":  10,
+                                            "got":  6.8,
                                             "note":  "68% on a current agent (26.1 or 7.5); 456 on an end-of-support agent"
                                         }
                                     ],
@@ -901,14 +901,14 @@
                                         {
                                             "text":  "Connector PW-Openshift: Running with warning.",
                                             "level":  "amber",
-                                            "points":  4,
+                                            "points":  6,
                                             "key":  "connector|PW-Openshift",
                                             "title":  "Snow Atlas connector PW-Openshift: Running with warning"
                                         },
                                         {
                                             "text":  "390 devices (19%) are on agent 6.x: end of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days). Upgrade them to 26.1.",
                                             "level":  "red",
-                                            "points":  3,
+                                            "points":  2,
                                             "key":  "agents|6.x",
                                             "title":  "Upgrade 390 devices from Snow agent 6.x (end of support)"
                                         },
@@ -1070,7 +1070,7 @@
                           "name":  "Tailspin Toys",
                           "platform":  "Snow Atlas",
                           "checkedAt":  "2026-12-12T22:21:03Z",
-                          "score":  86,
+                          "score":  84,
                           "band":  "green",
                           "capped":  false,
                           "target":  70,
@@ -1084,7 +1084,7 @@
                                        "30":  276
                                    },
                           "old90":  4,
-                          "measured":  85,
+                          "measured":  75,
                           "parts":  [
                                         {
                                             "key":  "coverage",
@@ -1096,8 +1096,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived 3 hours ago"
                                         },
                                         {
@@ -1110,15 +1110,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
+                                            "max":  25,
                                             "got":  null,
                                             "note":  "No connectors: not counted"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  14.7,
+                                            "max":  10,
+                                            "got":  9.8,
                                             "note":  "98% on a current agent (26.1 or 7.5)"
                                         }
                                     ],
@@ -1126,14 +1126,14 @@
                                         {
                                             "text":  "Extender TT-EXT-01 is on 25.3.0, 3 releases behind 26.2.0: upgrade it.",
                                             "level":  "amber",
-                                            "points":  7,
+                                            "points":  8,
                                             "key":  "extender-release|TT-EXT-01",
                                             "title":  "Upgrade Snow Extender TT-EXT-01 from 25.3.0 to 26.2.0"
                                         },
                                         {
                                             "text":  "52 active devices haven\u0027t scanned in 7 days.",
                                             "level":  "info",
-                                            "points":  7,
+                                            "points":  8,
                                             "key":  "coverage|unscanned",
                                             "title":  "Devices not scanning in the last 7 days"
                                         },
@@ -1216,7 +1216,7 @@
                           "name":  "Fabrikam Inc",
                           "platform":  "Snow Atlas",
                           "checkedAt":  "2026-12-12T22:21:04Z",
-                          "score":  87,
+                          "score":  85,
                           "band":  "green",
                           "capped":  false,
                           "target":  70,
@@ -1242,8 +1242,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived 1 hours ago"
                                         },
                                         {
@@ -1256,15 +1256,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  11.2,
+                                            "max":  25,
+                                            "got":  18.7,
                                             "note":  "1 of 2 not working fully"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  12.7,
+                                            "max":  10,
+                                            "got":  8.5,
                                             "note":  "84% on a current agent (26.1 or 7.5)"
                                         }
                                     ],
@@ -1279,14 +1279,14 @@
                                         {
                                             "text":  "Connector ServiceNow SaaS: last sync 40 hours ago.",
                                             "level":  "amber",
-                                            "points":  4,
+                                            "points":  6,
                                             "key":  "connector|ServiceNow SaaS",
                                             "title":  "Snow Atlas connector ServiceNow SaaS: last sync 40 hours ago"
                                         },
                                         {
                                             "text":  "227 devices are on an older (still supported) Snow agent: roll out 26.1.",
                                             "level":  "info",
-                                            "points":  2,
+                                            "points":  1,
                                             "key":  "agents|older",
                                             "title":  "Upgrade 227 devices to Snow agent 26.1"
                                         },
@@ -1404,7 +1404,7 @@
                           "name":  "Woodgrove Bank",
                           "platform":  "Snow Atlas",
                           "checkedAt":  "2026-12-12T22:20:58Z",
-                          "score":  94,
+                          "score":  93,
                           "band":  "green",
                           "capped":  false,
                           "target":  70,
@@ -1430,8 +1430,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived 1 hours ago"
                                         },
                                         {
@@ -1444,15 +1444,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  13.1,
+                                            "max":  25,
+                                            "got":  21.8,
                                             "note":  "1 of 4 not working fully"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  14.4,
+                                            "max":  10,
+                                            "got":  9.6,
                                             "note":  "96% on a current agent (26.1 or 7.5)"
                                         }
                                     ],
@@ -1467,7 +1467,7 @@
                                         {
                                             "text":  "Connector Salesforce: last sync 4 days ago.",
                                             "level":  "amber",
-                                            "points":  2,
+                                            "points":  3,
                                             "key":  "connector|Salesforce",
                                             "title":  "Snow Atlas connector Salesforce: last sync 4 days ago"
                                         },
@@ -1638,8 +1638,8 @@
                                         {
                                             "key":  "arriving",
                                             "name":  "Data arriving",
-                                            "max":  10,
-                                            "got":  10,
+                                            "max":  5,
+                                            "got":  5,
                                             "note":  "Newest scan arrived under an hour ago"
                                         },
                                         {
@@ -1652,15 +1652,15 @@
                                         {
                                             "key":  "connectors",
                                             "name":  "SaaS and cloud connectors",
-                                            "max":  15,
-                                            "got":  15,
+                                            "max":  25,
+                                            "got":  25,
                                             "note":  "3 connectors working"
                                         },
                                         {
                                             "key":  "agents",
                                             "name":  "Agent versions",
-                                            "max":  15,
-                                            "got":  15,
+                                            "max":  10,
+                                            "got":  10,
                                             "note":  "100% on a current agent (26.1 or 7.5)"
                                         }
                                     ],

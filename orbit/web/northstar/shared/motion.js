@@ -16,7 +16,7 @@ const placeNow = () => [S.view, S.team, S.tt, S.ep, S.srcv, S.cp, S.cust, S.set,
 // How deep into a page you are. Going deeper is "in", coming back is "out"
 const depthNow = () => (S.home ? 1 : 0) + (S.view === 'sources' && S.srcv ? 1 : 0) + (S.cust ? 2 : 0) + (S.set ? 4 : 0);
 // The place's position in the menu, from the top. TO ADD A PAGE: put its name here in the same order as the menu (shell in menu.js)
-const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, people: 30, sources: 31 }[S.view]; };
+const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, scoring: 4, people: 30, sources: 31 }[S.view]; };
 // The tab's position on a page that has tabs along the top: Engagement
 const tabPos = () => { const T = S.view === 'team' && S.tt === 'eng' && teamOf(S.team); return T && T.eng ? T.eng.indexOf(engAt(T)) : 0; };   // Customer Journey's Engagement has none
 const SCROLLS = {};   // how far down each place was, by its name
@@ -32,10 +32,10 @@ document.addEventListener('click', (e) => {
 // Use go() to move to a different page, and draw() or quietDraw() to refresh the one you're on. E.g. go(() => { S.view = 'customers'; })
 function go(change) {
   const was = { in: S.in, place: placeNow(), depth: S.in && depthNow(), menu: S.in && menuPos(), tab: S.in && tabPos(), ...S }, main = () => document.querySelector('.main');
-  if (main()) SCROLLS[was.place] = main().scrollTop;
+  if (main()) SCROLLS[was.place] = main().scrollTop; placeLeave();
   const hit = CLICK && Date.now() - CLICK.at < 1500 && CLICK, inPage = !!(hit && hit.el.closest('.canvas, #peek, .look, #live'));
   const snap = calm() || !S.in ? null : snapNow(inPage ? hit.el : null);   // before anything changes
-  const run = () => { closePeek(true); change(); if (S.cust !== was.cust) { S.cv = null; S.sv = null; S.svcv = null; S.jnv = null; if (S.jn) { S.jn.stop = ''; S.jn.more.pm = 0; } } draw(); };   // a customer's page always opens on its first tab, with nothing ticked
+  const run = () => { closePeek(true); change(); if (S.cust !== was.cust) { S.cv = null; S.sv = null; S.svcv = null; S.jnv = null; if (S.jn) { S.jn.stop = ''; S.jn.more.pm = 0; } } placeMore(); draw(); placeKeep(true); };   // a customer's page always opens on its first tab, with nothing ticked
   const kind = () => {
     if (!was.in || !S.in) return S.in ? 'enter' : was.in ? 'leave' : 'next';
     const d = depthNow() - was.depth, m = menuPos() - was.menu;
@@ -44,8 +44,8 @@ function go(change) {
     if (m) return inPage ? 'in' : m > 0 ? 'down' : 'up';
     return tabPos() < was.tab ? 'prev' : 'next';
   };
-  // Back on a list: to where it was. Anywhere else: to the top
-  const place = (k) => { if (main()) main().scrollTop = k === 'out' ? SCROLLS[placeNow()] || 0 : 0; };
+  // Back on a list, or the browser's Back and Forward (places.js): to where it was. Anywhere else: to the top
+  const place = (k) => { if (main()) main().scrollTop = k === 'out' || PLACE.pop ? SCROLLS[placeNow()] || 0 : 0; };
   run(); const k = kind(); place(k);
   if (calm()) return;
   // SPEED: only the page and the one before it move, and only their outline, position and see-through-ness, which any laptop draws
