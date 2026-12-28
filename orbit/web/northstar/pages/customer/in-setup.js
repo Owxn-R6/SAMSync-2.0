@@ -10,7 +10,7 @@ function setupPage(c) {
   const p = projOf(c), day = (t, v) => `<div><small>${t}</small><b>${v}</b></div>`;
   return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}${linkBtn(c)}</div>
     <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill setup">Being set up</span></div></div>
-      <div class="acts">${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
+      <div class="acts">${jnSwap(c, false)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     <div class="two"><div style="display:grid;gap:18px;align-content:start">
       ${p ? `<section class="card reveal" style="--i:1"><div class="card-h"><h3>${E(p.scope)}</h3><span class="sp"><span class="pill">${E(stage(p))}</span></span></div>${projBar(p)}
         <div class="dujf pfacts">${day('SAM Technical consultant aligned', p.who ? E(p.who) : 'Nobody yet')}${day('Started', projDay(p.booked) || 'No date yet')}${day('Finishes', projDay(p.due) || 'No date yet')}</div>${projSteps(p)}</section>

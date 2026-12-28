@@ -105,7 +105,7 @@ const askDay = (d) => new Date(Date.now() + d * DAY).toLocaleDateString('en-GB',
 const askPill = (t, k = '') => `<span class="pill sc ${k}">${t}</span>`, askLeft = (d) => askPill(plural(d, 'day'), d <= 30 ? 'r' : d <= 60 ? 'a' : 'g');
 // Most urgent first: a low score, HOT, and a renewal coming up
 const askRank = (c) => (scored(c) ? 100 - c.th.score : 0) + (hotOf(c) ? 35 : 0) + (askRenews(c) == null ? 0 : askRenews(c) <= 60 ? 25 : askRenews(c) <= 90 ? 12 : 0);
-const askActs = (c) => (scored(c) ? `${presentBtn(c)}${packHealth(c)}` : '');
+const askActs = (c) => (scored(c) ? packHealth(c) : '');
 // Customer Journey's reports (journey-report.js), the one they asked for first
 const askReps = (c, is) => { if (!askCj(c)) return ''; const l = jnRepKinds(c), k = l.find((x) => is({ health: /\b(health|tickets?|cases?)\b/, eng: /\bengagement\b/, qbr: /\b(qbr|quarter\w*)\b/, imp: /\b(implementation|project|set ?up)\b/ }[x])) || l[0]; return [k, ...l.filter((x) => x !== k)].map((x, i) => jnBtn(c, [JN_REP[x][0], 'report', x], i ? 'btn q' : 'btn')).join(''); };
 const askCj = (c) => !!c.ss && jnOn() && ME.areas.includes('cjt');

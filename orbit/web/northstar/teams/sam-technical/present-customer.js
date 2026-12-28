@@ -1,9 +1,9 @@
-// Present for one customer: where they are now, what we'd do with Softcat's help, and where they could be. The Present button on every customer's page opens it.
+// Slides for one customer: where they are now, what we'd do with Softcat's help, and where they could be. Ask the search bar for them: "Present to" and their name.
+// Their page had a Present button until 28 Dec 2026. Over time (trail.js) took its place there. That one is OURS: it shows their score, so it's never shared with them. These slides and the health pack are what a customer can see
 /* 18 Dec 2026: "this is them now, this is where they can be if they follow everything we suggest". present.js runs the slides; these are only what's on them.
    CAREFUL (Rob, 23 Dec 2026): customers never see how they score, or that they're scored at all. So the slides show what a customer can check for themselves: devices, connectors, agents and Extenders.
    The score is still worked out here (reachOf and reachPlan), because our own pages use it. tests/health-pack.test.js reads every slide */
 
-const presentBtn = (c) => `<button class="btn" data-present="customer" data-c="${E(c.n)}">${ic('play')}Present</button>`;
 
 // Which part of the score a fix belongs to, from its key in TechHealth.cs ("connector|Microsoft 365")
 const fixPart = (f) => ({ coverage: 'coverage', arriving: 'arriving', extender: 'extenders', 'extender-release': 'extenders', connector: 'connectors', agents: 'agents' }[String(f.key || '').split('|')[0]]);

@@ -72,10 +72,8 @@
 .cl-fold[data-fold="duj"] .card-h :is(h3, .tdot, .sp) { display: none; } .cl-in :is(.dujf, .testrow) { padding-left: 0; padding-right: 0; }
 .cl-about { margin: 0 0 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 
-/* ---------- how it got here ---------- */
+/* ---------- the words over a card (Service score), and what happened. The slider on Over time is in 32-over-time.css ---------- */
 .cl-read { min-height: 50px; margin: 0; padding: 10px 0 14px; font-size: 16px; line-height: 1.5; } .cl-read b { font-weight: 650; } .cl-read span { color: var(--text-2); }
-.cl-trail svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; } .cl-trail text { font-size: 12px; fill: var(--muted); } .cl-grid { stroke: var(--line); } .cl-line { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-dasharray: 1; }
-.cl-under { fill: var(--text); opacity: .035; } .cl-pt line { stroke: var(--text); stroke-opacity: .45; } .cl-pt circle { fill: var(--text); } .cl-pt { pointer-events: none; }
 .cl-note { margin: 14px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .cl-story { margin-top: 12px; } .cl-story .tl { padding: 4px 0 6px; } .cl-story .ev::after { box-shadow: 0 0 0 3px var(--solid); } .cl-story .ev b { font-weight: 600; } .cl-story .ev .t small { color: var(--text-2); }
 
@@ -87,7 +85,7 @@
 .cl-who { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; padding-block: 20px; } .cl-who .steam h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-2); } .cl-who .steam .person { padding-left: 0; padding-right: 0; } .cl-who .facts { padding: 0; }
 
 /* ---------- movement, and smaller screens ---------- */
-@media (prefers-reduced-motion: no-preference) { .cl-line { animation: cl-draw 1.2s cubic-bezier(.4,0,.2,1); } .still .cl-line { animation: none; } }
+@media (prefers-reduced-motion: no-preference) { .ov-been { animation: cl-draw 1.2s cubic-bezier(.4,0,.2,1); } .still .ov-been { animation: none; } }
 @keyframes cl-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @media (max-width: 1100px) { .cl-top { grid-template-columns: minmax(0, 1fr) 160px; gap: 24px; } .cl-ring b { font-size: 48px; } .cl-teams { grid-template-columns: 1fr 1fr; } .cl-team:nth-child(3)::before { content: ''; } }
 @media (max-width: 760px) { .cl-top, .cl-who, .cl-teams { grid-template-columns: minmax(0, 1fr); } .cl-ring { width: 160px; } .cl-team:nth-child(2)::before { content: ''; } .cl-tabs { display: flex; overflow-x: auto; } .cl-panel, .cl-in { padding-left: 18px; padding-right: 18px; } .cl-fold > summary { padding: 16px 18px; } }

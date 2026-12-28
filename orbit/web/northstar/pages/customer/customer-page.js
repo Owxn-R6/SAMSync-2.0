@@ -2,7 +2,7 @@
 /* ============================================================ A CUSTOMER'S PAGE (22 Dec 2026: "clean, not messy")
    The top says how they are in one sentence. Everything else is behind four tabs, one job each:
      fix     Technical health: now and with our help, what to fix, what's in the way, and Devices, Extender, Connectors and Agents (teams/sam-technical/health-parts.js)
-     trail   How it got here: their score over time, and what happened along the way
+     trail   Over time: a slider back through every score they've had, and forward to what's coming (trail.js and ahead.js)
      teams   Every team: one line from each team this person can see. TO CHANGE A TEAM'S LINE: sees in that team's team.js
      who     People: at Softcat and at the customer
    Things looked at now and then, such as cases, are folded under the tab they belong to (fold). How the score is made up is said once, on its own page (pages/how-scores-work.js).
@@ -10,10 +10,11 @@
    CAREFUL: c.th is empty for a customer ORBIT hasn't measured, and c.th.score can be empty when too little of it could be read. scored(c) checks both */
 
 // What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open
-// · hist their saved scores, once they've been fetched, asked and miss while that's happening or didn't work, told everything that happened is showing (all three in trail.js).
+// · hist their saved scores, once they've been fetched, asked and miss while that's happening or didn't work, told everything that happened is showing,
+// day the day the slider is on, year looking back a year, oband its colour when it isn't today (all in trail.js).
 // It starts again for each customer: go() in motion.js empties it whenever the customer changes
 const custView = () => (S.cv && S.cv.n === S.cust ? S.cv : (S.cv = { n: S.cust, tab: 'fix', ticks: [], fix: null, folds: [], hist: null }));
-const CTABS = [['fix', 'Technical health', (c) => fixTab(c)], ['trail', 'How it got here', (c) => trailTab(c)], ['teams', 'Every team', (c) => teamsTab(c)], ['who', 'People', (c) => whoTab(c)]];
+const CTABS = [['fix', 'Technical health', (c) => fixTab(c)], ['trail', 'Over time', (c) => trailTab(c)], ['teams', 'Every team', (c) => teamsTab(c)], ['who', 'People', (c) => whoTab(c)]];
 // Every team only makes sense for somebody who can see more than one
 const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1);
 
@@ -23,7 +24,7 @@ function story() {
   return `${emberTop(c)}<div class="cl-page hp hp-one"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}${linkBtn(c)}</div>${signedNote(c)}
     <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1>${scored(c) ? hpFacts(c) : `<p class="cl-lead">${leadOf(c)}</p>`}
       <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
-      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}${packHealth(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
+      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${ssOpen(c)}${packHealth(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
     <div class="cl-tabs reveal" style="--i:1" role="tablist" aria-label="${E(c.n)}">${tabs.map(([k, l]) => `<button role="tab" id="ct-${k}" data-ctab="${k}" aria-selected="${k === at[0]}" aria-controls="cpanel" tabindex="${k === at[0] ? 0 : -1}">${l}</button>`).join('')}</div>
     <div id="cpanel" class="reveal" style="--i:2" role="tabpanel" aria-labelledby="ct-${at[0]}">${at[2](c)}</div></div>`;
 }
@@ -42,7 +43,8 @@ const RING_C = 2 * Math.PI * 88;
 const ringArt = (v, full) => `<circle class="trk" cx="100" cy="100" r="88"/>${arc(100, 88, healthLvl(v), v, 'fg', `stroke-dasharray="${RING_C}" stroke-dashoffset="${full ? RING_C * (1 - v / 100) : RING_C}" data-off="${RING_C * (1 - v / 100)}"`)}`;
 // The score they'd have with what's ticked, or today's. Also gives the light behind the page its colour (lightMood in shared/light.js)
 const custScore = (c) => scoreWith(c.th, ticked(c).map((f) => f.key));
-const custBand = (c) => (svOn(c) && !S.set ? svRead(c).band : ticked(c).length ? healthLvl(custScore(c).score) : thBand(c.th));
+// On Over time it's the day the slider is on
+const custBand = (c) => (svOn(c) && !S.set ? svRead(c).band : S.cv && S.cv.n === c.n && S.cv.tab === 'trail' && S.cv.oband ? S.cv.oband : ticked(c).length ? healthLvl(custScore(c).score) : thBand(c.th));
 // Ticks only count while What to fix is showing: on the other tabs the ring is today's score again. Jobs that have since been fixed don't count as ticked any more
 const ticked = (c) => (S.cv && S.cv.n === c.n && S.cv.tab === 'fix' ? toFix(c.th).filter((f) => S.cv.ticks.includes(f.key)) : []);
 // Fills the rings that have just been drawn. quiet: straight away
@@ -103,7 +105,7 @@ document.addEventListener('click', (e) => {
 function custTab(k) {
   const v = custView(), was = CTABS.findIndex((t) => t[0] === v.tab), at = CTABS.findIndex((t) => t[0] === k), box = document.getElementById('cpanel'); if (!box || v.tab === k) return; v.tab = k;
   document.querySelectorAll('[data-ctab]').forEach((b) => { const on = b.dataset.ctab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-  box.classList.remove('reveal'); box.setAttribute('aria-labelledby', 'ct-' + k); box.innerHTML = CTABS[at][2](find(S.cust)); trailLoad(); ringFill(calm()); placeKeep(); if (v.ticks.length) setLight();
+  box.classList.remove('reveal'); box.setAttribute('aria-labelledby', 'ct-' + k); box.innerHTML = CTABS[at][2](find(S.cust)); trailLoad(); ringFill(calm()); placeKeep(); if (v.ticks.length || v.oband) setLight();
   if (!calm()) box.animate([{ opacity: 0, transform: `translateX(${at > was ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
 }
 document.addEventListener('keydown', (e) => {
@@ -111,6 +113,8 @@ document.addEventListener('keydown', (e) => {
   const t = e.target.closest?.('.cl-tabs [role="tab"]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
   const all = [...t.parentElement.children], i = all.indexOf(t), to = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length; all[to].focus(); all[to].click();
 });
+// Turning a phone on its side, or making the window narrow: the picture on Over time is drawn again to fit
+window.addEventListener('resize', () => { const g = S.cv && S.cv.ov && S.cv.ov.g; if (g && S.cv.tab === 'trail' && g.small !== ovSmall()) ovDraw(); });
 // toggle doesn't travel up the page the way a click does, so this listens on the way down
 document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.fold; if (!k || !S.cust) return; const v = custView(); v.folds = v.folds.filter((f) => f !== k).concat(e.target.open ? k : []); }, true);
 

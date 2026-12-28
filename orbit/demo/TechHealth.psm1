@@ -163,7 +163,7 @@ function Get-TechHealth($Snap, [int]$TargetPct, $AgentCredit, $ReleasesSeen, $Li
   $band = $(if ($null -eq $score) { 'unknown' } elseif ($score -ge $script:Bands.green) { 'green' } elseif ($score -ge $script:Bands.amber) { 'amber' } else { 'red' })
   $scale = $(if ($possible) { 100 / $possible } else { 0 })
   [ordered]@{ id = $Snap.id; name = $Snap.name; platform = $Snap.platform; checkedAt = $Snap.checkedAt; score = $score; band = $band; capped = $capped
-    target = $TargetPct; reportingPct = $(if ($null -ne $pct) { [Math]::Round($pct, 1) } else { $null }); devices = $Snap.total; reporting = $Snap.reporting; days = $days; seen = $Snap.seen; old90 = $Snap.old90
+    target = $TargetPct; reportingPct = $(if ($null -ne $pct) { [Math]::Round($pct, 1) } else { $null }); devices = $Snap.total; reporting = $Snap.reporting; days = $days; seen = $Snap.seen; old90 = $Snap.old90; newestScan = $Snap.newestScan
     measured = [int]$possible
     parts = @($parts)
     fixes = @($fixes | Sort-Object { -$_.pts } | ForEach-Object { [ordered]@{ text = $_.text; level = $_.level; points = [int][Math]::Round($_.pts * $scale); key = $_.key; title = $_.title } })
