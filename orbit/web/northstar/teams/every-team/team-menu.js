@@ -12,11 +12,11 @@ const menuWord = (T, k) => (T.words && T.words[k]) || TEAM_MENU[k];
 const menuName = (T) => T.short || T.n;
 // Which page is lit up in the menu
 const menuOn = (T) => S.tt || T.main || '';
-// A team in the menu, with its pages underneath when it's the one you're on. Team actions says how many there are
+// A team in the menu, with its pages underneath when it's the one you're on. Team actions says how many there are, and Monday meeting how many of its jobs are yours
 function teamNav(T) {
   const open = S.view === 'team' && S.team === T.k, at = open ? menuOn(T) : '', n = open ? teamTodo(T.k) : 0;
   return `<button class="nav tnav ${open ? 'open' : ''} ${open && !at ? 'on' : ''}" data-team-go="${T.k}" aria-expanded="${open}"><span class="tdot" style="--c:${T.c}"></span>${menuName(T)}<span class="chev">›</span></button>
-    ${open ? `<div class="subnav" style="--tc:${T.c}" role="group" aria-label="${T.n}">${T.menu.map((k) => `<button class="${at === k ? 'on' : ''}" data-team-go="${T.k}" data-tt="${k}" ${at === k ? 'aria-current="page"' : ''}>${menuWord(T, k)}${k === 'todo' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>` : ''}`;
+    ${open ? `<div class="subnav" style="--tc:${T.c}" role="group" aria-label="${T.n}">${T.menu.map((k) => `<button class="${at === k ? 'on' : ''}" data-team-go="${T.k}" data-tt="${k}" ${at === k ? 'aria-current="page"' : ''}>${menuWord(T, k)}${k === 'todo' && n ? `<em>${n}</em>` : k === 'mon' && mnMine().length ? `<em title="Yours">${mnMine().length}</em>` : ''}</button>`).join('')}</div>` : ''}`;
 }
 // The heading on each of these pages: the team's name small, the page big, and one line under it
 const menuHead = (T, k, line) => `<div class="ph reveal"><div><div class="eyebrow tc">${T.n}</div><h1 class="display">${menuWord(T, k)}</h1><p>${line}</p></div></div>`;

@@ -157,8 +157,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     // ------------------------------------------------------------ Customer Journey (db/118). Days are UK days, as text
     const string Today = "(now() AT TIME ZONE 'Europe/London')::date";
-    // The steps of every project that isn't finished, in the order they're booked, and the last thing written about it
-    public const string Steps = "SELECT t.project_id::text, t.task_name, t.status_code, COALESCE(u.full_name, ''), COALESCE(to_char(t.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), '') FROM samsync.consultancy_tasks t"
+    // The steps of every project that isn't finished, in the order they're booked, and the last thing written about it. The last column is when the step last changed, which for a finished one is the day it was ticked off:
+    // Sync doesn't keep that day itself, and hardly anybody changes a step after it's done
+    public const string Steps = "SELECT t.project_id::text, t.task_name, t.status_code, COALESCE(u.full_name, ''), COALESCE(to_char(t.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), ''), to_char(t.updated_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') FROM samsync.consultancy_tasks t"
         + " JOIN samsync.consultancy_projects cp ON cp.id = t.project_id LEFT JOIN shared.users u ON u.id = t.assigned_user_id WHERE t.archived_at IS NULL AND cp.archived_at IS NULL"
         + " AND lower(cp.status_code) NOT IN ('completed', 'closed', 'signed off', 'cancelled', 'canceled') ORDER BY t.booked_at NULLS LAST, t.created_at, t.id";
     public const string Notes = "SELECT DISTINCT ON (project_id) project_id::text, left(body, 600), created_at, COALESCE(written_by, '') FROM samsync.project_notes ORDER BY project_id, created_at DESC";
@@ -187,12 +188,12 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " CASE WHEN c.is_active THEN '' ELSE to_char(COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') END";
     const string YearCases = "SELECT COALESCE(c.servicenow_case_id, ''), " + CaseDays + " FROM shared.cases c WHERE c.archived_at IS NULL AND NOT c.is_vendor_case AND c.case_source = 'ServiceNow' AND c.assignment_group ILIKE '%SAM Technical%'"
         + " AND c.opened_at >= now() - interval '13 months'";
-    // SAM Technical's cases raised since Monday of last week, or finished this month, for their Team actions: what came in, who raised it, who has it and when it was finished. Weeks and months are UK ones
+    // SAM Technical's cases raised or finished since Monday of last week, or finished this month, for their Team actions and Monday meeting: what came in, who raised it, who has it and when it was finished. Weeks and months are UK ones
     public const string Recent = "SELECT a.name, c.case_number, c.short_description, " + CaseDays + ", c.raised_via, COALESCE(NULLIF(c.servicenow_assigned_to_name, ''), u.full_name), c.servicenow_case_id"
         + " FROM shared.cases c JOIN shared.accounts a ON a.id = c.account_id LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
         + " WHERE c.archived_at IS NULL AND a.archived_at IS NULL AND NOT c.is_vendor_case AND c.case_source = 'ServiceNow' AND c.case_number IS NOT NULL AND c.assignment_group ILIKE '%SAM Technical%'"
         + " AND (c.opened_at AT TIME ZONE 'Europe/London' >= date_trunc('week', now() AT TIME ZONE 'Europe/London') - interval '7 days'"
-        + " OR (NOT c.is_active AND COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London' >= date_trunc('month', now() AT TIME ZONE 'Europe/London'))) ORDER BY c.opened_at DESC LIMIT 1000";
+        + " OR (NOT c.is_active AND COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London' >= LEAST(date_trunc('month', now() AT TIME ZONE 'Europe/London'), date_trunc('week', now() AT TIME ZONE 'Europe/London') - interval '7 days'))) ORDER BY c.opened_at DESC LIMIT 1000";
     // The cases ORBIT raised, open or not, with the problem each was for (the same link as CaseIssues), the team that raised it, when ORBIT found the problem and who knew first (NotSentList.cs). Separate, so without the platform grant only this is missing.
     // CAREFUL: until ORBIT may read that table, Team Day can't tell its own cases from customers'. It needs the grant before ORBIT sends its first real one
     public const string YearOrbit = "SELECT c.servicenow_case_id, COALESCE(a.name, ''), substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$'), COALESCE(j.payload_json ->> 'raised_by_team', ''), " + CaseDays + ", COALESCE(j.payload_json ->> 'found_at', ''), COALESCE(j.payload_json ->> 'found_by', '') FROM shared.cases c"
@@ -282,7 +283,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             var p = new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } };
             if (r.Length < 10) return p;
             string at = s(r[5]); p["id"] = at; p["booked"] = s(r[6]); p["due"] = s(r[7]); p["wait"] = s(r[8]); p["finished"] = s(r[9]);
-            if (J.Steps != null) p["steps"] = stepsOf[at].Select(t => new Dictionary<string, object> { { "name", s(t[1]) }, { "done", Closed.Contains(s(t[2])) }, { "now", s(t[2]) == "In Progress" || s(t[2]) == "InProgress" }, { "who", s(t[3]) }, { "day", s(t[4]) } }).ToList();
+            if (J.Steps != null) p["steps"] = stepsOf[at].Select(t => new Dictionary<string, object> { { "name", s(t[1]) }, { "done", Closed.Contains(s(t[2])) }, { "now", s(t[2]) == "In Progress" || s(t[2]) == "InProgress" }, { "who", s(t[3]) }, { "day", s(t[4]) }, { "on", t.Length > 5 && Closed.Contains(s(t[2])) ? s(t[5]) : "" } }).ToList();
             var note = noteOf[at].FirstOrDefault(); if (note != null) p["note"] = new Dictionary<string, object> { { "text", s(note[1]) }, { "at", when(note[2]) }, { "who", s(note[3]) } };
             return p;
         };

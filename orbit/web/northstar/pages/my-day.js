@@ -19,13 +19,14 @@ const dayNow = () => dayMin(new Date().toLocaleTimeString('en-GB', { timeZone: '
 // What makes any job more urgent: a HOT customer, one you look after, and one renewing within 60 days
 const dayMore = (c) => { const d = renewsIn(c); return (hotOf(c) ? 35 : 0) + (myRoles(c).length ? 25 : 0) + (d != null && d >= 0 && d <= 60 ? 15 : 0); };
 /* SAM Technical. w is how urgent: a ticket nobody has starts at 50 and goes up the longer it waits (so between two old ones, the oldest is first), a red problem with no case at 45 and an amber one at 20, plus the points it's worth.
-   Your own cases: one the customer is waiting on (55), one with no news for five days (50 and up), and one that can be closed (35) */
+   Your own cases: one the customer is waiting on (55), one with no news for five days (50 and up), and one that can be closed (35). A job from the Monday meeting: 48, or 60 once it has carried over */
 function dayTech() {
   const l = taQueue().map((x) => ({ n: x.n, t: x.t, s: `Nobody has this ticket${x.h == null ? '' : `. Waiting ${taFor(x.h)}`}`, w: 50 + Math.min(30, (x.h || 0) / 4) + (x.h || 0) / 1e4, a: { tacase: x.no } }));
   taIn('raise').forEach((x) => { const go = x.key && x.ok && canRaise(); l.push({ n: x.n, t: x.t, s: !x.key || !x.ok ? x.s : `No case yet${x.gain ? `. Worth ${plural(x.gain, 'point')}` : ''}`, w: (x.lv === 'r' ? 45 : 20) + Math.min(20, x.gain || 0) - (x.key && !x.ok ? 40 : 0), a: go ? { ready: x.n, rk: x.key } : null }); });
   taIn('going').forEach((x) => { if (x.reply) { l.push({ n: x.n, t: x.t, s: "You have it, and they're waiting for us", w: 55 }); return; } if (!x.k || x.who !== ME.name) return;
     const at = caseTime(x.k.updatedAt), quiet = at ? Math.floor((Date.now() - at) / DAY) : 0;
     if (x.k.gone) l.push({ n: x.n, t: x.t, s: 'You have it. The problem has gone, so it can be closed', w: 35, a: { tacase: x.no } }); else if (quiet >= 5) l.push({ n: x.n, t: x.t, s: `You have it. No news for ${plural(quiet, 'day')}`, w: 45 + Math.min(20, quiet), a: { tacase: x.no } }); });
+  mnMine().filter((j) => j.c).forEach((j) => l.push({ n: j.c, t: j.t, s: 'You took this on at the Monday meeting', w: j.d < mnMon() ? 60 : 48 }));
   return l.map((x) => { const c = find(x.n); return c ? { ...x, w: x.w + dayMore(c) } : null; }).filter(Boolean);
 }
 // Customer Journey: its own order, with the customers you look after first. Only a button that opens a box is used from here
