@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useListState } from '../hooks/useListState';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Plus, Search, X } from 'lucide-react';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
@@ -49,14 +50,14 @@ export const AccountsPage: React.FC = () => {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
 
-  const [search, setSearch] = useState('');
-  const [platformFilter, setPlatformFilter] = useState('All');
+  const [search, setSearch] = useListState('accounts.search', '');
+  const [platformFilter, setPlatformFilter] = useListState('accounts.platformFilter', 'All');
   // Retired customers (left the service, data kept for reporting) are hidden unless asked for.
-  const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('active');
+  const [statusFilter, setStatusFilter] = useListState<AccountStatusFilter>('accounts.statusFilter', 'active');
 
   // Account id to latest activity date. Null until loaded, so the filter can't call every account untouched.
   const [lastTouch, setLastTouch] = useState<Record<string, string> | null>(null);
-  const [noTouchDays, setNoTouchDays] = useState(0);
+  const [noTouchDays, setNoTouchDays] = useListState('accounts.noTouchDays', 0);
   const reconnects = useReconnectCount();
   useEffect(() => {
     apiJson<Record<string, string>>('/activities/last-touch', role)
@@ -65,7 +66,7 @@ export const AccountsPage: React.FC = () => {
   }, [role, reconnects]);
   // Issue #179: accounts whose QBR is overdue. Null until loaded, so the filter is off rather than empty
   const [qbrOverdue, setQbrOverdue] = useState<Set<string> | null>(null);
-  const [overdueQbrOnly, setOverdueQbrOnly] = useState(false);
+  const [overdueQbrOnly, setOverdueQbrOnly] = useListState('accounts.overdueQbrOnly', false);
   useEffect(() => {
     apiJson<OverduePlanEntry[]>('/account-plans/overdue', role)
       .then((rows) => setQbrOverdue(overdueQbrAccounts(rows)))
@@ -86,7 +87,7 @@ export const AccountsPage: React.FC = () => {
     ],
     [openCases, lastTouch, health]
   );
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useListState('accounts.mineOnly', false);
   const me = useMe();
 
   const [showCreate, setShowCreate] = useState(false);
@@ -411,7 +412,7 @@ export const AccountsPage: React.FC = () => {
           {filtered.length === 0 ? (
             <div className="empty-state">
               <Building2 size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
-              <p>No customer accounts match your current search or filters.</p>
+              <p>{accounts.length === 0 ? 'No customer accounts yet.' : 'No customer accounts match your current search or filters.'}</p>
               {hasFilters && (
                 <button
                   type="button"

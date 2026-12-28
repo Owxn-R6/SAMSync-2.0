@@ -219,6 +219,16 @@ export function SortFilterHead<T>({ table, trailingCells = 0 }: HeadProps<T>) {
           <th key={`trail-f-${i}`} />
         ))}
       </tr>}
+      {table.isFiltered && table.rows.length === 0 && table.total > 0 && (
+        <tr>
+          <th colSpan={table.columns.length + trailingCells} style={{ fontWeight: 400 }}>
+            No rows match the column filters.{' '}
+            <button type="button" className="btn btn-sm" onClick={() => table.restore({}, table.sort)}>
+              Clear column filters
+            </button>
+          </th>
+        </tr>
+      )}
     </thead>
   );
 }
