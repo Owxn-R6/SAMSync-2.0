@@ -319,7 +319,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         var fromIds = rows("SELECT identifier_type FROM shared.account_identifiers WHERE account_id = @a AND archived_at IS NULL AND mapping_status <> 'Ignored'", null)
             .Select(r => SamSyncCustomers.Platform(r[0] as string)).Where(x => x != null).ToList();
         var stuck = fromIds.Where(x => !want.Contains(x)).Distinct().ToList();
-        if (stuck.Count > 0) throw new NotShared(customer + "'s " + string.Join(" and ", stuck) + " comes from an ID kept in Sync, so nothing was saved. Change it on the account there.");
+        if (stuck.Count > 0) throw new NotShared(customer + "'s " + string.Join(" and ", stuck) + " comes from an ID kept in Sync, so nothing was saved. Change it on their customer page there.");
         // Without leave to read the connections, the feed doesn't count them either (Maybe in SamSyncCustomers.cs)
         var connected = !(bool)rows("SELECT COALESCE(has_table_privilege(to_regclass('shared.platform_connections'), 'SELECT'), false)", null)[0][0] ? new List<string>()
             : rows("SELECT platform_type FROM shared.platform_connections WHERE account_id = @a AND archived_at IS NULL", null).Select(r => SamSyncCustomers.Platform(r[0] as string)).Where(x => x != null).ToList();

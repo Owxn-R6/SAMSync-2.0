@@ -38,6 +38,8 @@ public static class AuthorizationPolicies
 
     public const string ServersRead = "ServersRead";
     public const string ServersWrite = "ServersWrite";
+    /// <summary>A server monitor's report. servers:heartbeat allows only this; servers:write still does it too.</summary>
+    public const string ServersHeartbeat = "ServersHeartbeat";
 
     public const string CasesRead = "CasesRead";
     public const string CasesWrite = "CasesWrite";
@@ -92,7 +94,7 @@ public static class AuthorizationPolicies
         AuthorizationOptions options,
         string policyName,
         string[] humanRoles,
-        string apiScope)
+        params string[] apiScopes)
     {
         options.AddPolicy(policyName, p => p.RequireAssertion(ctx =>
         {
@@ -101,7 +103,7 @@ public static class AuthorizationPolicies
                 ApiClientAuthService.AuthTypeApiClient);
             if (isApiClient)
             {
-                return ctx.User.HasClaim(ApiClientAuthService.ScopeClaim, apiScope);
+                return apiScopes.Any(s => ctx.User.HasClaim(ApiClientAuthService.ScopeClaim, s));
             }
 
             return humanRoles.Any(r => ctx.User.IsInRole(r));
@@ -193,6 +195,7 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, ServersRead, Roles.All, "servers:read");
         // Servers are edited from a document's Servers tab, so the same roles as DocumentsWrite.
         RequireRoleOrScope(options, ServersWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "servers:write");
+        RequireRoleOrScope(options, ServersHeartbeat, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "servers:heartbeat", "servers:write");
 
         RequireRoleOrScope(options, CasesRead, Roles.All, "cases:read");
         RequireRoleOrScope(options, CasesWrite, [Roles.Admin, Roles.Lead, Roles.Support, Roles.Cjt], "cases:write");

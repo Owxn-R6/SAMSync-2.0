@@ -66,6 +66,7 @@ document.addEventListener('click', (e) => {
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F11') { e.preventDefault(); win('fs'); return; }
+  if (e.key === 'Escape' && document.getElementById('why')) { e.preventDefault(); whyShut(); return; }
   if (e.key === 'Escape' && document.getElementById('raisewrap')) { closeRaise(); return; }
   if (e.key === 'Escape' && document.getElementById('peek')) { closePeek(); return; }
   if (e.key === 'Escape' && isFS()) { win('fs-off'); return; }

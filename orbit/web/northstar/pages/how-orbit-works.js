@@ -19,7 +19,7 @@ const P_SRC = [
 const P_NOW = { atlas: () => [allCust().filter(scored).length, 'customer'], snow: () => [snCases().length, 'open case'], samsync: () => [BESIDE_SAMSYNC ? allCust().length : 0, 'customer'] };
 const pNow = (k) => { const [n, w] = P_NOW[k] ? P_NOW[k]() : [0]; return n ? `<span class="now"><b>${n.toLocaleString('en-GB')}</b><small>${w}${n === 1 ? '' : 's'}</small></span>` : ''; };
 // The three boxes on the left: [key, name, what's in it, colour, the sources it stands for]
-const P_FROM = [['plat', 'The platforms', 'Snow, Flexera, Xensam and Aternity', '#3aa0ff', P_SRC.map((s) => s[0]).filter((k) => !P_OWN.includes(k))], ['snow', 'ServiceNow', "Every customer's cases", '#62d84e', ['snow']], ['samsync', 'Sync', 'Accounts, projects and renewals', '#A06BFF', ['samsync']]];
+const P_FROM = [['plat', 'The platforms', 'Snow, Flexera, Xensam and Aternity', '#3aa0ff', P_SRC.map((s) => s[0]).filter((k) => !P_OWN.includes(k))], ['snow', 'ServiceNow', "Every customer's cases", '#62d84e', ['snow']], ['samsync', 'Sync', 'Customers, projects and renewals', '#A06BFF', ['samsync']]];
 const P_SAYS = 'Everything we use.<br>One place. Every team.';
 const P_GLOW = '<i class="gl" aria-hidden="true"></i>';   // lights up when a light gets there
 const pList = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
