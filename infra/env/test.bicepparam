@@ -51,3 +51,4 @@ param adminImage = 'ghcr.io/owxn-r6/samsync-admin:${readEnvironmentVariable('IMA
 param orbitApiImage = 'ghcr.io/owxn-r6/orbit-api:${readEnvironmentVariable('IMAGE_TAG')}'
 param orbitSiteImage = 'ghcr.io/owxn-r6/orbit-site:${readEnvironmentVariable('IMAGE_TAG')}'
 param flexeraImage = 'ghcr.io/owxn-r6/samsync-flexera-cases:${readEnvironmentVariable('IMAGE_TAG')}'
+param flexeraJobKey = readEnvironmentVariable('FLEXERA_JOB_KEY', '')

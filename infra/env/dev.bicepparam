@@ -44,6 +44,7 @@ param connectorAllowedPrivateHosts = readEnvironmentVariable('CONNECTOR_ALLOWED_
 param orbitFirstAdmin = readEnvironmentVariable('ORBIT_FIRST_ADMIN', '')
 param flexeraUsername = readEnvironmentVariable('FLEXERA_USERNAME', '')
 param flexeraPassword = readEnvironmentVariable('FLEXERA_PASSWORD', '')
+param flexeraJobKey = readEnvironmentVariable('FLEXERA_JOB_KEY', '')
 
 // Always a commit's images, never :latest (deploy.ps1 -ImageTag sets IMAGE_TAG)
 param samsyncApiImage = 'ghcr.io/owxn-r6/samsync-api:${readEnvironmentVariable('IMAGE_TAG')}'

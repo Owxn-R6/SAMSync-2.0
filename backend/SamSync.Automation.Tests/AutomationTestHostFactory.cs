@@ -19,13 +19,16 @@ internal sealed class AutomationTestHostFactory : WebApplicationFactory<Program>
     private readonly string _dbName = $"automation-tests-{Guid.NewGuid():N}";
     private readonly string? _internalKey;
     private readonly bool _serviceNowSending;
+    private readonly string? _jobKey;
     private readonly Func<HttpRequestMessage, HttpResponseMessage> _httpHandler;
 
     public AutomationTestHostFactory(
         Func<HttpRequestMessage, HttpResponseMessage> httpHandler,
         string? internalKey = null,
-        bool serviceNowSending = true)
+        bool serviceNowSending = true,
+        string? jobKey = null)
     {
+        _jobKey = jobKey;
         _httpHandler = httpHandler;
         _internalKey = internalKey;
         _serviceNowSending = serviceNowSending;
@@ -33,13 +36,15 @@ internal sealed class AutomationTestHostFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        if (_jobKey is not null) builder.UseSetting("FLEXERA_JOB_KEY", _jobKey);
         builder.ConfigureAppConfiguration((_, cfg) =>
         {
             var dict = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Default"] = null,
                 ["KEY_VAULT_URL"] = null,
-                ["INTERNAL_SERVICE_KEY"] = _internalKey
+                ["INTERNAL_SERVICE_KEY"] = _internalKey,
+                ["FLEXERA_JOB_KEY"] = _jobKey
             };
             cfg.AddInMemoryCollection(dict);
         });

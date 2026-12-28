@@ -172,6 +172,23 @@ param flexeraUsername string = ''
 @secure()
 param flexeraPassword string = ''
 
+@description('Issue #666: the Flexera case job\'s own key into the automation engine (its sign-in and sending cases, nothing else). Empty: the job reads the database as before')
+@secure()
+param flexeraJobKey string = ''
+
+var flexeraJobKeySecrets = empty(flexeraJobKey) ? [] : [
+  {
+    name: 'flexera-job-key'
+    value: flexeraJobKey
+  }
+]
+var flexeraJobKeyEnv = empty(flexeraJobKey) ? [] : [
+  {
+    name: 'FLEXERA_JOB_KEY'
+    secretRef: 'flexera-job-key'
+  }
+]
+
 @description('Lets the automation engine read real Snow Atlas tenants (off until the security sign-off)')
 param snowAtlasRealTenants bool = false
 
@@ -914,6 +931,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           }
         ],
         ghcrSecrets,
+        flexeraJobKeySecrets,
         [
           {
             name: 'internal-service-key'
@@ -1008,7 +1026,8 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
               }
-            ]
+            ],
+            flexeraJobKeyEnv
           )
         }
       ]
@@ -1183,6 +1202,7 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
       secrets: concat(
         ghcrSecrets,
         internalKeySecrets,
+        flexeraJobKeySecrets,
         [
           {
             name: 'pg-conn'
@@ -1218,6 +1238,7 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
           }
           env: concat(
             flexeraEnv,
+            flexeraJobKeyEnv,
             [
               {
                 name: 'ConnectionStrings__Default'

@@ -1,4 +1,5 @@
 using SamSync.FlexeraCases;
+using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 
 // Flexera jobs, run as Azure Container Apps Jobs from one image:
@@ -18,7 +19,24 @@ if (args.Length > 0 && args[0] == "release-notes")
     return await ReleaseNotesJob.RunAsync(Environment.GetEnvironmentVariable);
 }
 
-var (signIn, signInError) = await AdminSignIn.FromEnvironmentAsync(CancellationToken.None);
+// Issue #666: with its own key the job asks the engine for the sign-in and never touches the database
+var jobKey = Environment.GetEnvironmentVariable("FLEXERA_JOB_KEY")?.Trim();
+FlexeraCommunitySignIn? signIn;
+string? signInError;
+if (string.IsNullOrEmpty(jobKey))
+{
+    (signIn, signInError) = await AdminSignIn.FromEnvironmentAsync(CancellationToken.None);
+}
+else if (Uri.TryCreate(Environment.GetEnvironmentVariable("AUTO_ENGINE_URL")?.Trim(), UriKind.Absolute, out var signInUrl))
+{
+    using var signInHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+    Guid? id = Guid.TryParse(Environment.GetEnvironmentVariable("FLEXERA_CONNECTION_ID"), out var parsed) ? parsed : null;
+    (signIn, signInError) = await EngineClient.GetSignInAsync(signInHttp, signInUrl, jobKey, id, CancellationToken.None);
+}
+else
+{
+    (signIn, signInError) = (null, "AUTO_ENGINE_URL must be the automation engine's address.");
+}
 if (signInError is not null)
 {
     Console.Error.WriteLine(signInError);
