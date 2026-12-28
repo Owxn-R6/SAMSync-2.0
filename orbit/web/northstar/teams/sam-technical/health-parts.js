@@ -13,8 +13,8 @@ const HP_PARTS = [['dev', 'Devices'], ['ext', 'Extender'], ['con', 'Connectors']
 const hpNum = (v) => Number(v || 0).toLocaleString('en-GB'), hpMany = (v, w) => `${hpNum(v)} ${w}${+v === 1 ? '' : 's'}`;
 const hpWorst = (l) => ['r', 'a', 'g'].find((k) => l.includes(k)) || 'no';
 const hpNeeds = (p) => p.k === 'r' || p.k === 'a';
-// Why a part has nothing in it: there's nothing set up, or Snow Atlas wouldn't let ORBIT read it. TechHealth.cs says which in the part's note
-const hpNone = (x, key) => { const t = thPart(x, key).note || ''; return /not counted/i.test(t) ? ['None', 'Nothing set up'] : ['Not read', t || 'Not read yet']; };
+// Why a part has nothing in it: there's nothing set up, there are no devices, or Snow Atlas wouldn't let ORBIT read it. TechHealth.cs says which in the part's note
+const hpNone = (x, key) => { const t = thPart(x, key).note || ''; return /not counted/i.test(t) ? ['None', 'Nothing set up'] : [/no devices/i.test(t) ? 'No devices' : 'Not read', t || 'Not read yet']; };
 const hpSeg = (l) => `<span class="hp-seg" aria-hidden="true">${(l.length > 12 ? l.slice(0, 12) : l).map((k) => `<i class="${k}"></i>`).join('')}</span>`;
 // A bar with its lit tip, and a mark where they should be
 const hpBar = (v, k, at) => `<span class="hp-bar hbar"><i class="fill ${k}" style="width:${Math.max(0, Math.min(100, v))}%"></i>${at ? `<u style="left:${at}%"></u>` : ''}</span>`;
@@ -177,7 +177,7 @@ function hpStops(c) {
   l.push(...soStop(c));
   if (bare.length) l.push(['r', `${plural(bare.length, 'problem')} with no case yet`, 'Nobody is working on them until one is raised']);
   if (old.length) l.push(['a', `${hpMany(old.reduce((s, r) => s + r.stuck, 0), 'device')} can't go any further`, `${old.slice(0, 2).map((r) => `${E(r.name)} ${r.best ? `stops at agent ${E(r.best)}` : 'has no agent'}`).join('. ')}${old.length > 2 ? `. And ${old.length - 2} more systems` : ''}`]);
-  [['extenders', 'Extenders'], ['connectors', 'Connectors'], ['agents', 'Agents']].forEach(([k, t]) => { const q = thPart(x, k); if (q.key && q.got == null && !/not counted|not read yet/i.test(q.note || '')) l.push(['no', `${t} couldn't be read`, E(q.note || '')]); });
+  [['extenders', 'Extenders'], ['connectors', 'Connectors'], ['agents', 'Agents']].forEach(([k, t]) => { const q = thPart(x, k); if (q.key && q.got == null && !/not counted|not read yet|no devices/i.test(q.note || '')) l.push(['no', `${t} couldn't be read`, E(q.note || '')]); });
   return l.slice(0, 4);
 }
 const hpWay = (c) => { const l = hpStops(c); return l.length ? `<section class="card hp-way"><h2>What's stopping them</h2><ul>${l.map(([k, t, s]) => `<li class="${k}"><i>${hpIc(k)}</i><span><b>${t}</b><small>${s}</small></span></li>`).join('')}</ul></section>` : ''; };
