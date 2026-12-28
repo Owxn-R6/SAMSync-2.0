@@ -36,7 +36,8 @@ export default defineConfig({
   workers: 2,
   reporter: [['list']],
   // No trace: recording one runs a script inside Document Studio's sandboxed preview, which logs a console error
-  use: { screenshot: 'only-on-failure' },
+  // Less movement, so a page or box on its way out is never found alongside the new one
+  use: { screenshot: 'only-on-failure', contextOptions: { reducedMotion: 'reduce' } },
   webServer: [
     api('SamSync.Api', 'SamSync.Api', 5000),
     api('Admin.Api', 'Admin.Api', 5055),
