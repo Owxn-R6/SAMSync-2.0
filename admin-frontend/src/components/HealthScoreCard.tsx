@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { adminApi } from "../api/adminApi";
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 type Settings = Record<string, number>;
 
@@ -61,6 +62,7 @@ export const HealthScoreCard: React.FC = () => {
   };
 
   const changed = state?.available && FIELDS.some((f) => values[f.key] !== state.settings[f.key]);
+  useUnsavedWarning(!!changed);
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header" style={{ marginBottom: 8 }}>

@@ -2,16 +2,23 @@ import { expect, test } from './fixtures.js';
 import { expectAccessible, themes, useTheme } from './a11y.js';
 
 const h1 = (page) => page.getByRole('heading', { level: 1 });
+// Overview links to the same pages, so the menu's own links are asked for
+const menu = (page) => page.getByRole('navigation', { name: 'Admin navigation' });
+const openGroups = (page) =>
+  page.addInitScript(() => localStorage.setItem('samsync_admin_nav', JSON.stringify({ open: ['people', 'integrations', 'automation', 'content', 'system'] })));
 
 for (const theme of themes) {
   test.describe(`${theme} theme`, () => {
-    test.beforeEach(({ page }) => useTheme(page, theme));
+    test.beforeEach(async ({ page }) => {
+      await useTheme(page, theme);
+      await openGroups(page);
+    });
 
     // Opened from the menu: vite preview sends /api-clients to the API, as it starts with /api
-    for (const link of ['Overview', 'Users & Access', 'API Access', 'Automation', 'Scheduled jobs', 'Page Studio', 'Document Studio', 'Connections', 'Import', 'Settings', 'Database', 'Audit Log', 'Documentation']) {
+    for (const link of ['Overview', 'Users & Access', 'API Access', 'Rules', 'Scheduled jobs', 'Page Studio', 'Document Studio', 'Lists & templates', 'Connections', 'Import', 'Settings', 'Database', 'Audit Log', 'Documentation']) {
       test(`${link} has no serious accessibility problems`, async ({ page, watch }) => {
         await page.goto('/');
-        await page.getByRole('link', { name: link, exact: true }).click();
+        await menu(page).getByRole('link', { name: link, exact: true }).click();
         // The title changes once the new page has rendered
         await expect(page).toHaveTitle(`${link} — Platform Admin Console`);
         await expect(h1(page)).toBeVisible();
@@ -37,6 +44,7 @@ for (const theme of themes) {
 }
 
 test('the skip link and page title work', async ({ page, watch }) => {
+  await openGroups(page);
   await page.goto('/users');
   await expect(h1(page)).toBeVisible();
   await expect(page).toHaveTitle(/^Users & Access/);
@@ -45,7 +53,7 @@ test('the skip link and page title work', async ({ page, watch }) => {
   await expect(skip).toBeFocused();
   await skip.press('Enter');
   await expect(page.locator('#main-content')).toBeFocused();
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await menu(page).getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveTitle(/^Settings/);
   await watch();
 });

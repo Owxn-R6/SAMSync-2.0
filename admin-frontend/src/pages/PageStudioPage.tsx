@@ -7,6 +7,7 @@ import { BANNER_COLOURS, BannerColour, buildTextBanner, readTextBanner } from '.
 import { Combobox } from '../components/Combobox';
 import { PageLayoutDesigner } from '../components/PageLayoutDesigner';
 import { EMPTY_LAYOUT, PageLayoutConfig, parseLayoutJson, serializeLayoutJson } from '../components/pageLayoutTypes';
+import { confirmDialog } from '../utils/confirmDialog';
 
 interface PageStudioPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -101,7 +102,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
   };
 
   const handleResetOverride = async () => {
-    if (!window.confirm(`Reset ${appKey.toUpperCase()} route "${selectedRoute}" to defaults?`)) return;
+    if (!(await confirmDialog({ title: `Reset ${appKey.toUpperCase()} route "${selectedRoute}" to defaults?`, confirmLabel: 'Reset' }))) return;
     try {
       await adminApi.del(`/api/pages/overrides?appKey=${appKey}&routePath=${encodeURIComponent(selectedRoute)}`);
       onToast(`Reset ${selectedRoute} to defaults`);
@@ -133,7 +134,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
   };
 
   const handleDeleteCustom = async (slug: string) => {
-    if (!window.confirm(`Delete custom page "/custom/${slug}" from ${appKey.toUpperCase()}?`)) return;
+    if (!(await confirmDialog({ title: `Delete custom page "/custom/${slug}" from ${appKey.toUpperCase()}?`, confirmLabel: 'Delete' }))) return;
     try {
       await adminApi.del(`/api/pages/custom/${appKey}/${encodeURIComponent(slug)}`);
       onToast(`Deleted "/custom/${slug}"`);
@@ -232,14 +233,14 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
               <input
                 type="checkbox"
                 checked={htmlMode}
-                onChange={(e) => {
+                onChange={async (e) => {
                   if (e.target.checked) {
                     setCustomHtml(buildTextBanner(bannerText, bannerColour));
                     setHtmlMode(true);
                     return;
                   }
                   const simple = readTextBanner(sanitizeHtml(customHtml));
-                  if (!simple && !window.confirm('This HTML is more than plain text. Replace it with a plain text banner?')) return;
+                  if (!simple && !(await confirmDialog({ title: 'Replace it with a plain text banner?', message: 'This HTML is more than plain text.', confirmLabel: 'Replace' }))) return;
                   setBannerText(simple?.text ?? '');
                   setBannerColour(simple?.colour ?? 'info');
                   setHtmlMode(false);

@@ -10,6 +10,7 @@ import {
   DocumentTemplateSchema,
 } from '../../types';
 import { createDefaultBlock, defaultPageSettings, DOCUMENT_TYPES, makeId } from './studioModel';
+import { confirmDialog } from '../../utils/confirmDialog';
 
 type Toast = (msg: string, kind?: 'info' | 'error') => void;
 
@@ -257,7 +258,7 @@ export function useTemplateComposer(
 
   const handleDeleteTemplate = async () => {
     if (!selectedTemplate) return;
-    if (!window.confirm(`Archive template "${selectedTemplate.name}"?`)) return;
+    if (!(await confirmDialog({ title: `Archive template "${selectedTemplate.name}"?`, confirmLabel: 'Archive' }))) return;
     try {
       await adminApi.del(`/api/document-studio/templates/${selectedTemplate.id}`);
       const remaining = templates.filter((t) => t.id !== selectedTemplate.id);

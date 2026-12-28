@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { adminApi, ApiError } from '../../api/adminApi';
 import { DocumentThemeItem } from '../../types';
+import { confirmDialog } from '../../utils/confirmDialog';
 
 type Toast = (msg: string, kind?: 'info' | 'error') => void;
 
@@ -110,7 +111,7 @@ export function useThemeForm(
   };
 
   const handleDeleteTheme = async (t: DocumentThemeItem) => {
-    if (!window.confirm(`Archive theme "${t.name}"?`)) return;
+    if (!(await confirmDialog({ title: `Archive theme "${t.name}"?`, confirmLabel: 'Archive' }))) return;
     try {
       await adminApi.del(`/api/document-studio/themes/${t.id}`);
       const next = themes.filter((x) => x.id !== t.id);
