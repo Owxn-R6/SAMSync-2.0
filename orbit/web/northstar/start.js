@@ -4,9 +4,9 @@
 function after(quiet) {
   paintFollow(); setLight(); countUp(quiet); trailLoad(); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
   ringFill(quiet);
-  document.getElementById('cq')?.focus({ preventScroll: true });
-  // Home: the clock starts, and the search bar is ready to type in
-  homeTick(); if (document.getElementById('askin') && (!quiet || document.activeElement === document.body)) { focusAsk(); if (S.askt && S.askt !== S.ask) askDraw(askGuess(S.askt)); }
+  phAfter(); if (!PHONE.matches) document.getElementById('cq')?.focus({ preventScroll: true });
+  // Home: the clock starts, and the search bar is ready to type in. Not on a phone, where that would open the keyboard over the page
+  homeTick(); if (!PHONE.matches && document.getElementById('askin') && (!quiet || document.activeElement === document.body)) { focusAsk(); if (S.askt && S.askt !== S.ask) askDraw(askGuess(S.askt)); }
 }
 // Moving between pages is go(), in shared/motion.js
 // Cases are raised one per problem, only from SAM Technical's customer panel or page (opened from its team page, Team actions, Customers or the search), and only by SAM Technical people

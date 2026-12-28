@@ -28,6 +28,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/health-pack.test.js` | Reads the whole of a customer's health pack and every Present slide, for every kind of problem: they never see a score. Run the same way |
 | `tests/technical-actions.test.js` | SAM Technical's Team actions: who has what, and what's waiting. Run the same way |
 | `tests/ahead.test.js` | What's coming for a customer, on Over time: a fall is only carried on when it's real, a rise never is, and no customer can see it. Run the same way |
+| `tests/phone.test.js` | ORBIT on a phone: a laptop can't be changed by it, every page is still there, and swiping does what the buttons do. Run the same way |
 | `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |
 | `tests/how-it-flows.test.js` | How ORBIT works: it only says ORBIT reads what it really does, and only those send lights. Run the same way |
@@ -64,5 +65,6 @@ To run ORBIT, a PC needs the .NET 10 Desktop Runtime (included in the SDK) and M
 - The health score is worked out in both `TechHealth.cs` and SAM Technical's `technical-health.js`. Change both.
 - The words in a case are in SAM Technical's `raise-case.js`, and in `CaseWords.cs` for the ones ORBIT raises by itself. Change both.
 - There's only one health score. ORBIT works it out, with the customer's own target, and saves it. SAMSync shows that saved score and never works out its own.
+- There's one ORBIT for laptops and phones. How a page looks on a phone is in `web/northstar/styles/33-phone.css`, all inside one `@media`, so it can't change the laptop version. Look at a new page at 375 wide before it goes in.
 - Never edit the `app` folder: every build replaces it.
 - Comments use the same words throughout, so you can search for them: `SAMPLE:` is still made up, `TO ADD` and `TO CHANGE` say how, `KEEP IN STEP` means something elsewhere has to match, `CAREFUL` is easy to get wrong.
