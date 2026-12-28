@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, FileDown, Plus, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, CheckSquare, FileDown, FileText, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
@@ -164,7 +164,7 @@ export const ConsultancyDetailPage: React.FC = () => {
             <ArrowLeft size={15} /> Consultancy
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
-          <strong style={{ fontSize: 15 }}>{activeDraft.projectName}</strong>
+          <h1 style={{ fontSize: 15, margin: 0 }}>{activeDraft.projectName}</h1>
           <span className="badge badge-blue">{activeDraft.status}</span>
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {changedElsewhere && (
@@ -486,40 +486,49 @@ export const ConsultancyDetailPage: React.FC = () => {
                 </button>
               </form>
             )}
-            <table className="data-table">
-              <SortFilterHead table={taskTable} />
-              <tbody>
-                {taskTable.rows.map((t) => (
-                  <tr key={t.id}>
-                    <td style={{ fontWeight: 600 }}>{t.taskName}</td>
-                    <td>
-                      <Combobox aria-label={`Status of ${t.taskName}`}
-                        className="select"
-                        disabled={!canWriteTasks}
-                        value={t.status}
-                        onChange={(e) =>
-                          void saveTask({ ...t, status: e.target.value as ConsultancyTask['status'] })
-                        }
-                      >
-                        <option value="New">New</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Completed">Completed</option>
-                      </Combobox>
-                    </td>
-                    <td>{t.bookedDate}</td>
-                    <td>{t.estimatedHours}h</td>
-                    <td>
-                      <PersonPicker ariaLabel={`Assigned to for ${t.taskName}`}
-                        disabled={!canWriteTasks}
-                        userId={t.assignedUserId}
-                        name={t.assignedTo}
-                        onChange={(assignedUserId, assignedTo) => void saveTask({ ...t, assignedUserId, assignedTo })}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {myTasks.length === 0 ? (
+              <div className="empty-state">
+                <CheckSquare size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+                <p>No tasks for this project yet.</p>
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <SortFilterHead table={taskTable} />
+                  <tbody>
+                    {taskTable.rows.map((t) => (
+                      <tr key={t.id}>
+                        <td style={{ fontWeight: 600 }}>{t.taskName}</td>
+                        <td>
+                          <Combobox aria-label={`Status of ${t.taskName}`}
+                            className="select"
+                            disabled={!canWriteTasks}
+                            value={t.status}
+                            onChange={(e) =>
+                              void saveTask({ ...t, status: e.target.value as ConsultancyTask['status'] })
+                            }
+                          >
+                            <option value="New">New</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Completed">Completed</option>
+                          </Combobox>
+                        </td>
+                        <td>{t.bookedDate}</td>
+                        <td>{t.estimatedHours}h</td>
+                        <td>
+                          <PersonPicker ariaLabel={`Assigned to for ${t.taskName}`}
+                            disabled={!canWriteTasks}
+                            userId={t.assignedUserId}
+                            name={t.assignedTo}
+                            onChange={(assignedUserId, assignedTo) => void saveTask({ ...t, assignedUserId, assignedTo })}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -530,27 +539,36 @@ export const ConsultancyDetailPage: React.FC = () => {
             <h3>Linked Documents</h3>
           </div>
           <div className="card-body">
-            <table className="data-table">
-              <SortFilterHead table={docTable} />
-              <tbody>
-                {docTable.rows.map((d) => (
-                  <tr key={d.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
-                      <Link to={`/documents/${d.id}`} className="table-link">
-                        {d.documentName}
-                      </Link>
-                    </td>
-                    <td>{d.format}</td>
-                    <td>
-                      <span className={`badge ${d.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
-                        {d.status}
-                      </span>
-                    </td>
-                    <td>{d.documentDate}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {myDocs.length === 0 ? (
+              <div className="empty-state">
+                <FileText size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+                <p>No documents linked to this project yet.</p>
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <SortFilterHead table={docTable} />
+                  <tbody>
+                    {docTable.rows.map((d) => (
+                      <tr key={d.id}>
+                        <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
+                          <Link to={`/documents/${d.id}`} className="table-link">
+                            {d.documentName}
+                          </Link>
+                        </td>
+                        <td>{d.format}</td>
+                        <td>
+                          <span className={`badge ${d.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
+                            {d.status}
+                          </span>
+                        </td>
+                        <td>{d.documentDate}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

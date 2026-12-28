@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useRole } from '../auth/RoleContext';
 import { Combobox } from './Combobox';
+import { confirmDialog } from './confirmDialog';
 
 interface SavedView<T> {
   name: string;
@@ -67,8 +68,8 @@ export function SavedViews<T>({ page, current, onApply }: Props<T>): React.React
     setSelected(name);
   };
 
-  const remove = () => {
-    if (!window.confirm(`Delete the saved view "${selected}"?`)) return;
+  const remove = async () => {
+    if (!(await confirmDialog({ title: 'Delete saved view?', message: `The saved view "${selected}" will be deleted. This can't be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     persist(views.filter((v) => v.name !== selected));
     setSelected('');
   };

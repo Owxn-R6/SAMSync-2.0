@@ -6,6 +6,7 @@ import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { localDate } from '../utils/localDate';
 import { Combobox } from './Combobox';
+import { confirmDialog } from './confirmDialog';
 
 // Issue #553: NPS and CSAT answers per contact (GET /api/contact-surveys/...). Sync records answers; it sends no surveys.
 
@@ -75,8 +76,8 @@ export const SurveysCard: React.FC<{ accountId: string }> = ({ accountId }) => {
     if (await run(() => apiJson<SurveyDetail>(`/contact-surveys/${accountId}`, role, { method: 'POST', body }), 'Answer saved', "The answer wasn't saved.")) setDraft(null);
   };
 
-  const remove = (r: SurveyDetail['responses'][number]) => {
-    if (!window.confirm(`Delete ${r.contactName}'s ${r.surveyType} answer from ${r.respondedOn}?`)) return;
+  const remove = async (r: SurveyDetail['responses'][number]) => {
+    if (!(await confirmDialog({ title: 'Delete survey answer?', message: `${r.contactName}'s ${r.surveyType} answer from ${r.respondedOn} will be deleted. This can't be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     void run(() => apiJson<void>(`/contact-surveys/${accountId}/${r.id}`, role, { method: 'DELETE' }), 'Answer deleted', "It wasn't deleted.");
   };
 
