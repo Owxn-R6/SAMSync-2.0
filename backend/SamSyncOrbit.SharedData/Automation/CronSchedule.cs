@@ -3,7 +3,7 @@ namespace SamSyncOrbit.SharedData.Automation;
 /// <summary>Five-field cron (minute hour day month weekday) in UK time. Supports *, lists, ranges and /steps.</summary>
 public sealed class CronSchedule
 {
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
+    private static readonly TimeZoneInfo Zone = LondonClock.Zone;
 
     private readonly SortedSet<int> _minutes, _hours, _days, _months, _weekdays;
     private readonly bool _anyDay, _anyWeekday;

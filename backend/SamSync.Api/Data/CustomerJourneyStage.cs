@@ -20,7 +20,6 @@ public static class CustomerJourneyStage
     public static readonly OrbitCustomerJourneyStage Settled = new("on", "Settled");
     public static readonly OrbitCustomerJourneyStage Renewing = new("ren", "Renewing");
 
-    private static readonly TimeZoneInfo UkZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
     private static readonly Regex NotSetup = new("^(healthcheck|scoping|upgrade)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly HashSet<string> ClosedStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -31,7 +30,7 @@ public static class CustomerJourneyStage
     public sealed record DealInput(string Id, DateOnly EndDate, string? ServiceId, string? ServiceIfSilent, DateOnly? DecideBy, DateOnly? ToldOn, string? Answer);
 
     public static DateOnly UkToday(DateTimeOffset now) => UkDate(now);
-    public static DateOnly UkDate(DateTimeOffset timestamp) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timestamp, UkZone).DateTime);
+    public static DateOnly UkDate(DateTimeOffset timestamp) => LondonClock.Date(timestamp);
 
     public static DateOnly? DecideBy(DateOnly endDate, int? noticeAmount, string? noticeUnit)
         => NoticeDays.LastDay(endDate.ToDateTime(TimeOnly.MinValue), noticeAmount, noticeUnit ?? "days") is DateTime d

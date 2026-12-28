@@ -196,7 +196,7 @@ public sealed class AppEventTests
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);   // the worker below scans from the real date
+        var today = LondonClock.Today();   // the worker below scans from the real date
         var fell = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         var steady = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" };
         var old = new SharedAccount { Id = Guid.NewGuid(), Name = "Northwind" };

@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 
@@ -495,7 +496,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         var rule = _rules.FirstOrDefault(r => r.Id == ruleId);
         if (rule is null) return null;
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var windowStart = today.AddDays(-30);
         var windowEnd = today.AddMonths(rule.HorizonMonths);
 
@@ -598,7 +599,7 @@ public sealed class InMemoryCalendarService : ICalendarService
 
     private IReadOnlyList<CalendarRuleWithAccountsDto> BuildRulesSnapshot()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         return _rules.OrderBy(r => r.Name).Select(rule =>
         {
             var accDtos = _store.Accounts.OrderBy(a => a.Name).Select(acc =>

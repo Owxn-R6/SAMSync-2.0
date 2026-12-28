@@ -84,7 +84,7 @@ public sealed class ContractHoursTests
 
     private static async Task<Guid> Scenario(SamSyncDbContext db)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var consultant = new SharedUser { Id = Guid.NewGuid(), FullName = "Connie Consultant", Email = "consultant@example.test", IsActive = true };
         var other = new SharedUser { Id = Guid.NewGuid(), FullName = "Otto Other", Email = "other@example.test", IsActive = true };
         var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = "lead@example.test", IsActive = true };

@@ -29,7 +29,7 @@ public sealed class RenewalDecisionTests
         Assert.False(rule.IsEnabled);
         Assert.Equal("{\"months\":6}", rule.ConditionsJson);
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
 
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Olive Owner", Email = "olive@example.test", AppRole = "Lead", IsActive = true };
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };

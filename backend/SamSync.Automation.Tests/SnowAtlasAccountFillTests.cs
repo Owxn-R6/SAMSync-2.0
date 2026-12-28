@@ -71,7 +71,7 @@ public sealed class SnowAtlasAccountFillTests
         Assert.Equal(["SA-CON-0001", "SA-CON-0002"], rows.Select(r => r.Product.SourceRef));
         Assert.All(rows, r => Assert.Equal(("SnowAtlas", r.Product.SourceRef, (DateTimeOffset?)null), (r.Product.Source, r.Product.OrderRef, r.Product.EndedAt)));
         var platform = rows[0].Renewal!;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         Assert.Equal((1500, false, today.AddDays(65), today.AddDays(-300)), (platform.LicenseCount, platform.IsExpired, platform.EndDate, platform.StartDate));
         Assert.Equal(2, await _db.AccountRenewals.CountAsync());
         Assert.Equal(2, await _db.RenewalProducts.CountAsync());
@@ -92,7 +92,7 @@ public sealed class SnowAtlasAccountFillTests
 
         var rows = await ProductsAsync();
         Assert.Equal(2, rows.Count);
-        Assert.Equal((1600, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(430)), false), (rows[0].Renewal!.LicenseCount, rows[0].Renewal!.EndDate, rows[0].Renewal!.IsExpired));
+        Assert.Equal((1600, LondonClock.Today().AddDays(430), false), (rows[0].Renewal!.LicenseCount, rows[0].Renewal!.EndDate, rows[0].Renewal!.IsExpired));
         Assert.Null(rows[0].Product.EndedAt);
         Assert.NotNull(rows[1].Product.EndedAt);
         Assert.Null(rows[1].Product.ArchivedAt);
@@ -134,7 +134,7 @@ public sealed class SnowAtlasAccountFillTests
         await ProjectAsync(reading);   // the same day again updates the row
 
         var row = Assert.Single(await _db.LicencePositions.ToListAsync());
-        Assert.Equal((_accountId, "SnowAtlas", "Flexera", DateOnly.FromDateTime(DateTime.UtcNow), 2300, (int?)2090, (int?)50, (Guid?)_conn.Id),
+        Assert.Equal((_accountId, "SnowAtlas", "Flexera", LondonClock.Today(), 2300, (int?)2090, (int?)50, (Guid?)_conn.Id),
             (row.AccountId, row.Source, row.Publisher, row.SnapshotDate, row.LicencesOwned, row.LicencesRequired, row.Shortfall, row.ConnectionId));
     }
 

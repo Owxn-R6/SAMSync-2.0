@@ -10,7 +10,7 @@ internal static class DocumentSampleData
         var input = new DocumentModelInput
         {
             DocumentTitle = sourceApp == "orbit" ? "Contoso Health — Q4 ORBIT QBR Pack" : "Contoso Health — Annual Snow Healthcheck",
-            DocumentDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            DocumentDate = LondonClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             DocumentStatus = "Draft",
             DocumentFormat = sourceApp == "orbit" ? "ORBIT QBR Pack" : "Classic Snow Healthcheck",
             Sensitivity = "External",
@@ -20,7 +20,7 @@ internal static class DocumentSampleData
             DeviceCount = 8500,
             RenewalDate = "2027-03-31",
             ConsultantName = "Sam Taylor",
-            ConsultantDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ConsultantDate = LondonClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ConsultantSignature = "Sam Taylor — Principal SAM Architect",
             ProjectOrderRef = "ORD-88241",
             InHoursDays = 2.5m,
@@ -172,10 +172,10 @@ internal static class DocumentSampleData
             ("rag", "Amber"),
             ("status", "Open"),
             ("recommendedAction", "Review AD inactive computer accounts and Snow Agent service status."),
-            ("detectedAt", DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
+            ("detectedAt", LondonClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
 
         input.OrbitMetrics.Add(CreateRow(
-            ("metricDate", DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            ("metricDate", LondonClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ("sourcePlatform", "SnowAtlas"),
             ("totalDeviceCount", "8420"),
             ("activeDeviceCount", "8190"),
