@@ -40,6 +40,7 @@ import {
 } from '../components/charts/dataQueryEngine';
 import type { EstateHealthResponse } from '../types';
 import { escapeCsvCell } from '../utils/csv';
+import { confirmDialog } from '../components/confirmDialog';
 
 interface ApiCustomReportDto {
   id: string;
@@ -378,7 +379,7 @@ export const ReportDesigner: React.FC = () => {
 
   const handleDeleteReport = async () => {
     if (!isExistingSaved || !canEditCurrent) return;
-    if (!window.confirm(`Delete saved report "${activeReport.name}"?`)) return;
+    if (!(await confirmDialog({ title: 'Delete saved report?', message: `"${activeReport.name}" will be deleted. This can't be undone.`, confirmLabel: 'Delete report', danger: true }))) return;
     setSaving(true);
     try {
       await apiJson<void>(`/custom-reports/${encodeURIComponent(activeReport.id)}`, role, {

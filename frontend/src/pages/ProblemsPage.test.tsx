@@ -96,6 +96,24 @@ describe('Problems', () => {
     done();
   });
 
+  it('asks in the app before deleting a problem, and deletes only when confirmed', async () => {
+    perms.del = true;
+    const { container, done } = await render(
+      <Routes><Route path="/problems/:id" element={<ProblemDetailPage />} /></Routes>, '/problems/p1');
+    const answer = async (text: string) => {
+      await act(async () => button(container, 'Delete')!.click());
+      const box = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+      expect(box.textContent).toContain('Its cases stay as they are');
+      await act(async () => button(box, text)!.click());
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    };
+    await answer('Cancel');
+    expect(apiJson).not.toHaveBeenCalledWith('/problems/p1', 'CJT', { method: 'DELETE' });
+    await answer('Delete problem');
+    expect(apiJson).toHaveBeenCalledWith('/problems/p1', 'CJT', { method: 'DELETE' });
+    done();
+  });
+
   it('badges a linked case and counts open problems on the customer page', async () => {
     const { container, done } = await render(<><ProblemBadges caseId="c1" /><ProblemCount accountId="a1" /></>);
     expect(apiJson).toHaveBeenCalledWith('/problems?caseId=c1', 'CJT');

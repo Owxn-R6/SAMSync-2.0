@@ -585,6 +585,7 @@ export const EstateHealthPage: React.FC = () => {
           <div className="card-body">
             {filteredServers.length === 0 ? (
               <div className="empty-state">
+                <Server size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
                 <p>No hosted servers match the current filters.</p>
               </div>
             ) : (
@@ -729,6 +730,7 @@ export const EstateHealthPage: React.FC = () => {
           <div className="card-body">
             {filteredSlmTenants.length === 0 ? (
               <div className="empty-state">
+                <Database size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
                 <p>No Snow SLM customers match the current filters.</p>
               </div>
             ) : (
@@ -829,6 +831,7 @@ export const EstateHealthPage: React.FC = () => {
           <div className="card-body">
             {filteredTenants.length === 0 ? (
               <div className="empty-state">
+                <Cloud size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
                 <p>No Snow Atlas tenants match the current filters.</p>
               </div>
             ) : (

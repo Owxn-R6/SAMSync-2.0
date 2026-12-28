@@ -25,6 +25,7 @@ import { localDate } from '../utils/localDate';
 import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
 import { parsePageLayout } from '../components/charts/dataQueryEngine';
 import type { VisualWidgetConfig } from '../components/charts/chartTypes';
+import { confirmDialog } from '../components/confirmDialog';
 
 const HOME_DEFAULT_VISUALS: VisualWidgetConfig[] = [
   {
@@ -215,8 +216,8 @@ export const HomePage: React.FC = () => {
     .flatMap((x) => (x === 'escalations' ? ['HOT escalations'] : x === 'renewals' ? ['renewals'] : x === 'cases' ? ['open cases'] : []))
     .join(', ');
 
-  const handleReset = () => {
-    if (!window.confirm('Reset all local browser edits back to the initial sample dataset?')) return;
+  const handleReset = async () => {
+    if (!(await confirmDialog({ title: 'Reset sample data?', message: "All local browser edits will be replaced by the initial sample dataset. This can't be undone.", confirmLabel: 'Reset data', danger: true }))) return;
     resetDemoData();
     showToast('Workspace reset to initial sample data', 'info');
   };

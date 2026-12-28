@@ -8,6 +8,7 @@ import { useToast } from '../context/ToastContext';
 import { localDate } from '../utils/localDate';
 import { pounds } from '../utils/renewals';
 import { Combobox } from './Combobox';
+import { confirmDialog } from './confirmDialog';
 
 // Issue #555: vendor audits (GET /api/vendor-audits/...). Kept in Sync only. The pounds come back null for roles without finance access.
 
@@ -139,7 +140,7 @@ export const VendorAuditsCard: React.FC<{ accountId: string }> = ({ accountId })
   };
 
   const remove = async (a: VendorAudit) => {
-    if (saving || !window.confirm(`Delete the ${a.publisher} audit?`)) return;
+    if (saving || !(await confirmDialog({ title: 'Delete audit?', message: `The ${a.publisher} audit will be deleted. This can't be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     setSaving(true);
     try {
       await apiJson<void>(`/vendor-audits/${accountId}/${a.id}`, role, { method: 'DELETE' });
