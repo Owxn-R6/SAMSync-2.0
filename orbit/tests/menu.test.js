@@ -9,7 +9,8 @@ const page = { ME: { name: 'A Person', areas: ['tech'], home: 'intel' }, PAINT: 
   brief: () => 'BRIEF', platform: () => 'PLATFORM', scoring: () => 'SCORING', news: () => 'NEWS', customers: () => '', sources: () => '', people: () => '', team: () => '', document: { addEventListener() {}, getElementById: () => null } };
 vm.createContext(page); vm.runInContext(read('shared/menu.js'), page, { filename: 'menu.js' });
 const run = (x) => vm.runInContext(x, page), words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const set = (o) => run(`Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, ${JSON.stringify(o)})`);
+run('globalThis.setS = (o) => { Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, o); }');
+const set = (o) => page.setS(o);
 set({ view: 'brief' });
 const menu = () => run('shell()').split('</nav><main')[0], at = (h, list) => list.map((x) => { const i = h.indexOf(x); assert(i >= 0, `no ${x}`); return i; });
 
