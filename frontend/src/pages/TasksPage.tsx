@@ -13,6 +13,7 @@ import { isMyTask, useMe } from '../data/mine';
 import { localDate } from '../utils/localDate';
 import { isTaskOverdue } from '../data/isTaskOverdue';
 import { Combobox } from '../components/Combobox';
+import { TaskStatusPicker } from '../components/TaskStatusPicker';
 
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -118,7 +119,7 @@ export const TasksPage: React.FC = () => {
                     <tr key={t.id}>
                       <td style={{ fontWeight: 600 }}>{t.taskName}</td>
                       <td>
-                        <Link to={`/consultancy/${t.projectId}`} className="table-link">
+                        <Link to={`/consultancy/${t.projectId}?tab=tasks`} className="table-link">
                           {t.projectName}
                         </Link>
                       </td>
@@ -133,17 +134,7 @@ export const TasksPage: React.FC = () => {
                       </td>
                       <td>{t.estimatedHours}h</td>
                       <td>
-                        <span
-                          className={`badge ${
-                            t.status === 'Completed'
-                              ? 'badge-green'
-                              : t.status === 'In Progress'
-                              ? 'badge-blue'
-                              : 'badge-amber'
-                          }`}
-                        >
-                          {t.status}
-                        </span>
+                        <TaskStatusPicker task={t} />
                       </td>
                     </tr>
                   ))}
