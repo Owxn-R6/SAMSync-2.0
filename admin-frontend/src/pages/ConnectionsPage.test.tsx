@@ -177,3 +177,15 @@ describe('ConnectionsPage (issue #421)', () => {
     expect(button(host, 'Poll all now (2)')).toBeDefined();
   });
 });
+
+describe('server monitor tab', () => {
+  it('offers the installer and the setup steps', async () => {
+    const { host } = mount('/connections?tab=server-monitor');
+    await flush();
+    const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Download installer (.msi)')!;
+    expect(link.getAttribute('href')).toBe('https://github.com/Owxn-R6/SAMSync-2.0/releases/download/service-monitor-latest/SyncServiceMonitor-win-x64.msi');
+    expect(host.querySelectorAll('ol > li')).toHaveLength(3);
+    expect(host.querySelector('a[href="/api-clients"]')).not.toBeNull();
+    expect(host.querySelector('pre')!.textContent).toContain('msiexec /i SyncServiceMonitor-win-x64.msi');
+  });
+});
