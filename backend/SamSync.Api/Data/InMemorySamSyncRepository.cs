@@ -147,6 +147,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
     private static string Tidy(string? name) => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    public async Task<IReadOnlyList<HotCustomerPeriod>> GetAccountHotHistoryAsync(string accountId, CancellationToken ct = default)
+        => (await GetHotHistoryAsync(ct)).Where(p => p.AccountId == accountId).ToList();
+
     public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
@@ -384,6 +387,14 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
     public Task<AdviceCaseResult> RaiseAdviceCaseAsync(string documentId, string recommendationId, AdviceCaseRequest request, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(new AdviceCaseResult(409, "ServiceNow case requests need the database."));
+
+    public Task<MasterServer?> GetServerAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(store.Servers.FirstOrDefault(s => s.Id == id) is { } s ? HydrateServer(s, DateTimeOffset.UtcNow) : null);
+
+    public async Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default)
+        => (await GetServersAsync(ct)).Where(s => s.AccountId == account.Id || (s.LinkedAccountIds?.Contains(account.Id) ?? false)
+            || (s.ImpactedAccounts?.Any(i => i.Id == account.Id) ?? false)
+            || (s.HostingType == "SPE" && s.SpeEnvironment == account.PlatformLocation)).ToList();
 
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
     {
@@ -721,6 +732,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return dto;
     }
 
+    public async Task<IReadOnlyList<AccountContact>> GetAccountContactsAsync(string accountId, CancellationToken ct = default)
+        => (await GetContactsAsync(ct)).Where(c => c.AccountId == accountId).ToList();
+
     public Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
@@ -807,6 +821,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         store.AccountProducts[idx] = updated;
         return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, updated));
     }
+
+    public Task<SupportCase?> GetCaseAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(store.Cases.FirstOrDefault(c => c.Id == id));
 
     public Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
     {
