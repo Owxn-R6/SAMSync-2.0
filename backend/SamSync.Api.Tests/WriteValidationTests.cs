@@ -98,6 +98,23 @@ public sealed class WriteValidationTests(WebApplicationFactory<Program> factory)
     }
 
     [Theory]
+    [InlineData(1000, "2027-01-04", HttpStatusCode.BadRequest)]
+    [InlineData(-1, "2027-01-04", HttpStatusCode.BadRequest)]
+    [InlineData(8, "04/01/2027", HttpStatusCode.BadRequest)]
+    [InlineData(8, "0002-01-04", HttpStatusCode.BadRequest)]
+    [InlineData(999, "2027-01-04", HttpStatusCode.OK)]
+    [InlineData(0, "", HttpStatusCode.OK)]
+    public async Task Task_update_checks_hours_and_booked_date(int hours, string bookedDate, HttpStatusCode expected)
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated);
+        var task = (await client.GetFromJsonAsync<List<ConsultancyTask>>("/api/tasks"))!.Single(t => t.Id == "tsk-001");
+        task.EstimatedHours = hours;
+        task.BookedDate = bookedDate;
+        Assert.Equal(expected, (await client.PutAsJsonAsync("/api/tasks/tsk-001", task)).StatusCode);
+    }
+
+    [Theory]
     [InlineData("acc-missing", "")]
     [InlineData("", "No Such Customer")]
     public async Task Document_create_rejects_an_unknown_account(string accountId, string accountName)

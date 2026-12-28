@@ -184,6 +184,18 @@ public static class AccountFieldOptions
         return errors;
     }
 
+    /// <summary>Only changed values are checked, so an older task still saves. An empty booked date clears it.</summary>
+    public static Dictionary<string, string[]> ValidateTask(ConsultancyTask task, ConsultancyTask existing)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (task.EstimatedHours != existing.EstimatedHours && task.EstimatedHours is < 0 or > 999)
+            errors[nameof(ConsultancyTask.EstimatedHours)] = ["Hours must be from 0 to 999."];
+        if (!string.IsNullOrEmpty(task.BookedDate) && task.BookedDate != existing.BookedDate
+            && !(DateOnly.TryParseExact(task.BookedDate, "yyyy-MM-dd", out var booked) && booked.Year is >= 2000 and <= 2099))
+            errors[nameof(ConsultancyTask.BookedDate)] = ["Pick a day from 2000 to 2099."];
+        return errors;
+    }
+
     private static void CheckAccount(Dictionary<string, string[]> errors, string field, string? accountId, IReadOnlyCollection<string>? accountIds)
     {
         if (string.IsNullOrWhiteSpace(accountId)) errors[field] = ["Pick an account."];
