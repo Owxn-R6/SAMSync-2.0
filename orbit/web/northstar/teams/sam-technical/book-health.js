@@ -1,4 +1,4 @@
-// SAM Technical: the Technical health card at the top of the team page (the book at a glance), and the sums Present uses (present.js).
+// SAM Technical: the Technical health card at the top of the team page (the book at a glance), and the sums the Monday meeting uses (monday.js).
 // 15 Dec 2026: brought over from the old ORBIT's Home, redesigned. Engagement and the health map come later, for the other teams.
 
 // A customer's change since this Monday / since the 1st: today's score minus the score saved just before (x.past, from Trend() in OrbitStore.cs).
@@ -9,7 +9,7 @@ const BANDRANK = { r: 0, a: 1, g: 2 };
 // Moved a band since Monday: 1 up, -1 down, 0 the same, null not known
 const bandMove = (x) => { if (x.score == null || !x.past || x.past.week == null) return null; const was = BANDRANK[healthLvl(x.past.week)], now = BANDRANK[thBand(x)]; return now == null ? null : Math.sign(now - was); };
 
-// The numbers behind the card and Present's first slide
+// The numbers behind the card and the Monday meeting's first slide
 function bookSums() {
   const all = TH ? TH.customers.filter((x) => x.score != null) : [], n = (b) => all.filter((x) => x.band === b).length;
   const avg = all.length ? Math.round(all.reduce((s, x) => s + x.score, 0) / all.length) : null;
@@ -31,7 +31,7 @@ function bookHealth() {
     <button class="bh-num" data-num="book" title="See which customers"><b class="display">${b.avg}</b><span>average</span>${ic('chev')}</button>${deltaChip(b.week)}
     <div class="bh-bar" role="img" aria-label="${b.red} critical, ${b.amber} need attention, ${b.green} healthy">${seg('r', b.red) + seg('a', b.amber) + seg('g', b.green)}</div>
     <div class="tsum">${TBANDS.map(([k, l, d]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}"><span class="dot ${d}"></span><b class="display">${b[k]}</b><span>${l}</span></button>`).join('')}</div>
-    ${b.up.length || b.down.length ? `<div class="bh-moves">${move(b.up, true)}${move(b.down, false)}</div>` : ''}<button class="btn" data-present="1">${ic('play')}Present</button>
+    ${b.up.length || b.down.length ? `<div class="bh-moves">${move(b.up, true)}${move(b.down, false)}</div>` : ''}<button class="btn" data-present="mn-health" title="The Monday meeting, starting at Health">${ic('play')}Present</button>
   </section>`;
 }
 
@@ -42,7 +42,7 @@ function samplePast(list) {
     if (x.score == null || x.past != null) return;
     let h = 7; for (const ch of x.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const pick = (shift, lo, hi) => lo + ((h >>> shift) % (hi - lo + 1)), clamp = (v) => Math.min(100, Math.max(0, v));
-    x.past = { week: clamp(x.score - pick(0, -9, 12)), month: clamp(x.score - pick(9, -14, 22)) };
+    x.past = { week: clamp(x.score - pick(0, -9, 12)), last: clamp(x.score - pick(4, -9, 12)), month: clamp(x.score - pick(9, -14, 22)) };
     if (x.trend == null) x.trend = x.score - x.past.week;
     x.samplePast = true;
   });

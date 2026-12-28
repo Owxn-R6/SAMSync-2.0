@@ -9,7 +9,7 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', short: 'Technical', c: '
   // How ORBIT works: what the heading says when you point at this team, and the sources that feed it
   how: { says: 'sees what broke, and who to call', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  main: 'health', menu: ['health', 'todo', 'eng', 'impl'], words: { health: 'Technical health' }, eng: ['Snow Atlas', 'SLM / SPE', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
+  main: 'health', menu: ['health', 'todo', 'eng', 'impl', 'mon'], words: { health: 'Technical health', mon: 'Monday meeting' }, eng: ['Snow Atlas', 'SLM / SPE', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
   kpis: () => { const all = averages(CUST, checkin), low = counts(CUST.filter((c) => checkin(c) < 70), checkin, 'pct'), bad = adds(CUST, (c) => c.err.length); return [['Average check-in', total(all), 'pct', 'target 70%', 'good', all], ['Below check-in target', total(low), '', 'customers', '', low], ['Connector & Extender problems', total(bad), '', 'across every customer', 'up', bad], ['Open cases', CASES.length, '', `${CASES.filter((k) => k.you).length} need you`]]; },
   areas: () => [
     ['Below check-in target', 'fewer than 70% of devices checking in', CUST.filter((c) => checkin(c) < 70).sort((a, b) => checkin(a) - checkin(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, checkin(c) + '%', 'r'])],
@@ -22,6 +22,7 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', short: 'Technical', c: '
   sees: (c) => { const n = toFix(c.th).length; return scored(c) ? [c.th.score, n ? `${plural(n, 'job')} to fix` : 'Nothing to fix'] : ['', 'No health score yet']; },
 
   // Team actions is its own page (technical-actions.js). todo is what's waiting for one of the team, which is the number in the menu. now is what's already moving
-  pages: { todo: (T) => taPage(T) },
+  // Monday meeting is monday.js and monday-jobs.js
+  pages: { todo: (T) => taPage(T), mon: (T) => mnPage(T) },
   actions: () => ({ todo: [['Unassigned', 'tickets nobody has', taQueue()], ['To raise', 'problems with no case yet, worst first', taIn('raise')]], now: [['Being fixed', 'somebody has these', taIn('going')], ['Waiting', 'on somebody else', taIn('wait')]] }),
 };

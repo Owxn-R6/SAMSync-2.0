@@ -12,7 +12,28 @@ vi.mock('../context/SamSyncDataContext', () => ({
   }),
 }));
 
+let permissions: string[] = [];
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ can: (p: string) => permissions.includes(p) }) }));
+vi.mock('../context/PageContentContext', () => ({ usePageContent: () => ({ customPages: [{ slug: 'rota', title: 'Team rota' }] }) }));
+
 const { CommandPalette } = await import('./CommandPalette');
+
+/** The page names offered for a search */
+function search(text: string): string[] {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() => root.render(<MemoryRouter><CommandPalette onClose={() => {}} /></MemoryRouter>));
+  const input = container.querySelector<HTMLInputElement>('.cmdk-input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const found = [...container.querySelectorAll('.cmdk-item div div div:first-child')].map((e) => e.textContent!);
+  act(() => root.unmount());
+  container.remove();
+  return found;
+}
 
 describe('CommandPalette', () => {
   it('focuses the search box when it opens', () => {
@@ -23,5 +44,23 @@ describe('CommandPalette', () => {
     expect(document.activeElement).toBe(container.querySelector('.cmdk-input'));
     act(() => root.unmount());
     container.remove();
+  });
+
+  it('offers only the pages the role can have', () => {
+    permissions = [];
+    for (const hidden of ['Data quality', 'Mailing list', 'Calendar Preplanning', 'Reporting — Escalations']) {
+      expect(search(hidden)).not.toContain(hidden);
+    }
+    permissions = ['mappings:write', 'dataquality:read', 'mailing:export', 'calendar:manage', 'escalations:read'];
+    for (const shown of ['ServiceNow Mappings', 'Data quality', 'Mailing list', 'Calendar Preplanning', 'Reporting — Escalations']) {
+      expect(search(shown)).toContain(shown);
+    }
+  });
+
+  it('finds every other page, and custom pages', () => {
+    permissions = [];
+    for (const page of ['ServiceNow Mappings', 'Calendar', 'Problems', 'Product Releases', 'Help', 'Consultancy Tasks', 'Estate Health', 'Reporting — Report Designer', 'Team rota']) {
+      expect(search(page)).toContain(page);
+    }
   });
 });

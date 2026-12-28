@@ -217,5 +217,5 @@ eq([[0, 0], [0, 9], [9, 9], [499, 500], [1, 500], [48, 53]].map(([a, b]) => run(
 }
 // Nothing but its own buttons and the keys changes the slide
 const present = fs.readFileSync(path.join(web, 'teams/sam-technical/present.js'), 'utf8'), day = DAY_FILES.map((f) => fs.readFileSync(path.join(web, 'teams/sam-technical', f), 'utf8')).join('\n');
-assert(present.includes("if (t.closest('#prstage') && !PR.day) prNext();") && !/setInterval|setTimeout/.test(day), 'clicking the slide does nothing, and nothing moves by itself');
+assert(present.includes("if (t.closest('#prstage') && !PR.day && !PR.mon) prNext();") && !/setInterval|setTimeout/.test(day), 'clicking the slide does nothing, and nothing moves by itself');
 console.log('Team Day checks passed');

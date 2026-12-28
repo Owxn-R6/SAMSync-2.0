@@ -186,7 +186,7 @@ function tdLights(f) {
     <p class="td-key"><span class="us"></span>We spotted it first${f.them ? '<span class="them"></span>The customer told us' : ''}${f.blank ? '<span class="blank"></span>Nobody wrote it down' : ''}${per > 1 ? `<em>Each light is ${per} cases.</em>` : '<em>Each light is one case.</em>'}</p>`;
 }
 /* An average over time, drawn at the size of the space it has (tdFit). The scale zooms in on the scores it has, in tens, so a real change can be seen from the back of the room.
-   The line is the health colour at that height, as on a customer's page (trailArt). r.marks: things that happened on the way, each with a light on the line and its words underneath */
+   The line is the health colour at that height, as on a customer's page (ovArt). r.marks: things that happened on the way, each with a light on the line and its words underneath */
 function tdLine(r, W = 760, H = 380) {
   const l = r.line, marks = r.marks || [], L = 44, R = W - 26, T = 34, B = H - 38, v = l.map((p) => p.s); let lo = Math.max(0, Math.floor((Math.min(...v) - (marks.length ? 22 : 5)) / 10) * 10), hi = Math.min(100, Math.ceil((Math.max(...v) + 5) / 10) * 10); if (hi - lo < 30) { lo = Math.max(0, lo - 10); hi = Math.min(100, Math.max(hi, lo + 30)); }
   const a = dayNo(l[0].d), span = Math.max(1, dayNo(l[l.length - 1].d) - a), X = (d) => L + ((R - L) * (dayNo(d) - a)) / span, Y = (s) => B - ((B - T) * (s - lo)) / (hi - lo), xy = (p) => `${X(p.d).toFixed(1)},${Y(p.s).toFixed(1)}`, end = l[l.length - 1], step = hi - lo > 50 ? 20 : 10, path = `M${l.map(xy).join('L')}`, near = (i) => l[Math.max(0, Math.min(l.length - 1, i))].s;

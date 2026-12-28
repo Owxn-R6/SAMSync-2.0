@@ -53,6 +53,20 @@ describe('TasksPage', () => {
     expect(container.querySelector('table')).toBeNull();
   });
 
+  it('lists soonest due first and undated last, also after the sort is cleared', () => {
+    const all = data.tasks;
+    data.tasks = [task('undated', 'New', ''), task('future', 'New', '2099-01-01'), task('late', 'New', '2020-01-01')];
+    act(() => root.render(<MemoryRouter key="sort"><TasksPage /></MemoryRouter>));
+    const names = () => [...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
+    expect(names()).toEqual(['late', 'future', 'undated']);
+    const heading = () => [...container.querySelectorAll('thead button')].find((b) => b.textContent!.includes('Booked Date')) as HTMLButtonElement;
+    act(() => heading().click());
+    expect(names()).toEqual(['future', 'late', 'undated']);
+    act(() => heading().click());
+    expect(names()).toEqual(['late', 'future', 'undated']);
+    data.tasks = all;
+  });
+
   it('filters to overdue tasks', () => {
     const select = container.querySelector('input[aria-label="Filter by task status"]')!;
     act(() => chooseOption(select, 'Overdue'));

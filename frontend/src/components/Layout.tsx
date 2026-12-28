@@ -9,7 +9,8 @@ import {
   Calendar,
   CalendarCog,
   ClipboardCheck,
-  CheckSquare,
+  ChevronDown,
+  ChevronRight,
   FileCode2,
   FileText,
   Flame,
@@ -50,6 +51,7 @@ import { prefetchRoute } from '../routePrefetch';
 import { RoleName } from '../types';
 import { PageOverrideBanner } from './PageHeaderBanner';
 import { Combobox } from './Combobox';
+import { offersPage } from './pageAccess';
 
 const CommandPalette = lazy(() =>
   import('./CommandPalette').then((m) => ({ default: m.CommandPalette }))
@@ -58,46 +60,93 @@ const HelpDrawer = lazy(() =>
   import('./HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
 );
 
-interface NavGroup {
-  label: string;
-  items: { to: string; label: string; icon: LucideIcon; end?: boolean }[];
-}
+interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean }
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    label: 'Workspace',
-    items: [
-      { to: '/', label: 'Home', icon: Home, end: true },
-      { to: '/accounts', label: 'Accounts', icon: Building2 },
-      { to: '/hot', label: 'HOT Customers', icon: Flame },
-      { to: '/calendar', label: 'Calendar', icon: Calendar },
-      { to: '/consultancy', label: 'Consultancy', icon: Briefcase },
-      { to: '/tasks', label: 'Consultancy Tasks', icon: CheckSquare },
-    ],
-  },
-  {
-    label: 'Operations & Health',
-    items: [
-      { to: '/estate-health', label: 'Estate Health', icon: Activity },
-      { to: '/documents', label: 'Documents', icon: FileText },
-      { to: '/reporting', label: 'Reporting', icon: BarChart3 },
-      { to: '/cases', label: 'Cases', icon: Ticket },
-      { to: '/problems', label: 'Problems', icon: Layers },
-      { to: '/releases', label: 'Product Releases', icon: Package },
-    ],
-  },
-  {
-    label: 'Governance',
-    items: [
-      { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
-      { to: '/data-quality', label: 'Data quality', icon: ClipboardCheck },
-      { to: '/mailing-list', label: 'Mailing list', icon: Mail },
-      { to: '/help', label: 'Help', icon: BookOpen },
-    ],
-  },
+const TOP_ITEMS: NavItem[] = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/accounts', label: 'Accounts', icon: Building2 },
+  { to: '/cases', label: 'Cases', icon: Ticket },
+  { to: '/hot', label: 'HOT Customers', icon: Flame },
+  { to: '/consultancy', label: 'Consultancy', icon: Briefcase },
+  { to: '/documents', label: 'Documents', icon: FileText },
+  { to: '/calendar', label: 'Calendar', icon: Calendar },
 ];
 
-const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+const INSIGHTS_ITEMS: NavItem[] = [
+  { to: '/reporting', label: 'Reporting', icon: BarChart3 },
+  { to: '/estate-health', label: 'Estate Health', icon: Activity },
+  { to: '/problems', label: 'Problems', icon: Layers },
+  { to: '/releases', label: 'Product Releases', icon: Package },
+];
+
+const ADMIN_ITEMS: NavItem[] = [
+  { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
+  { to: '/data-quality', label: 'Data quality', icon: ClipboardCheck },
+  { to: '/mailing-list', label: 'Mailing list', icon: Mail },
+  { to: '/calendar-admin', label: 'Calendar Preplanning', icon: CalendarCog },
+];
+
+// In the footer, next to Quick help
+const HELP_ITEM: NavItem = { to: '/help', label: 'Help', icon: BookOpen };
+
+const ALL_NAV_ITEMS: NavItem[] = [...TOP_ITEMS, ...INSIGHTS_ITEMS, ...ADMIN_ITEMS, HELP_ITEM];
+
+const isOnPage = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
+
+// Menu layout choices only (no data), so they're kept in this browser
+const COLLAPSED_KEY = 'samsync_nav_collapsed';
+const GROUP_KEY = 'samsync_nav_group_';
+
+const navLink = (item: NavItem) => {
+  const Icon = item.icon;
+  return (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+      title={item.label}
+      onMouseEnter={() => prefetchRoute(item.to)}
+      onFocus={() => prefetchRoute(item.to)}
+    >
+      <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+      <span className="nav-label">{item.label}</span>
+    </NavLink>
+  );
+};
+
+/** A menu group that folds away. It opens itself when you land on one of its pages, and remembers how you left it */
+const NavFold: React.FC<{ label: string; items: NavItem[] }> = ({ label, items }) => {
+  const { pathname } = useLocation();
+  const onItsPage = items.some((i) => isOnPage(pathname, i.to));
+  const [open, setOpen] = useState(() => onItsPage || localStorage.getItem(GROUP_KEY + label) === '1');
+  useOnChange(pathname, () => {
+    if (onItsPage) setOpen(true);
+  });
+  // Custom pages can arrive after the menu has drawn
+  useOnChange(onItsPage, () => {
+    if (onItsPage) setOpen(true);
+  });
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <>
+      <button
+        type="button"
+        className="nav-item nav-group-toggle"
+        aria-expanded={open}
+        title={label}
+        onClick={() => {
+          localStorage.setItem(GROUP_KEY + label, open ? '0' : '1');
+          setOpen(!open);
+        }}
+      >
+        <Chevron size={16} strokeWidth={1.5} aria-hidden="true" />
+        <span className="nav-label">{label}</span>
+      </button>
+      {open && items.map(navLink)}
+    </>
+  );
+};
 
 const pageSkeleton = (
   <div className="route-skeleton" aria-busy="true" aria-label="Loading page">
@@ -123,7 +172,8 @@ export const Layout: React.FC = () => {
     stopImpersonation,
     logout,
   } = useRole();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
+  useEffect(() => localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0'), [collapsed]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(isAuthenticatedMode);
   const [adminConsoleUrl, setAdminConsoleUrl] = useState<string | null>(null);
@@ -141,7 +191,7 @@ export const Layout: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const { customPages, getOverride } = usePageContent();
-  const { loading, loadError, retryLoad } = useSamSyncData();
+  const { loading, loadError, retryLoad, accounts, projects, documents, cases } = useSamSyncData();
   const apiDown = useApiDown() && isAuthenticatedMode;
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
@@ -149,7 +199,6 @@ export const Layout: React.FC = () => {
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const canManageUsers = can('users:manage');
-  const canManageCalendar = can('calendar:manage');
 
   useOnChange(location.pathname, () => setMobileNavOpen(false));
   useOnChange(isAuthenticatedMode, () => {
@@ -218,23 +267,31 @@ export const Layout: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const currentNav = ALL_NAV_ITEMS.find((n) =>
-    n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)
-  );
+  const currentNav = ALL_NAV_ITEMS.find((n) => isOnPage(location.pathname, n.to));
   const currentCustom = customPages.find((p) => `/custom/${p.slug}` === location.pathname);
   const override = getOverride(location.pathname);
 
-  const pageTitle =
-    override?.title ||
-    currentCustom?.title ||
-    (location.pathname === '/calendar-admin'
-      ? 'Calendar Preplanning'
-      : currentNav?.label ?? 'Sync');
+  const pageTitle = override?.title || currentCustom?.title || currentNav?.label || 'Sync';
+
+  // The browser tab names the record on its own page, when it's one of the loaded ones
+  const [, section, recordId] = location.pathname.split('/');
+  const recordName = !recordId
+    ? undefined
+    : section === 'accounts'
+      ? accounts?.find((a) => a.id === recordId)?.name
+      : section === 'consultancy'
+        ? projects?.find((p) => p.id === recordId)?.projectName
+        : section === 'documents'
+          ? documents?.find((d) => d.id === recordId)?.documentName
+          : section === 'cases'
+            ? cases?.find((c) => c.id === recordId)?.caseNumber
+            : undefined;
+  const tabTitle = override?.title || recordName || pageTitle;
 
   // Screen readers announce the tab title, so it names the page (WCAG 2.4.2)
   useEffect(() => {
-    document.title = pageTitle === 'Sync' ? 'Sync — Softcat SAM Operations' : `${pageTitle} — Sync`;
-  }, [pageTitle]);
+    document.title = tabTitle === 'Sync' ? 'Sync — Softcat SAM Operations' : `${tabTitle} — Sync`;
+  }, [tabTitle]);
 
   // Up to two letters for the round badge by your name at the bottom of the menu
   const initials =
@@ -259,6 +316,11 @@ export const Layout: React.FC = () => {
     }
   };
 
+  const adminItems = [
+    ...ADMIN_ITEMS.filter((i) => offersPage(can, i.to)),
+    ...customPages.map((cp) => ({ to: `/custom/${cp.slug}`, label: cp.title, icon: FileCode2 })),
+  ];
+
   return (
     <div className="app-shell">
       {mobileNavOpen && (
@@ -276,7 +338,9 @@ export const Layout: React.FC = () => {
         aria-label="Sidebar"
         // Picking anything closes the phone drawer, including the page you are already on
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest('a, .nav-item, .sidebar-search, .sidebar-me-btn')) {
+          const picked = (e.target as HTMLElement).closest('a, .nav-item, .sidebar-search, .sidebar-me-btn');
+          // Unfolding a group isn't picking anything
+          if (picked && !picked.classList.contains('nav-group-toggle')) {
             setMobileNavOpen(false);
           }
         }}
@@ -286,7 +350,7 @@ export const Layout: React.FC = () => {
           {/* The logo switches between SAMSync and ORBIT, which share one sign-in */}
           <PlatformSwitcher orbitUrl={orbitUrl} adminConsoleUrl={canManageUsers ? adminConsoleUrl : null} />
           <div className="sidebar-brand-actions">
-            {!collapsed && <NotificationCenter apiConnected={apiConnected} />}
+            <NotificationCenter apiConnected={apiConnected} />
             <button
               type="button"
               className="btn-icon"
@@ -318,67 +382,14 @@ export const Layout: React.FC = () => {
         </button>
 
         <nav className="nav-list" aria-label="Main navigation">
-          {NAV_GROUPS.map((group) => (
-            <React.Fragment key={group.label}>
-              <div className="sidebar-group-label">{group.label}</div>
-              {group.items.filter((i) => (i.to !== '/data-quality' || can('dataquality:read')) && (i.to !== '/mailing-list' || can('mailing:export'))).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                    title={item.label}
-                    onMouseEnter={() => prefetchRoute(item.to)}
-                    onFocus={() => prefetchRoute(item.to)}
-                  >
-                    <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="nav-label">{item.label}</span>
-                  </NavLink>
-                );
-              })}
-            </React.Fragment>
-          ))}
-
-          {customPages.length > 0 && (
-            <>
-              <div className="sidebar-group-label">Custom pages</div>
-              {customPages.map((cp) => (
-                <NavLink
-                  key={cp.slug}
-                  to={`/custom/${cp.slug}`}
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  title={cp.title}
-                  onMouseEnter={() => prefetchRoute(`/custom/${cp.slug}`)}
-                  onFocus={() => prefetchRoute(`/custom/${cp.slug}`)}
-                >
-                  <FileCode2 size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="nav-label">{cp.title}</span>
-                </NavLink>
-              ))}
-            </>
-          )}
-
-          {canManageCalendar && (
-            <>
-              <div className="sidebar-group-label">Administration</div>
-              <NavLink
-                to="/calendar-admin"
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                title="Calendar Preplanning"
-                onMouseEnter={() => prefetchRoute('/calendar-admin')}
-                onFocus={() => prefetchRoute('/calendar-admin')}
-              >
-                <CalendarCog size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span className="nav-label">Calendar Preplanning</span>
-              </NavLink>
-            </>
-          )}
+          {TOP_ITEMS.map(navLink)}
+          <NavFold label="Insights" items={INSIGHTS_ITEMS} />
+          {adminItems.length > 0 && <NavFold label="Admin" items={adminItems} />}
           <NavPill />
         </nav>
 
         <div className="sidebar-footer">
+          {navLink(HELP_ITEM)}
           <button
             type="button"
             className="nav-item"

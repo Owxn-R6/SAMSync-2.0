@@ -25,13 +25,15 @@ import { useTemplateComposer } from './documentStudio/useTemplateComposer';
 import { useThemeForm } from './documentStudio/useThemeForm';
 import { useVariablePicker } from './documentStudio/useVariablePicker';
 import { VariableChipsCard } from './documentStudio/VariableChipsCard';
+import { TabPanel, Tabs } from '../components/Tabs';
+import { useTabParam } from '../hooks/useTabParam';
 
 interface DocumentStudioPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
 }
 
 export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast }) => {
-  const [activeTab, setActiveTab] = useState<StudioTab>('templates');
+  const [activeTab, setActiveTab] = useTabParam<StudioTab>(['templates', 'sections', 'themes', 'history']);
   const [loading, setLoading] = useState(true);
 
   // Core catalog & data
@@ -122,6 +124,14 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
     }
   };
 
+  useEffect(() => {
+    if (activeTab !== 'history') return;
+    adminApi
+      .get<DocumentHistoryResponse>('/api/document-studio/history')
+      .then(setHistory)
+      .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to refresh history.', 'error'));
+  }, [activeTab, onToast]);
+
   return (
     <div>
       <div className="page-header">
@@ -140,54 +150,21 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
         </div>
       </div>
 
-      <div className="tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'templates'}
-          className={`tab-btn ${activeTab === 'templates' ? 'active' : ''}`}
-          onClick={() => setActiveTab('templates')}
-        >
-          <FileText size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Templates Visual Composer ({templates.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'sections'}
-          className={`tab-btn ${activeTab === 'sections' ? 'active' : ''}`}
-          onClick={() => setActiveTab('sections')}
-        >
-          <Layers size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Reusable Section Library ({sections.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'themes'}
-          className={`tab-btn ${activeTab === 'themes' ? 'active' : ''}`}
-          onClick={() => setActiveTab('themes')}
-        >
-          <Palette size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Brand Themes & Assets ({themes.length} / {assets.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'history'}
-          className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-          onClick={() => {
-            setActiveTab('history');
-            void refreshHistory();
-          }}
-        >
-          <History size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Generated Artifacts & History ({history.snapshots.length})
-        </button>
-      </div>
+      <Tabs
+        label="Document Studio"
+        active={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'templates', label: <><FileText size={14} className="tab-icon" />Templates Visual Composer ({templates.length})</> },
+          { id: 'sections', label: <><Layers size={14} className="tab-icon" />Reusable Section Library ({sections.length})</> },
+          { id: 'themes', label: <><Palette size={14} className="tab-icon" />Brand Themes &amp; Assets ({themes.length} / {assets.length})</> },
+          { id: 'history', label: <><History size={14} className="tab-icon" />Generated Artifacts &amp; History ({history.snapshots.length})</> },
+        ]}
+      />
 
       {loading && <div className="banner banner-info">Loading Document Studio catalog...</div>}
 
+      <TabPanel tab={activeTab}>
       {activeTab === 'templates' && (
         <div>
           <ComposerToolbar
@@ -224,6 +201,8 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
       )}
 
       {activeTab === 'history' && <HistoryTab history={history} refreshHistory={refreshHistory} onToast={onToast} />}
+
+      </TabPanel>
 
       <NewTemplateModal
         open={showNewTemplateModal}

@@ -31,14 +31,14 @@ const projSteps = (p) => (p.steps && p.steps.length ? `<ol class="stasks">${p.st
 /* ---------- the page ---------- */
 function implList() {
   const mine = (p) => !S.pm || p.who === ME.name, open = PROJ.filter(mine).sort((a, b) => toGo(a) - toGo(b)), shut = justDone().filter(mine);
-  const row = (p, end) => `<button class="irow" data-c="${E(p.c)}" data-open="1"><span class="iname">${custBadge(find(p.c))}<span><b>${E(p.c)}</b><small>${E(p.scope)}</small></span></span><span class="iwho">${p.who ? E(p.who) : '<i class="none">Nobody yet</i>'}</span>${end}<span class="chev">›</span></button>`;
+  const row = (p, end) => `<button class="irow" data-c="${E(p.c)}" data-open="1"><span class="iname">${custBadge(find(p.c))}<span><b>${E(p.c)}</b><small>${E(p.scope)}</small>${p.id && mnAsks().some((j) => j.on === mnOn(p)) ? '<small class="mn-hlp">Asked for help</small>' : ''}</span></span><span class="iwho">${p.who ? E(p.who) : '<i class="none">Nobody yet</i>'}</span>${end}<span class="chev">›</span></button>`;
   const head = '<div class="irow ihd"><span>Customer</span><span>SAM Technical consultant aligned</span><span>Progress</span><span>Finishes</span><span></span></div>';
   return `<section class="wsec"><h3>In progress<em>${open.length}</em><small>closest to finishing first</small></h3><div class="card wcard">${open.length ? head + open.map((p) => row(p, `<span class="iprog">${projBar(p)}<small class="${p.wait || signingOff(p) ? 'hold' : ''}">${p.steps && p.steps.length ? `${stage(p)}, ${signingOff(p) || p.wait ? 'w' + E(nextTask(p)).slice(1) : 'next: ' + E(nextTask(p))}` : E(nextTask(p))}</small></span><span class="iwho ${p.due && Date.parse(p.due) < Date.now() - 864e5 ? 'late' : ''}">${projDay(p.due) || 'No date yet'}</span>`)).join('') : '<p class="tnone">No open projects.</p>'}</div></section>
     ${shut.length ? `<section class="wsec"><h3>Signed off<em>${shut.length}</em><small>in the last 90 days, and looked after like everybody else now</small></h3><div class="card wcard">${shut.map((p) => row(p, `<span class="iprog idone"><span class="pk">✓</span><small>Signed off</small></span><span class="iwho">${projDay(p.day)}</span>`)).join('')}</div></section>` : ''}`;
 }
 function implPage(T) {
   return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'impl', "What your consultants are working on. It's the same as Sync")}
-    <div class="tthead"><div class="seg mini reveal" style="--i:1"><button data-pm="" class="${S.pm ? '' : 'on'}">Everyone</button><button data-pm="1" class="${S.pm ? 'on' : ''}">Just mine</button></div></div>
+    <div class="tthead mn-imp"><div class="seg mini reveal" style="--i:1"><button data-pm="" class="${S.pm ? '' : 'on'}">Everyone</button><button data-pm="1" class="${S.pm ? 'on' : ''}">Just mine</button></div>${mnCan() ? '<button class="btn q sm" data-mnadd="" data-help="1">Ask for help</button>' : ''}</div>
     <div id="ilist" class="reveal" style="--i:2">${implList()}</div></div>`;
 }
 // A line at the top of their page for the first week after sign-off

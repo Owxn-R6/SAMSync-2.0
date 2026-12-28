@@ -1,0 +1,156 @@
+/* ORBIT on a phone (28 Dec 2026): the same pages, laid out for a narrow screen. The bar and the sliding menu are made in shared/phone.js.
+   NOTHING HERE TOUCHES A LAPTOP: apart from the one line under this, every rule is inside the @media. tests/phone.test.js checks that, so the laptop version can't change by accident.
+   This file is last, so it has the final say on a phone. TO ADD A PAGE: open it at 375 wide. If two columns are squashed or something runs off the side, give it a line in its section below.
+   KEEP IN STEP: the @media line with PHONE in shared/phone.js. The second half of it is a phone on its side */
+.phbar, .phpages { display: none; }
+
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  /* ---------- the frame ---------- */
+  /* --ph-bar: how tall the bar is. env(): the space phones keep for a notch at the top, or the line along the bottom */
+  html { --ph-bar: 60px; --ph-foot: calc(var(--ph-bar) + env(safe-area-inset-bottom, 0px)); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  .shell { display: block; height: 100%; } .main { height: calc(100% - var(--ph-foot)); padding: 0; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .canvas { min-height: 100%; padding: calc(58px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 28px calc(16px + env(safe-area-inset-left, 0px)); border-radius: 0; box-shadow: none; } .ghost { border-radius: 0; }
+  /* A finger needs 16px in a box it types in, or an iPhone zooms the whole page in */
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { font-size: 16px !important; }
+
+  /* ---------- the bar along the bottom ---------- */
+  .phbar { position: fixed; inset: auto 0 0; z-index: 30; display: flex; height: var(--ph-foot); padding: 0 8px env(safe-area-inset-bottom, 0px); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 -1px 0 var(--line-2); }
+  .phbar button { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px 2px 2px; font-size: 12px; font-weight: 600; color: var(--muted); transition: color .18s; } .phbar button > span:not(.tdot) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phbar .i { width: 22px; height: 22px; } .phbar .tdot { width: 14px; height: 14px; margin: 4px; } .phbar button.on { color: var(--text); } .phbar button.on .i { color: var(--pink-ink); } .phbar button:focus-visible { outline: 2px solid var(--pink); outline-offset: -4px; border-radius: 14px; }
+  .phbar button.on::before { content: ''; position: absolute; top: 0; left: 50%; width: 30px; height: 3px; margin-left: -15px; border-radius: 0 0 4px 4px; background: linear-gradient(90deg, var(--purple), var(--pink)); }
+  .ph-hot { position: absolute; top: 5px; left: calc(50% + 7px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; font: 700 11px/18px inherit; font-style: normal; text-align: center; background: #ff6a3c; color: #1c0a02; }
+  /* Three lines that turn into a cross */
+  .ph-lines { position: relative; width: 20px; height: 22px; } .ph-lines::before, .ph-lines::after { content: ''; position: absolute; left: 0; right: 0; top: 10px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .28s var(--ease), box-shadow .2s; } .ph-lines::before { box-shadow: 0 -6px 0 currentColor, 0 6px 0 currentColor; }
+  .ph-open .ph-lines::before { box-shadow: none; transform: rotate(45deg); } .ph-open .ph-lines::after { transform: rotate(-45deg); } .ph-open .phbar { z-index: 60; } .ph-open .ph-more { color: var(--text); }
+
+  /* ---------- the menu, sliding up from the bar ---------- */
+  .side { position: fixed; inset: auto 0 var(--ph-foot); z-index: 50; max-height: calc(100% - var(--ph-foot) - 28px - env(safe-area-inset-top, 0px)); padding: 30px 18px 18px; gap: 2px; overflow-y: auto; overscroll-behavior: contain; border-radius: 26px 26px 0 0; background: var(--solid); box-shadow: 0 0 0 1px var(--line-2), 0 -30px 60px -20px rgba(0,0,0,.5);
+    visibility: hidden; transform: translateY(calc(100% + var(--ph-foot))); transition: transform .34s var(--ease), visibility 0s .34s; }
+  .side::before { content: ''; position: absolute; top: 10px; left: 50%; width: 42px; height: 5px; margin-left: -21px; border-radius: 99px; background: var(--line-2); }
+  .ph-open .side { visibility: visible; transform: none; transition: transform .34s var(--ease); }
+  .shell::after { content: ''; position: fixed; inset: 0; z-index: 40; background: rgba(6,4,12,.62); opacity: 0; pointer-events: none; transition: opacity .25s; } .ph-open .shell::after { opacity: 1; pointer-events: auto; } .ph-open .main { overflow: hidden; }
+  /* Home and Customers are in the bar, which stays put under the menu */
+  .side > .nav:is([data-view="brief"], [data-view="customers"]) { display: none; }
+  .side .nav { min-height: 48px; padding: 10px 12px; gap: 14px; font-size: 16.5px; border-radius: 12px; } .side .nav .i { width: 20px; height: 20px; } .side .grp { margin: 14px 12px 4px; font-size: 12px; } .side .logo { margin-top: -30px; padding: 32px 12px 10px; font-size: 24px; touch-action: none; } .side .plat-switch > summary { min-height: 48px; margin-bottom: 6px; padding: 6px 12px; }
+  .side .find kbd { display: none; } .side button.grp { min-height: 44px; }
+  .tnav .chev { font-size: 19px; } .subnav { margin-left: 23px; } .subnav button { min-height: 44px; font-size: 15.5px; } .plat-menu { position: static; margin: 0 0 10px; box-shadow: inset 0 0 0 1px var(--line-2); } .plat-item { min-height: 52px; } .plat-text b { font-size: 15.5px; } .plat-text small { font-size: 13px; }
+  .side .foot { position: static; margin: 12px 0 0; padding: 0; background: none; } .adm { padding: 0; background: none; box-shadow: none; } .adm small { padding: 0 12px 4px; } .adm button { min-height: 48px; padding: 10px 12px; font-size: 16px; }
+  .me { align-items: flex-start; padding: 4px 0 0; } .mebox > summary { min-height: 48px; padding: 6px 8px; } .meb b { font-size: 16px; } .me small { font-size: 13px; } .av { width: 36px; height: 36px; } .me > button { display: grid; place-items: center; width: 48px; height: 48px; } .memenu { position: static; margin-top: 8px; box-shadow: inset 0 0 0 1px var(--line-2); } .theme button { padding: 10px 0; font-size: 14px; } .theme .lightb { flex-basis: 44px; }
+
+  /* touch-action: none on the logo, so pulling the menu down by its top moves the menu (phone.js) and the phone doesn't take it for a scroll */
+
+  /* ---------- a team's pages, along the top ---------- */
+  .phpages { display: flex; gap: 6px; margin: 0 -16px 18px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; } .phpages::-webkit-scrollbar { display: none; }
+  .phpages button { flex: none; min-height: 40px; padding: 0 16px; border-radius: 99px; font-size: 14.5px; font-weight: 600; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); } .phpages button.on { color: var(--text); background: color-mix(in srgb, var(--tc) 26%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 60%, transparent); }
+
+  /* ---------- the pill, Quick Look ---------- */
+  #live, #live.out { left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); } .lv-say, .lv-list { max-width: calc(100vw - 24px); } .lv-list { width: calc(100vw - 24px); } button.lv { min-height: 34px; }
+  .look { left: 12px !important; right: 12px; top: auto !important; bottom: calc(var(--ph-foot) + 12px); width: auto; transform-origin: 50% 100% !important; } .look footer .btn { flex: 1; justify-content: center; min-height: 46px; } .look footer small { display: none; }
+  /* Pressing and holding a row shows Quick Look, so it mustn't also pick out the words or open the phone's own menu */
+  .main :is([data-open], [data-peek], [data-eng]) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+
+  /* ---------- Home ---------- */
+  .page:has(> .hm) { height: calc(100vh - var(--ph-foot) - 86px); height: calc(100dvh - var(--ph-foot) - 86px); } .hm { padding-bottom: 6vh; } .hm-t { font-size: clamp(76px, 25vw, 104px); } .hm-t small { margin-left: .3em; font-size: 20px; } .hm h1 { margin-top: 16px; font-size: 29px; } .hm-hi p { font-size: 17px; } .hm-b { height: 58px; }
+
+  /* ---------- every page: the heading, small buttons, small words ---------- */
+  /* What sits beside a heading goes under it when there isn't room for both */
+  .ph { flex-wrap: wrap; gap: 14px; margin-bottom: 20px; } .ph > div:first-child { flex: 1 1 240px; min-width: 0; } .ph h1, .chead h1 { font-size: 32px; } .ph .sp:empty { display: none; }
+  /* A finger needs more room than a mouse. ::after makes the part you can tap bigger, without making it look any bigger */
+  :is(.crumb button, .plink, .card-h > button, .jn-n button, .cl-row a, .cases a) { position: relative; } :is(.crumb button, .plink, .card-h > button, .cl-row a, .cases a)::after { content: ''; position: absolute; inset: -12px -6px; }
+  .crumb { font-size: 14px; } .seg { max-width: 100%; } .seg:not(.mini) button { min-height: 40px; } .seg.mini button { min-height: 36px; } .btn { min-height: 44px; } .btn.sm { min-height: 38px; }
+  .beta { font-size: 11px; } .plat-pick small, .psn, .dsum small { font-size: 12px; }
+
+  /* ---------- How ORBIT works: from top to bottom ---------- */
+  .flowh { min-height: 0; font-size: 31px; } .flow { grid-template-columns: minmax(0, 1fr); gap: 46px; min-height: 0; margin-top: 24px; }
+  .flow .fcol:first-of-type, .flow .fcol { display: grid; gap: 10px; } .flow .fcol:not(:last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .flow .fcol:last-child { grid-template-columns: 1fr 1fr; gap: 12px 40px; }
+  .fbox { padding: 13px 12px; border-radius: 15px; } .fbox:not(.to) { display: flex; flex-direction: column; } .fbox b { font-size: 14.5px; line-height: 1.25; } .fbox small { font-size: 12.5px; } .fbox .now { margin-top: auto; padding-top: 9px; font-size: 12.5px; } .fbox .now b { display: block; font-size: 21px; } .fbox.to { min-height: 52px; gap: 9px; }
+  .fbox.to:is(.on, :focus-visible) { transform: scale(1.03); } .fcore { width: 190px; padding: 22px 16px; border-radius: 28px; font-size: 24px; } .fcore p { gap: 5px; margin-top: 13px; font-size: 16px; }
+
+  /* ---------- How scores work: each check is a card of its own ---------- */
+  .sw-bar i { padding: 11px 0; justify-content: center; } .sw-bar b { font-size: 19px; } .sw-bar i:last-child { min-width: 0; }
+  .sw-card { padding: 4px 18px; overflow: visible; } .sw-card table { display: block; min-width: 0; } .sw-card thead { display: none; } .sw-card tbody { display: block; } .sw-card tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; padding: 18px 0; } .sw-card tbody tr + tr { border-top: 1px solid var(--line); }
+  .sw-card tbody tr > :is(th, td):nth-child(n) { display: block; width: auto; padding: 0; border: 0; } .sw-card tbody td:last-child { grid-column: 2; grid-row: 1; } .sw-card tbody tr > td:not(:last-child):nth-child(n) { grid-column: 1 / -1; padding-left: 38px; } .sw-card td:not(:last-child)::before { display: block; font-size: 13px; color: var(--muted); }
+  .sw-card td:nth-child(2)::before { content: 'Full points'; } .sw-card td:nth-child(3)::before { content: 'Loses points'; }
+
+  /* ---------- Sources ---------- */
+  .door:has(.dnum) { flex-wrap: wrap; } .door .dn { flex: 1 1 0; } .dsum { gap: 10px; } .dsum > div { padding: 14px 15px; }
+
+  /* ---------- lists that were columns: the name, then each part under its own heading ---------- */
+  /* Consultancy implementations */
+  .irow { grid-template-columns: minmax(0, 1fr) auto 12px; gap: 12px 14px; padding: 16px; } .irow.ihd { display: none; } .irow > .iname { grid-column: 1 / 3; } .irow > .chev { grid-column: 3; grid-row: 1; } .irow > .iprog { grid-column: 1 / -1; } .irow > .iprog ~ .iwho { text-align: right; }
+  .irow > .iwho { grid-row: 3; font-size: 14px; } .irow > .iprog ~ .iwho { grid-column: 2 / 4; } .irow > .iwho::before { display: block; font-size: 12.5px; color: var(--muted); } .irow > .iname + .iwho::before { content: 'Consultant'; } .irow > .iprog:not(.idone) ~ .iwho::before { content: 'Finishes'; } .irow > .idone ~ .iwho::before { content: 'Signed off'; }
+  /* Customer Journey */
+  .jn .ph > .jn-f { flex: 1 0 100%; width: auto; height: 48px; margin: 0; } .jn-who { flex-wrap: nowrap; margin: 0 -16px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; } .jn-who::-webkit-scrollbar { display: none; } .jn-who button { flex: none; height: 44px; } .jn-bar > .jn-who { flex: 1 0 calc(100% + 32px); }
+  .jn-r, .jn-l:is(.d, .n, .e, .q) .jn-r { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 12px; padding: 15px 16px; } .jn-r.hd, .jn-l .jn-r.hd { display: none; } .jn-r > span:nth-child(2) { grid-column: 2 / -1; } .jn-r > .jn-x { grid-column: 2 / -1; justify-content: stretch; } .jn-x:empty { display: none; } .jn-x .btn { flex: 1; justify-content: center; min-height: 44px; }
+  .jn-l.n .jn-r > span:nth-child(3), .jn-l.e .jn-r > span:nth-child(3), .jn-l:not(.d, .n, .e, .q) .jn-r > span:nth-child(3), .jn-l.q .jn-r > span:is(:nth-child(3), :nth-child(5)) { grid-column: 2; } .jn-l:is(.d, .e) .jn-r > .jn-j { grid-column: 2 / -1; }
+  .jn-l:not(.d) .jn-r > span:nth-child(n + 3):not(.jn-x)::before { display: block; margin-bottom: 1px; font-size: 12.5px; font-weight: 400; color: var(--muted); } .jn-g { flex-wrap: wrap; gap: 0 11px; align-content: start; } .jn-g::before { flex: 1 0 100%; }
+  .jn-l:not(.d, .n, .e, .q) .jn-r > span:nth-child(3)::before { content: 'Who has them'; } .jn-l:not(.d, .n, .e, .q) .jn-r > span:nth-child(4)::before { content: 'Next call'; }
+  .jn-l.n .jn-r > span:nth-child(3)::before { content: 'Last day to decide'; } .jn-l.n .jn-r > span:nth-child(4)::before { content: 'If nobody acts'; }
+  .jn-l.e .jn-r > span:nth-child(3)::before { content: 'Engagement'; } .jn-l.e .jn-r > span:nth-child(4)::before { content: 'Last spoke'; } .jn-l.e .jn-r > span:nth-child(5)::before { content: 'Worth offering'; }
+  .jn-l.q .jn-r > span:nth-child(3)::before { content: 'Next QBR'; } .jn-l.q .jn-r > span:nth-child(n + 4)::before { content: 'Then'; } .jn-l.q .jn-r > span:nth-child(n + 4):not(:has(b)) { display: none; }
+  .jn-box > header { padding-right: 16px; } .jn-box > h2, .jn-box > header h2 { margin-inline: 16px; } .jn-by { padding-left: 16px; } .jn-by, .jn-by .fld, .jn-by select { width: 100%; }
+  /* The four stages: one at a time, swiped from side to side. The next one shows at the edge */
+  .jn-b { display: flex; gap: 14px; margin: 0 -16px; padding: 2px 16px 8px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 16px; scrollbar-width: none; } .jn-b::-webkit-scrollbar { display: none; } .jn-s { flex: 0 0 84%; scroll-snap-align: start; } .jn-c { padding: 14px; } .jn-c .jn-av { width: 30px; height: 30px; font-size: 12px; } .jn-av { font-size: 12px; }
+  /* The next twelve months, in two rows, so each one is wide enough to tap */
+  .jn-yc { padding-inline: 16px; } .jn-y { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 0; }
+  .jn-e { flex-wrap: wrap; gap: 16px 22px; padding: 18px; } .jn-e > div:first-child { flex: 1 0 100%; } .jn-e > div:not(:first-child) { flex: 1 1 0; min-width: 0; }
+
+  /* Team actions and Technical health: which ones to show, two by two, with the search under them */
+  .tbar { flex-wrap: wrap; } .tbar > :is(span, .sp):empty { display: none; } .tbar .seg:has(> :nth-child(3)) { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .tbar .seg button { justify-content: center; text-align: center; } .tbar > :is(input, .csearch, label) { flex: 1 1 180px; width: auto; min-height: 44px; } .tbar .seg button, .ta-un, .ta-more { min-height: 44px; } .ta-r .btn { min-height: 40px; }
+
+  /* ---------- a customer ---------- */
+  .hp-facts { display: grid; } .hp-facts span + span { margin: 0; padding: 0; border: 0; }
+  .cl-top { margin-bottom: 22px; } .cl-say h1 { font-size: 34px; } .cl-lead { font-size: 17px; } .cl-top .acts { margin-top: 18px; } .cl-top .acts .btn { min-height: 42px; }
+  /* All four tabs in one row. On a very small phone they slide, and phAfter in phone.js brings the one you're on into view */
+  .cl-tabs { max-width: 100%; scrollbar-width: none; } .cl-tabs::-webkit-scrollbar { display: none; } .cl-tabs button { flex: 1 0 auto; min-height: 42px; padding: 9px 8px; } .cl-tabs small { margin-left: 5px; }
+
+  /* ---------- customer settings and connections ---------- */
+  .two { grid-template-columns: minmax(0, 1fr); } .chead .acts .btn { flex: 1; justify-content: center; }
+  /* Save stays in sight at the bottom, as the page is long */
+  :is(.page, .wpage):has(> .set) { display: flex; flex-direction: column; } :is(.page, .wpage):has(> .set) > .chead { display: contents; } .chead > .cav { align-self: flex-start; margin-bottom: 14px; } .chead > div:not(.acts) { margin-bottom: 18px; }
+  :is(.page, .wpage):has(> .set) .acts { position: sticky; bottom: 0; z-index: 5; order: 9; gap: 10px; margin: 18px -16px -28px; padding: 12px 16px; background: var(--solid); box-shadow: 0 -1px 0 var(--line-2); }
+  .set .card-h, .connset .card-h { flex-wrap: wrap; } .tog { min-height: 56px; } .tog .tl b { font-size: 15px; } .tog .tl small, .fld small { font-size: 13px; } .fld { font-size: 13.5px; } .pchip button, .padd button { min-height: 40px; }
+
+  /* ---------- wide tables: they slide sideways, and the customer's name stays put ---------- */
+  .cl-in:has(> .tbl) { overflow-x: auto; } .cl-in > .sv-tbl { min-width: 620px; } :is(.dcheck, .cl-in > .sv-tbl) tr > :first-child { position: sticky; left: 0; z-index: 1; max-width: 170px; white-space: normal; background: var(--solid); } .cl-in > .sv-tbl tr > :first-child { min-width: 130px; } .dcheck th, .dcheck td { font-size: 14px; } .dcheck thead small { font-size: 12px; }
+
+  /* ---------- boxes that open over the page: they come up from the bottom, as wide as the phone ---------- */
+  :is(#raisewrap, #pmodal) { place-items: end stretch; } :is(#raisewrap, #pmodal) .rmodal { width: 100%; max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); border-width: 1px 0 0; border-radius: 24px 24px 0 0; overscroll-behavior: contain; animation: ph-up .34s var(--ease); }
+  @keyframes ph-up { from { transform: translateY(60%); opacity: 0; } } .closing .rmodal, .closing aside { animation: ph-down .2s ease-in both !important; } @keyframes ph-down { to { transform: translateY(60%); opacity: 0; } }
+  #raisewrap .ract, #pmodal .ract { position: sticky; bottom: 0; flex-wrap: wrap; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); } .ract .btn { flex: 1 1 auto; justify-content: center; }
+  .pcols, .pcols.three, .row2, .sngrid { grid-template-columns: minmax(0, 1fr); } .pf { grid-template-columns: 104px minmax(0, 1fr); } .pf span { text-align: left; } .rmodal .card-h { flex-wrap: wrap; } .rmodal .wn-all { max-height: none; } .jn-pr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 12px; } .jn-pr > :first-child { grid-column: 1 / -1; } .jn-pr :is(input, select) { height: 44px; }
+  /* The side panel fills the phone, with a little of the page showing at the top */
+  #peek aside { inset: calc(18px + env(safe-area-inset-top, 0px)) 0 0; width: auto; border-width: 1px 0 0; border-radius: 24px 24px 0 0; animation: ph-up .34s var(--ease); } #peek .px { width: 44px; height: 44px; } #peek footer { flex-wrap: wrap; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); } #peek footer .btn { flex: 1 1 auto; justify-content: center; }
+  /* A team's big number, opened */
+  /* The workshop's chart is drawn 640 wide and shown at half that, so its words are twice the size to match */
+  @media (max-width: 560px) { .ws-chart { padding: 14px 10px 8px; } .ws-chart text { font-size: 23px; } .ws-chart text.v { font-size: 25px; transform: translateY(-9px); } .ws-chart text.ax { font-size: 22px; } }
+  .openup { padding: 20px 16px; } .openup header b { font-size: 40px; } .ou-who { grid-template-columns: 1fr 1fr; max-height: 52vh; } .ou-who button { padding: 12px 13px; }
+  /* A pack or a journey report: the page is A4, so it slides inside its frame */
+  .pv-bar { flex-wrap: wrap; gap: 8px; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; } .pv-bar > b { flex: 1 0 100%; } .pv-page { width: auto; max-width: none; margin: 12px; overflow-x: auto; }
+  .rmodal > .ract .btn:only-child { min-height: 46px; } .wn-tag { font-size: 11px; } .wn-top b { font-size: 15.5px; } .wn-item p { font-size: 14px; }
+
+  /* ---------- Present, Team Day and the workshop: the whole phone. Swipe to move on (phone.js) ---------- */
+  .pr-top { position: relative; flex-wrap: wrap; gap: 8px 12px; padding: calc(12px + env(safe-area-inset-top, 0px)) 68px 12px 16px; } .pr-x { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 14px; width: 44px; height: 44px; padding: 0; justify-content: center; } .pr-top .pr-anon { margin-left: 0; } .to .pr-who { flex: 1 0 100%; }
+  .pr-stage, .td .pr-stage { padding-inline: 16px; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; } .pr-foot { gap: 10px; padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px)); } .px .pr-go, .td .td-go { min-width: 84px; min-height: 46px; padding: 12px 16px; }
+  .pr:not(.to) .pr-foot { flex-wrap: wrap; } .pr:not(.to) .td-steps { flex: 1 0 calc(100% - 70px); gap: 5px; } .td-steps .on { min-width: 0; } .pr:not(.to) .pr-foot .btn { flex: 1; }
+  /* Team Day's slides are as tall as what's on them, and you scroll, instead of being squeezed to fit */
+  .pr-stage { grid-template-columns: minmax(0, 1fr); } .td :is(.td-list, .td-flow, .td-kinds, .td-how, .td-path) { flex: none; min-height: auto; grid-auto-rows: auto; } .td .td-list.lines li { min-height: 0; padding: 16px 18px; } .td .td-list.lines b { font-size: 23px; } .td .td-tubes { min-height: 320px; }
+  .td :is(.td-one, .td-new, .td-see ol, .td-tools, .td-all, .tdt, .tdt-keep, .tdt-keep ol, .tdt-made, .tdt-sums, .tdt-desk) { flex: none; grid-auto-rows: auto; } .td .tdt-made .tdt-sums { grid-auto-rows: auto; } .td .ps-h h2 { font-size: 33px; } .td .td-band i { white-space: normal; text-overflow: clip; font-size: 12.5px; line-height: 1.2; }
+  .td .td-see li { padding-block: 12px; } .td .td-see li b { font-size: 21px; } .td .tdt-say p { font-size: 11vw; } .td .tdt-desk { grid-template-columns: minmax(0, 1fr); padding: 14px 0 6px; } .td .tdt-desk > ol { --d: 22vw; gap: 22px 10px; }
+  .td .tdt-cal { min-height: 0; grid-template-rows: auto repeat(var(--h), 42px); } .td .tdt-sums li { padding: 14px 0; } .tdt-sums b { font-size: 56px; } .td .td-sum { min-height: 0; padding: 20px 18px; } .td .td-sum b { font-size: 64px; line-height: 1; } .px .ps-h h2, .to .ps-h h2 { font-size: 32px; }
+
+  /* The narrowest phones, 360 wide: words wrap instead of being cut short */
+  .main .tsum { flex-wrap: wrap; row-gap: 8px; } .main .hp-p small, .main .trow b { white-space: normal; overflow: visible; text-overflow: clip; }
+
+  /* Team colours: along the bottom, so the page it's changing shows above it */
+  #paint { inset: auto 0 var(--ph-foot); width: auto; max-height: 54vh; padding: 20px 18px 0; border-radius: 24px 24px 0 0; } body.painting .main { margin-right: 0; padding-bottom: 54vh; } body.painting #live:not(.out) { left: 50%; } .pt-teams { margin: 14px 0 18px; } .pt-sw { grid-template-columns: repeat(8, 1fr); margin-bottom: 18px; } #paint .seg { margin-bottom: 16px; } #paint footer { position: sticky; bottom: 0; margin: 14px -18px 0; padding: 12px 18px; background: var(--solid); }
+
+  /* ---------- a phone on its side: short, so everything around the page takes less room ----------
+     min-width: a phone held upright is this short too while its keyboard is open, and nothing should jump then */
+  @media (max-height: 500px) and (min-width: 560px) {
+    html { --ph-bar: 46px; } .phbar button { flex-direction: row; gap: 9px; padding: 0 4px; font-size: 13px; } .phbar .tdot { margin: 0; } .ph-hot { position: static; }
+    .canvas { padding-top: calc(48px + env(safe-area-inset-top, 0px)); padding-bottom: 16px; } .page:has(> .hm) { height: calc(100vh - var(--ph-foot) - 64px); height: calc(100dvh - var(--ph-foot) - 64px); } .hm { padding-bottom: 0; } .hm-t { font-size: 60px; } .hm h1 { margin-top: 4px; font-size: 22px; } .hm-hi p { margin: 0; font-size: 15px; } .hm-f { margin-top: 14px; } .hm-b { height: 48px; } .hm-say { margin-top: 12px; }
+    .pr-top { padding-block: calc(7px + env(safe-area-inset-top, 0px)) 7px; } .pr-x { top: calc(6px + env(safe-area-inset-top, 0px)); width: 40px; height: 40px; } .td .td-for { order: 0; } .to .pr-who { flex: 1 1 0; }
+    .pr-foot { padding-block: 7px calc(8px + env(safe-area-inset-bottom, 0px)); } .pr:not(.to) .pr-foot { flex-wrap: nowrap; } .pr:not(.to) .td-steps { flex: 1 1 0; } .pr:not(.to) .pr-foot .btn { flex: none; } .px .pr-go, .td .td-go { min-height: 40px; padding: 8px 16px; }
+  }
+}

@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Stored(); Found(); Owned(); OneScore(); Past(); Looks(); Takes(); Service(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Stored(); Found(); Owned(); OneScore(); Past(); Looks(); Takes(); Monday(); Service(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -403,7 +403,7 @@ static class StoreTests
     // One person next to SAMSync, as the admin console has set them up
     static Visitor Someone(string n, string role, string team) { return new Visitor { Id = "samsync:" + n, Email = n + "@x.example", Name = n, Role = role, Team = team }; }
 
-    // How it got here, on a customer's page: the score saved each day
+    // Over time, on a customer's page: the score saved each day
     static void Past()
     {
         Section("A customer's score over time");
@@ -434,6 +434,10 @@ static class StoreTests
         s.TakeStored(new List<StoredReading> { read(monday.AddDays(9), 200) }, engine.ScoreStored, monday.AddDays(9));
         Check("a reading comes with the score from the last working day: Friday's on a Sunday and a Monday", sinceThursday && sunday && next);
         Check("and with none when that day has no score, so an older one is never called yesterday's", dayBefore() == "");
+        // What the Monday meeting compares with: on a Monday, week is only since yesterday, so last goes back to before the Monday before
+        Func<string, string> pastOf = k => Json.Str(Json.Dict(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health"), "Northwind Ltd"), "past"), k); bool tooSoon = pastOf("last") == "" && pastOf("week") == scoreOf(6);
+        s.TakeStored(new List<StoredReading> { read(monday.AddDays(14), 380) }, engine.ScoreStored, monday.AddDays(14));
+        Check("and with the score from before last Monday, for the Monday meeting, or none when it wasn't scored yet", tooSoon && pastOf("last") == scoreOf(6) && pastOf("week") == scoreOf(9) && scoreOf(6) != scoreOf(9));
     }
 
     // "I'll take it" on SAM Technical's Team actions (25 Dec 2026)
@@ -453,6 +457,29 @@ static class StoreTests
         Check("another team can't take one", take(dee, "CS0010003", true).Code == "denied" && take(dee, "CS0010001", null).Code == "denied");
         Check("only whoever has it, or an admin, can put it back", take(ben, "CS0010001", null).Code == "again" && take(ana, "CS0010001", null).Ok && has("CS0010001") == "" && take(ben, "CS0010001", true).Ok && take(oli, "CS0010001", null).Ok && has("CS0010001") == "");
         var lines = work.Lines.Where(l => l.Action.StartsWith("Ticket")).Select(l => l.What).ToList(); Check("each one is in the log", lines.Count == 4 && lines[0] == "Is taking CS0010001" && lines[1] == "Put back CS0010001");
+    }
+    // The jobs agreed at SAM Technical's Monday meeting, and who's asking for help (28 Dec 2026)
+    static void Monday()
+    {
+        Section("Jobs from the Monday meeting");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); Visitor ana = Someone("ana", "Consultant", "SAM Technical"), ben = Someone("ben", "Consultant", "SAM Technical"), cat = Someone("cat", "CJT", "Customer Journey"), oli = Someone("oli", "Admin", "Delivery"), dee = Someone("dee", "Consultant", "Delivery");
+        Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
+        var tokens = new[] { ana, ben, cat, oli, dee }.ToDictionary(v => v.Id, v => ask(v, new object[] { "op", "enter" }).Text("token"));
+        Func<Visitor, string, object, Answer> save = (v, key, value) => ask(v, new object[] { "op", "save", "token", tokens[v.Id], "store", "monday", "key", key, "value", value });
+        Func<string, Dictionary<string, object>> has = key => Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "monday"), key);
+        Func<string, bool, Dictionary<string, object>> job = (who, done) => With("t", "Chase the server list", "c", "Contoso Ltd", "on", "proj:1", "who", who, "help", false, "done", done);
+        Check("SAM Technical can write one down, and who wrote it and when come from the service", save(ana, "mjob0000001", job("Ben", false)).Ok && Json.Str(has("mjob0000001"), "by") == ana.Name && Json.Str(has("mjob0000001"), "at").Length > 18 && !has("mjob0000001").ContainsKey("doneBy"));
+        ask(ben, new object[] { "op", "sync", "token", tokens[ben.Id], "rev", 0 }); Check("and the whole team sees it", raw.Contains("\"monday\":{\"mjob0000001\":{") && raw.Contains("Chase the server list"));
+        Check("somebody else can tick it off, in their own name, and it still says who wrote it", save(ben, "mjob0000001", job("Ben", true)).Ok && Json.Str(has("mjob0000001"), "doneBy") == ben.Name && Json.Str(has("mjob0000001"), "by") == ana.Name);
+        string when = Json.Str(has("mjob0000001"), "doneAt"); Check("changing it later doesn't change who finished it, or when", save(cat, "mjob0000001", job("Ana", true)).Ok && Json.Str(has("mjob0000001"), "doneBy") == ben.Name && Json.Str(has("mjob0000001"), "doneAt") == when);
+        Check("and it can be put back", save(cat, "mjob0000001", job("Ben", false)).Ok && !has("mjob0000001").ContainsKey("doneBy"));
+        var late = ask(ana, new object[] { "op", "save", "token", tokens[ana.Id], "store", "monday", "key", "mjob0000001", "value", job("Ana", false), "was", job("Ana", true) }); Check("an old page can't undo what somebody has just changed", late.Code == "again" && Json.Str(has("mjob0000001"), "who") == "Ben");
+        Check("another team can't change them", save(dee, "mjob0000002", job("", false)).Code == "denied" && save(dee, "mjob0000001", null).Code == "denied" && has("mjob0000002") == null);
+        Func<string, object, bool> refused = (k, v) => { var j = job("", false); if (v == null) j.Remove(k); else j[k] = v; return save(ana, "mjob0000003", j).Code == "bad"; };
+        Check("only the six things a job has, each the right kind, are kept", refused("t", "") && refused("t", "  ") && refused("t", new string('x', 201)) && refused("t", "a <b>") && refused("t", "two\nlines") && refused("t", 5) && refused("c", new string('x', 201)) && refused("on", new string('x', 161)) && refused("who", new string('x', 81)) && refused("help", "yes") && refused("done", 1) && refused("done", null) && refused("by", "Ben") && refused("doneAt", "2026-01-01") && has("mjob0000003") == null);
+        Check("only letters the page makes up", new[] { "Contoso Ltd", "short", "mjob0000001\n", "MJOB0000001", new string('m', 25) }.All(k => save(ana, k, job("", false)).Code == "bad"));
+        Check("only whoever added it, or an admin, can take it off", save(ben, "mjob0000001", null).Code == "denied" && save(ana, "mjob0000001", null).Ok && has("mjob0000001") == null && save(ana, "mjob0000004", job("", false)).Ok && save(oli, "mjob0000004", null).Ok);
+        var lines = work.Lines.Where(l => l.Action.StartsWith("Monday")).ToList(); Check("each one is in the log, but never what was typed", lines.Count >= 7 && lines[0].What == "Added a job from the Monday meeting" && lines[1].Action == "MondayDone" && lines.Any(l => l.Action == "MondayRemoved") && !lines.Any(l => l.What.Contains("server list")));
     }
     // Team colours (22 Dec 2026: only an admin can see or change them)
     static void Looks()
@@ -551,7 +578,7 @@ static class StoreTests
             .All(v => { string t = enter(v).Text("token"); return !enter(v).Yes("me", "support") && save(v, t, "align", "X Ltd", "Eve").Ok; }));
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
-        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service", "takes" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
+        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service", "takes", "monday" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
         // Issue #24: next to SAMSync the account manager and contacts go in its tables too. What SAMSync should get rides on the log line
         eve = who("eve", "Consultant", "Delivery");
         Check("next to SAMSync, an account manager goes to SAMSync with the save", save(eve, eves, "am", "X Ltd", "  Zoe   Ray ").Ok && work.Lines.Last().Shared != null && work.Lines.Last().Shared.Am == "Zoe Ray" && work.Lines.Last().Customer == "X Ltd");

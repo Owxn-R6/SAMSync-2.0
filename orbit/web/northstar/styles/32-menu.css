@@ -1,4 +1,4 @@
-/* The slimmer menu (28 Dec 2026), Help's What's new tab, and the narrow icon rail. Loaded last */
+/* The slimmer menu (28 Dec 2026), Help's What's new tab, and the narrow icon rail. 33-phone.css comes after it */
 .side [hidden] { display: none !important; }
 .side .find { margin-bottom: 8px; box-shadow: inset 0 0 0 1px var(--line-2); }
 .side .find kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--muted); }
@@ -15,7 +15,8 @@
 .fbox.to.off small { display: block; }
 .railbtn { display: none; }
 
-@media (max-width: 899px) {
+/* Only between a phone (33-phone.css, which has its own bar and sliding menu) and 900px */
+@media (min-width: 761px) and (max-width: 899px) and (min-height: 501px), (min-width: 761px) and (max-width: 899px) and (pointer: fine) {
   .shell:not(.wide) { grid-template-columns: 64px minmax(0, 1fr); }
   .railbtn { display: grid; place-items: center; flex: none; align-self: flex-end; width: 36px; height: 30px; border-radius: 8px; color: var(--muted); }
   .shell:not(.wide) .railbtn { align-self: center; }

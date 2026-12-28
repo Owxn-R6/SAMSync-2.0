@@ -22,7 +22,7 @@ function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); takeSamSync(r.samsync
 function leave(msg) {
   TEMP = null; if (!msg) placeForget();   // signed out by the service, they come back to the page they were on
   ['raisewrap', 'pmodal', 'peek'].forEach((id) => document.getElementById(id)?.remove());
-  closePresent(); TD.d = null; wsForget(); closePaint(); TOKEN = ''; REV = 0; LAST = []; WAS = []; liveClear(); closeLook(true); takeSamSync(null); hydrate({});
+  mnShut(); mnForget(); closePresent(); TD.d = null; wsForget(); closePaint(); TOKEN = ''; REV = 0; LAST = []; WAS = []; liveClear(); closeLook(true); takeSamSync(null); hydrate({});
   go(() => { Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, FRESH, { gmsg: msg || '' }); });
   setTimeout(gateFocus, 60);
 }

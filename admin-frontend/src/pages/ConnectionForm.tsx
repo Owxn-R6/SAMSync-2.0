@@ -9,6 +9,7 @@ import { baseUrlFor, DEMO_REGION, DEMO_TENANTS, demoDetails, PERMISSIONS, region
 import { mergeSlmMeta, parseSlmMeta, SLM_PERMISSIONS, SLM_REPORTING_DAYS, SLM_TEST_STEPS } from './snowSlm';
 import { AUTH_NAMES, FIELD_NAMES, PlatformDef, SignInField, signInFields, needsCustomer, signInProblem, zoneFor } from './vendors';
 import { Combobox } from '../components/Combobox';
+import { confirmDialog } from '../utils/confirmDialog';
 
 interface ConnectionFormProps {
   platform: PlatformDef;
@@ -161,7 +162,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
   };
 
   const clearSignIn = async () => {
-    if (!editing || !window.confirm(`Remove the saved sign-in for "${editing.displayName}"?`)) return;
+    if (!editing || !(await confirmDialog({ title: `Remove the saved sign-in for "${editing.displayName}"?`, confirmLabel: 'Remove' }))) return;
     try {
       await adminApi.del(`/api/connections/${editing.id}/credentials`);
       setHasSaved(false);

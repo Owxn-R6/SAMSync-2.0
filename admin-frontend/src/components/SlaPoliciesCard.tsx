@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { adminApi } from "../api/adminApi";
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 interface Policy {
   id: string;
@@ -62,6 +63,7 @@ export const SlaPoliciesCard: React.FC = () => {
 
   const change = (id: string, fields: Partial<Policy>) => setItems(items.map((p) => (p.id === id ? { ...p, ...fields } : p)));
   const changed = state?.available && JSON.stringify(items) !== JSON.stringify(state.items);
+  useUnsavedWarning(!!changed);
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header" style={{ marginBottom: 8 }}>

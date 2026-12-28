@@ -102,7 +102,7 @@ export const AccountPlaybooksCard: React.FC<{ accountId: string }> = ({ accountI
           </div>
         )}
         {data?.playbooks.length === 0 && data.runs.length === 0 && (
-          <span style={{ color: 'var(--muted)' }}>No playbooks yet. An Admin adds them under Settings in the admin console.</span>
+          <span style={{ color: 'var(--muted)' }}>No playbooks yet. An Admin adds them under Lists &amp; templates in the admin console.</span>
         )}
         <div style={{ display: 'grid', gap: 10 }}>
           {data?.runs.map((r) => (

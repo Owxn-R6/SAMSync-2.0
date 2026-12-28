@@ -82,13 +82,13 @@ function hydrate(d) {
   CUST.forEach((c) => { const b = START.get(c); c.am = b.am; c.plats = b.plats.slice(); });
   Object.entries(d.plats || {}).forEach(([n, p]) => { const c = find(n); if (c && Array.isArray(p)) c.plats = plats(p); });
   Object.entries(d.am || {}).forEach(([n, am]) => { const c = find(n); if (c) c.am = am; });
-  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health); fill(LOOKS, d.looks); applyLooks(); fill(SVKEPT, d.service); fill(TAKES, d.takes);
+  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health); fill(LOOKS, d.looks); applyLooks(); fill(SVKEPT, d.service); fill(TAKES, d.takes); fill(MONDAY, d.monday);
   SAVED = d; joinSamSync(); applyAlign(); linkTH();
 }
 
 // Every 10 seconds: has anybody changed anything? Never redraws under somebody who is typing: it waits until they've finished
-// Is the person in the middle of something? Open settings, a case being written, a number or Quick Look open, Team colours open, or anything with typing in it. The search on Home (#askin), Customers (#cq) and Customer Journey (#jq), and the boxes on What to fix don't count
-const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || document.querySelector('.openup, .look, #paint') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq, #askin, #jq, [data-fixtick])')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
+// Is the person in the middle of something? Open settings, a case being written, a number or Quick Look open, Team colours open, a job from the Monday meeting being written, or anything with typing in it. The search on Home (#askin), Customers (#cq) and Customer Journey (#jq), and the boxes on What to fix don't count
+const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || document.querySelector('.openup, .look, #paint, .ov-live, .ph-open, #mnbox') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq, #askin, #jq, [data-fixtick])')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
 // Draws again without the animations and without moving the page, so someone else's change just appears
 function quietDraw() { const m = document.querySelector('.main'), top = m ? m.scrollTop : 0; draw(true); const n = document.querySelector('.main'); if (n) n.scrollTop = top; if (document.getElementById('peek')) redrawPeek(); }
 async function sync() {
@@ -105,6 +105,6 @@ async function sync() {
   // The customer on screen may have just been removed by somebody else
   const pk = document.getElementById('peek'); if (pk && pk.dataset.kind !== 'list' && !find(pk.dataset.c)) { toast(`${pk.dataset.c} has been removed.`); pk.remove(); }
   if (S.cust && !find(S.cust)) { toast(`${S.cust} has been removed.`); S.cust = null; }
-  if (r.data || r.samsync || me) { if (busy()) return; quietDraw(); placeKeep(); }
+  if (r.data || r.samsync || me) { if (busy()) return; quietDraw(); mnHeard(); placeKeep(); }
 }
 setInterval(() => { if (!document.hidden) sync(); }, 10000);

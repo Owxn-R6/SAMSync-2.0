@@ -9,7 +9,7 @@ const CLOSE = '.modal-header [aria-label^="Close"], .drawer-header [aria-label^=
 const focusable = (el: Element) =>
   [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => !n.closest('[hidden]'));
 // Search boxes are not edits
-const FIELD = 'input:not([type="search"]):not([aria-label^="Search"]), select, textarea';
+const FIELD = 'input:not([type="search"]):not([aria-label^="Search"]):not([data-nodiscard]), select, textarea';
 type Field = HTMLInputElement;
 const valueOf = (f: Field) => (f.type === 'checkbox' || f.type === 'radio' ? String(f.checked) : f.value);
 

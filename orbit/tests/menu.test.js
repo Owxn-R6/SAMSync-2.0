@@ -5,7 +5,7 @@ const TEAMS = ['sam-technical', 'sam-intelligence', 'delivery'].map((f, i) => ({
 let seen = TEAMS, mine = [];
 const page = { ME: { name: 'A Person', areas: ['tech'], home: 'intel' }, PAINT: null, IN_APP: false, OUTSIDE: 'samsync', NEWS: [], seen: () => seen, mine: () => mine,
   teamNav: (T, pin, hidden) => `[${T.k}${pin ? ' pinned' : ''}${hidden ? ' hidden' : ''}]`, teamOf: (k) => TEAMS.find((T) => T.k === k), hotCust: () => [], ic: () => '', wmLive: () => 'ORBIT', E: (s) => s, initials: () => 'AP', plural: (n, w) => `${n} ${w}`,
-  adminPages: () => false, canPaint: () => page.ME.admin, paintNav: () => '<button>Team colours</button>', isFS: () => false, lightBtn: () => '', themePref: 'light', newsNew: () => false,
+  adminPages: () => false, canPaint: () => page.ME.admin, paintNav: () => '<button>Team colours</button>', isFS: () => false, phPages: () => '', phBar: () => '', lightBtn: () => '', themePref: 'light', newsNew: () => false,
   brief: () => 'BRIEF', platform: () => 'PLATFORM', scoring: () => 'SCORING', news: () => 'NEWS', customers: () => '', sources: () => '', people: () => '', team: () => '', document: { addEventListener() {}, getElementById: () => null } };
 vm.createContext(page); vm.runInContext(read('shared/menu.js'), page, { filename: 'menu.js' });
 const run = (x) => vm.runInContext(x, page), words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -15,7 +15,7 @@ const menu = () => run('shell()').split('</nav><main')[0], at = (h, list) => lis
 
 { // The order: search, Home, My day, Customers, your own team, the other teams, Help. It's a <nav> named Main
   const h = menu(), p = at(h, ['data-ask=""', 'data-view="brief"', 'data-ask="My day"', 'data-view="customers"', '[intel pinned]', 'data-teamgrp', '[tech hidden]', '[deliv hidden]', 'data-view="platform"']);
-  assert.deepStrictEqual([...p].sort((a, b) => a - b), p); assert(run('shell()').includes('<nav class="side" aria-label="Main">')); assert(h.includes('Ctrl K') && words(h).includes('Other teams') && words(h).includes('Help'));
+  assert.deepStrictEqual([...p].sort((a, b) => a - b), p); assert(run('shell()').includes('<nav class="side" id="menu" aria-label="Main">')); assert(h.includes('Ctrl K') && words(h).includes('Other teams') && words(h).includes('Help'));
   assert(h.includes('aria-current="page"') && !h.includes('How scores work'), 'Help is one line'); assert(h.includes('data-teamgrp aria-expanded="false"'), 'closed to start with');
 }
 { // Other teams opens when asked, or when you're on one of them. With no home team it's called Teams and starts open. One team needs no group
@@ -41,5 +41,9 @@ const menu = () => run('shell()').split('</nav><main')[0], at = (h, list) => lis
   vm.runInContext(read('pages/customers.js').match(/^const custStart = .*$/m)[0], page);
   const start = () => run('custStart()'); set({}); assert.strictEqual(start(), null); mine = [1]; assert.strictEqual(start(), 'mine'); run("S.cpick = 'all'"); assert.strictEqual(start(), 'all'); run("S.cpick = 'hot'"); assert.strictEqual(start(), 'hot');
   assert(read('pages/customers.js').includes("S.cpick = S.cp || 'all';") && read('start.js').includes("v.dataset.view === 'customers' && custStart()"));
+}
+{ // The icon rail starts where the phone layout (33-phone.css) stops, so the two never both apply
+  const phone = +read('styles/33-phone.css').match(/^@media \(max-width: (\d+)px\)/m)[1], rail = [...read('styles/32-menu.css').match(/^@media .*$/m)[0].matchAll(/min-width: (\d+)px/g)].map((m) => +m[1]);
+  assert(rail.length && rail.every((w) => w === phone + 1)); assert(read('shared/menu.js').includes(`(min-width: ${phone + 1}px) and (max-width: 899px)`));
 }
 console.log('Menu checks passed');

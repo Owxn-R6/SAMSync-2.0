@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
 import { ATTACHMENT_ACCEPT, attachmentType, isSafeAttachmentUrl, MAX_ATTACHMENT_BYTES, toAttachmentUrl } from '../utils/attachments';
 import { formatNoteTime } from '../utils/noteTime';
+import { confirmDialog } from './confirmDialog';
 
 interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
@@ -122,7 +123,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   };
 
   const handleDelete = async (noteId: string) => {
-    if (!window.confirm('Delete this note and its attachments?')) return;
+    if (!(await confirmDialog({ title: 'Delete note?', message: "The note and its attachments will be deleted. This can't be undone.", confirmLabel: 'Delete', danger: true }))) return;
     try {
       await onDeleteNote(noteId);
       showToast('Note deleted', 'info');

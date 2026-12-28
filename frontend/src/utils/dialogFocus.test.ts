@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { installDialogFocus } from './dialogFocus';
 
 let uninstall: () => void;
@@ -41,7 +41,12 @@ it('moves focus in, traps Tab, closes on Escape and returns focus', async () => 
 });
 
 it('asks before discarding edits on Escape, X and backdrop, and not otherwise', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const asked = () => document.querySelector('[role="alertdialog"]');
+  const answer = async (yes: boolean) => {
+    await tick();
+    asked()!.querySelectorAll('button')[yes ? 1 : 0].click();
+    await tick();
+  };
   document.body.innerHTML = `<div class="overlay" data-dismiss><div class="modal"><div class="modal-header">
     <button id="x" aria-label="Close">x</button></div><div class="modal-body"><input id="name" value="a">
     <input id="find" type="search"></div></div></div>`;
@@ -60,22 +65,23 @@ it('asks before discarding edits on Escape, X and backdrop, and not otherwise', 
 
   type('find', 'zz');
   $('x').click();
-  expect([closed, confirm.mock.calls.length]).toEqual([1, 0]);
+  expect([closed, asked()]).toEqual([1, null]);
 
   type('name', 'b');
-  press('Escape');
-  $('x').click();
-  overlay.click();
-  expect([closed, own, confirm.mock.calls.length]).toEqual([1, 0, 3]);
-  expect(confirm).toHaveBeenLastCalledWith('Discard changes?');
+  for (const close of [() => press('Escape'), () => $('x').click(), () => overlay.click()]) {
+    close();
+    expect(asked()!.textContent).toContain('Discard changes?');
+    await answer(false);
+    expect([closed, asked()]).toEqual([1, null]);
+  }
+  expect(own).toBe(0);
 
-  confirm.mockReturnValue(true);
   press('Escape');
-  expect([closed, confirm.mock.calls.length]).toEqual([2, 4]);
+  await answer(true);
+  expect([closed, asked()]).toEqual([2, null]);
 
   type('name', 'a');
   press('Escape');
-  expect([closed, confirm.mock.calls.length]).toEqual([3, 4]);
+  expect([closed, asked()]).toEqual([3, null]);
   window.removeEventListener('keydown', ownEscape);
-  confirm.mockRestore();
 });

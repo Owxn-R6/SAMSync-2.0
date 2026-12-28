@@ -8,7 +8,7 @@ const page = {
   document: { querySelector: (s) => (s === 'meta[name="orbit-signin"]' ? { content: 'samsync' } : null), querySelectorAll: () => [], addEventListener() {}, getElementById: () => null, activeElement: null },
   fetch: () => new Promise(() => {}), setTimeout() {}, requestAnimationFrame() {},
   applyAlign() {}, CSET: {}, ALIGN: {}, SYNCC: [], S: { view: 'team', team: 'cjt' }, ME: { name: 'Kim Test', home: 'cjt', admin: false, areas: ['tech', 'cjt'], raw: { journey: true } }, OUTSIDE: 'samsync',
-  linkBtn: () => '', custBadge: () => '', presentBtn: () => '', packBtn: () => '', softcatTeam: () => '', custPeople: () => '', draw() {}, quietDraw() {}, outsideEnter() {}, api: () => new Promise(() => {}), toast() {}, shut() {}, go() {}, keep() {}, saved() {},
+  linkBtn: () => '', custBadge: () => '', packBtn: () => '', softcatTeam: () => '', custPeople: () => '', draw() {}, quietDraw() {}, outsideEnter() {}, api: () => new Promise(() => {}), toast() {}, shut() {}, go() {}, keep() {}, saved() {},
   caseSays: (x, f) => ({ wrong: 'Your connector has stopped.' }), fixWrong: () => 'Connector failing', toFix: (x) => x.fixes || [], scored: (c) => !!(c.th && c.th.score != null), topFix: () => null, engOf: () => null, healthLvl: (v) => (v >= 75 ? 'g' : v >= 50 ? 'a' : 'r'),
   plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, avCol: () => '#123456', initials: (n) => n.split(' ').map((w) => w[0]).join(''), ic: () => '', miniRing: (v) => `<b>${v}</b>`, HUSH: /score/i, teamPpl: () => [], alignedTo: () => '', openRaised: () => [],
 };

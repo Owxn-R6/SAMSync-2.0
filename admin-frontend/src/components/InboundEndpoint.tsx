@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { confirmDialog } from '../utils/confirmDialog';
 
 interface Props {
   /** null until the rule has been saved with the API call trigger */
@@ -12,7 +13,7 @@ export const InboundEndpoint: React.FC<Props> = ({ ruleId, onToast }) => {
   if (!ruleId) return <p style={{ color: 'var(--muted)' }}>Save the rule, then open it again to get its web address and secret.</p>;
 
   const generate = async () => {
-    if (!window.confirm('Make a new secret? Any old secret for this rule stops working.')) return;
+    if (!(await confirmDialog({ title: 'Make a new secret?', message: 'Any old secret for this rule stops working.', confirmLabel: 'Make secret' }))) return;
     try {
       setSecret((await adminApi.post<{ secret: string }>(`/api/automation/rules/${ruleId}/inbound-secret`)).secret);
     } catch (err) {

@@ -14,6 +14,7 @@ import { PersonPicker } from './PersonPicker';
 import { AccountActivity } from '../types';
 import { Combobox } from './Combobox';
 import { orbitAccountUrl, useOrbitSite } from './orbitLink';
+import { confirmDialog } from './confirmDialog';
 
 type Draft = Omit<AccountActivity, 'id' | 'accountId' | 'authorName' | 'canEdit'> & { id?: string };
 
@@ -91,7 +92,7 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
   };
 
   const remove = async (id: string) => {
-    if (!window.confirm('Delete this activity?')) return;
+    if (!(await confirmDialog({ title: 'Delete activity?', message: "This activity will be deleted. This can't be undone.", confirmLabel: 'Delete', danger: true }))) return;
     try {
       await apiJson<void>(`/activities/${id}`, role, { method: 'DELETE' });
       showToast('Activity deleted', 'info');

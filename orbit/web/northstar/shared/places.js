@@ -88,7 +88,7 @@ function placeLate() {
 function placeForget() { PLACE_MEM.length = 0; Object.assign(PLACE, { i: 0, key: '', said: '', more: null, late: null, out: true }); placeWrite('replaceState', null, ''); }
 
 // Something on top of the page: Back closes that first, the way Escape does, and stays on the page
-const placeOver = () => !!document.querySelector('#raisewrap, #pmodal, #packview, #present, #paint, #peek, .openup:not([inert]), .look') || WS.open;
+const placeOver = () => !!document.querySelector('#mnbox, #raisewrap, #pmodal, #packview, #present, #paint, #peek, .openup:not([inert]), .look, .ph-open') || WS.open;
 window.addEventListener('popstate', (e) => {
   if (PLACE.skip) { PLACE.skip--; return; }
   if (!S.in) { if (PLACE.out) placeWrite('replaceState', null, ''); return; }

@@ -96,8 +96,9 @@ function snapNow(el) {
 // The old page, kept for the half second it takes to go. draw() has already taken it off the screen, so this puts it back as a picture nobody can click
 function ghost(snap, above) {
   const g = document.createElement('div'), p = snap.page, m = snap.main; g.className = 'ghost' + (above ? ' above' : '') + (snap.busy ? ' busy' : ''); g.inert = true; g.setAttribute('aria-hidden', 'true');
-  Object.assign(g.style, { left: `${m.left}px`, top: `${m.top + 14}px`, width: `${m.width - 14}px`, height: `${m.height - 28}px` });   // KEEP IN STEP: the 14px round .main (11-menu-and-cards.css)
-  p.className = 'gpage'; Object.assign(p.style, { left: `${snap.box.left - m.left}px`, top: `${snap.box.top - m.top - 14}px`, width: `${snap.box.width}px` });
+  // The space round .main: 14px on a laptop, none on a phone
+  const room = getComputedStyle(document.querySelector('.main')), up = parseFloat(room.paddingTop) || 0; Object.assign(g.style, { left: `${m.left}px`, top: `${m.top + up}px`, width: `${m.width - (parseFloat(room.paddingRight) || 0)}px`, height: `${m.height - up - (parseFloat(room.paddingBottom) || 0)}px` });
+  p.className = 'gpage'; Object.assign(p.style, { left: `${snap.box.left - m.left}px`, top: `${snap.box.top - m.top - up}px`, width: `${snap.box.width}px` });
   g.append(p); document.querySelector('.shell').append(g); setTimeout(() => g.remove(), OPEN_MS + 200); return g;
 }
 // A name or score flies from where it was to where it is now. Matched by what it says, so no page has to mark anything.

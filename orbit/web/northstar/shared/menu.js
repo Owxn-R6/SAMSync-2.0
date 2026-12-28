@@ -65,7 +65,7 @@ function teamMenu() {
 const helpTabs = () => `<nav class="seg reveal" aria-label="Help">${HELP.map(([k, l]) => `<button class="${S.view === k ? 'on' : ''}" data-view="${k}"${S.view === k ? ' aria-current="page"' : ''}>${l}</button>`).join('')}</nav>`;
 function shell() {
   const hot = hotCust().length;
-  return `<div class="shell ${S.rail ? 'wide' : ''}"><nav class="side" aria-label="Main">
+  return `<div class="shell ${S.rail ? 'wide' : ''}"><nav class="side" id="menu" aria-label="Main">
       <button class="railbtn" data-rail aria-expanded="${!!S.rail}" aria-label="Show the whole menu" title="Show or hide the menu">${ic('chev')}</button>
       ${platSwitch()}
       <button class="nav find" data-ask="" title="Search (Ctrl K)">${ic('search')}<span class="lbl">Search</span><kbd>Ctrl K</kbd></button>
@@ -74,14 +74,14 @@ function shell() {
       ${nav('platform', 'bulb', 'Help')}
       <div class="foot">${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}
         ${meBox()}</div>
-    </nav><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : (isHelp(S.view) ? helpTabs() : '') + { brief, customers, sources, people, platform, scoring, news, team }[S.view]()}</div></div></main></div>`;
+    </nav><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}">${phPages()}<div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : (isHelp(S.view) ? helpTabs() : '') + { brief, customers, sources, people, platform, scoring, news, team }[S.view]()}</div></div></main>${phBar()}</div>`;
 }
 // The Other teams group opens and closes where it is, and the narrow menu widens, without drawing the page again
 document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-teamgrp]');
   if (g) { S.teamsOpen = g.getAttribute('aria-expanded') !== 'true'; g.setAttribute('aria-expanded', S.teamsOpen); document.querySelectorAll('.side [data-grpteam]').forEach((x) => { x.hidden = !S.teamsOpen; }); dispatchEvent(new Event('resize')); return; }
   // In the narrow rail, the platform list and your own have no room, so opening either widens the menu first
-  const r = e.target.closest('[data-rail]'), sum = !S.rail && e.target.closest('.side summary') && matchMedia('(max-width: 899px)').matches; if (!r && !sum) return;
+  const r = e.target.closest('[data-rail]'), sum = !S.rail && e.target.closest('.side summary') && matchMedia('(min-width: 761px) and (max-width: 899px)').matches; if (!r && !sum) return;
   S.rail = r ? !S.rail : true; document.querySelector('.shell').classList.toggle('wide', S.rail); document.querySelector('[data-rail]').setAttribute('aria-expanded', S.rail); dispatchEvent(new Event('resize'));
 });
 // Your name at the bottom. It opens everything that's about you or for admins, so the menu itself only has places to go. A <details>, like the logo's list

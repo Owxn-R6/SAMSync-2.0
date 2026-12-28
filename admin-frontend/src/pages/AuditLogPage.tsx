@@ -7,6 +7,8 @@ import { useOnChange } from '../hooks/useOnChange';
 import { auditTarget } from '../utils/auditTarget';
 import { appLabel } from '../utils/appLabel';
 import { Combobox } from '../components/Combobox';
+import { TabPanel, Tabs } from '../components/Tabs';
+import { useTabParam } from '../hooks/useTabParam';
 
 interface AuditLogPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -14,16 +16,18 @@ interface AuditLogPageProps {
 
 // One log each for SAMSync and ORBIT. Everything also has the admin console's own changes and the background jobs
 const LOGS = [
-  { app: 'samsync', label: 'Sync audit', intro: 'What people did in Sync, including signing in.' },
-  { app: 'orbit', label: 'ORBIT audit', intro: 'What people did in ORBIT, including signing in.' },
-  { app: '', label: 'Everything', intro: 'Both apps, plus the Admin Console and automation.' },
-];
+  { id: 'samsync', label: 'Sync audit', intro: 'What people did in Sync, including signing in.' },
+  { id: 'orbit', label: 'ORBIT audit', intro: 'What people did in ORBIT, including signing in.' },
+  { id: 'everything', label: 'Everything', intro: 'Both apps, plus the Admin Console and automation.' },
+] as const;
 
 export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
   const [items, setItems] = useState<AuditLogItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [log, setLog] = useState('samsync');
-  const [sourceApp, setSourceApp] = useState('samsync');
+  const [log, setLog] = useTabParam(LOGS.map((l) => l.id));
+  // The source filter of the Everything log
+  const [everyApp, setEveryApp] = useState('');
+  const sourceApp = log === 'everything' ? everyApp : log;
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<AuditLogItem | null>(null);
@@ -54,27 +58,23 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
   const load = (nextOffset = offset) => fetchPage(nextOffset);
 
   const reconnects = useReconnectCount();
-  useOnChange(`${sourceApp} ${reconnects}`, () => setOffset(0));
-  useEffect(() => {
-    void fetchPage(0);
-  }, [fetchPage, reconnects]);
-
-  const openLog = (app: string) => {
-    if (app === log) return;
+  // Another log never shows the last one's rows, whether it was picked here or from a link
+  useOnChange(log, () => {
     setItems([]);
     setTotal(0);
-    setLog(app);
-    if (app === sourceApp) void load(0);
-    else setSourceApp(app);
-    setOffset(0);
-  };
+    setEveryApp('');
+  });
+  useOnChange(`${log} ${sourceApp} ${reconnects}`, () => setOffset(0));
+  useEffect(() => {
+    void fetchPage(0);
+  }, [fetchPage, reconnects, log]);
 
   return (
     <div>
       <div className="page-header">
         <div>
           <h1>Audit Log</h1>
-          <p>{LOGS.find((l) => l.app === log)?.intro}</p>
+          <p>{LOGS.find((l) => l.id === log)?.intro}</p>
         </div>
         <button type="button" className="btn" onClick={() => void load(offset)}>
           <RefreshCw size={14} />
@@ -82,19 +82,14 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
         </button>
       </div>
 
-      <div className="tabs">
-        {LOGS.map((l) => (
-          <button key={l.label} type="button" className={`tab-btn ${log === l.app ? 'active' : ''}`} onClick={() => openLog(l.app)}>
-            {l.label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Audit log" active={log} onChange={setLog} tabs={[...LOGS]} />
 
+      <TabPanel tab={log}>
       <div className="card">
         <div className="card-header">
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1 }}>
-            {log === '' && (
-              <Combobox aria-label="Source app" value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
+            {log === 'everything' && (
+              <Combobox aria-label="Source app" value={sourceApp} onChange={(e) => setEveryApp(e.target.value)} style={{ maxWidth: 180 }}>
                 <option value="">All Source Apps</option>
                 <option value="admin">admin</option>
                 <option value="samsync">Sync</option>
@@ -196,6 +191,8 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
           </button>
         </div>
       </div>
+
+      </TabPanel>
 
       {selected && (
         <div className="modal-backdrop">
