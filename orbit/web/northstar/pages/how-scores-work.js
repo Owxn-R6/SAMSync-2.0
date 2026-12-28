@@ -14,7 +14,7 @@ const SW_BANDS = [['g', '75 and over', 'Healthy'], ['a', '50 to 74', 'Needs atte
 const SW_KNOW = [
   ['Under target is never green', "However good the rest is, they can't go past 74 until enough devices check in."],
   ["What we can't read doesn't count", "The other checks make up the 100 instead. If there's too little to go on, there's no score."],
-  ['Customers never see it', "It's for us, so we know who to help first."],
+  ['It\'s for us', 'So we know who to help first. It only reaches a customer in a review pack or a presentation, never in a case or an invite.'],
 ];
 function scoring() {
   return `<div class="swp hp"><div class="ph reveal"><div><h1 class="display">How the score is made up</h1><p>Five checks, adding up to 100. ORBIT does them for every customer it can read.</p></div></div>
