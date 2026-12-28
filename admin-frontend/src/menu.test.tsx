@@ -8,6 +8,7 @@ import { Layout } from './components/Layout';
 import { ENTRIES, searchNav } from './components/nav';
 import { TabPanel, Tabs } from './components/Tabs';
 import { useTabParam } from './hooks/useTabParam';
+import { AutomationPage } from './pages/AutomationPage';
 import { ListsPage } from './pages/ListsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AuthMeResponse } from './types';
@@ -88,7 +89,8 @@ describe('menu', () => {
 
   it('searches pages, tabs and cards, from Ctrl+K to Enter', async () => {
     expect(searchNav('retention').map((e) => e.to)).toEqual(['/settings#retention']);
-    expect(searchNav('automation job').map((e) => e.to)).toEqual(['/automation?tab=runs', '/scheduled-jobs']);
+    expect(searchNav('automation job').map((e) => e.to)).toEqual(['/scheduled-jobs', '/scheduled-jobs?tab=history']);
+    expect(searchNav('run history')[0].to).toBe('/scheduled-jobs?tab=history');
     expect(searchNav('server monitor').map((e) => e.to)).toEqual(['/connections?tab=server-monitor']);
     expect(searchNav('  ')).toEqual([]);
 
@@ -133,6 +135,19 @@ describe('tabs', () => {
     expect([url, document.activeElement]).toEqual(['/x', tabs[0]]);
     await press(tabs[0], 'End');
     expect(url).toBe('/x?tab=two');
+  });
+});
+
+describe('run history', () => {
+  it('sends the old Automation runs link to the Scheduled jobs tab', async () => {
+    await show(
+      '/automation?tab=runs',
+      <Routes>
+        <Route path="/automation" element={<AutomationPage onToast={() => undefined} />} />
+        <Route path="*" element={null} />
+      </Routes>
+    );
+    expect(url).toBe('/scheduled-jobs?tab=history');
   });
 });
 
