@@ -190,7 +190,7 @@ static class WebTests
             // The new look's stylesheets, 24 to 31, SAM Technical's three and SAM Intelligence's two come after the bars, so none of them may touch how a bar or ring is coloured
             string afterBars = raw.Substring(raw.IndexOf("/* styles/24-new-look.css */", StringComparison.Ordinal));
             Check("the glowing bars come after every older stylesheet, and the newer ones leave them alone, so nothing undoes them", raw.IndexOf("/* styles/23-glowing-bars.css */", StringComparison.Ordinal) > raw.IndexOf("/* styles/22-review-pack.css */", StringComparison.Ordinal)
-                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 13 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
+                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 14 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
             Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
             Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", kim) == 404);
