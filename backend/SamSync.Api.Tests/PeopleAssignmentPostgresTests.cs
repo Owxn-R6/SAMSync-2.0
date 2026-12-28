@@ -50,6 +50,14 @@ public sealed class PeopleAssignmentPostgresTests
             task.AssignedUserId = "";
             Assert.Equal("", (await repo.UpdateTaskAsync(task.Id, task, Actor))!.AssignedTo);
 
+            // A booked date can be set and then cleared again
+            foreach (var booked in new[] { "2027-01-04", "" })
+            {
+                task.BookedDate = booked;
+                await repo.UpdateTaskAsync(task.Id, task, Actor);
+                Assert.Equal(booked, (await repo.GetTasksAsync()).Single(t => t.Id == task.Id).BookedDate);
+            }
+
             var doc = await repo.CreateDocumentAsync(new SamDocument { DocumentName = "Report", AccountId = accountId.ToString(), ConsultantUserId = ann.Id.ToString() }, Actor);
             Assert.Equal("Ann Lee", doc.Consultant);
 

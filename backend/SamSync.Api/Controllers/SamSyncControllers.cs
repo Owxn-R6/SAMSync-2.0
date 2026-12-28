@@ -1,6 +1,7 @@
 using SamSyncOrbit.SharedData;
 using System.Text.Json;
 using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.Auth;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -150,9 +151,13 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var accounts = (await repo.GetAccountsAsync(ct)).Where(a => accountId is null || a.Id == accountId).ToList();
         if (accounts.Count == 0) return [];
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
-        return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct: ct), await repo.GetRenewalsAsync(accountId, ct),
-            await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings, DateTimeOffset.UtcNow,
-            await repo.GetLastTouchAsync(ct), await repo.GetServersAsync(ct));
+        // One account: read only its rows
+        var one = accountId is null ? null : accounts[0];
+        return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(accountId: one?.Id, ct: ct), await repo.GetRenewalsAsync(accountId, ct),
+            one is null ? await repo.GetContactsAsync(ct) : await repo.GetAccountContactsAsync(one.Id, ct),
+            one is null ? await repo.GetHotHistoryAsync(ct) : await repo.GetAccountHotHistoryAsync(one.Id, ct),
+            await repo.GetOrbitIndicatorRowsAsync(ct), settings, DateTimeOffset.UtcNow, await repo.GetLastTouchAsync(ct),
+            one is null ? await repo.GetServersAsync(ct) : await repo.GetAccountServersAsync(one, ct));
     }
 
     /// <summary>
@@ -424,6 +429,7 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
         var existing = (await repo.GetTasksAsync(ct)).FirstOrDefault(t => t.Id == id);
         if (existing is null) return NotFound();
         if (AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (AccountFieldOptions.ValidateTask(updated, existing) is { Count: > 0 } taskErrors) return ValidationProblem(new ValidationProblemDetails(taskErrors));
         var res = await repo.UpdateTaskAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }
@@ -546,7 +552,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
 [ApiController]
 [Route("api/servers")]
 [Authorize]
-public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
+public sealed class ServersController(ISamSyncRepository repo, IConfiguration config) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.ServersRead)]
@@ -571,18 +577,11 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
     }
 
     [HttpPost("heartbeat")]
-    [Authorize(Policy = AuthorizationPolicies.ServersWrite)]
-    public async Task<ActionResult<MasterServer>> Heartbeat(
-        [FromBody] ServerHeartbeatRequest heartbeat,
-        [FromServices] ListCache listCache,
-        CancellationToken ct)
+    [Authorize(Policy = AuthorizationPolicies.ServersHeartbeat)]
+    public async Task<ActionResult<MasterServer>> Heartbeat([FromBody] ServerHeartbeatRequest heartbeat, CancellationToken ct)
     {
         if (ServerMonitorRules.Validate(heartbeat) is { } error) return BadRequest(new { error });
         var res = await repo.RecordServerHeartbeatAsync(heartbeat, ct);
-        if (res.Status == ServerMutationStatus.Success)
-        {
-            listCache.Clear(ListCache.ModeOf(HttpContext.RequestServices));
-        }
         return ToResult(res, created: false);
     }
 
@@ -590,9 +589,11 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.ServersRead)]
     public async Task<ActionResult<SyncMonitorSetupBundle>> GetAgentConfig(string id, CancellationToken ct)
     {
-        var server = (await repo.GetServersAsync(ct)).FirstOrDefault(s => s.Id == id);
+        var server = await repo.GetServerAsync(id, ct);
         if (server is null) return NotFound();
-        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        // The public site, not this request's host: behind the site proxy that is the API's internal address
+        var baseUrl = AccountLinks.SiteUrl(config);
+        if (baseUrl is null) return Conflict(new { error = $"Sync's web address ({AccountLinks.SiteUrlSetting}) isn't set, so no agent config can be made." });
         return Ok(ServerMonitorRules.BuildSetupBundle(server, baseUrl));
     }
 
@@ -780,7 +781,7 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<SupportCase>> Update(string id, [FromBody] SupportCase updated, CancellationToken ct)
     {
         if (ValidateUpdate(updated) is { } error) return BadRequest(new { error });
-        var existing = (await repo.GetCasesAsync(ct: ct)).FirstOrDefault(c => c.Id == id);
+        var existing = await repo.GetCaseAsync(id, ct);
         if (existing is null) return NotFound();
         if (AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
         var res = await repo.UpdateCaseAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
@@ -1005,13 +1006,13 @@ public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
     [HttpGet]
     [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.NotesRead)]
-    public async Task<ActionResult<IEnumerable<TimelineNote>>> GetAll([FromServices] CachedLists lists, [FromQuery] string? entityType, [FromQuery] string[]? entityId, CancellationToken ct)
+    public async Task<ActionResult<IEnumerable<TimelineNote>>> GetAll([FromQuery] string? entityType, [FromQuery] string[]? entityId, CancellationToken ct)
     {
+        // Every note with its inline attachments is too much for one reply
+        if (string.IsNullOrWhiteSpace(entityType)) return BadRequest(new { error = "Say which kind of record to read notes for (entityType)." });
         var ids = entityId is { Length: > 0 } ? entityId : null;
         if (ids?.Length > MaxRecordsPerRequest) return BadRequest(new { error = $"Ask for at most {MaxRecordsPerRequest} records at a time." });
-        return Ok(entityType is null && ids is null
-            ? await lists.GetAsync("notes", () => repo.GetNotesAsync(null, null, ct), ct)
-            : await repo.GetNotesAsync(entityType, ids, ct));
+        return Ok(await repo.GetNotesAsync(entityType, ids, ct));
     }
 
     [HttpPost]

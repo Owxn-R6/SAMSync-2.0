@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseOption } from '../components/chooseOption';
 import { ToastProvider } from '../context/ToastProvider';
@@ -13,7 +13,7 @@ const project = {
 };
 const updateProject = vi.fn(async () => {});
 const data = {
-  users: [], accounts: [], projects: [project], tasks: [], documents: [], notes: [],
+  users: [], accounts: [], projects: [project], tasks: [] as unknown[], documents: [], notes: [],
   updateProject, upsertTask: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
 };
 const role = { canWrite: true };
@@ -53,11 +53,17 @@ describe('ConsultancyDetailPage: what Customer Journey reads in ORBIT', () => {
   let container: HTMLDivElement;
   let root: Root;
   const field = (id: string) => container.querySelector<HTMLInputElement>(`#${id}`)!;
-  const show = () =>
+  let search = '';
+  const Where = () => {
+    search = useLocation().search;
+    return null;
+  };
+  const show = (url = '/consultancy/p1') =>
     act(async () =>
       root.render(
         <ToastProvider>
-          <MemoryRouter initialEntries={['/consultancy/p1']}>
+          <MemoryRouter initialEntries={[url]}>
+            <Where />
             <Routes>
               <Route path="/consultancy/:id" element={<ConsultancyDetailPage />} />
             </Routes>
@@ -99,6 +105,63 @@ describe('ConsultancyDetailPage: what Customer Journey reads in ORBIT', () => {
     role.canWrite = false;
     await show();
     expect([field('prj-due-date').disabled, field('prj-waiting-on').disabled]).toEqual([true, true]);
+  });
+
+  const button = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent!.trim().startsWith(text))!;
+  const byLabel = (label: string) => container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+  const type = (input: HTMLInputElement, value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const leave = (input: HTMLInputElement) => act(async () => input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+
+  it('adds a task with no booked date', async () => {
+    await show('/consultancy/p1?tab=tasks');
+    type(byLabel('New consultancy task'), 'Fake task');
+    await act(async () => button('Add Task').click());
+    expect(data.upsertTask).toHaveBeenLastCalledWith(expect.objectContaining({ taskName: 'Fake task', bookedDate: '' }));
+  });
+
+  it("saves a task's booked date and hours, and puts back hours that are out of range", async () => {
+    data.tasks = [{ id: 't1', projectId: 'p1', taskName: 'Audit', status: 'New', estimatedHours: 4, bookedDate: '', assignedTo: '' }];
+    data.upsertTask.mockClear();
+    await show('/consultancy/p1?tab=tasks');
+    const date = byLabel('Booked date of Audit');
+    await leave(date);
+    expect(data.upsertTask).not.toHaveBeenCalled();
+    type(date, '2027-02-03');
+    await leave(date);
+    expect(data.upsertTask).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1', bookedDate: '2027-02-03' }));
+    const hours = byLabel('Estimated hours of Audit');
+    type(hours, '12');
+    await leave(hours);
+    expect(data.upsertTask).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1', estimatedHours: 12 }));
+    data.upsertTask.mockClear();
+    type(hours, '1001');
+    await leave(hours);
+    expect(data.upsertTask).not.toHaveBeenCalled();
+    expect(hours.value).toBe('4');
+    data.tasks = [];
+  });
+
+  it('keeps the tab in the address', async () => {
+    await show('/consultancy/p1?tab=documents');
+    expect(container.textContent).toContain('Linked Documents');
+    await act(async () => button('Tasks').click());
+    expect(search).toBe('?tab=tasks');
+  });
+
+  it("links to a new document for the project's customer", async () => {
+    await show('/consultancy/p1?tab=documents');
+    expect(container.querySelector('a[href="/documents?new=1&account=a1"]')!.textContent).toContain('New document');
+  });
+
+  it('saves on Ctrl+S', async () => {
+    await show();
+    type(field('prj-waiting-on'), 'sign-off');
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true })));
+    expect(updateProject).toHaveBeenCalledWith(expect.objectContaining({ waitingOn: 'sign-off' }));
   });
 
   it('opens the technical prerequisites modal, submits selected options, and downloads the PDF', async () => {

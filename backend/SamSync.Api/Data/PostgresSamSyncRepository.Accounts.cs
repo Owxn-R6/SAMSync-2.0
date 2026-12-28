@@ -335,9 +335,14 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<IReadOnlyList<string>> GetItxmSpecialistsAsync(CancellationToken ct = default)
         => await db.Database.SqlQuery<string>($"SELECT name AS \"Value\" FROM samsync.itxm_specialists ORDER BY name_key").ToListAsync(ct);
 
-    public async Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default) => ListHotHistoryAsync(db.HotCustomerPeriods, ct);
+
+    public async Task<IReadOnlyList<HotCustomerPeriod>> GetAccountHotHistoryAsync(string accountId, CancellationToken ct = default)
+        => Guid.TryParse(accountId, out var id) ? await ListHotHistoryAsync(db.HotCustomerPeriods.Where(h => h.AccountId == id), ct) : [];
+
+    private async Task<IReadOnlyList<HotCustomerPeriod>> ListHotHistoryAsync(IQueryable<SamHotCustomerPeriod> query, CancellationToken ct)
     {
-        var periods = await db.HotCustomerPeriods.AsNoTracking().ToListAsync(ct);
+        var periods = await query.AsNoTracking().ToListAsync(ct);
         var accountIds = periods.Select(h => h.AccountId).Distinct().ToList();
         var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var userIds = periods.SelectMany(h => new[] { h.StartedByUserId, h.EndedByUserId }).OfType<Guid>().Distinct().ToList();

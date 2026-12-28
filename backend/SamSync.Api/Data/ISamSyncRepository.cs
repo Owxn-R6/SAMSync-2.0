@@ -92,6 +92,7 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<string>> GetItxmSpecialistsAsync(CancellationToken ct = default);
     /// <summary>Every spell a customer was HOT, newest first (db/028).</summary>
     Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<HotCustomerPeriod>> GetAccountHotHistoryAsync(string accountId, CancellationToken ct = default);
     /// <summary>Issue #488: the values each admin-edited dropdown list offers now, in order (OptionLists).</summary>
     Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default);
     Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default);
@@ -138,12 +139,16 @@ public interface ISamSyncRepository
     Task<AdviceCaseResult> RaiseAdviceCaseAsync(string documentId, string recommendationId, AdviceCaseRequest request, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
+    Task<MasterServer?> GetServerAsync(string id, CancellationToken ct = default);
+    /// <summary>The servers that can count for this account: its own, linked ones and its shared SPE environment's.</summary>
+    Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default);
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default);
     Task<EstateHealthResponse> GetEstateHealthAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<AccountContact>> GetAccountContactsAsync(string accountId, CancellationToken ct = default);
     Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default);
     Task<ContactMutationResult> UpdateContactAsync(string id, AccountContact updated, string actorEmail, CancellationToken ct = default);
     Task<bool> RemoveContactAsync(string id, string? reason, string actorEmail, CancellationToken ct = default);
@@ -153,6 +158,7 @@ public interface ISamSyncRepository
     Task<AccountProductMutationResult> UpdateAccountProductAsync(string id, AccountProduct updated, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default);
+    Task<SupportCase?> GetCaseAsync(string id, CancellationToken ct = default);
     Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default);
     Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default);

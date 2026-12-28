@@ -24,5 +24,5 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', short: 'Technical', c: '
   // Team actions is its own page (technical-actions.js). todo is what's waiting for one of the team, which is the number in the menu. now is what's already moving
   // Monday meeting is monday.js and monday-jobs.js
   pages: { todo: (T) => taPage(T), mon: (T) => mnPage(T) },
-  actions: () => ({ todo: [['Unassigned', 'tickets nobody has', taQueue()], ['To raise', 'problems with no case yet, worst first', taIn('raise')]], now: [['Being fixed', 'somebody has these', taIn('going')], ['Waiting', 'on somebody else', taIn('wait')]] }),
+  actions: () => ({ todo: [['Unassigned', 'cases nobody has', taQueue()], ['To raise', 'problems with no case yet, worst first', taIn('raise')]], now: [['Being fixed', 'somebody has these', taIn('going')], ['Waiting', 'on somebody else', taIn('wait')]] }),
 };

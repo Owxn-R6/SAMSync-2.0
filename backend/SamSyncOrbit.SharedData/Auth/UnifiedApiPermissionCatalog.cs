@@ -43,6 +43,7 @@ public static class UnifiedApiPermissionCatalog
         new("tasks", "Consultancy Tasks", "Project tasks and effort tracking", "samsync"),
         new("documents", "Documents", "Healthcheck and Buildsheet records", "samsync"),
         new("servers", "Servers", "Master server specs, RAG status and telemetry", "samsync", SupportsWrite: true, SupportsDelete: false),
+        new("servers_heartbeat", "Server Heartbeat", "For server monitors: report a server's health and nothing else", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "servers:heartbeat"),
         new("cases", "Support Cases", "Support cases and assignment state", "samsync"),
         new("mappings", "ServiceNow Mappings", "ServiceNow account crosswalk mappings", "samsync"),
         new("notes", "Timeline Notes", "Entity activity notes & timeline items", "samsync"),
