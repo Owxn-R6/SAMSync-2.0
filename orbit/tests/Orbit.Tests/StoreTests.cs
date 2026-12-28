@@ -403,7 +403,7 @@ static class StoreTests
     // One person next to SAMSync, as the admin console has set them up
     static Visitor Someone(string n, string role, string team) { return new Visitor { Id = "samsync:" + n, Email = n + "@x.example", Name = n, Role = role, Team = team }; }
 
-    // How it got here, on a customer's page: the score saved each day
+    // Over time, on a customer's page: the score saved each day
     static void Past()
     {
         Section("A customer's score over time");

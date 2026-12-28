@@ -166,7 +166,7 @@ public class OrbitStore
         if (op == "save") { SaveEntry(me, q, a); return; }
         if (op == "pack.save") { SavePack(me, q, a); return; }
         if (op == "pack.open") { OpenPack(q, a); return; }
-        // One customer's score for each day ORBIT has one, oldest first, for How it got here on their page. Not sent with everything else, because it's long and rarely looked at.
+        // One customer's score for each day ORBIT has one, oldest first, for Over time on their page. Not sent with everything else, because it's long and rarely looked at.
         // Anyone signed in may look, as they can see today's score anyway
         if (op == "history") { a["days"] = Json.List(Bag(db, "history"), Str(q, "key")); return; }
         if (op == "teamday") { TeamDay(a); return; }
@@ -1085,7 +1085,7 @@ public class OrbitStore
     public static DateTime WorkDayBefore(DateTime day) { return day.AddDays(day.DayOfWeek == DayOfWeek.Monday ? -3 : day.DayOfWeek == DayOfWeek.Sunday ? -2 : -1); }
 
     // What moved the score (#546). day.p is each part's points that day, { coverage: 30, arriving: 10, ... } (null when it wasn't measured), and day.n the note
-    // of each part whose points changed since before (the day before), so How it got here can say which part moved it, from what to what, and why.
+    // of each part whose points changed since before (the day before), so Over time can say which part moved it, from what to what, and why.
     // Always the standard rules, like day.s: a customer's own target would look like a change at the customer. KEEP IN STEP: trailWhy in trail.js
     public static void Reasons(Dictionary<string, object> day, Dictionary<string, object> before, Dictionary<string, object> health)
     {
