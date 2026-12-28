@@ -1,5 +1,6 @@
 import { useRole } from '../auth/RoleContext';
 import { Account, ConsultancyProject, ConsultancyTask, RoleName, SamDocument, SupportCase } from '../types';
+import type { ProblemSummary } from './problems';
 
 /** The signed-in person, as the "Mine" filters see them. */
 export interface Me {
@@ -33,6 +34,8 @@ export const isMyProject = (me: Me, p: ConsultancyProject) => isMine(me, p.consu
 export const isMyTask = (me: Me, t: ConsultancyTask) => isMine(me, t.assignedUserId, t.assignedTo);
 
 export const isMyDocument = (me: Me, d: SamDocument) => isMine(me, d.consultantUserId, d.consultant);
+
+export const isMyProblem = (me: Me, p: ProblemSummary) => isMine(me, p.ownerUserId, p.ownerName ?? undefined);
 
 export type HomeScope = 'mine' | 'team';
 
