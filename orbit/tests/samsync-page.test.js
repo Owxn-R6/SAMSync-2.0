@@ -10,7 +10,7 @@ function open(signin) {
     fetch: (u) => { fetched.push(u); return new Promise(() => {}); }, setTimeout() {},
     // from files this test doesn't load
     applyAlign() {}, CSET: {}, ALIGN: {}, SYNCC: [['ACC1', '', 'Made-up']], TEAMS: [], S: { view: 'brief' },
-    linkBtn: () => '', custBadge: () => '', softcatTeam: () => '', custPeople: () => '', casesCard: () => '', openRaised: () => [], jnSwap: () => '',
+    linkBtn: () => '', custBadge: () => '', softcatTeam: () => '', custPeople: () => '', casesCard: () => '', openRaised: () => [], jnSwap: () => '', mnHelpBtn: () => '', mnCan: () => false, mnAsks: () => [], mnOn: () => '',
     draw() {}, outsideEnter() {}, api: () => new Promise(() => {}),
   };
   vm.createContext(page);

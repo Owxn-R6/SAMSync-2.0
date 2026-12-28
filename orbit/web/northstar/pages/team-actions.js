@@ -4,6 +4,8 @@
    You act for your own team; any other team's list can be looked at, but not acted on. */
 // Tickets somebody has said they'll take, by case number: { id, who, at }. Only SAM Technical's page uses them, but they're here because hydrate fills them (shared/saving.js)
 const TAKES = {};
+// The jobs from SAM Technical's Monday meeting, and who's asking for help, by their own letters (teams/sam-technical/monday-jobs.js)
+const MONDAY = {};
 // A SAMSync case (SamSyncCustomers.cs) with the names the health reading's cases use
 const ssCase = (k) => ({ ...k, assignedTo: k.who, updatedAt: k.updated, openedAt: k.opened });
 // A customer's open ServiceNow cases as ServiceNow has them: SAMSync's for a SAMSync customer, otherwise their health reading's

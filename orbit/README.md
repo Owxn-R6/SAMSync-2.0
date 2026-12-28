@@ -28,6 +28,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/health-pack.test.js` | Reads the whole of a customer's health pack and every Present slide, for every kind of problem: they never see a score. Run the same way |
 | `tests/technical-actions.test.js` | SAM Technical's Team actions: who has what, and what's waiting. Run the same way |
 | `tests/ahead.test.js` | What's coming for a customer, on Over time: a fall is only carried on when it's real, a rise never is, and no customer can see it. Run the same way |
+| `tests/monday.test.js` | The Monday meeting: the right week on any day, who's stuck and why, jobs that carry over until they're ticked off, and no customer's name when names are hidden. Run the same way |
 | `tests/phone.test.js` | ORBIT on a phone: a laptop can't be changed by it, every page is still there, and swiping does what the buttons do. Run the same way |
 | `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |

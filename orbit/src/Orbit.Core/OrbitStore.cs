@@ -54,7 +54,7 @@ public class OrbitStore
         { "aternitydex", "dex" }, { "aternity", "dex" }, { "dex", "dex" }, { "customerjourney", "cjt" }, { "cjt", "cjt" }, { "cjtoperations", "cjt" }, { "finops", "finops" } };
     // Each store in the log: what the action is called, and the words for it
     static readonly Dictionary<string, string[]> Said = new Dictionary<string, string[]> { { "cust", new[] { "Customer", "details" } }, { "plats", new[] { "Platforms", "platforms" } }, { "am", new[] { "AccountManager", "account manager" } }, { "svc", new[] { "Services", "services and contacts" } },
-        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } }, { "takes", new[] { "Ticket", "ticket" } } };
+        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } }, { "takes", new[] { "Ticket", "ticket" } }, { "monday", new[] { "Monday", "Monday meeting" } } };
     // What can be saved, each filed by customer name, except looks. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
@@ -62,8 +62,9 @@ public class OrbitStore
     //   looks  a team's colours and how its light moves, filed by the team's k (admins)
     //   service what SAM Intelligence has ticked off for a managed customer, who has what was found, and the month's workshop (SAM Intelligence)
     //   takes  who has said they'll take a ticket nobody has, filed by its case number: { who, at }. Only until ServiceNow gives it a name (SAM Technical, for themselves only)
+    //   monday what was agreed in SAM Technical's Monday meeting, and who's asking for help, filed by letters the page makes up: { t what, c customer, on what it's about, who, help, done, by, id, at, doneBy, doneAt } (SAM Technical and Customer Journey)
     // TO ADD ONE: put its name here, its rules in SaveEntry, a fill(...) in hydrate in shared/saving.js, and a test in StoreTests.cs
-    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service", "takes" };
+    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service", "takes", "monday" };
     // Next to SAMSync these are only in its shared tables (issue #24, owner decision): ORBIT never reads or writes its own copy. Saves go to SAMSync, the pages get them
     // from SAMSync's feed, and db/058 takes what's left in the saved work out once db/056 has copied it. On a PC, with no shared tables, the file keeps them
     static readonly string[] SamSyncOwns = { "cust", "plats", "am", "svc", "align", "raised" };
@@ -456,6 +457,7 @@ public class OrbitStore
         // A page can never say a case exists: only ServiceNow's own answer is kept (RaiseCase)
         if (store == "raised") throw new Refused("denied", "Cases are raised in ServiceNow, so they can't be changed here.");
         if (store == "takes") { value = Take(me, key, value); q.Remove("was"); }
+        if (store == "monday") { object had; q.TryGetValue("was", out had); value = Monday(me, key, value, had as Dictionary<string, object>); q.Remove("was"); }
         if (store == "looks" && !Teams.Contains(key)) throw new Refused("bad", "ORBIT doesn't have that team.");
         // Is what they sent the right kind of thing? Pages can be tampered with, so never trust that they checked
         if (value != null)
@@ -478,7 +480,8 @@ public class OrbitStore
         if (!theirs && q.TryGetValue("was", out was) && !Same(was, now)) throw new Refused("again", "Somebody else changed that first. Have another look, then try again.");
         // Removing a customer takes everything ORBIT saved about them too. Never SAMSync's customer
         if (store == "cust" && value == null) { foreach (var s in Stores.Where(x => x != "looks" && !(NextToSamSync && SamSyncOwns.Contains(x)))) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); Bag(db, "raisedPast").Remove(key);
-            var kept = Bag(db, "problems"); foreach (var k in kept.Where(x => x.Key == key || Json.Str(x.Value as Dictionary<string, object>, "name") == key).Select(x => x.Key).ToList()) kept.Remove(k); }
+            var kept = Bag(db, "problems"); foreach (var k in kept.Where(x => x.Key == key || Json.Str(x.Value as Dictionary<string, object>, "name") == key).Select(x => x.Key).ToList()) kept.Remove(k);
+            var jobs = Bag(data, "monday"); foreach (var k in jobs.Where(x => Json.Str(x.Value as Dictionary<string, object>, "c") == key).Select(x => x.Key).ToList()) jobs.Remove(k); }
         else if (theirs) { }
         else if (value == null) Bag(data, store).Remove(key);
         else Bag(data, store)[key] = value;
@@ -494,6 +497,7 @@ public class OrbitStore
         if (store == "cust" && value == null) Log(me, "CustomerRemoved", "Removed " + key + " and everything saved about them", key);
         else if (store == "looks") Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Put back the colours for " : "Changed the colours for ") + TeamSays[key]);   // no customer: it isn't about one
         else if (store == "takes") Log(me, value == null ? "TicketPutBack" : "TicketTaken", (value == null ? "Put back " : "Is taking ") + key);
+        else if (store == "monday") { var j = (value ?? now) as Dictionary<string, object>; if (j != null) Log(me, value == null ? "MondayRemoved" : Bool(j, "done") ? "MondayDone" : "MondaySaved", (value == null ? "Took off" : Bool(j, "done") ? "Ticked off" : now == null ? "Added" : "Changed") + (Bool(j, "help") ? " something somebody needs help with" : " a job from the Monday meeting"), Str(j, "c") == "" ? null : Str(j, "c")); }   // never what was typed
         else Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Cleared" : "Saved") + " the " + said[1] + " for " + key, key);
         // Next to SAMSync these go in its tables, saved together with the log line (issue #24). Removing a customer never removes SAMSync's
         var shared = theirs ? ToShared(store, value) : null;
@@ -522,6 +526,32 @@ public class OrbitStore
         var had = Json.Dict(all, key);
         if (had != null && Str(had, "id") != Str(me, "id") && !(value == null && Bool(me, "admin"))) throw new Refused("again", Str(had, "who") + " already has that one.");
         return value == null ? null : new Dictionary<string, object> { { "id", Str(me, "id") }, { "who", Str(me, "name") }, { "at", Now() } };
+    }
+
+    // A job from SAM Technical's Monday meeting, or somebody asking for help (28 Dec 2026). The page says what it is and who has it. Who wrote it down, who ticked it off and when are worked out here, so nobody can say it for somebody else.
+    // Ticked ones are forgotten after five weeks: the meeting only looks back at the last few. was: what the page thought it was changing, so an old page can't untick what somebody has just ticked
+    static readonly string[] MondayHas = { "t", "c", "on", "who", "help", "done" };
+    object Monday(Dictionary<string, object> me, string key, object value, Dictionary<string, object> was)
+    {
+        bool admin = Bool(me, "admin");
+        if (!admin && Str(me, "home") != "tech" && Str(me, "home") != "cjt") throw new Refused("denied", "Only SAM Technical and Customer Journey can change the Monday meeting's jobs.");
+        if (!Regex.IsMatch(key, @"\A[a-z0-9]{10,24}\z")) throw new Refused("bad", "That request wasn't understood.");
+        var all = Bag(Data, "monday"); foreach (var k in all.Where(x => Bool((Dictionary<string, object>)x.Value, "done") && Date((Dictionary<string, object>)x.Value, "doneAt") < DateTime.UtcNow.AddDays(-35)).Select(x => x.Key).ToList()) all.Remove(k);
+        var had = Json.Dict(all, key);
+        if (value == null)
+        {
+            if (had != null && !admin && Str(had, "id") != Str(me, "id")) throw new Refused("denied", "Only whoever added that, or an ORBIT admin, can take it off. You can tick it off instead.");
+            return null;
+        }
+        var v = value as Dictionary<string, object>;
+        Func<string, int, bool> words = (k, most) => v.ContainsKey(k) && v[k] is string && ((string)v[k]).Length <= most && !Regex.IsMatch((string)v[k], @"[\x00-\x1f<>]");
+        if (v == null || v.Count != MondayHas.Length || !words("t", 200) || ((string)v["t"]).Trim() == "" || !words("c", 200) || !words("on", 160) || !words("who", 80) || !new[] { "help", "done" }.All(k => v.ContainsKey(k) && v[k] is bool)) throw new Refused("bad", "That job isn't something ORBIT can keep.");
+        if (had == null && all.Count >= 500) throw new Refused("bad", "There are too many jobs on the list. Tick some off first.");
+        if (had != null && was != null && MondayHas.Any(k => !Same(was.ContainsKey(k) ? was[k] : null, had.ContainsKey(k) ? had[k] : null))) throw new Refused("again", "Somebody else changed that first. Have another look, then try again.");
+        var kept = MondayHas.ToDictionary(k => k, k => v[k]); bool done = (bool)v["done"], before = had != null && Bool(had, "done");
+        kept["by"] = had == null ? Str(me, "name") : Str(had, "by"); kept["id"] = had == null ? Str(me, "id") : Str(had, "id"); kept["at"] = had == null ? Now() : Str(had, "at");
+        if (done) { kept["doneBy"] = before ? Str(had, "doneBy") : Str(me, "name"); kept["doneAt"] = before ? Str(had, "doneAt") : Now(); }
+        return kept;
     }
 
     // What SAMSync gets from one save, or null when there's nothing for it. "" clears the account manager or CJT contact
@@ -1064,6 +1094,7 @@ public class OrbitStore
 
     // One score per customer per UK day, kept for a year (15 Dec 2026). The trend is the change since about a week ago.
     // past.week and past.month are the scores just before this Monday and before the 1st, for SAM Technical's health card and Present (null until history goes back that far)
+    // past.last is the score just before the Monday before that one, for the Monday meeting: on a Monday, "since Monday" would only be since yesterday
     // past.day is the score on the last working day, for the search bar's "What's changed since yesterday?". Only that day's own: with none saved then it's null, so an older score is never called yesterday's
     public const int HistoryDays = 366;
     void Trend(string name, Dictionary<string, object> health, DateTime when)
@@ -1082,7 +1113,7 @@ public class OrbitStore
         object week = at(day.AddDays(-6));
         if (week != null) health["trend"] = (int)score - (int)week;
         string before = WorkDayBefore(day).ToString("yyyy-MM-dd"); var last = days.LastOrDefault(x => Str(x, "d") == before);
-        health["past"] = new Dictionary<string, object> { { "day", last == null ? null : (object)Num(last, "s") }, { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
+        health["past"] = new Dictionary<string, object> { { "day", last == null ? null : (object)Num(last, "s") }, { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "last", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 8)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
     }
 
     // Friday for a Monday and the weekend, otherwise the day before. KEEP IN STEP: dayBack in web/northstar/pages/my-day.js
