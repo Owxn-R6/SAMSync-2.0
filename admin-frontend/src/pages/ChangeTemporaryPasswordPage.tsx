@@ -35,7 +35,7 @@ export const ChangeTemporaryPasswordPage: React.FC<ChangeTemporaryPasswordPagePr
       await adminApi.post('/api/auth/change-password', { currentPassword: current, newPassword: next });
       await onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to reach Admin Console API.');
+      setError(err instanceof ApiError ? err.message : 'Unable to reach Admin console API.');
     } finally {
       setSaving(false);
     }

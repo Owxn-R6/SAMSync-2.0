@@ -74,7 +74,7 @@ export const EVENTS: Record<string, { label: string; fields: FieldDef[] }> = {
   'task.overdue': { label: 'A task is overdue', fields: [customer, { key: 'taskName', label: 'Task name', kind: 'text' }, { key: 'status', label: 'Task status', kind: 'text', options: STATUSES }, owner, { key: 'daysOverdue', label: 'Days overdue', kind: 'number' }] },
   'note.added': { label: 'A note is added', fields: [customer, { key: 'about', label: 'Note is on', kind: 'text', options: ['Account', 'Case'] }, { key: 'author', label: 'Author name', kind: 'text' }, { key: 'text', label: 'Note text', kind: 'text' }] },
   'orbit.health_changed': {
-    label: "A customer's ORBIT band changes or score falls (record ID: the account ID)",
+    label: "A customer's ORBIT band changes or score falls (record ID: the customer ID)",
     fields: [
       customer,
       { key: 'oldBand', label: 'ORBIT band before', kind: 'text', options: BANDS },

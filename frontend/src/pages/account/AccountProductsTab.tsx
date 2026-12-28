@@ -16,10 +16,10 @@ export function AccountProductsTab({ table, renewals, canWrite, onNew }: Props) 
   return (
     <div className="card">
       <div className="card-header">
-        <h3>Account Products &amp; Renewal Coverage</h3>
+        <h3>Customer Products &amp; Renewal Coverage</h3>
         {canWrite && (
           <button className="btn btn-primary" onClick={onNew}>
-            <Plus size={14} /> New Account Product
+            <Plus size={14} /> New Customer Product
           </button>
         )}
       </div>

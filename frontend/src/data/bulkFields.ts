@@ -27,7 +27,7 @@ export const BULK_FIELDS: Record<BulkRecordType, readonly BulkField[]> = {
     { key: 'itxmSpecialist', label: 'ITXM specialist', options: 'text', names: '/accounts/itxm-specialists' },
   ],
   contacts: [
-    { key: 'accountPermission', label: 'Account permission', options: ['Viewer', 'Viewer with reports', 'User', 'Administrator', 'System Administrator', 'Licensing Administrator'] },
+    { key: 'accountPermission', label: 'Customer permission', options: ['Viewer', 'Viewer with reports', 'User', 'Administrator', 'System Administrator', 'Licensing Administrator'] },
     { key: 'stakeholderRole', label: 'Stakeholder role', options: STAKEHOLDER_ROLES },
     { key: 'influence', label: 'Influence', options: INFLUENCE_LEVELS },
   ],

@@ -18,7 +18,7 @@ interface AuditLogPageProps {
 const LOGS = [
   { id: 'samsync', label: 'Sync audit', intro: 'What people did in Sync, including signing in.' },
   { id: 'orbit', label: 'ORBIT audit', intro: 'What people did in ORBIT, including signing in.' },
-  { id: 'everything', label: 'Everything', intro: 'Both apps, plus the Admin Console and automation.' },
+  { id: 'everything', label: 'Everything', intro: 'Both apps, plus the Admin console and automation.' },
 ] as const;
 
 export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {

@@ -457,7 +457,7 @@ export const CalendarAdminPage: React.FC = () => {
               <FiltersToggle table={ruleAccountTable} />
               <div className="search-input-wrap" style={{ minWidth: 220 }}>
                 <Search size={14} aria-hidden="true" />
-                <input aria-label="Search accounts"
+                <input aria-label="Search customers"
                   className="input"
                   value={accountSearch}
                   onChange={(e) => setAccountSearch(e.target.value)}
@@ -651,7 +651,7 @@ export const CalendarAdminPage: React.FC = () => {
                       value={formAnchor}
                       onChange={(e) => setFormAnchor(e.target.value as CalendarAnchorSource)}
                     >
-                      <option value="RenewalDate">Account Renewal Date</option>
+                      <option value="RenewalDate">Customer Renewal Date</option>
                       <option value="LicenseEndDate">License Expiry Date</option>
                       <option value="Manual">Manual Per-Customer Date</option>
                     </Combobox>

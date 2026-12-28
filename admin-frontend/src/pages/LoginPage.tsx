@@ -25,7 +25,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired
       const res = await adminApi.post<{ message: string }>('/api/auth/forgot-password', { email });
       setForgotResult(res.message);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to reach Admin Console API.');
+      setError(err instanceof ApiError ? err.message : 'Unable to reach Admin console API.');
     } finally {
       setSubmitting(false);
     }
@@ -42,7 +42,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError('Unable to reach Admin Console API.');
+        setError('Unable to reach Admin console API.');
       }
     } finally {
       setSubmitting(false);
@@ -55,7 +55,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired
         <div className="login-card-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
             <ShieldCheck size={22} />
-            <strong style={{ fontSize: 16 }}>Sync &amp; ORBIT Admin Console</strong>
+            <strong style={{ fontSize: 16 }}>Sync &amp; ORBIT Admin console</strong>
           </div>
           <div style={{ fontSize: 12.5, opacity: 0.85 }}>
             Restricted control plane for platform administrators (`Admin` role required).
@@ -140,7 +140,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired
           </label>
           <button type="submit" className="btn btn-primary" disabled={submitting} style={{ justifyContent: 'center' }}>
             <Lock size={15} />
-            <span>{submitting ? 'Signing in...' : 'Sign in to Admin Console'}</span>
+            <span>{submitting ? 'Signing in...' : 'Sign in to Admin console'}</span>
           </button>
           <button
             type="button"

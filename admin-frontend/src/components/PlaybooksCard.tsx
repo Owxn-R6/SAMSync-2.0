@@ -79,9 +79,9 @@ export const PlaybooksCard: React.FC = () => {
         <h2 className="card-title">Playbooks</h2>
       </div>
       <p style={{ margin: "0 0 8px", color: "var(--muted)" }}>
-        Task sets someone can start on an account from its Plan tab in Sync, or an automation rule can start. Each task is due its
-        days after the start and goes to that person on the account, or to its SAM Support owner when there isn't one. A playbook
-        can't start again on an account until its tasks are done.
+        Task sets someone can start on a customer from its Plan tab in Sync, or an automation rule can start. Each task is due its
+        days after the start and goes to that person on the customer, or to its SAM Support owner when there isn't one. A playbook
+        can't start again on a customer until its tasks are done.
       </p>
       {state && !state.available ? (
         <p>Playbooks need the PostgreSQL database.</p>

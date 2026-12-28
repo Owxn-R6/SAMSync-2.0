@@ -149,12 +149,12 @@ export const AccountDetailPage: React.FC = () => {
     try {
       await updateAccount(draft);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save account.', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to save customer.', 'error');
       return;
     }
     markSaved(draft);
     setSavedNotice(true);
-    showToast(`Saved account "${draft.name}"`);
+    showToast(`Saved customer "${draft.name}"`);
   };
   useSaveShortcut(dirty && canWrite, () => void handleSave());
 
@@ -197,9 +197,9 @@ export const AccountDetailPage: React.FC = () => {
     return (
       <div className="card">
         <div className="card-body">
-          <h3>Account not found</h3>
+          <h3>Customer not found</h3>
           <Link className="btn" to="/accounts">
-            <ArrowLeft size={14} /> Back to Accounts
+            <ArrowLeft size={14} /> Back to Customers
           </Link>
         </div>
       </div>
@@ -225,7 +225,7 @@ export const AccountDetailPage: React.FC = () => {
     setDraft({ ...sourceAccount });
     setDirty(false);
     setSavedNotice(false);
-    showToast('Discarded unsaved account changes', 'info');
+    showToast('Discarded unsaved customer changes', 'info');
   };
 
   const handleSaveRenewal = async (e: React.FormEvent) => {
@@ -258,7 +258,7 @@ export const AccountDetailPage: React.FC = () => {
 
   const handleRemoveContact = async () => {
     if (!editingContact) return;
-    const reason = window.prompt(`Remove ${editingContact.fullName} from this account? Add a reason if you like.`, '');
+    const reason = window.prompt(`Remove ${editingContact.fullName} from this customer? Add a reason if you like.`, '');
     if (reason === null) return;
     try {
       await removeContact(editingContact.id, reason);
@@ -286,22 +286,22 @@ export const AccountDetailPage: React.FC = () => {
   const handleRetire = async (reason: string) => {
     await setAccountRetired(sourceAccount.id, true, reason);
     setLifecycleDialog(null);
-    showToast(`Retired account "${sourceAccount.name}". Its data is kept for reporting.`);
+    showToast(`Retired customer "${sourceAccount.name}". Its data is kept for reporting.`);
   };
 
   const handleReinstate = async () => {
     try {
       await setAccountRetired(sourceAccount.id, false);
-      showToast(`Reinstated account "${sourceAccount.name}"`);
+      showToast(`Reinstated customer "${sourceAccount.name}"`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to reinstate the account.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to reinstate the customer.', 'error');
     }
   };
 
   const handleDelete = async () => {
     await deleteAccount(sourceAccount.id);
     setLifecycleDialog(null);
-    showToast(`Deleted account "${sourceAccount.name}"`);
+    showToast(`Deleted customer "${sourceAccount.name}"`);
     navigate('/accounts');
   };
 
@@ -325,7 +325,7 @@ export const AccountDetailPage: React.FC = () => {
             disabled: dirty,
             title: dirty
               ? 'Save or discard your changes first'
-              : "The customer has left the service. Keeps the account's data for reporting.",
+              : "The customer has left the service. Keeps the customer's data for reporting.",
           }
     );
   }
@@ -344,7 +344,7 @@ export const AccountDetailPage: React.FC = () => {
       icon: <Trash2 size={14} aria-hidden="true" />,
       onClick: () => setLifecycleDialog('delete'),
       danger: true,
-      title: 'Delete this account. Admins only.',
+      title: 'Delete this customer. Admins only.',
     });
   }
 
@@ -354,7 +354,7 @@ export const AccountDetailPage: React.FC = () => {
       <div className="record-command-bar">
         <div className="breadcrumb-row">
           <Link className="breadcrumb-link" to="/accounts">
-            <ArrowLeft size={15} /> Accounts
+            <ArrowLeft size={15} /> Customers
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
           <h1 className="record-title">{draft.name}</h1>
@@ -404,7 +404,7 @@ export const AccountDetailPage: React.FC = () => {
 
       {sourceAccount.isRetired && (
         <div className="alert-info" role="status" style={{ marginBottom: 12 }}>
-          <strong>{retiredSummary(sourceAccount)}.</strong> This customer has left the service. The account's data is
+          <strong>{retiredSummary(sourceAccount)}.</strong> This customer has left the service. The customer's data is
           kept for reporting.
           {sourceAccount.retiredReason && <> Reason: {sourceAccount.retiredReason}</>}
         </div>

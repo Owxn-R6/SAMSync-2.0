@@ -12,7 +12,7 @@ import { confirmDialog } from '../components/confirmDialog';
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
   { key: 'snId', label: 'ServiceNow Account Number', value: (m) => m.serviceNowId },
-  { key: 'mapped', label: 'Mapped Sync Account', value: (m) => m.mappedAccountName ?? '' },
+  { key: 'mapped', label: 'Mapped Sync Customer', value: (m) => m.mappedAccountName ?? '' },
   { key: 'status', label: 'Status', value: (m) => m.status },
   { key: 'lastSeen', label: 'Last Seen', value: (m) => m.lastSeen, type: 'date' },
 ];
@@ -66,7 +66,7 @@ export const ServiceNowMappingPage: React.FC = () => {
                           );
                         }}
                       >
-                        <option value="">-- Select Account --</option>
+                        <option value="">-- Select Customer --</option>
                         {!m.mappedAccountId && (
                           <option value={NEW_ACCOUNT_FROM_MAPPING}>+ Create new customer from ServiceNow</option>
                         )}

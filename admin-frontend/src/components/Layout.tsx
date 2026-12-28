@@ -119,7 +119,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
 
   // Screen readers announce the tab title, so it names the page (WCAG 2.4.2)
   useEffect(() => {
-    document.title = currentTitle ? `${currentTitle} — Platform Admin Console` : 'Platform Admin Console';
+    document.title = currentTitle ? `${currentTitle} — Admin console` : 'Admin console';
   }, [currentTitle]);
 
   return (
