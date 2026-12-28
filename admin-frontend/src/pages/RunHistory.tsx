@@ -1,0 +1,90 @@
+import React, { useEffect, useState } from 'react';
+import { adminApi, ApiError } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
+import { appLabel } from '../utils/appLabel';
+import { AutomationJobRun, SyncWatermark } from '../types';
+
+interface RunHistoryProps {
+  onToast: (msg: string, kind?: 'info' | 'error') => void;
+  /** Goes up when the page's Refresh is pressed. */
+  refresh: number;
+}
+
+export const RunHistory: React.FC<RunHistoryProps> = ({ onToast, refresh }) => {
+  const [runs, setRuns] = useState<AutomationJobRun[]>([]);
+  const [watermarks, setWatermarks] = useState<SyncWatermark[]>([]);
+  const reconnects = useReconnectCount();
+
+  useEffect(() => {
+    adminApi
+      .get<{ runs: AutomationJobRun[]; watermarks: SyncWatermark[] }>('/api/automation/overview')
+      .then((res) => {
+        setRuns(res.runs ?? []);
+        setWatermarks(res.watermarks ?? []);
+      })
+      .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load the run history.', 'error'));
+  }, [onToast, reconnects, refresh]);
+
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div className="card">
+        <div className="card-header"><h2 className="card-title">Recent Job Executions</h2></div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Job</th>
+                <th>App</th>
+                <th>Trigger</th>
+                <th>Status</th>
+                <th>Started</th>
+                <th>Summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => (
+                <tr key={run.id}>
+                  <td className="mono">{run.jobName}</td>
+                  <td><span className="pill pill-info">{appLabel(run.targetApp)}</span></td>
+                  <td>{run.triggerSource}</td>
+                  <td><span className={`pill ${run.status === 'Succeeded' ? 'pill-green' : 'pill-amber'}`}>{run.status}</span></td>
+                  <td className="mono">{new Date(run.startedAt).toLocaleString()}</td>
+                  <td className="mono" style={{ fontSize: 12 }}>{run.summaryJson}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header"><h2 className="card-title">Integration Sync Watermarks</h2></div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Integration</th>
+                <th>Status</th>
+                <th>Last Success</th>
+                <th>Retrieved</th>
+                <th>Upserted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {watermarks.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>No watermarks recorded.</td></tr>}
+              {watermarks.map((w) => (
+                <tr key={w.id}>
+                  <td><strong>{w.integrationName}</strong></td>
+                  <td><span className="pill pill-muted">{w.status}</span></td>
+                  <td className="mono">{w.lastSuccessfulSyncAt ? new Date(w.lastSuccessfulSyncAt).toLocaleString() : '—'}</td>
+                  <td className="tabular">{w.retrievedRecordCount}</td>
+                  <td className="tabular">{w.upsertedRecordCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
