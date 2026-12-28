@@ -1,5 +1,5 @@
 import React, { lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { PageContentProvider } from './context/PageContentProvider';
 import { SamSyncDataProvider } from './context/SamSyncDataProvider';
@@ -78,9 +78,6 @@ const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
 
-// Reporting reads ?tab= only as it opens, so each visit (Ctrl+K to another tab) opens it afresh
-const Reporting: React.FC = () => <ReportingPage key={useLocation().key} />;
-
 export const AuthenticatedApp: React.FC = () => {
   return (
     <SamSyncDataProvider>
@@ -97,7 +94,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/tasks" element={<Navigate to="/consultancy?tab=tasks" replace />} />
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
-              <Route path="/reporting" element={<Reporting />} />
+              <Route path="/reporting" element={<ReportingPage />} />
               <Route path="/hot" element={<HotCustomersPage />} />
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/:id" element={<CaseDetailPage />} />

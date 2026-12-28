@@ -70,7 +70,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   }, [searching]);
 
   const pageEntries: PaletteEntry[] = [
-    ...ROUTE_ENTRIES.filter((e) => offersPage(can, e.to)),
+    // Mappings is view-only without the edit right: out of the menu for those roles, but still found here
+    ...ROUTE_ENTRIES.filter((e) => e.to === '/mappings' || offersPage(can, e.to)),
     ...customPages.map((cp) => ({ id: `custom-${cp.slug}`, label: cp.title, subtitle: 'Custom page', category: 'Navigate', to: `/custom/${cp.slug}`, icon: <Compass size={15} /> })),
   ];
 

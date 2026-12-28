@@ -48,7 +48,7 @@ describe('CommandPalette', () => {
 
   it('offers only the pages the role can have', () => {
     permissions = [];
-    for (const hidden of ['ServiceNow Mappings', 'Data quality', 'Mailing list', 'Calendar Preplanning', 'Reporting — Escalations']) {
+    for (const hidden of ['Data quality', 'Mailing list', 'Calendar Preplanning', 'Reporting — Escalations']) {
       expect(search(hidden)).not.toContain(hidden);
     }
     permissions = ['mappings:write', 'dataquality:read', 'mailing:export', 'calendar:manage', 'escalations:read'];
@@ -59,7 +59,7 @@ describe('CommandPalette', () => {
 
   it('finds every other page, and custom pages', () => {
     permissions = [];
-    for (const page of ['Calendar', 'Problems', 'Product Releases', 'Help', 'Consultancy Tasks', 'Estate Health', 'Reporting — Report Designer', 'Team rota']) {
+    for (const page of ['ServiceNow Mappings', 'Calendar', 'Problems', 'Product Releases', 'Help', 'Consultancy Tasks', 'Estate Health', 'Reporting — Report Designer', 'Team rota']) {
       expect(search(page)).toContain(page);
     }
   });
