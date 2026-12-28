@@ -53,6 +53,7 @@ import { AccountHotTab } from './account/AccountHotTab';
 import { RenewalDrawer } from './account/RenewalDrawer';
 import { ContactDrawer } from './account/ContactDrawer';
 import { ProductDrawer } from './account/ProductDrawer';
+import { MoreMenu, type MoreMenuItem } from './account/MoreMenu';
 
 export const AccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -92,11 +93,21 @@ export const AccountDetailPage: React.FC = () => {
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   // ?tab= opens any tab: the data quality page links to renewals, plan reminders to plan, and ORBIT's search bar to all of them
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<AccountTab>(() => {
     const asked = searchParams.get('tab');
     return ACCOUNT_TABS.find((t) => t === asked) ?? 'summary';
   });
+  // Keeps the tab in the address, so a refresh or Back returns to it
+  useEffect(() => {
+    // A ?new= link is still opening its form, and takes itself out of the address when done
+    if (searchParams.has('new') && can('accounts:write')) return;
+    if ((searchParams.get('tab') ?? 'summary') === tab) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- can and setSearchParams are new on every render
+  }, [tab, searchParams]);
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
@@ -294,6 +305,49 @@ export const AccountDetailPage: React.FC = () => {
     navigate('/accounts');
   };
 
+  const moreItems: MoreMenuItem[] = [
+    { label: 'Email draft', icon: <Mail size={14} aria-hidden="true" />, onClick: () => setDraftModalOpen(true) },
+  ];
+  if (canRetire) {
+    moreItems.push(
+      sourceAccount.isRetired
+        ? {
+            label: 'Reinstate',
+            icon: <ArchiveRestore size={14} aria-hidden="true" />,
+            onClick: () => void handleReinstate(),
+            disabled: dirty,
+            title: dirty ? 'Save or discard your changes first' : 'Bring this customer back into service',
+          }
+        : {
+            label: 'Retire',
+            icon: <Archive size={14} aria-hidden="true" />,
+            onClick: () => setLifecycleDialog('retire'),
+            disabled: dirty,
+            title: dirty
+              ? 'Save or discard your changes first'
+              : "The customer has left the service. Keeps the account's data for reporting.",
+          }
+    );
+  }
+  if (role === 'Admin') {
+    moreItems.push({
+      label: 'Data Privacy',
+      icon: <Shield size={14} aria-hidden="true" />,
+      onClick: () => setPrivacyAccountId((cur) => (cur === id ? null : (id ?? null))),
+      checked: showDataPrivacy,
+      title: 'Show or hide personal data and legal hold controls. Admins only.',
+    });
+  }
+  if (canDelete) {
+    moreItems.push({
+      label: 'Delete',
+      icon: <Trash2 size={14} aria-hidden="true" />,
+      onClick: () => setLifecycleDialog('delete'),
+      danger: true,
+      title: 'Delete this account. Admins only.',
+    });
+  }
+
   return (
     <div>
       {/* Sticky Power-Apps-Style Command Bar */}
@@ -329,58 +383,10 @@ export const AccountDetailPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn" onClick={() => setDraftModalOpen(true)}>
-            <Mail size={14} aria-hidden="true" /> Email draft
-          </button>
           {inOrbit && (
             <a className="btn" href={inOrbit} target="_blank" rel="noopener noreferrer" title="Opens this customer in ORBIT, in a new tab">
               <ExternalLink size={14} /> Open in ORBIT
             </a>
-          )}
-          {canRetire &&
-            (sourceAccount.isRetired ? (
-              <button
-                className="btn"
-                disabled={dirty}
-                onClick={handleReinstate}
-                title={dirty ? 'Save or discard your changes first' : 'Bring this customer back into service'}
-              >
-                <ArchiveRestore size={14} /> Reinstate
-              </button>
-            ) : (
-              <button
-                className="btn"
-                disabled={dirty}
-                onClick={() => setLifecycleDialog('retire')}
-                title={
-                  dirty
-                    ? 'Save or discard your changes first'
-                    : "The customer has left the service. Keeps the account's data for reporting."
-                }
-              >
-                <Archive size={14} /> Retire
-              </button>
-            ))}
-          {role === 'Admin' && (
-            <button
-              type="button"
-              className={`btn${showDataPrivacy ? ' btn-primary' : ''}`}
-              aria-expanded={showDataPrivacy}
-              aria-controls="account-personal-data-panel"
-              onClick={() => setPrivacyAccountId((cur) => (cur === id ? null : (id ?? null)))}
-              title="Show or hide personal data and legal hold controls. Admins only."
-            >
-              <Shield size={14} /> Data Privacy
-            </button>
-          )}
-          {canDelete && (
-            <button
-              className="btn btn-danger"
-              onClick={() => setLifecycleDialog('delete')}
-              title="Delete this account. Admins only."
-            >
-              <Trash2 size={14} /> Delete
-            </button>
           )}
           <button className="btn" disabled={!dirty} onClick={handleDiscard}>
             <RotateCcw size={14} /> Discard
@@ -392,6 +398,7 @@ export const AccountDetailPage: React.FC = () => {
           >
             <Save size={14} /> Save
           </button>
+          <MoreMenu items={moreItems} />
         </div>
       </div>
 
@@ -519,6 +526,12 @@ export const AccountDetailPage: React.FC = () => {
           Snow Atlas
         </button>
         <button
+          className={`tab-btn ${tab === 'snowslm' ? 'active' : ''}`}
+          onClick={() => setTab('snowslm')}
+        >
+          Snow SLM
+        </button>
+        <button
           className={`tab-btn ${tab === 'documents' ? 'active' : ''}`}
           onClick={() => setTab('documents')}
         >
@@ -592,7 +605,10 @@ export const AccountDetailPage: React.FC = () => {
       {tab === 'consultancy' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <ContractHoursCard key={`hours-${sourceAccount.id}`} accountId={sourceAccount.id} />
-          <AccountConsultancyTab table={projectTable} />
+          <AccountConsultancyTab
+            table={projectTable}
+            newHref={can('consultancy:write') ? `/consultancy?new=1&account=${encodeURIComponent(sourceAccount.id)}` : undefined}
+          />
         </div>
       )}
 
@@ -611,7 +627,12 @@ export const AccountDetailPage: React.FC = () => {
       {/* Snow License Manager (SLM / SPE): the latest reading the automation engine stored */}
       {tab === 'snowslm' && <SnowSlmCard data={snowSlm} />}
 
-      {tab === 'documents' && <AccountDocumentsTab table={docTable} />}
+      {tab === 'documents' && (
+        <AccountDocumentsTab
+          table={docTable}
+          newHref={can('documents:write') ? `/documents?new=1&account=${encodeURIComponent(sourceAccount.id)}` : undefined}
+        />
+      )}
 
       {tab === 'cases' && <AccountCasesTab cases={accountCases} accountId={sourceAccount.id} />}
 
