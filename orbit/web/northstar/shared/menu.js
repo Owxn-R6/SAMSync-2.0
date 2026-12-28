@@ -9,6 +9,7 @@
 //   Team actions:   mine only mine · more lists opened in full
 //   Sources:        srcv which door · sf filter · sq search · plats, found, sc the form being filled in · tgt, logo unsaved settings
 //   A customer:     cv what's open on their page (custView in pages/customer/customer-page.js) · others whose other contacts are opened
+//   Menu:           teamsOpen the Other teams group is open · rail the narrow menu is widened · cpick the Customers filter you chose yourself
 //   Others:         askt what's typed in the search bar on Home, ask the question it's answering, askAll whether all of its list is showing · ppl, pplErr the people list
 // wait: ORBIT hasn't heard yet whether they're already signed in (from SAMSync, say), so it shows a calm blank page rather than flashing the sign-in form
 const S = { in: false, view: 'brief', cust: null, ask: null, wait: true };
@@ -44,23 +45,51 @@ const myTeam = () => (ME.home ? teamOf(ME.home).n : 'No team yet');
 // The menu and the page beside it. TO ADD A PAGE: write a function that returns its HTML in a file in pages, list the file in index.html,
 // add a nav(...) line below, and add the function's name to the list at the end of this function (the name has to match the first word given to nav)
 // nav: [the page's function name, icon, words, what goes on the right if anything]
-const nav = (v, icon, label, more = '') => `<button class="nav ${S.view === v && !PAINT ? 'on' : ''}" data-view="${v}">${ic(icon)}${label}${more}</button>`;
+// Help is one page with three tabs. Each keeps its own view and address, so old links and the search bar still open the right one
+const HELP = [['platform', 'How ORBIT works'], ['scoring', 'How scores work'], ['news', "What's new"]];
+const isHelp = (v) => HELP.some(([k]) => k === v);
+// My day is an answer on Home, so it's lit by what was asked
+const isMyDayAsk = (q) => /^my day$/i.test(q || '');
+const isMyDay = () => S.view === 'brief' && !S.cust && !S.set && isMyDayAsk(S.ask);
+const navOn = (v) => !PAINT && (v === 'brief' ? S.view === v && !isMyDay() : v === 'platform' ? isHelp(S.view) : S.view === v);
+// A line in the menu. The words are in .lbl so the narrow icon rail can hide them from sight and keep them for screen readers
+const item = (on, attrs, icon, label, more = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs} title="${label}"${on ? ' aria-current="page"' : ''}>${ic(icon)}<span class="lbl">${label}</span>${more}</button>`;
+const nav = (v, icon, label, more = '') => item(navOn(v), `data-view="${v}"`, icon, label, more);
+// Your home team first, open. The other teams fold into one group, closed until you want them (open if you're on one, or you have no home team)
+function teamMenu() {
+  const all = seen(), home = all.find((T) => T.k === ME.home), others = all.filter((T) => T !== home);
+  if (all.length < 2) return all.map((T) => teamNav(T, T === home)).join('');
+  const open = (S.view === 'team' && others.some((T) => T.k === S.team)) || (S.teamsOpen ?? !home);
+  return `${home ? teamNav(home, true) : ''}<button class="grp" data-teamgrp aria-expanded="${open}" title="${home ? 'Other teams' : 'Teams'}"><span class="lbl">${home ? 'Other teams' : 'Teams'}</span><span class="chev" aria-hidden="true">›</span></button>${others.map((T) => teamNav(T, false, !open)).join('')}`;
+}
+const helpTabs = () => `<nav class="seg reveal" aria-label="Help">${HELP.map(([k, l]) => `<button class="${S.view === k ? 'on' : ''}" data-view="${k}"${S.view === k ? ' aria-current="page"' : ''}>${l}</button>`).join('')}</nav>`;
 function shell() {
   const hot = hotCust().length;
-  return `<div class="shell"><aside class="side">
+  return `<div class="shell ${S.rail ? 'wide' : ''}"><nav class="side" aria-label="Main">
+      <button class="railbtn" data-rail aria-expanded="${!!S.rail}" aria-label="Show the whole menu" title="Show or hide the menu">${ic('chev')}</button>
       ${platSwitch()}
-      ${nav('brief', 'home', 'Home')}${nav('customers', 'users', 'Customers', hot ? `<b class="nhot" title="${plural(hot, 'HOT customer')}">${FLAME}${hot}</b>` : '')}${nav('platform', 'spark', 'How ORBIT works')}${nav('scoring', 'gauge', 'How scores work')}
-      <div class="grp">Teams</div>${seen().map(teamNav).join('')}
+      <button class="nav find" data-ask="" title="Search (Ctrl K)">${ic('search')}<span class="lbl">Search</span><kbd>Ctrl K</kbd></button>
+      ${nav('brief', 'home', 'Home')}${item(isMyDay(), 'data-ask="My day"', 'spark', 'My day')}${nav('customers', 'users', 'Customers', hot ? `<b class="nhot" title="${plural(hot, 'HOT customer')}">${FLAME}${hot}</b>` : '')}
+      ${teamMenu()}
+      ${nav('platform', 'bulb', 'Help')}
       <div class="foot">${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}
-        ${ME.admin && ME.areas.includes('tech') ? `<div class="adm"><small>Admin</small><button data-present="day" title="How the team has done over the last 3 to 12 months, for Asset Intelligence Team Days">${ic('play')}Presentation</button></div>` : ''}${meBox()}</div>
-    </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, sources, people, platform, scoring, team }[S.view]()}</div></div></main></div>`;
+        ${meBox()}</div>
+    </nav><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : (isHelp(S.view) ? helpTabs() : '') + { brief, customers, sources, people, platform, scoring, news, team }[S.view]()}</div></div></main></div>`;
 }
+// The Other teams group opens and closes where it is, and the narrow menu widens, without drawing the page again
+document.addEventListener('click', (e) => {
+  const g = e.target.closest('[data-teamgrp]');
+  if (g) { S.teamsOpen = g.getAttribute('aria-expanded') !== 'true'; g.setAttribute('aria-expanded', S.teamsOpen); document.querySelectorAll('.side [data-grpteam]').forEach((x) => { x.hidden = !S.teamsOpen; }); dispatchEvent(new Event('resize')); return; }
+  // In the narrow rail, the platform list and your own have no room, so opening either widens the menu first
+  const r = e.target.closest('[data-rail]'), sum = !S.rail && e.target.closest('.side summary') && matchMedia('(max-width: 899px)').matches; if (!r && !sum) return;
+  S.rail = r ? !S.rail : true; document.querySelector('.shell').classList.toggle('wide', S.rail); document.querySelector('[data-rail]').setAttribute('aria-expanded', S.rail); dispatchEvent(new Event('resize'));
+});
 // Your name at the bottom. It opens everything that's about you or for admins, so the menu itself only has places to go. A <details>, like the logo's list
 // Next to SAMSync admins only have Sources and Team colours here: people are managed in the admin console both share, and customers come from SAMSync
 function meBox() {
   const fresh = NEWS.filter(newsNew).length;
   return `<div class="me"><details class="mebox"><summary class="meb" title="Your settings"><span class="av">${E(initials(ME.name))}${fresh ? '<i class="mdot"></i>' : ''}</span><span><b>${E(ME.name)}</b><small>${myTeam()}${ME.view ? ' &middot; view only' : ''}</small></span></summary>
       <div class="memenu"><div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}${lightBtn()}</div>
-        <button class="nav" data-news="all">${ic('bulb')}What's new${fresh ? `<b>${fresh}</b>` : ''}</button>${adminPages() ? nav('people', 'shield', 'People & access') : ''}${ME.admin ? nav('sources', 'plug', 'Sources') : ''}${canPaint() ? paintNav() : ''}${OUTSIDE === 'microsoft' ? '' : `<button class="nav" data-pp="mypass">${ic('gear')}Change your password</button>`}</div></details>
+        <button class="nav" data-news="all">${ic('bulb')}What's new${fresh ? `<b>${fresh}</b>` : ''}</button>${OUTSIDE === 'microsoft' ? '' : `<button class="nav" data-pp="mypass">${ic('gear')}Change your password</button>`}${ME.admin ? `<div class="adm"><small>Admin</small>${adminPages() ? nav('people', 'shield', 'People & access') : ''}${nav('sources', 'plug', 'Sources')}${canPaint() ? paintNav() : ''}${ME.areas.includes('tech') ? `<button class="nav" data-present="day" title="How the team has done over the last 3 to 12 months, for Asset Intelligence Team Days">${ic('play')}Presentation</button>` : ''}</div>` : ''}</div></details>
     <button data-act="out" title="Sign out">${ic('out')}</button></div>`;
 }

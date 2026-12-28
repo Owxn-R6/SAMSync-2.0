@@ -29,7 +29,7 @@ function platform() {
     <div class="flow reveal" style="--i:1" id="flow"><svg class="wires" id="wires" aria-hidden="true"></svg><div class="lights" id="lights" aria-hidden="true"></div>
       <div class="fcol">${P_FROM.map(([k, n, what, c, keys]) => `<div class="fbox" style="--tc:${c}" data-from="${k}">${P_GLOW}<b>${n}</b><small>${what}</small>${keys.map(pNow).join('')}</div>`).join('')}</div>
       <div class="fcore" id="fcore">${wm(true)}<p><span>Reads it</span><span>Joins it up</span><span>Tells you</span></p></div>
-      <div class="fcol">${TEAMS.map((T) => `<button class="fbox to" style="--tc:${T.c}" data-to="${T.k}" data-team-go="${T.k}" aria-label="${menuName(T)} ${T.how.says}">${P_GLOW}<i class="fdot"></i><b>${menuName(T)}</b></button>`).join('')}</div></div>
+      <div class="fcol">${TEAMS.map((T) => (ME.areas.includes(T.k) ? `<button class="fbox to" style="--tc:${T.c}" data-to="${T.k}" data-team-go="${T.k}" aria-label="${menuName(T)} ${T.how.says}">${P_GLOW}<i class="fdot"></i><b>${menuName(T)}</b></button>` : `<div class="fbox to off" style="--tc:${T.c}" data-to="${T.k}">${P_GLOW}<i class="fdot"></i><span><b>${menuName(T)}</b><small>Not in your access</small></span></div>`)).join('')}</div></div>
     <p class="flown reveal" style="--i:2"><b>Reading now</b> ${pList(live)}${soon.length ? `<i></i><b>Coming</b> ${pList(soon)}` : ''}</p>`;
 }
 

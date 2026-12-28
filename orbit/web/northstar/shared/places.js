@@ -6,7 +6,7 @@
    What was typed in a search or asked on Home is only kept in memory (PLACE_MEM), so Back brings it back and refreshing doesn't.
    An address never gives anybody more than the menu does: placeRead leaves out teams and pages they can't see, and the service checks everything it sends anyway.
    TO ADD A PAGE: give it its address in PLACE_NAMES, or refreshing on it goes to Home. tests/places.test.js checks every page in the menu has one */
-const PLACE_NAMES = { customers: 'customers', platform: 'how-orbit-works', scoring: 'how-scores-work', people: 'people', sources: 'sources' };
+const PLACE_NAMES = { customers: 'customers', platform: 'how-orbit-works', scoring: 'how-scores-work', news: 'whats-new', people: 'people', sources: 'sources' };
 
 /* ---------- a customer's code ---------- */
 // The same name always gives the same letters, and the letters can't be read back into the name

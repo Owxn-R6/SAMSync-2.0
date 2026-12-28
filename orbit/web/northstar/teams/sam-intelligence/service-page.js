@@ -37,7 +37,7 @@ const svFold = (k, title, side, body) => `<details class="card cl-fold reveal" s
 document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.svfold; if (k) S.svf = (S.svf || []).filter((x) => x !== k).concat(e.target.open ? k : []); }, true);
 function svTable(all) {
   const cell = (r, k) => { const p = svPart(r, k); if (!p.max) return `<td class="sv-na" title="${E(upper(p.l[0].na))}">Not counted</td>`; const v = (100 * p.got) / p.max; return `<td><span class="hbar"><i class="fill ${healthLvl(v)}" style="width:${Math.max(2, v)}%"></i></span></td>`; };
-  return `<table class="tbl sv-tbl"><tr><th>Customer</th>${SV_PARTS.map((p) => `<th>${p[1]}</th>`).join('')}<th>Score</th></tr>${all.map((r) => `<tr class="go" data-c="${E(r.c.n)}" data-open="1"><td><b>${E(r.c.n)}</b><small>${E(r.s.level)}${r.hold ? ' · report on hold' : ''}</small></td>${SV_PARTS.map((p) => cell(r, p[0])).join('')}<td><span class="pill ${r.band} sc">${r.score}</span></td></tr>`).join('')}</table>`;
+  return `<table class="tbl sv-tbl"><tr><th scope="col">Customer</th>${SV_PARTS.map((p) => `<th scope="col">${p[1]}</th>`).join('')}<th scope="col">Score</th></tr>${all.map((r) => `<tr class="go" data-c="${E(r.c.n)}" data-open="1"><td><b>${E(r.c.n)}</b><small>${E(r.s.level)}${r.hold ? ' · report on hold' : ''}</small></td>${SV_PARTS.map((p) => cell(r, p[0])).join('')}<td><span class="pill ${r.band} sc">${r.score}</span></td></tr>`).join('')}</table>`;
 }
 // The rules in one place, for the team to agree or change. KEEP IN STEP: the points in service-score.js
 function svHow() {
@@ -100,7 +100,7 @@ function svMoneyTab(r) {
   const says = [m.save && `£${m.save.toLocaleString('en-GB')} could be saved`, m.short && `${plural(m.short, 'licence')} ${m.short === 1 ? 'is' : 'are'} short`].filter(Boolean);
   return `<section class="card cl-list"><header><h2>${upper(andList(says)) || 'Nothing left to follow up'}</h2><small>${r.gets('log') ? 'This never lowers the score. Leaving one with nobody on it does.' : "Following these up isn't in their agreement, so none of this is in the score."}</small></header>${r.finds.slice().sort((a, b) => r.bad.includes(b) - r.bad.includes(a)).map(row).join('')}</section>${svVendors(r)}`;
 }
-const svVendors = (r) => svFold('vend', 'Main vendors', `licence positions due every ${r.s.every} months`, `<table class="tbl sv-tbl"><tr><th>Vendor</th><th>Set up in Snow</th><th>Licence position</th></tr>${r.s.vendors.map((x) => { const now = r.kept.did['elp|' + x[0]];
+const svVendors = (r) => svFold('vend', 'Main vendors', `licence positions due every ${r.s.every} months`, `<table class="tbl sv-tbl"><tr><th scope="col">Vendor</th><th scope="col">Set up in Snow</th><th scope="col">Licence position</th></tr>${r.s.vendors.map((x) => { const now = r.kept.did['elp|' + x[0]];
   return `<tr><td><b>${E(x[0])}</b></td><td>${x[1] ? '<span class="pill g">Yes</span>' : `<span class="pill a">Not yet</span> <small>${E(x[3])}</small>`}</td><td>${x[2] == null ? '<span class="sv-na">Not agreed for this vendor</span>' : `<span class="pill ${r.age(x) >= r.s.every ? 'r' : 'g'}">${now ? `New on ${svDay(now)}` : `${x[2]} months old`}</span>`}</td></tr>`; }).join('')}</table>`);
 
 /* ---------- How it's made up ---------- */

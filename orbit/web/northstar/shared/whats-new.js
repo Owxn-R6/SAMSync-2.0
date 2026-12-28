@@ -5,6 +5,7 @@
 //   title  a few words. text: one or two plain sentences saying what changed and how to use it
 // ORBIT's service remembers each person's newest seen id (news.seen in OrbitStore.cs), so New follows them to any computer
 const NEWS = [
+  { id: '2026-12-28-01-menu', title: 'A shorter menu', text: 'Search is at the top, with My day under Home. Your team stays open, the others are under Other teams, and How ORBIT works, How scores work and What\'s new are together in Help. Presentation is now behind your name, under Admin. Every team opens on its first page, and Customers opens on yours.' },
   { id: '2026-12-27-05-points', title: 'Connectors count for more', text: 'In the technical health score, connectors are now worth 25 points, Extenders 20, agents 10 and scans 5. Devices are still 40. Each customer\'s score moves over at their next reading, and so do their past days, so going up or down still means something changed for them.' },
   { id: '2026-12-27-03-places', title: 'Never lose your place', text: 'Your browser\'s Back and Forward buttons now work in ORBIT, and refreshing keeps you on the page you were on. To send somebody a customer\'s page, press Copy link at the top of it. The customer\'s name is never in the link.' },
   { id: '2026-12-27-02-scores', title: 'How scores work, in one place', text: 'See what a customer\'s score is made of, what earns points and what loses them. It\'s in the menu, under How ORBIT works. It used to be at the bottom of every customer\'s page, so those are shorter now. What\'s wrong with each customer is still in their tiles: press one to see more.' },
@@ -62,6 +63,10 @@ const NEWS = [
 const newsNew = (n) => n.id > (ME.newsSeen || '');
 const newsDate = (n) => new Date(n.id.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const newsRow = (n) => `<li class="wn-item ${newsNew(n) ? 'is-new' : ''}"><div class="wn-top">${newsNew(n) ? '<span class="wn-tag">New</span>' : ''}<b>${E(n.title)}</b><time datetime="${n.id.slice(0, 10)}">${newsDate(n)}</time></div><p>${E(n.text)}</p></li>`;
+
+const NEWS_TIPS = '<p class="wn-tips"><b>Tips</b> Press Ctrl K (or /) to search from any page. Press Space on a customer\'s row for a quick look. My day, in the menu, says what to do first.</p>';
+// The What's new tab of Help. It's marked seen once it's drawn (after, in start.js)
+const news = () => `<div class="wpage"><div class="ph reveal"><div><h1 class="display">What's new</h1></div></div><section class="card wn-page reveal" style="--i:1">${NEWS_TIPS}<ul class="wn-list">${NEWS.map(newsRow).join('')}</ul></section></div>`;
 
 // Marks everything seen: straight away on this page, then saved for next time. If saving fails it just shows as New again next visit
 function newsSeen() {

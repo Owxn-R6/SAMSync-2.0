@@ -19,7 +19,7 @@ const SW_KNOW = [
 function scoring() {
   return `<div class="swp hp"><div class="ph reveal"><div><h1 class="display">How the score is made up</h1><p>Five checks, adding up to 100. ORBIT does them for every customer it can read.</p></div></div>
     <div class="sw-bar reveal" style="--i:1" aria-hidden="true">${SW_PARTS.map(([k, n, p], i) => `<i data-sw="${k}" style="flex:${p};--n:${i}"><b class="display">${p}</b><span>${n}</span></i>`).join('')}</div>
-    <section class="card sw-card reveal" style="--i:2"><table><thead><tr><th>What we check</th><th>Full points</th><th>Loses points</th><th>Points</th></tr></thead>
+    <section class="card sw-card reveal" style="--i:2"><table><thead><tr><th scope="col">What we check</th><th scope="col">Full points</th><th scope="col">Loses points</th><th scope="col">Points</th></tr></thead>
       <tbody>${SW_PARTS.map(([k, n, p, what, full, less], i) => `<tr data-sw="${k}" style="--n:${i}"><th scope="row"><div>${hpIc(k)}<span><b>${n}</b><small>${what}</small></span></div></th><td>${full}</td><td>${less}</td><td><b class="display">${p}</b></td></tr>`).join('')}</tbody></table></section>
     <div class="sw-bands reveal" style="--i:3">${SW_BANDS.map(([k, v, t]) => `<div class="card ${k}"><i></i><b class="display">${v}</b><span>${t}</span></div>`).join('')}</div>
     <div class="sw-know reveal" style="--i:4">${SW_KNOW.map(([t, s]) => `<div><b>${t}</b><p>${s}</p></div>`).join('')}</div></div>`;

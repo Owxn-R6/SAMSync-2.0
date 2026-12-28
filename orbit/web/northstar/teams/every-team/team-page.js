@@ -9,8 +9,9 @@ function countUp(quiet) {
 // The standard page: numbers, any extra card, three lists, then the customer table. A team that needs its own layout can have its own page, the way SAM Technical and SAM Intelligence do on the next lines
 function team() {
   const T = TEAMS.find((x) => x.k === S.team);
-  // A choice from the team's drop-down has its own page (team-menu.js). Anything else is the team's main page
-  const sub = S.tt && T.menu.includes(S.tt) && teamSub(T, S.tt); if (sub) return sub;
+  // A choice from the team's drop-down has its own page (team-menu.js), and with none chosen it's the team's first page (main: in team.js).
+  // Overview, and SAM Technical's Technical health, draw below
+  const at = S.tt && T.menu.includes(S.tt) ? S.tt : T.main, sub = at && teamSub(T, at); if (sub) return sub;
   if (T.k === 'tech' && TH) return techTeam(T);
   if (T.page) return T.page(T);
   // The table shows the first 12 by that team's own order. The full list is in Customers
@@ -21,7 +22,7 @@ function team() {
     ${T.extra ? T.extra() : ''}
     ${teamLists(T)}
     <details class="card cl-fold reveal" style="--i:8" data-ttable="1" ${teamView().all ? 'open' : ''}><summary><h3>Every customer, as ${T.n} sees them</h3><span>${rows.length < everyone.length ? `the first ${rows.length} of ${everyone.length}` : rows.length}</span><i class="chev">›</i></summary><div class="cl-in">
-      <table class="tbl"><tr><th>Customer</th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${rows.map((c) => { const nm = c.n || c.name; return `<tr class="go" data-c="${E(nm)}" data-open="1"><td><b>${E(nm)}</b>${c.platform ? `<br><small style="color:var(--muted)">${c.platform}</small>` : ''}</td>${cols.map((k) => `<td>${k[1](c)}</td>`).join('')}</tr>`; }).join('')}</table></div></details></div>`;
+      <table class="tbl"><tr><th scope="col">Customer</th>${cols.map((c) => `<th scope="col">${c[0]}</th>`).join('')}</tr>${rows.map((c) => { const nm = c.n || c.name; return `<tr class="go" data-c="${E(nm)}" data-open="1"><td><b>${E(nm)}</b>${c.platform ? `<br><small style="color:var(--muted)">${c.platform}</small>` : ''}</td>${cols.map((k) => `<td>${k[1](c)}</td>`).join('')}</tr>`; }).join('')}</table>${rows.length < everyone.length ? '<button class="cl-more" data-view="customers" data-cp="all">See all in Customers</button>' : ''}</div></details></div>`;
 }
 
 /* ---------- its three lists, one at a time (22 Dec 2026: "clean, not messy") ---------- */

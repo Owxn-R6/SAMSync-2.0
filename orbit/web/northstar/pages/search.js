@@ -83,7 +83,7 @@ function askPick(x) {
 /* ---------- asking ---------- */
 // Goes to Home if you're somewhere else, and answers. With nothing to ask, it's just the bar, ready to type in
 function openAsk(q) {
-  const home = S.view === 'brief' && !S.cust && !S.set, box = home && document.querySelector('.hm'); S.askAll = false;
+  const home = S.view === 'brief' && !S.cust && !S.set, box = home && isMyDayAsk(q) === isMyDayAsk(S.ask) && document.querySelector('.hm'); S.askAll = false;
   if (!box) { CLICK = null; go(() => { S.view = 'brief'; S.home = false; S.cust = null; S.set = null; S.ask = q || null; S.askt = q || ''; }); return; }
   const bar = box.querySelector('.hm-f'), was = bar.getBoundingClientRect().top; S.ask = q || null; S.askt = q || ''; askDraw([]);
   document.getElementById('askin').value = S.askt; box.classList.toggle('asked', !!S.ask); box.querySelector('.hm-x').hidden = !S.ask; box.querySelector('#askbody').innerHTML = S.ask ? askBody() : ''; document.querySelector('.main').scrollTop = 0;

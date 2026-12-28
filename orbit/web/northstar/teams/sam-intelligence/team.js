@@ -10,7 +10,7 @@ const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', short: 'Intellige
   how: { says: 'gets licence use, ready to report', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'aternity'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
   // It has no Customer health choice: Service score lists every managed customer, and the only health score is technical health
-  menu: ['todo', 'svc', 'eng'], pages: { svc: (T) => tablePage(T, 'svc', svTablePage) }, eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
+  main: 'svc', menu: ['svc', 'todo', 'eng', 'over'], pages: { svc: (T) => tablePage(T, 'svc', svTablePage) }, eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
   page: (T) => svTeam(T),
   // The numbers in the card at the top of its page, in the order svTeam uses them: the average, falling behind, nearly there, on track, on hold
   kpis: () => { const all = svAll(), score = (r) => r.score, of = (l, f) => l.map((r) => [r.c.n, f(r)]), avg = { kind: 'averages', rows: of(all, score) }, hold = { kind: 'counts', fmt: 'pct', rows: of(all.filter((r) => r.hold), (r) => r.pct) };
