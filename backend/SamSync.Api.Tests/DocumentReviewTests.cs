@@ -24,7 +24,7 @@ public sealed class DocumentReviewTests
     [Fact]
     public async Task Only_another_Lead_or_Admin_can_approve_and_approval_freezes_the_submitted_version()
     {
-        var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-review-{Guid.NewGuid():N}").Options);
         var author = new SharedUser { Id = Guid.NewGuid(), FullName = "Author", Email = "author@example.test" };
         var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Lead", Email = "lead@example.test" };
@@ -85,7 +85,7 @@ public sealed class DocumentReviewTests
     [Fact]
     public async Task Changes_compares_any_two_versions_of_the_same_document_only()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-changes-{Guid.NewGuid():N}").Options);
         var doc = new SamDocumentEntity { Id = Guid.NewGuid(), DocumentName = "Healthcheck" };
         db.Documents.Add(doc);
@@ -129,7 +129,7 @@ public sealed class DocumentVersioningTests
     [Fact]
     public async Task A_document_that_has_had_a_Final_version_cant_be_deleted()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-issued-{Guid.NewGuid():N}").Options);
         var issued = new SamDocumentEntity { Id = Guid.NewGuid(), DocumentName = "Issued" };
         var draftOnly = new SamDocumentEntity { Id = Guid.NewGuid(), DocumentName = "Draft only" };

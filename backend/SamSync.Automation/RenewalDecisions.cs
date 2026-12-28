@@ -33,7 +33,7 @@ public static class RenewalDecisions
         }
     }
 
-    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(string conditionsJson, PlatformDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
+    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(string conditionsJson, SamSyncDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
     {
         var months = Parse(conditionsJson).Months;
         var renewals = await (from r in db.AccountRenewals

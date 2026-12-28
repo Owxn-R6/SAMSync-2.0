@@ -33,7 +33,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
     private static readonly Guid Contoso = Guid.NewGuid();
     private static readonly Guid Fabrikam = Guid.NewGuid();
 
-    private PlatformDbContext Db() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(_dbName).Options);
+    private SamSyncDbContext Db() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(_dbName).Options);
 
     /// <param name="postgres">A real database to use instead of the in-memory one.</param>
     private HttpClient Client(string role = "Admin", string? postgres = null)
@@ -46,11 +46,11 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
             builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
             builder.ConfigureTestServices(services =>
             {
-                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
-                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
+                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
                     services.Remove(d);
-                if (postgres is null) services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name));
-                else services.AddDbContext<PlatformDbContext>(o => o.UseSharedPostgres(postgres));
+                if (postgres is null) services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(name));
+                else services.AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(postgres));
                 services.AddTransient<RoleAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(o =>
                 {
@@ -483,7 +483,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                 await PgExecute(connection, await File.ReadAllTextAsync(script));
 
             Guid robin = Guid.NewGuid(), kim = Guid.NewGuid(), northwind = Guid.NewGuid();
-            PlatformDbContext Pg() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            SamSyncDbContext Pg() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await using (var db = Pg())
             {
                 db.Users.Add(new SharedUser { Id = AdminDemoAuthHandler.DemoAdminId, FullName = "Test Admin", Email = "admin@example.com", AppRole = "Admin" });

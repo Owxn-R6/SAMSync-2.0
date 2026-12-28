@@ -13,10 +13,10 @@ public sealed class DocumentDataResolver
     public static IReadOnlyList<string> AllLegacySectionTags => DocumentVariableCatalog.AllLegacySectionTags;
 
     public async Task<DocumentRenderContext> ResolveAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         DocumentResolveRequest request,
         CancellationToken ct = default,
-        PlatformDbContext? referenceDb = null)
+        SamSyncDbContext? referenceDb = null)
     {
         var input = await DocumentModelLoader.LoadAsync(db, request, ct, referenceDb);
         var ctx = ResolveFromModel(input);

@@ -103,5 +103,5 @@ public sealed class ContractSettingsTests(WebApplicationFactory<Program> factory
         Assert.Equal(Gold, Assert.Single(SlaPolicy.Parse(JsonSerializer.Serialize(new[] { Gold }, Web))));
     }
 
-    private static PlatformDbContext Db(string name) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+    private static SamSyncDbContext Db(string name) => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
 }

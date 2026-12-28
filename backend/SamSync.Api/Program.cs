@@ -36,8 +36,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(new ListCache(TimeProvider.System));
 builder.Services.AddScoped<CachedLists>();
 builder.Services.AddSingleton<ImpersonationAuditInterceptor>();
-// Applies to PlatformDbContext however it is registered (pooled Postgres here, or a test's own registration).
-builder.Services.ConfigureDbContext<PlatformDbContext>((sp, options) =>
+// Applies to SamSyncDbContext however it is registered (pooled Postgres here, or a test's own registration).
+builder.Services.ConfigureDbContext<SamSyncDbContext>((sp, options) =>
     options.AddInterceptors(sp.GetRequiredService<ImpersonationAuditInterceptor>()));
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
@@ -76,6 +76,7 @@ if (usePostgres)
 }
 else
 {
+    builder.Services.ForwardPlatformDbContext(); // tests give this app a context without a connection string
     builder.Services.AddScoped<IOutboundSyncDispatcher, NoOpOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, InMemorySamSyncRepository>();
     builder.Services.AddScoped<IVendorReleaseStore, InMemoryVendorReleaseStore>();

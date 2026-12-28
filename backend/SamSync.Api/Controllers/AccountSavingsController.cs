@@ -26,7 +26,7 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
 
     private const int MaxNote = 4000;
     private const decimal MaxValue = 9_999_999_999.99m;   // numeric(12,2)
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "The savings ledger needs the database." });
@@ -132,7 +132,7 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
         return NoContent();
     }
 
-    private static async Task<string?> ErrorAsync(PlatformDbContext db, SavingInput input, SamAccountSaving? saved, CancellationToken ct)
+    private static async Task<string?> ErrorAsync(SamSyncDbContext db, SavingInput input, SamAccountSaving? saved, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length > 200) return "Give it a title of 200 characters or fewer.";
         if (input.Publisher is { Length: > 200 } || input.Product is { Length: > 200 }) return "Publisher and product must be 200 characters or fewer.";
@@ -172,16 +172,16 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
         s.Title, s.Publisher, s.Product, s.Kind, s.Status, s.PotentialValue, s.RealisedValue, s.RealisedOn, s.OwnerUserId, s.SourceNote,
     };
 
-    private static Task<bool> AccountExistsAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static Task<bool> AccountExistsAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => db.Accounts.AnyAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private void Audit(PlatformDbContext db, Guid? actorId, string action, Guid entityId, object diff, DateTimeOffset now)
+    private void Audit(SamSyncDbContext db, Guid? actorId, string action, Guid entityId, object diff, DateTimeOffset now)
         => db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -195,7 +195,7 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
             OccurredAt = now,
         });
 
-    private static async Task<object> DetailAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
         var items = await db.AccountSavings.AsNoTracking().Where(s => s.AccountId == accountId && s.ArchivedAt == null).ToListAsync(ct);
         var owners = items.Select(i => i.OwnerUserId).OfType<Guid>().Distinct().ToList();

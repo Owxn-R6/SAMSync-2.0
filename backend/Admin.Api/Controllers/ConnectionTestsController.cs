@@ -33,7 +33,7 @@ public sealed class ConnectionTestsController(IServiceProvider services) : Conne
     public async Task<IActionResult> TestConnection(Guid id, CancellationToken ct)
     {
         var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (autoClient.IsConfigured)
         {
@@ -93,7 +93,7 @@ public sealed class ConnectionTestsController(IServiceProvider services) : Conne
         var knownSecrets = CollectSecrets(creds);
 
         var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (autoClient.IsConfigured)
         {
@@ -175,7 +175,7 @@ public sealed class ConnectionTestsController(IServiceProvider services) : Conne
         var platformFilter = NullIfBlank(payload?.PlatformType);
 
         var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (autoClient.IsConfigured)
         {
@@ -220,7 +220,7 @@ public sealed class ConnectionTestsController(IServiceProvider services) : Conne
     public async Task<IActionResult> ResetCircuit(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -295,7 +295,7 @@ public sealed class ConnectionTestsController(IServiceProvider services) : Conne
         CancellationToken ct = default)
     {
         var take = Math.Clamp(limit, 1, 200);
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {

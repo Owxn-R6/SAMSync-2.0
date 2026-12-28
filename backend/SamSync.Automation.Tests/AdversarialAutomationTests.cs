@@ -44,7 +44,7 @@ public sealed class AdversarialAutomationTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
 
             for (var i = 0; i < 5; i++)
@@ -115,7 +115,7 @@ public sealed class AdversarialAutomationTests
         Assert.Equal(6, okCount);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         Assert.Equal(8, await verifyDb.ConnectorTestLogs.CountAsync());
         var recovered = await verifyDb.PlatformConnections.FirstAsync(c => c.Id == openConnId);
         Assert.Equal("Closed", recovered.CircuitState);
@@ -154,7 +154,7 @@ public sealed class AdversarialAutomationTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
 
             db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
@@ -246,7 +246,7 @@ public sealed class AdversarialAutomationTests
         Assert.Equal(0, (int?)pollDueRecovered["blockedCount"]);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var openedEvents = await verifyDb.OutboxEvents.Where(e => e.EventType == "automation.connector.circuit_opened").ToListAsync();
         Assert.Single(openedEvents);
         var closedAudits = await verifyDb.AuditLogs.Where(a => a.Action == "PlatformConnectionCircuitClosed").ToListAsync();
@@ -256,10 +256,10 @@ public sealed class AdversarialAutomationTests
     [Fact]
     public async Task UpsertPipeline_HandlesMissingNullNonStringAccountIds_AndExoticSnowAtlasRoles_WithoutThrowing()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"adv-pipeline-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
 
         var mappedAcctId = Guid.NewGuid();
@@ -352,7 +352,7 @@ public sealed class AdversarialAutomationTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
 
             db.PlatformConnections.Add(new SharedPlatformConnection
@@ -404,7 +404,7 @@ public sealed class AdversarialAutomationTests
         string writtenBackSysId;
         using (var midScope = factory.Services.CreateScope())
         {
-            var midDb = midScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var midDb = midScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var caseEntity = await midDb.Cases.FirstAsync(c => c.Id == caseId);
             Assert.Equal("sn-sys-888", caseEntity.ServicenowCaseId);
             Assert.Equal("CS00888", caseEntity.CaseNumber);

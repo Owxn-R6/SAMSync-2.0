@@ -13,10 +13,10 @@ internal static class DocumentModelLoader
     /// and the request allows it.
     /// </summary>
     public static async Task<DocumentModelInput> LoadAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         DocumentResolveRequest request,
         CancellationToken ct,
-        PlatformDbContext? referenceDb = null)
+        SamSyncDbContext? referenceDb = null)
     {
         // Issue #319: lookups, products and assets are shared reference data, read from live in demo mode.
         var shared = referenceDb ?? db;

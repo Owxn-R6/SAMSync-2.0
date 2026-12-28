@@ -24,7 +24,7 @@ public sealed class AccountManagersController(IServiceProvider services) : Contr
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Ok(new { available = false, managers = Array.Empty<AccountManagerRow>() });
         var managers = await db.Database.SqlQuery<AccountManagerRow>($"""
             SELECT m.name AS "Name", (SELECT count(*)::int FROM shared.accounts a WHERE lower(a.account_manager) = m.name_key AND a.archived_at IS NULL) AS "Customers"
@@ -40,7 +40,7 @@ public sealed class AccountManagersController(IServiceProvider services) : Contr
         var to = body.To?.Trim() ?? "";
         if (from.Length == 0 || to.Length == 0) return BadRequest(new { error = "Choose the name to merge and the name to keep." });
         if (to.Length > 200 || to.Any(char.IsControl)) return BadRequest(new { error = "The name to keep must be 200 characters or fewer, without control characters." });
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Conflict(new { error = "Merging account managers needs the PostgreSQL database." });
 
         var actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;

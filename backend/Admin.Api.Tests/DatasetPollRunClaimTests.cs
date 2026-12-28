@@ -31,7 +31,7 @@ public sealed class DatasetPollRunClaimTests
             await Execute(connection, script);
 
             // The start endpoint saves a run and its items in one SaveChanges: db/078's foreign key needs the run first
-            await using (var start = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options))
+            await using (var start = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options))
             {
                 var started = new PlatformDatasetPollRun { Id = Guid.NewGuid(), TriggeredBy = "admin@example.com", Status = "finished" };
                 start.DatasetPollRunItems.Add(new PlatformDatasetPollRunItem { RunId = started.Id, Position = 0, DatasetId = Guid.NewGuid() });
@@ -48,7 +48,7 @@ public sealed class DatasetPollRunClaimTests
                 Execute(connection, $"INSERT INTO platform.dataset_poll_runs (id, triggered_by) VALUES ('{b}', 'other@example.com')"));
             Assert.Equal(PostgresErrorCodes.UniqueViolation, second.SqlState);
 
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
 
             // Another replica is part-way through claiming it: skipped at once, not waited on
             await using (var other = new NpgsqlConnection(connection))

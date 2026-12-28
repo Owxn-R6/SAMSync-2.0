@@ -63,7 +63,7 @@ public sealed class UsersController(
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -119,7 +119,7 @@ public sealed class UsersController(
         if (typedProblem is not null) return BadRequest(new { error = typedProblem });
         var now = DateTimeOffset.UtcNow;
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -256,7 +256,7 @@ public sealed class UsersController(
         var now = DateTimeOffset.UtcNow;
         var email = payload.Email.Trim();
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -338,7 +338,7 @@ public sealed class UsersController(
         }
 
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -404,7 +404,7 @@ public sealed class UsersController(
         if (typedProblem is not null) return BadRequest(new { error = typedProblem });
         var now = DateTimeOffset.UtcNow;
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -485,7 +485,7 @@ public sealed class UsersController(
     [HttpPost("{id:guid}/send-reset-link")]
     public async Task<IActionResult> SendResetLink(Guid id, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Reset links need the database." });
 
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.ArchivedAt == null, ct);
@@ -501,7 +501,7 @@ public sealed class UsersController(
     [HttpGet("access-requests")]
     public async Task<IActionResult> ListAccessRequests(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -556,7 +556,7 @@ public sealed class UsersController(
         var now = DateTimeOffset.UtcNow;
         var tempPassword = AdminInMemoryStore.GenerateTemporaryPassword();
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -734,7 +734,7 @@ public sealed class UsersController(
     public async Task<IActionResult> DeclineAccessRequest(Guid id, [FromBody] DeclineAccessPayload? request, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -831,7 +831,7 @@ public sealed class UsersController(
         var signingKey = configuration["AUTH_SIGNING_KEY"];
         if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32)
         {
-            if (services.GetService<PlatformDbContext>() is not null)
+            if (services.GetService<SamSyncDbContext>() is not null)
             {
                 return StatusCode(StatusCodes.Status500InternalServerError,
                     new { error = "AUTH_SIGNING_KEY must be configured (>= 32 chars) to mint impersonation handoff tokens." });
@@ -843,7 +843,7 @@ public sealed class UsersController(
             ? (configuration["SAMSYNC_SITE_URL"]?.Trim().TrimEnd('/') ?? "http://localhost:5173")
             : (configuration["ORBIT_SITE_URL"]?.Trim().TrimEnd('/') ?? "http://localhost:5174");
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -973,7 +973,7 @@ public sealed class UsersController(
     [HttpGet("impersonation-logs")]
     public async Task<IActionResult> ImpersonationLogs(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();

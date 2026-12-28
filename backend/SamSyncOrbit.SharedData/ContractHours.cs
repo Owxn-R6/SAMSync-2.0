@@ -29,7 +29,7 @@ public static class ContractHours
         return (Start(n), Start(n + 1));
     }
 
-    public static async Task<ContractHoursBalance> BalanceAsync(PlatformDbContext db, SamContractHours contract, DateOnly day, CancellationToken ct)
+    public static async Task<ContractHoursBalance> BalanceAsync(SamSyncDbContext db, SamContractHours contract, DateOnly day, CancellationToken ct)
     {
         var (start, end) = PeriodOf(contract, day);
         var used = await db.TimeEntries.AsNoTracking()

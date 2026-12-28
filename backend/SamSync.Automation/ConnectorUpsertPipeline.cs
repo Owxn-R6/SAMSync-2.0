@@ -26,7 +26,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<UpsertPipelineSummary> UpsertAndProjectAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         SharedConnectionDataset? dataset,
         string datasetKey,
@@ -206,7 +206,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// mappings page, are projected again. Their customer, cases and contacts then link up without ServiceNow changing them.
     /// </summary>
     private async Task<int> ProjectNewlyMappedAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string datasetKey,
@@ -249,7 +249,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// Links cases to the SAMSync user whose ServiceNow user ID matches the case's ServiceNow assignee. Runs on every
     /// ServiceNow case poll, so a user given their ServiceNow ID after their cases synced is linked without a re-sync.
     /// </summary>
-    private static async Task LinkCaseAssigneesAsync(PlatformDbContext db, CancellationToken ct)
+    private static async Task LinkCaseAssigneesAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var unlinked = await db.Cases
             .Where(c => c.AssignedUserId == null && c.ServicenowAssignedToId != null && c.ArchivedAt == null)
@@ -271,7 +271,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     /// <summary>Issue #439: the case's "Raised via" from what ServiceNow and SAMSync know (rule: <see cref="CaseOrigin.ForServiceNow"/>).</summary>
-    private static async Task<string> ServiceNowCaseOriginAsync(PlatformDbContext db, SharedCase entity, JsonElement root, CancellationToken ct)
+    private static async Task<string> ServiceNowCaseOriginAsync(SamSyncDbContext db, SharedCase entity, JsonElement root, CancellationToken ct)
     {
         if (entity.RaisedVia is CaseOrigin.SamSync or CaseOrigin.Orbit) return entity.RaisedVia;
         var sysId = entity.ServicenowCaseId;
@@ -291,7 +291,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// Issue #439: a ServiceNow case whose opener only later becomes known (a user given their ServiceNow ID, or a contact
     /// synced after the case) gets its "Raised via" without a re-sync. Same order as <see cref="CaseOrigin.ForServiceNow"/>.
     /// </summary>
-    private static async Task ResolveCaseOriginsAsync(PlatformDbContext db, CancellationToken ct)
+    private static async Task ResolveCaseOriginsAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var open = await db.Cases
             .Where(c => c.ServicenowOpenedById != null && c.ArchivedAt == null
@@ -313,7 +313,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectCanonicalAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string datasetKey,
@@ -394,7 +394,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// mapping yet. Fields the read didn't include keep their previous values.
     /// </summary>
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectFlexeraCaseAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         JsonElement root,
@@ -475,7 +475,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         => string.Equals(platformType?.Trim(), "FlexeraDocs", StringComparison.OrdinalIgnoreCase) &&
            string.Equals(datasetKey?.Trim(), FlexeraDatasets.ReleaseNotes, StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<SharedVendorReleaseNote?> FindReleaseNoteAsync(PlatformDbContext db, string url, CancellationToken ct)
+    private static async Task<SharedVendorReleaseNote?> FindReleaseNoteAsync(SamSyncDbContext db, string url, CancellationToken ct)
         => db.VendorReleaseNotes.Local.FirstOrDefault(n => n.Url == url)
            ?? await db.VendorReleaseNotes.FirstOrDefaultAsync(n => n.Url == url, ct);
 
@@ -485,7 +485,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// Release notes belong to no customer, so the row has no account.
     /// </summary>
     private static (Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount) ProjectFlexeraReleaseNote(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         JsonElement root,
@@ -529,7 +529,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     /// <summary>Pages read again with nothing changed skip projection, but still count as checked.</summary>
-    private static async Task TouchUnchangedReleaseNotesAsync(PlatformDbContext db, List<string> urls, DateTimeOffset now, CancellationToken ct)
+    private static async Task TouchUnchangedReleaseNotesAsync(SamSyncDbContext db, List<string> urls, DateTimeOffset now, CancellationToken ct)
     {
         var notes = await db.VendorReleaseNotes.Where(n => urls.Contains(n.Url)).ToListAsync(ct);
         foreach (var note in notes)
@@ -539,7 +539,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowAccountAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         JsonElement root,
@@ -618,7 +618,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowContactAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         JsonElement root,
@@ -701,7 +701,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowCaseAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         JsonElement root,
@@ -828,7 +828,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// The connection's own account wins, because each Snow Atlas connection belongs to one customer.
     /// </summary>
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTechnicalHealthAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
@@ -929,7 +929,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmCustomerAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         JsonElement root,
@@ -1051,7 +1051,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// and optionally fills licences into account products/renewals when included in the reading.
     /// </summary>
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmTechnicalHealthAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
@@ -1188,7 +1188,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmHealthMetricsAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
@@ -1253,7 +1253,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectAternityDeviceHealthAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
@@ -1314,7 +1314,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectFlexeraInventoryAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
@@ -1459,7 +1459,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private async Task<SharedAccountIdentifier> UpsertAccountIdentifierAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         Guid? accountId,
         string identifierType,
         string identifierValue,
@@ -1525,7 +1525,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private static async Task<Guid?> ResolveAccountIdAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection connection,
         IReadOnlyList<(string IdentifierType, string? IdentifierValue)> candidates,
         CancellationToken ct,
@@ -1606,7 +1606,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private static void AddAuditLog(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         string action,
         string entityTable,
         Guid? entityId,

@@ -23,7 +23,7 @@ public sealed record Playbook(Guid Id, string Name, IReadOnlyList<PlaybookTask> 
 
     public static IReadOnlyList<Playbook> Parse(string? json) => SettingList.Parse<Playbook>(json, Validate);
 
-    public static async Task<IReadOnlyList<Playbook>> ReadAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<IReadOnlyList<Playbook>> ReadAsync(SamSyncDbContext db, CancellationToken ct)
         => Parse(await SettingList.ReadAsync(db, Key, ct));
 
     public static string? Validate(IReadOnlyList<Playbook> playbooks)
@@ -52,7 +52,7 @@ public static class Playbooks
     /// index on open runs (db/131) settles two starts at once. Saves; with dryRun, only says what it would do.
     /// </summary>
     /// <returns>The summary, and whether it started (false: refused or dry run).</returns>
-    public static async Task<(string Summary, bool Started)> StartAsync(PlatformDbContext db, SharedAccount account, Playbook playbook,
+    public static async Task<(string Summary, bool Started)> StartAsync(SamSyncDbContext db, SharedAccount account, Playbook playbook,
         Guid? actorUserId, Guid? ruleId, string sourceApp, bool dryRun, CancellationToken ct)
     {
         var open = await db.AccountPlaybooks.FirstOrDefaultAsync(r => r.AccountId == account.Id && r.PlaybookId == playbook.Id && r.ClosedAt == null, ct);
@@ -107,11 +107,11 @@ public static class Playbooks
     }
 
     /// <summary>Every task done or deleted.</summary>
-    public static async Task<bool> IsFinishedAsync(PlatformDbContext db, Guid runId, CancellationToken ct)
+    public static async Task<bool> IsFinishedAsync(SamSyncDbContext db, Guid runId, CancellationToken ct)
         => !await db.ConsultancyTasks.AnyAsync(t => t.PlaybookRunId == runId && t.ArchivedAt == null && t.StatusCode != Done, ct);
 
     /// <summary>The account's people by <see cref="Playbook.Roles"/>, only those who are active and can be assigned work (#486).</summary>
-    public static async Task<Dictionary<string, Guid?>> AssigneesAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    public static async Task<Dictionary<string, Guid?>> AssigneesAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
         var p = await db.AccountProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.AccountId == accountId, ct);
         if (p is null) return [];

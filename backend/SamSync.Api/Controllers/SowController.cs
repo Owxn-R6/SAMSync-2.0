@@ -26,7 +26,7 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
     private static readonly string[] WholeSow = [SamSowLine.Signed, SamSowLine.SignedOff, SamSowLine.TakenBack];
     // These are only worth keeping when they say who at the customer agreed
     private static readonly string[] NeedsContact = [SamSowLine.Signed, SamSowLine.Added, SamSowLine.LeftOut, SamSowLine.SignedOff];
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
 
     /// <summary>Lines that still count: not a "Taken back" line, and not one that was taken back.</summary>
@@ -130,10 +130,10 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
         return Ok(await DetailAsync(db, projectId, accountId, ct));
     }
 
-    private static Task<Guid?> AccountOfAsync(PlatformDbContext db, Guid projectId, CancellationToken ct)
+    private static Task<Guid?> AccountOfAsync(SamSyncDbContext db, Guid projectId, CancellationToken ct)
         => db.ConsultancyProjects.AsNoTracking().Where(p => p.Id == projectId && p.ArchivedAt == null).Select(p => (Guid?)p.AccountId).FirstOrDefaultAsync(ct);
 
-    private static async Task<object> DetailAsync(PlatformDbContext db, Guid projectId, Guid accountId, CancellationToken ct)
+    private static async Task<object> DetailAsync(SamSyncDbContext db, Guid projectId, Guid accountId, CancellationToken ct)
     {
         var lines = await db.SowLines.AsNoTracking().Where(l => l.ProjectId == projectId).ToListAsync(ct);
         var (who, by) = (lines.Select(l => l.AgreedByContactId).OfType<Guid>().Distinct().ToList(), lines.Select(l => l.RecordedByUserId).Distinct().ToList());

@@ -23,7 +23,7 @@ public sealed class DeviceCountFromSnowAtlasTests
     [Fact]
     public async Task Snow_Atlas_fills_the_count_until_it_is_typed_by_hand()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"devices-{Guid.NewGuid():N}").Options);
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"devices-{Guid.NewGuid():N}").Options);
         var accountId = Guid.NewGuid();
         var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), AccountId = accountId, PlatformType = "SnowAtlas", ConnectionName = "Atlas", TenantOrSiteKey = "t-acme", AuthMode = "OAuthClientCredentials" };
         db.AddRange(conn, new SharedAccount { Id = accountId, Name = "Acme", IsActive = true });

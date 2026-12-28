@@ -50,7 +50,7 @@ public sealed class ConnectionCustomerTests(WebApplicationFactory<Program> facto
     {
         var dbName = $"customers-{Guid.NewGuid():N}";
         await using var app = factory.WithWebHostBuilder(b =>
-            b.ConfigureServices(s => s.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName))));
+            b.ConfigureServices(s => s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName))));
         var client = app.CreateBrowserClient();
 
         var res = await client.PostAsJsonAsync("/api/connections/customers", new { name = "Tailspin Toys", serviceNowAccountId = "sn-0042" });
@@ -64,7 +64,7 @@ public sealed class ConnectionCustomerTests(WebApplicationFactory<Program> facto
             (await client.PostAsJsonAsync("/api/connections/customers", new { name = "tailspin toys" })).StatusCode);
 
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var account = await db.Accounts.SingleAsync();
         Assert.Equal((id, "Tailspin Toys", "sn-0042", true), (account.Id, account.Name, account.ServicenowAccountId, account.IsActive));
         var log = await db.AuditLogs.SingleAsync(a => a.EntityId == id);

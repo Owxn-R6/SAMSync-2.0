@@ -36,7 +36,7 @@ builder.Services.AddSingleton<IJobLock>(dbConfigured ? new PostgresJobLock(pgCon
 
 if (dbConfigured)
 {
-    builder.Services.AddSharedPostgres(pgConnection!);
+    builder.Services.AddSamSyncPostgres(pgConnection!);
     builder.Services.AddDbContext<InboundDbContext>(o => o.UseSharedPostgres(pgConnection!));
     builder.Services.AddSingleton<InboundRuleLimiter>();
     builder.Services.AddScoped<IMessageBus, PostgresOutboxMessageBus>();
@@ -51,13 +51,14 @@ if (dbConfigured)
     var demoConnection = builder.Configuration.GetConnectionString("Demo");
     if (!string.IsNullOrWhiteSpace(demoConnection))
         builder.Services.AddSingleton(sp => new DemoFeed(
-            () => new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options),
+            () => new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(demoConnection).Options),
             pgConnection!, sp.GetRequiredService<ConnectorUpsertPipeline>(), sp.GetRequiredService<SamSyncOrbit.Connectors.Security.OutboundUrlValidator>(),
             sp.GetRequiredService<IJobLock>(), sp.GetRequiredService<ILogger<DemoFeed>>()));
 }
 else
 {
     builder.Services.TryAddScoped<IMessageBus, PostgresOutboxMessageBus>();
+    builder.Services.ForwardPlatformDbContext(); // tests give this app a context without a connection string
 }
 
 var app = builder.Build();
@@ -78,7 +79,7 @@ app.MapGet("/health", async (IServiceProvider sp, CancellationToken ct) =>
     if (dbConfigured)
     {
         using var scope = sp.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         dbConnected = await db.Database.CanConnectAsync(ct);
         if (dbConnected)
         {
@@ -114,7 +115,7 @@ app.MapGet("/api/jobs/runs", async (IServiceProvider sp, CancellationToken ct) =
     }
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     var runs = await db.AutomationJobRuns.AsNoTracking()
         .OrderByDescending(r => r.StartedAt)
         .Take(40)
@@ -157,7 +158,7 @@ app.MapGet("/api/rules", async (IServiceProvider sp, CancellationToken ct) =>
     await worker.EnsureBootstrappedAsync(ct);
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     var rules = await db.AutomationRules.AsNoTracking()
         .OrderByDescending(r => r.IsBuiltIn)
         .ThenBy(r => r.Name)
@@ -182,7 +183,7 @@ app.MapPost("/api/rules", async (SaveAutomationRuleRequest req, IServiceProvider
     await worker.EnsureBootstrappedAsync(ct);
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     var now = DateTimeOffset.UtcNow;
 
     var entity = new PlatformAutomationRule
@@ -222,7 +223,7 @@ app.MapPut("/api/rules/{id:guid}", async (Guid id, SaveAutomationRuleRequest req
     await worker.EnsureBootstrappedAsync(ct);
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     var entity = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == id, ct);
     if (entity is null)
     {
@@ -266,7 +267,7 @@ app.MapPost("/api/rules/{id:guid}/toggle", async (Guid id, IServiceProvider sp, 
     await worker.EnsureBootstrappedAsync(ct);
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     var entity = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == id, ct);
     if (entity is null)
     {
@@ -287,7 +288,7 @@ app.MapDelete("/api/rules/{id:guid}", async (Guid id, IServiceProvider sp, Cance
     }
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     var entity = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == id, ct);
     if (entity is null)
     {
@@ -314,7 +315,7 @@ app.MapPost("/api/rules/{id:guid}/run", async (Guid id, string? record, bool? dr
     RuleRecord? target = null;
     using (var lookup = sp.CreateScope())
     {
-        var db = lookup.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = lookup.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var saved = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (saved is null) return Results.NotFound(new { error = "Automation rule not found." });
         if (!string.IsNullOrWhiteSpace(record))
@@ -335,7 +336,7 @@ app.MapPost("/api/rules/{id:guid}/run", async (Guid id, string? record, bool? dr
     {
         var run = await worker.RunRuleAsync(id, "Manual", ct, target);
         using var scope = sp.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var rule = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         return Results.Ok(new { rule, run });
     }
@@ -354,7 +355,7 @@ app.MapPost("/api/rules/test-run", async (SaveAutomationRuleRequest req, Guid? r
     }
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     PlatformAutomationRule? saved = null;
     if (ruleId is not null)
     {
@@ -393,7 +394,7 @@ app.MapPost("/api/rules/{id:guid}/inbound-secret", async (Guid id, IServiceProvi
     if (!dbConfigured) return Results.BadRequest(new { error = "Database connection is not configured." });
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     if (!await db.AutomationRules.AnyAsync(r => r.Id == id && r.TriggerType == InboundPayload.Trigger && !r.IsBuiltIn, ct))
         return Results.NotFound(new { error = "Save the rule with the API call trigger first." });
 
@@ -407,7 +408,7 @@ app.MapPost("/api/rules/{id:guid}/inbound", async (Guid id, InboundCall call, IS
     using var scope = sp.CreateScope();
     var services = scope.ServiceProvider;
     var (status, error, notified) = await InboundTrigger.ReceiveAsync(
-        services.GetRequiredService<PlatformDbContext>(), services.GetRequiredService<InboundDbContext>(),
+        services.GetRequiredService<SamSyncDbContext>(), services.GetRequiredService<InboundDbContext>(),
         services.GetRequiredService<IMessageBus>(), services.GetRequiredService<InboundRuleLimiter>(), id, call, ct, services);
     if (notified) services.GetRequiredService<ScheduledAutomationWorker>().WakeNotifyEngineFireAndForget();
 
@@ -422,7 +423,7 @@ app.MapGet("/api/rules/{id:guid}/runs", async (Guid id, IServiceProvider sp, Can
     }
 
     using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
     var rule = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
     if (rule is null) return Results.NotFound(new { error = "Automation rule not found." });
 
@@ -658,7 +659,7 @@ app.Run();
 static bool HasPlatformDb(IServiceProvider sp)
 {
     using var scope = sp.CreateScope();
-    return scope.ServiceProvider.GetService<PlatformDbContext>() is not null;
+    return scope.ServiceProvider.GetService<SamSyncDbContext>() is not null;
 }
 
 static async Task<T?> TryReadOptionalJsonAsync<T>(HttpRequest request, CancellationToken ct) where T : class

@@ -23,7 +23,7 @@ public sealed class RuleOutsideActionsTests
 
     private static async Task SeedAsync(IServiceProvider services, bool emailOn = true)
     {
-        var db = services.GetRequiredService<PlatformDbContext>();
+        var db = services.GetRequiredService<SamSyncDbContext>();
         db.PlatformConnections.AddRange(
             new SharedPlatformConnection
             {
@@ -55,7 +55,7 @@ public sealed class RuleOutsideActionsTests
         });
         using var scope = factory.Services.CreateScope();
         await SeedAsync(scope.ServiceProvider);
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var rule = Rule($$"""[{"type":"call_webhook","connectionId":"{{HookId}}","message":"New order"}]""");
 
         await ScheduledAutomationWorker.ExecuteCustomActionsAsync(rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(),
@@ -80,7 +80,7 @@ public sealed class RuleOutsideActionsTests
             new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://elsewhere.example.test/") } });
         using var scope = factory.Services.CreateScope();
         await SeedAsync(scope.ServiceProvider);
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var rule = Rule($$"""[{"type":"call_webhook","connectionId":"{{HookId}}"}]""");
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => ScheduledAutomationWorker.ExecuteCustomActionsAsync(
@@ -95,7 +95,7 @@ public sealed class RuleOutsideActionsTests
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
         await SeedAsync(scope.ServiceProvider);
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
         var rule = Rule("""[{"type":"send_email","roles":["Lead"],"title":"Renewal due","message":"Please call"}]""");
 
@@ -134,7 +134,7 @@ public sealed class RuleOutsideActionsTests
 
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var preview = Assert.Single(await RulePreview.RunAsync(db, new PlatformAutomationRule { Id = Guid.NewGuid(), Name = "Rule", ActionsJson = Actions }, CancellationToken.None));
         Assert.Contains("Nothing is sent to ServiceNow", preview.Summary);
         Assert.Equal(0, await db.OutboundSyncJobs.CountAsync());

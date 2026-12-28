@@ -380,7 +380,7 @@ public sealed class CalendarSchedulingTests
         Assert.Equal(audits + 1, await db.AuditLogs.CountAsync());
     }
 
-    private static async Task Hourly(PlatformDbContext db)
+    private static async Task Hourly(SamSyncDbContext db)
     {
         var services = new ServiceCollection().AddSingleton(db).BuildServiceProvider();
         await new CalendarPlanningService(services.GetRequiredService<IServiceScopeFactory>(), new LocalJobLock(), NullLogger<CalendarPlanningService>.Instance).PlanAsync(CancellationToken.None);
@@ -415,7 +415,7 @@ public sealed class CalendarSchedulingTests
     private static (DateOnly?, string?) Resolve(string source, List<(DateOnly, bool)> renewals, DateOnly? accountRenewal) =>
         CalendarScheduleCalculator.ResolveAnchorDate(source, null, accountRenewal, renewals, Today);
 
-    private static PlatformDbContext NewDb() => new(new DbContextOptionsBuilder<PlatformDbContext>()
+    private static SamSyncDbContext NewDb() => new(new DbContextOptionsBuilder<SamSyncDbContext>()
         .UseInMemoryDatabase($"calendar-{Guid.NewGuid():N}")
         .Options);
 }

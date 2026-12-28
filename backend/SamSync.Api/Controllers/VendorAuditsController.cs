@@ -27,7 +27,7 @@ public sealed class VendorAuditsController(IServiceProvider services) : Controll
     private const int MaxScope = 4000;
     private const int MaxMilestones = 30;
     private const decimal MaxValue = 9_999_999_999.99m;   // numeric(12,2)
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private bool CanSeeMoney => FinanceAccess.Allowed(User);
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -160,7 +160,7 @@ public sealed class VendorAuditsController(IServiceProvider services) : Controll
     }
 
     /// <summary>Makes the audit's key dates the given list: matched by id, new ones added, missing ones deleted.</summary>
-    private static void SetMilestones(PlatformDbContext db, Guid auditId, List<SamVendorAuditMilestone> saved, IReadOnlyList<MilestoneInput>? input)
+    private static void SetMilestones(SamSyncDbContext db, Guid auditId, List<SamVendorAuditMilestone> saved, IReadOnlyList<MilestoneInput>? input)
     {
         var wanted = input ?? [];
         foreach (var gone in saved.Where(s => !wanted.Any(m => m.Id == s.Id)).ToList())
@@ -190,18 +190,18 @@ public sealed class VendorAuditsController(IServiceProvider services) : Controll
     };
 
     private async Task<IReadOnlyList<Playbook>> ReadPlaybooksAsync(CancellationToken ct)
-        => services.GetReferencePlatformDb() is { } reference ? await Playbook.ReadAsync(reference, ct) : [];
+        => services.GetReferenceSamSyncDb() is { } reference ? await Playbook.ReadAsync(reference, ct) : [];
 
-    private static Task<SharedAccount?> AccountAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static Task<SharedAccount?> AccountAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private void Audit(PlatformDbContext db, Guid? actorId, string action, Guid entityId, object diff, DateTimeOffset now)
+    private void Audit(SamSyncDbContext db, Guid? actorId, string action, Guid entityId, object diff, DateTimeOffset now)
         => db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -220,7 +220,7 @@ public sealed class VendorAuditsController(IServiceProvider services) : Controll
     public sealed record AuditView(Guid Id, Guid AccountId, string Publisher, string? Auditor, DateOnly NoticeDate, string Scope, string Status,
         decimal? ExposureValue, decimal? SettledValue, DateOnly? NextDue, int Overdue, IReadOnlyList<MilestoneView> Milestones);
 
-    private async Task<List<AuditView>> ShapeAsync(PlatformDbContext db, List<SamVendorAudit> audits, CancellationToken ct)
+    private async Task<List<AuditView>> ShapeAsync(SamSyncDbContext db, List<SamVendorAudit> audits, CancellationToken ct)
     {
         var ids = audits.Select(a => a.Id).ToList();
         var milestones = (await db.VendorAuditMilestones.AsNoTracking().Where(m => ids.Contains(m.AuditId)).ToListAsync(ct)).ToLookup(m => m.AuditId);
@@ -235,7 +235,7 @@ public sealed class VendorAuditsController(IServiceProvider services) : Controll
         }).ToList();
     }
 
-    private async Task<object> DetailAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
         var audits = await db.VendorAudits.AsNoTracking().Where(v => v.AccountId == accountId && v.ArchivedAt == null).ToListAsync(ct);
         return new

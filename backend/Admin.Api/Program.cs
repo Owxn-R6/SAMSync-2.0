@@ -53,12 +53,12 @@ builder.Services.AddCors(options =>
 
 if (usePostgres)
 {
-    builder.Services.AddSharedPostgres(pgConnection!);
+    builder.Services.AddSamSyncPostgres(pgConnection!);
     // Issue #140: the demo database, only opened to check it and copy staff into it when switching to demo.
     var demoConnection = builder.Configuration.GetConnectionString("Demo");
     if (!string.IsNullOrWhiteSpace(demoConnection))
-        builder.Services.AddSingleton(new Admin.Api.Controllers.DemoDatabase(() => new PlatformDbContext(
-            new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options)));
+        builder.Services.AddSingleton(new Admin.Api.Controllers.DemoDatabase(() => new SamSyncDbContext(
+            new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(demoConnection).Options)));
     builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
     builder.Services.AddHostedService<DatasetPollRunWorker>();
     builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
@@ -66,6 +66,7 @@ if (usePostgres)
 }
 else
 {
+    builder.Services.ForwardPlatformDbContext(); // tests give this app a context without a connection string
     builder.Services.AddAuthentication(AdminDemoAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, AdminDemoAuthHandler>(AdminDemoAuthHandler.SchemeName, _ => { });
 }

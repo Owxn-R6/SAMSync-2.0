@@ -476,7 +476,7 @@ public static class BulkImport
     /// Works out what each row does. The context is left holding the creates and changes (nothing is saved), so the
     /// caller either throws it away (dry run) or saves it with the batch, then saves <see cref="Plan.Later"/>.
     /// </summary>
-    public static async Task<Plan> PlanAsync(PlatformDbContext db, RecordType type, Sheet sheet, IReadOnlyDictionary<string, string> mapping,
+    public static async Task<Plan> PlanAsync(SamSyncDbContext db, RecordType type, Sheet sheet, IReadOnlyDictionary<string, string> mapping,
         Guid? actorId, DateTimeOffset now, CancellationToken ct)
     {
         var accounts = await db.Accounts.Where(a => a.ArchivedAt == null).ToListAsync(ct);
@@ -963,7 +963,7 @@ public static class BulkImport
     /// Archives what a batch created and puts back what it changed, unless any of those records changed since. Returns the
     /// records that did, and changes nothing then.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> UndoAsync(PlatformDbContext db, RecordType type, IReadOnlyList<BatchChange> changes,
+    public static async Task<IReadOnlyList<string>> UndoAsync(SamSyncDbContext db, RecordType type, IReadOnlyList<BatchChange> changes,
         Guid? actorId, DateTimeOffset now, CancellationToken ct)
     {
         var ids = changes.Select(c => c.Id).ToList();

@@ -17,7 +17,7 @@ public sealed record SlaPolicy(Guid Id, string Name, double P1Hours, double P2Ho
     /// <summary>An unreadable or invalid row means no policies, so every customer uses the rule's limits.</summary>
     public static IReadOnlyList<SlaPolicy> Parse(string? json) => SettingList.Parse<SlaPolicy>(json, Validate);
 
-    public static async Task<IReadOnlyList<SlaPolicy>> ReadAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<IReadOnlyList<SlaPolicy>> ReadAsync(SamSyncDbContext db, CancellationToken ct)
         => Parse(await SettingList.ReadAsync(db, Key, ct));
 
     /// <summary>Null when the list can be saved, otherwise what's wrong. Hour limits match <see cref="EscalationThresholds.Parse"/>.</summary>
@@ -44,7 +44,7 @@ public sealed record ProjectTemplate(Guid Id, string Name, IReadOnlyList<Project
 
     public static IReadOnlyList<ProjectTemplate> Parse(string? json) => SettingList.Parse<ProjectTemplate>(json, Validate);
 
-    public static async Task<IReadOnlyList<ProjectTemplate>> ReadAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<IReadOnlyList<ProjectTemplate>> ReadAsync(SamSyncDbContext db, CancellationToken ct)
         => Parse(await SettingList.ReadAsync(db, Key, ct));
 
     public static string? Validate(IReadOnlyList<ProjectTemplate> templates)
@@ -80,7 +80,7 @@ internal static class SettingList
         }
     }
 
-    public static Task<string?> ReadAsync(PlatformDbContext db, string key, CancellationToken ct)
+    public static Task<string?> ReadAsync(SamSyncDbContext db, string key, CancellationToken ct)
         => db.AppSettings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(ct);
 
     public static string? NameError(IEnumerable<(Guid Id, string? Name)> items, string noun)

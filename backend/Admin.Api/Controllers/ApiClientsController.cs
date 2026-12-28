@@ -35,7 +35,7 @@ public sealed class ApiClientsController(IServiceProvider services) : Controller
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -96,7 +96,7 @@ public sealed class ApiClientsController(IServiceProvider services) : Controller
             UpdatedAt = now,
         };
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -158,7 +158,7 @@ public sealed class ApiClientsController(IServiceProvider services) : Controller
         var now = DateTimeOffset.UtcNow;
         var permissionsJson = UnifiedApiPermissionCatalog.SerializePermissions(payload.Permissions);
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -232,7 +232,7 @@ public sealed class ApiClientsController(IServiceProvider services) : Controller
         var secretPrefix = plainSecret[..14];
         var secretHash = PasswordHashing.HashPassword(plainSecret);
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -290,7 +290,7 @@ public sealed class ApiClientsController(IServiceProvider services) : Controller
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();

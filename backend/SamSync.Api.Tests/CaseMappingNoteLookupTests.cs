@@ -20,7 +20,7 @@ public sealed class CaseMappingNoteLookupTests
     [Fact]
     public async Task Lists_show_the_right_names_in_memory()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"lookups-{Guid.NewGuid():N}").Options);
         await CheckLists(db, new NoOpOutboundSyncDispatcher());
     }
@@ -34,7 +34,7 @@ public sealed class CaseMappingNoteLookupTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var (repo, snCase, internalCase) = await CheckLists(db, new PostgresOutboundSyncDispatcher(db));
 
@@ -54,7 +54,7 @@ public sealed class CaseMappingNoteLookupTests
         }
     }
 
-    private static async Task<(PostgresSamSyncRepository Repo, Guid SnCase, Guid InternalCase)> CheckLists(PlatformDbContext db, IOutboundSyncDispatcher dispatcher)
+    private static async Task<(PostgresSamSyncRepository Repo, Guid SnCase, Guid InternalCase)> CheckLists(SamSyncDbContext db, IOutboundSyncDispatcher dispatcher)
     {
         var (account, other, lead, author) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var contact = Guid.NewGuid();

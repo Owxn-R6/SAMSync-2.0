@@ -39,7 +39,7 @@ public sealed class FlexeraCaseIngestTests
         var connId = Guid.NewGuid();
         var dsId = Guid.NewGuid();
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.PlatformConnections.Add(new SharedPlatformConnection
         {
             Id = connId,
@@ -93,7 +93,7 @@ public sealed class FlexeraCaseIngestTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var cases = await db.Cases.OrderBy(c => c.VendorCaseRef).ToListAsync();
             Assert.Equal(2, cases.Count);
             Assert.All(cases, c => Assert.Equal("Flexera", c.CaseSource));
@@ -124,7 +124,7 @@ public sealed class FlexeraCaseIngestTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             Assert.Equal(2, await db.Cases.CountAsync());
             var updated = await db.Cases.SingleAsync(c => c.VendorCaseRef == "02900001");
             Assert.Equal("Closed", updated.State);
@@ -150,7 +150,7 @@ public sealed class FlexeraCaseIngestTests
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         Assert.Equal(0, await db.Cases.CountAsync());
         var ds = await db.ConnectionDatasets.SingleAsync(d => d.Id == dsId);
         Assert.Equal("Failed", ds.LastPollStatus);
@@ -207,15 +207,15 @@ public sealed class FlexeraCaseIngestTests
         Assert.Equal("Blocked", (string?)manualBody!["status"]);
 
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         Assert.Null((await db.ConnectionDatasets.SingleAsync(d => d.Id == dsId)).LastPollStatus);
     }
 
     [Fact]
     public async Task Pipeline_ServiceNowCaseNeverAdoptsAFlexeraCaseWithTheSameNumber()
     {
-        var opts = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"flexera-sn-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(opts);
+        var opts = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"flexera-sn-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(opts);
         var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
 
         var flexera = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "FlexeraCommunity", ConnectionName = "F", AuthMode = "None" };
@@ -238,8 +238,8 @@ public sealed class FlexeraCaseIngestTests
     [Fact]
     public async Task Pipeline_ServiceNowCaseNeverAdoptsAVendorCaseRaisedInSamSync()
     {
-        var opts = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"vendor-sn-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(opts);
+        var opts = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"vendor-sn-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(opts);
         var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
 
         var sn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };

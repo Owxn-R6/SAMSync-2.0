@@ -118,7 +118,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<IEnumerable<SlaPolicy>>> GetSlaPolicies(CancellationToken ct) => Ok(await SlaPoliciesAsync(HttpContext.RequestServices, ct));
 
     internal static async Task<IReadOnlyList<SlaPolicy>> SlaPoliciesAsync(IServiceProvider services, CancellationToken ct)
-        => services.GetReferencePlatformDb() is { } db ? await SlaPolicy.ReadAsync(db, ct) : [];
+        => services.GetReferenceSamSyncDb() is { } db ? await SlaPolicy.ReadAsync(db, ct) : [];
 
     /// <summary>Issue #489: the account manager names already in use, for the type-ahead. A new name is still allowed.</summary>
     [HttpGet("account-managers")]
@@ -354,7 +354,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     [HttpGet("templates")]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
     public async Task<ActionResult<IEnumerable<ProjectTemplate>>> GetTemplates(CancellationToken ct)
-        => Ok(HttpContext.RequestServices.GetReferencePlatformDb() is { } db ? await ProjectTemplate.ReadAsync(db, ct) : []);
+        => Ok(HttpContext.RequestServices.GetReferenceSamSyncDb() is { } db ? await ProjectTemplate.ReadAsync(db, ct) : []);
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
@@ -858,7 +858,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.EscalationsRead)]
     public async Task<IActionResult> EscalationList([FromServices] IServiceProvider services, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Ok(new { thresholds = new EscalationThresholds(), items = Array.Empty<EscalationItem>() });
         var thresholds = await EscalationThresholdsAsync(services, ct);
         return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, await SlaPoliciesAsync(services, ct)) });
@@ -873,7 +873,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
     {
         var note = req.Note?.Trim();
         if (string.IsNullOrEmpty(note) || note.Length > 1000) return BadRequest(new { error = "Add a note of up to 1000 characters." });
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return NotFound();
         var now = DateTimeOffset.UtcNow;
         var item = (await Escalations.ReadAsync(db, await EscalationThresholdsAsync(services, ct), now, ct, await SlaPoliciesAsync(services, ct))).FirstOrDefault(i => i.Id == caseId);
@@ -897,7 +897,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
 
     // The limits are settings, so demo mode reads live's (#319)
     private static async Task<EscalationThresholds> EscalationThresholdsAsync(IServiceProvider services, CancellationToken ct)
-        => EscalationThresholds.Parse(await services.GetReferencePlatformDb()!.AutomationRules.AsNoTracking()
+        => EscalationThresholds.Parse(await services.GetReferenceSamSyncDb()!.AutomationRules.AsNoTracking()
             .Where(r => r.JobKey == Escalations.JobKey).Select(r => r.ConditionsJson).FirstOrDefaultAsync(ct));
 
     // Settings too (#547): live's, whatever the data mode

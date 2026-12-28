@@ -85,15 +85,15 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
         {
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-                services.RemoveAll<PlatformDbContext>();
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+                services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+                services.RemoveAll<SamSyncDbContext>();
+                services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
             });
         });
 
         using (var scope = seededFactory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.ConnectorRecords.AddRange(
                 new SharedConnectorRecord
                 {
@@ -185,10 +185,10 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
     [Fact]
     public async Task PostgresOutboundSyncDispatcher_enqueues_and_deduplicates_idempotency_key()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"outbound-dedupe-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         var dispatcher = new PostgresOutboundSyncDispatcher(db);
         var req = new OutboundSyncJobRequest(
@@ -214,10 +214,10 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
     [Fact]
     public async Task ServiceNow_raise_and_updates_are_stored_as_not_sent()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"repo-outbound-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         var accountId = Guid.NewGuid();
         var snConnId = Guid.NewGuid();
@@ -314,10 +314,10 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
     [Fact]
     public async Task PostgresSamSyncRepository_skips_outbound_sync_when_ServiceNow_disabled()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"repo-outbound-disabled-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         db.PlatformConnections.Add(new SharedPlatformConnection
         {

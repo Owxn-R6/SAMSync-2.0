@@ -24,7 +24,7 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
     public sealed record ItemInput(string? Kind, string? Title, string? Notes, Guid? OwnerUserId, DateOnly? ReviewDate, Guid? ConsultancyProjectId);
 
     private const int MaxNotes = 4000;
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Account plans need the database." });
@@ -142,7 +142,7 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
         return NoContent();
     }
 
-    private static async Task<string?> ItemErrorAsync(PlatformDbContext db, Guid accountId, ItemInput input, SamAccountPlanItem? saved, CancellationToken ct)
+    private static async Task<string?> ItemErrorAsync(SamSyncDbContext db, Guid accountId, ItemInput input, SamAccountPlanItem? saved, CancellationToken ct)
     {
         if (input.Kind is null || !SamAccountPlanItem.Kinds.Contains(input.Kind)) return $"Kind must be one of: {string.Join(", ", SamAccountPlanItem.Kinds)}.";
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length > 200) return "Give it a title of 200 characters or fewer.";
@@ -154,7 +154,7 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
     }
 
     // Issue #486: someone who can be assigned work; the one already saved may stay even if they no longer can
-    private static async Task<string?> OwnerErrorAsync(PlatformDbContext db, Guid? owner, Guid? saved, CancellationToken ct)
+    private static async Task<string?> OwnerErrorAsync(SamSyncDbContext db, Guid? owner, Guid? saved, CancellationToken ct)
         => owner is Guid o && o != saved && !await db.Users.AnyAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct)
             ? "The owner must be someone who can be assigned work."
             : null;
@@ -175,16 +175,16 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
 
     private static object ItemFields(SamAccountPlanItem i) => new { i.Kind, i.Title, i.Notes, i.OwnerUserId, i.ReviewDate, i.ConsultancyProjectId };
 
-    private static Task<bool> AccountExistsAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static Task<bool> AccountExistsAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => db.Accounts.AnyAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private void Audit(PlatformDbContext db, Guid? actorId, string action, string table, Guid entityId, object diff, DateTimeOffset now)
+    private void Audit(SamSyncDbContext db, Guid? actorId, string action, string table, Guid entityId, object diff, DateTimeOffset now)
         => db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -198,13 +198,13 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
             OccurredAt = now,
         });
 
-    private static async Task<Dictionary<Guid, string>> UserNamesAsync(PlatformDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
+    private static async Task<Dictionary<Guid, string>> UserNamesAsync(SamSyncDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
     {
         var list = ids.OfType<Guid>().Distinct().ToList();
         return await db.Users.AsNoTracking().Where(u => list.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
     }
 
-    private static async Task<object> DetailAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
         var today = Today;
         var plan = await db.AccountPlans.AsNoTracking().FirstOrDefaultAsync(p => p.AccountId == accountId, ct);

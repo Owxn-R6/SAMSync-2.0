@@ -20,7 +20,7 @@ public sealed class EscalationAcknowledgeTests(WebApplicationFactory<Program> fa
         var name = $"esc-{Guid.NewGuid():N}";
         var overdue = Guid.NewGuid();
         var fresh = Guid.NewGuid();
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options))
         {
             var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
             db.Accounts.Add(account);
@@ -31,10 +31,10 @@ public sealed class EscalationAcknowledgeTests(WebApplicationFactory<Program> fa
         }
         await using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-            services.RemoveAll<PlatformDbContext>();
-            services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name));
-            services.AddKeyedScoped(DataModes.LiveDbKey, (_, _) => new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options));
+            services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+            services.RemoveAll<SamSyncDbContext>();
+            services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(name));
+            services.AddKeyedScoped(DataModes.LiveDbKey, (_, _) => new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options));
         }));
         HttpClient As(string role)
         {
@@ -57,7 +57,7 @@ public sealed class EscalationAcknowledgeTests(WebApplicationFactory<Program> fa
         var item = (await (await lead.GetAsync("/api/reports/escalations")).Content.ReadFromJsonAsync<JsonObject>())!["items"]!.AsArray().Single()!;
         Assert.Equal(("Acknowledged", "Chasing the engineer", "lead@softcat.com"),
             ((string?)item["state"], (string?)item["acknowledgementNote"], (string?)item["acknowledgedBy"]));
-        await using var check = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+        await using var check = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
         Assert.Equal(1, await check.AuditLogs.CountAsync(a => a.Action == Escalations.Acknowledged && a.EntityId == overdue));
     }
 }

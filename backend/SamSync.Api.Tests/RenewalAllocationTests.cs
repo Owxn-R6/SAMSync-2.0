@@ -106,10 +106,10 @@ public sealed class RenewalAllocationTests(WebApplicationFactory<Program> factor
     [Fact]
     public async Task Postgres_repository_round_trips_allocations()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"renewal-allocations-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
         await db.SaveChangesAsync();

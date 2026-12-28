@@ -237,10 +237,10 @@ public sealed class ServerMonitorTests(WebApplicationFactory<Program> factory)
     [Fact]
     public async Task Postgres_repository_records_heartbeat_performance_log_and_staleness()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"monitor-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Health" });
         await db.SaveChangesAsync();

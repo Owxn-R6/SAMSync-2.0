@@ -95,7 +95,7 @@ public sealed class AccountHierarchyTests(WebApplicationFactory<Program> factory
     [Fact]
     public async Task Postgres_repository_saves_audits_and_hides_a_deleted_parent_or_removed_manager()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"hierarchy-{Guid.NewGuid():N}").Options);
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"hierarchy-{Guid.NewGuid():N}").Options);
         await Scenario(db);
     }
 
@@ -109,7 +109,7 @@ public sealed class AccountHierarchyTests(WebApplicationFactory<Program> factory
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             // The script's own columns, not the ones EnsureCreated made from the model
             await Execute(connection, "ALTER TABLE shared.accounts DROP COLUMN parent_account_id; ALTER TABLE shared.contacts DROP COLUMN reports_to_contact_id");
@@ -131,7 +131,7 @@ public sealed class AccountHierarchyTests(WebApplicationFactory<Program> factory
         }
     }
 
-    private static async Task<(Guid Account, Guid Contact)> Scenario(PlatformDbContext db)
+    private static async Task<(Guid Account, Guid Contact)> Scenario(SamSyncDbContext db)
     {
         var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), new NoOpOutboundSyncDispatcher());
         var group = await repo.CreateAccountAsync(new Account { Name = "Group Co" }, Actor);

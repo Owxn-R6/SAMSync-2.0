@@ -19,10 +19,10 @@ public sealed class VendorCaseTests
     [Fact]
     public async Task Vendor_cases_have_no_servicenow_fields_and_are_never_pushed_to_servicenow()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"vendor-cases-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         // A ServiceNow connection that writes cases back, so any non-vendor save is queued for ServiceNow.
         var snId = Guid.NewGuid();

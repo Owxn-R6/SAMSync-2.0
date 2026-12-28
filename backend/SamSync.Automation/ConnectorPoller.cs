@@ -56,7 +56,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         }
 
         using var scope = support.ScopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var bus = scope.ServiceProvider.GetService<IMessageBus>();
 
         var platform = request.PlatformType.Trim();
@@ -108,7 +108,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         CancellationToken ct = default)
     {
         using var scope = support.ScopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
         var bus = scope.ServiceProvider.GetService<IMessageBus>();
 
@@ -191,7 +191,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         CancellationToken ct = default)
     {
         using var scope = support.ScopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
         var bus = scope.ServiceProvider.GetService<IMessageBus>();
 
@@ -246,7 +246,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     private async Task<PollDueResponse> PollDueLockedAsync(string? triggeredBy, CancellationToken ct)
     {
         using var scope = support.ScopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
         var bus = scope.ServiceProvider.GetService<IMessageBus>();
 
@@ -302,7 +302,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     }
 
     private async Task<DatasetPollResultDto> PollDatasetInternalAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IConnectorSecretStore secretStore,
         IMessageBus? bus,
         SharedPlatformConnection conn,
@@ -417,7 +417,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     /// Issue #474: cases a successful batch asked for but did not return are added to <paramref name="missed"/>.
     /// </summary>
     private async Task<ConnectorPollResult> AddOriginBackfillAsync(
-        PlatformDbContext db, IConnectorAdapter adapter, ConnectorConnectionContext ctx, ConnectorPollRequest request,
+        SamSyncDbContext db, IConnectorAdapter adapter, ConnectorConnectionContext ctx, ConnectorPollRequest request,
         SharedPlatformConnection conn, ConnectorPollResult pollResult, List<string> missed, CancellationToken ct)
     {
         var have = pollResult.Records.Select(r => r.ExternalId).ToHashSet(StringComparer.Ordinal);
@@ -476,7 +476,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
 
     /// <summary>Saves a dataset read, whether the poller made it or a push-only job sent it in (see IngestPushedAsync).</summary>
     private async Task<DatasetPollResultDto> CompletePollAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus? bus,
         SharedPlatformConnection conn,
         SharedConnectionDataset dataset,
@@ -561,7 +561,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     }
 
     private async Task FailDatasetPollAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus? bus,
         SharedPlatformConnection conn,
         SharedConnectionDataset dataset,
@@ -594,7 +594,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     /// Issue #141: reads one ServiceNow case's "comments and work notes" for its AI summary, through the connection
     /// that synced the case. The text is returned, never stored. Null if ServiceNow couldn't be read.
     /// </summary>
-    public async Task<string?> ReadServiceNowCaseNotesAsync(PlatformDbContext db, string caseSysId, CancellationToken ct)
+    public async Task<string?> ReadServiceNowCaseNotesAsync(SamSyncDbContext db, string caseSysId, CancellationToken ct)
     {
         var connectionId = await db.ConnectorRecords.AsNoTracking()
             .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "cases" && r.ExternalId == caseSysId)
@@ -627,7 +627,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     /// count. Read only. ReadCaseIds holds the cases whose journal and writers were read; IntegrationUsers the connections' own
     /// sign-in users, whose entries are syncs, not responses.
     /// </summary>
-    public async Task<CaseJournal> ReadServiceNowJournalAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
+    public async Task<CaseJournal> ReadServiceNowJournalAsync(SamSyncDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
     {
         var entries = new List<CaseJournalEntry>();
         var authors = new List<CaseJournalAuthor>();

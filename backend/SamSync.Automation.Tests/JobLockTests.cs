@@ -16,7 +16,8 @@ public sealed class JobLockTests
     {
         var dbName = $"joblock-{Guid.NewGuid():N}";
         var services = new ServiceCollection();
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.ForwardPlatformDbContext();
         services.AddScoped<IMessageBus, PostgresOutboxMessageBus>();
         services.AddLogging();
         using var provider = services.BuildServiceProvider();
@@ -27,7 +28,7 @@ public sealed class JobLockTests
         async Task<int> Runs()
         {
             using var scope = provider.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().AutomationJobRuns.CountAsync();
+            return await scope.ServiceProvider.GetRequiredService<SamSyncDbContext>().AutomationJobRuns.CountAsync();
         }
 
         await using (await jobLock.AcquireAsync("automation:rules", wait: false, default))
@@ -39,7 +40,7 @@ public sealed class JobLockTests
         await Task.WhenAll(Replica().RunDueScheduledRulesAsync(default), Replica().RunDueScheduledRulesAsync(default));
 
         using var check = provider.CreateScope();
-        var db = check.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = check.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         // All but the ones on a cron (the weekly digest, the account plan reminders), which wait for their day and time
         Assert.Equal(await db.AutomationRules.CountAsync(r => r.ScheduleCron == null), await Runs());
     }

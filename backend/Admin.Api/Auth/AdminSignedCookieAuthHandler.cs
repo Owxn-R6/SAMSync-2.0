@@ -59,7 +59,7 @@ public sealed class AdminSignedCookieAuthHandler(
         }
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetService<SamSyncDbContext>();
         if (db is null)
         {
             return AuthenticateResult.NoResult();

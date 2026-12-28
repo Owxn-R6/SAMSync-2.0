@@ -19,12 +19,12 @@ namespace SamSync.Automation;
 public interface ICaseNotesReader
 {
     /// <summary>The case's "comments and work notes" text, or null if ServiceNow couldn't be read.</summary>
-    Task<string?> ReadAsync(PlatformDbContext db, string serviceNowCaseId, CancellationToken ct);
+    Task<string?> ReadAsync(SamSyncDbContext db, string serviceNowCaseId, CancellationToken ct);
 }
 
 public sealed class ServiceNowCaseNotesReader(ConnectorSyncWorker worker) : ICaseNotesReader
 {
-    public Task<string?> ReadAsync(PlatformDbContext db, string serviceNowCaseId, CancellationToken ct)
+    public Task<string?> ReadAsync(SamSyncDbContext db, string serviceNowCaseId, CancellationToken ct)
         => worker.ReadServiceNowCaseNotesAsync(db, serviceNowCaseId, ct);
 }
 
@@ -331,7 +331,7 @@ public sealed class CaseSummaryWorker(
             try
             {
                 using var scope = scopeFactory.CreateScope();
-                await RunOnceAsync(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), stoppingToken);
+                await RunOnceAsync(scope.ServiceProvider.GetRequiredService<SamSyncDbContext>(), stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -343,7 +343,7 @@ public sealed class CaseSummaryWorker(
     }
 
     /// <summary>One pass. Returns the number of model calls made.</summary>
-    public async Task<int> RunOnceAsync(PlatformDbContext db, CancellationToken ct)
+    public async Task<int> RunOnceAsync(SamSyncDbContext db, CancellationToken ct)
     {
         // Issue #27: another replica's pass would pay for the same summaries twice
         await using var turn = await _jobLock.AcquireAsync("automation:case-summaries", wait: false, ct);
@@ -400,7 +400,7 @@ public sealed class CaseSummaryWorker(
     }
 
     /// <summary>Summarises one case. Returns true if the model was called.</summary>
-    private async Task<bool> SummariseAsync(PlatformDbContext db, SharedCase c, SharedCaseSummary summary, CancellationToken ct)
+    private async Task<bool> SummariseAsync(SamSyncDbContext db, SharedCase c, SharedCaseSummary summary, CancellationToken ct)
     {
         var now = _time.GetUtcNow();
         summary.AttemptedAt = now;

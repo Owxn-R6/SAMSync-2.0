@@ -6,12 +6,12 @@ using SamSyncOrbit.SharedData.Entities;
 namespace SamSync.Api.Services;
 
 public sealed class PostgresCalendarService(
-    PlatformDbContext db,
-    [FromKeyedServices(DataModes.LiveDbKey)] PlatformDbContext? liveDb = null,
+    SamSyncDbContext db,
+    [FromKeyedServices(DataModes.LiveDbKey)] SamSyncDbContext? liveDb = null,
     ActiveDataMode? dataMode = null) : ICalendarService
 {
     // Issue #319: rules are shared, so demo mode reads and saves live's; events and per-account settings stay on db.
-    private readonly PlatformDbContext ruleDb = db.ReferenceDb(liveDb, dataMode);
+    private readonly SamSyncDbContext ruleDb = db.ReferenceDb(liveDb, dataMode);
     private PostgresCalendarFeed feed => new(db, ruleDb);
     private PostgresCalendarRulePlanner planner => new(db, ruleDb);
 

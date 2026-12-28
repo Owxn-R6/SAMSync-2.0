@@ -14,7 +14,7 @@ public sealed class RenewalRollupTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         var end = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(90));

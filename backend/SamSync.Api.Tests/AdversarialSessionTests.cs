@@ -30,14 +30,14 @@ public sealed class AdversarialSessionTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(config);
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         services.AddSingleton<ApiClientAuthService>();
         services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
 
         var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.Users.Add(new SharedUser { Id = UserId, FullName = "Consultant", Email = "consultant@example.test", AppRole = Roles.Consultant });
         db.LocalCredentials.Add(new SharedLocalCredential
         {
@@ -71,7 +71,7 @@ public sealed class AdversarialSessionTests
     private static async Task SetPasswordUpdatedAt(ServiceProvider provider, DateTimeOffset at)
     {
         using var scope = provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var cred = await db.LocalCredentials.SingleAsync();
         cred.PasswordUpdatedAt = at;
         await db.SaveChangesAsync();
@@ -156,7 +156,7 @@ public sealed class AdversarialSessionTests
         }
 
         var cs = new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = dbName, Pooling = false }.ConnectionString;
-        PlatformDbContext Open() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(cs).UseSnakeCaseNamingConvention().Options);
+        SamSyncDbContext Open() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseNpgsql(cs).UseSnakeCaseNamingConvention().Options);
         try
         {
             await using (var db = Open())

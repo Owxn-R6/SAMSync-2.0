@@ -135,7 +135,7 @@ public sealed class InboundHooksController(
 
     private async Task AuditAsync(Guid id, int status, string? reason, int bytes, string address, CancellationToken ct)
     {
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         if (db is null) return;
 
         try

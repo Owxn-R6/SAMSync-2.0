@@ -25,7 +25,7 @@ public sealed class VendorCaseLinkTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var (vendor, customer, other, archived) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
             db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Sue Support", Email = "support@example.test", AppRole = "Support" });

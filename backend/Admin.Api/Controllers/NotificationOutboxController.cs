@@ -24,7 +24,7 @@ public sealed class NotificationOutboxController(IServiceProvider services, ICon
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db)
+        if (services.GetService<SamSyncDbContext>() is not { } db)
         {
             return Ok(new { available = false, pending = 0, retrying = 0, deadLetter = 0, events = Array.Empty<object>() });
         }
@@ -47,7 +47,7 @@ public sealed class NotificationOutboxController(IServiceProvider services, ICon
     [HttpPost("{id:guid}/retry")]
     public async Task<IActionResult> Retry(Guid id, CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db) return Conflict(new { error = "Retrying needs the PostgreSQL database." });
+        if (services.GetService<SamSyncDbContext>() is not { } db) return Conflict(new { error = "Retrying needs the PostgreSQL database." });
         var evt = await db.OutboxEvents.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
         if (evt is null) return NotFound(new { error = "That notification no longer exists." });
         // Events still retrying are tried again by the engine on their own

@@ -27,7 +27,7 @@ public sealed class PersonalDataController(IServiceProvider services) : Controll
     private const string NoDatabase = "This needs the database.";
     private const string OnHold = "This account is under legal hold. Take the hold off first.";
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
 
     [HttpPost("contacts/{id:guid}/export")]
     public async Task<IActionResult> ExportContact(Guid id, [FromBody] ReasonInput input, CancellationToken ct)
@@ -105,7 +105,7 @@ public sealed class PersonalDataController(IServiceProvider services) : Controll
 
     private static string? Reason(string? reason) => reason?.Trim() is { Length: > 0 and <= 500 } r ? r : null;
 
-    private async Task<SharedAuditLog> AuditAsync(PlatformDbContext db, string action, string table, Guid entityId, object diff, CancellationToken ct)
+    private async Task<SharedAuditLog> AuditAsync(SamSyncDbContext db, string action, string table, Guid entityId, object diff, CancellationToken ct)
     {
         var email = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var actorId = email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);

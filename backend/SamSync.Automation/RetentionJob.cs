@@ -13,7 +13,7 @@ namespace SamSync.Automation;
 /// </summary>
 public static class RetentionJob
 {
-    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(PlatformDbContext db, string? demoConnection, DateTimeOffset now, CancellationToken ct)
+    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(SamSyncDbContext db, string? demoConnection, DateTimeOffset now, CancellationToken ct)
     {
         await ScheduledJobState.StartedAsync(db, Retention.JobKey, ct);
         try
@@ -23,7 +23,7 @@ public static class RetentionJob
             Dictionary<string, int>? demo = null;
             if (!string.IsNullOrWhiteSpace(demoConnection))
             {
-                await using var demoDb = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options);
+                await using var demoDb = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(demoConnection).Options);
                 demo = await Retention.RunAsync(demoDb, rules, dryRun: false, now, ct);
             }
 

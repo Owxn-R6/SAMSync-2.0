@@ -164,10 +164,10 @@ public sealed class AccountRetireAndDeleteTests(WebApplicationFactory<Program> f
     [Fact]
     public async Task Postgres_repository_retires_reinstates_and_deletes()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"account-retire-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Samira Patel", Email = Actor };
         db.Users.Add(lead);
         var accountId = Guid.NewGuid();

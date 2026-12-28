@@ -54,8 +54,8 @@ public sealed class DataModeMiddleware(RequestDelegate next, ILogger<DataModeMid
         if (!await MirrorGate.WaitAsync(0)) return;
         try
         {
-            var live = context.RequestServices.GetLivePlatformDb();
-            var demo = context.RequestServices.GetService<PlatformDbContext>();
+            var live = context.RequestServices.GetLiveSamSyncDb();
+            var demo = context.RequestServices.GetService<SamSyncDbContext>();
             if (live is null || demo is null || ReferenceEquals(live, demo)) return;
             var changed = await DemoUserMirror.SyncAsync(live, demo, context.RequestAborted);
             if (changed > 0) logger.LogInformation("Copied {Count} staff record(s) to the demo database.", changed);

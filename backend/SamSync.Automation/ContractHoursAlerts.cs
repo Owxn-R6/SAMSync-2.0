@@ -33,7 +33,7 @@ public static class ContractHoursAlerts
         }
     }
 
-    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(string conditionsJson, PlatformDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
+    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(string conditionsJson, SamSyncDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
     {
         var threshold = Parse(conditionsJson).ThresholdPercent;
         var contracts = await (from c in db.ContractHours
