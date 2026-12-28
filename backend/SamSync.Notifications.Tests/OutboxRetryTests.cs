@@ -149,10 +149,30 @@ public sealed class OutboxRetryTests
         using var scope = provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var evt = db.OutboxEvents.Single(e => e.Id == id);
-        var payload = JsonNode.Parse(evt.PayloadJson)!.AsObject();
-        payload[OutboxNotificationWorker.DeliveryStateKey]!["nextAttemptAt"] = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O");
-        evt.PayloadJson = payload.ToJsonString();
+        evt.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(-1);
         db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Many_backing_off_events_do_not_hold_up_a_newer_due_one()
+    {
+        var (provider, worker, _, id) = Build();
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.OutboxEvents.AddRange(Enumerable.Range(0, 150).Select(i => new PlatformOutboxEvent
+            {
+                EventType = "CaseUpdated",
+                CorrelationId = $"waiting-{i}",
+                RetryCount = 1,
+                NextAttemptAt = DateTimeOffset.UtcNow.AddHours(1),
+                CreatedAt = DateTimeOffset.UtcNow.AddHours(-1),
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(1, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+        Assert.Equal("Processed", Event(provider, id).Status);
     }
 
     private static ChannelDeliveryLog Busy() => new("webhook", "Failed", DateTimeOffset.UtcNow, "HTTP 503", Retryable: true);
@@ -170,7 +190,7 @@ public sealed class OutboxRetryTests
         Assert.Equal(1, evt.RetryCount);
         Assert.Contains($"webhook to user {BobId:N}", evt.LastError);
         Assert.DoesNotContain("@", evt.LastError); // shown to Admins: the user's id, never their address
-        Assert.True(OutboxNotificationWorker.NextAttemptAt(evt) > DateTimeOffset.UtcNow);
+        Assert.True(evt.NextAttemptAt > DateTimeOffset.UtcNow);
 
         // In-app notifications are stored once, straight away, with the webhook marked as being retried
         using var scope = provider.CreateScope();
@@ -249,7 +269,7 @@ public sealed class OutboxRetryTests
         var (provider, worker, channel, id) = Build();
         channel.Answer = u => u.Id == BobId ? throw new InvalidOperationException("boom") : new ChannelDeliveryLog("webhook", "Delivered", DateTimeOffset.UtcNow);
         await worker.ProcessPendingBatchAsync(CancellationToken.None);
-        Assert.True(OutboxNotificationWorker.NextAttemptAt(Event(provider, id)) > DateTimeOffset.UtcNow);
+        Assert.True(Event(provider, id).NextAttemptAt > DateTimeOffset.UtcNow);
 
         channel.Answer = null;
         SkipBackoff(provider, id);

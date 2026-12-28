@@ -3,6 +3,7 @@ import { Server } from 'lucide-react';
 import { LicencePublisherTrend, SnowAtlasSummary } from '../types';
 import { orbitDate } from './orbitIndicators';
 import { atlasTime, extenderHealth } from './snowAtlas';
+import { AdminConsoleLink } from '../pages/account/AdminConsoleLink';
 
 // The customer's latest Snow Atlas reading, as the automation engine stored it (GET /api/accounts/{id}/snow-atlas).
 // Figures only: nothing is scored or banded here. ORBIT works out the scores. Each Extender's colour is the state the
@@ -93,7 +94,8 @@ export const SnowAtlasCard: React.FC<{ data: SnowAtlasSummary | null }> = ({ dat
   } else if (data.status === 'no-connection') {
     body = (
       <p className="orbit-empty">
-        This customer has no Snow Atlas connection. An admin can add one in the Admin console's Connections tab.
+        This customer has no Snow Atlas connection. An admin can add one in the Admin console's Connections tab.{' '}
+        <AdminConsoleLink path="/connections">Open Connections</AdminConsoleLink>
       </p>
     );
   } else if (data.status === 'no-reading' || !data.reading) {

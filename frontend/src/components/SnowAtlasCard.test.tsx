@@ -1,11 +1,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SnowAtlasCard } from './SnowAtlasCard';
 import { atlasTime } from './snowAtlas';
 import { SnowAtlasReading, SnowAtlasSummary } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The no-connection message asks who is signed in (AdminConsoleLink.test.tsx covers the link)
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Consultant' }) }));
 
 const reading: SnowAtlasReading = {
   checkedAt: '2026-12-16T07:00:00Z',

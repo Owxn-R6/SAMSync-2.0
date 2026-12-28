@@ -4,6 +4,7 @@ import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { Combobox } from './Combobox';
+import { AdminConsoleLink } from '../pages/account/AdminConsoleLink';
 
 // Issue #551: GET /api/playbooks/{accountId}
 interface PlaybookRun {
@@ -102,7 +103,9 @@ export const AccountPlaybooksCard: React.FC<{ accountId: string }> = ({ accountI
           </div>
         )}
         {data?.playbooks.length === 0 && data.runs.length === 0 && (
-          <span style={{ color: 'var(--muted)' }}>No playbooks yet. An Admin adds them under Lists &amp; templates in the admin console.</span>
+          <span style={{ color: 'var(--muted)' }}>No playbooks yet. An Admin adds them under Lists &amp; templates in the admin console.{' '}
+            <AdminConsoleLink path="/lists">Open Lists &amp; templates</AdminConsoleLink>
+          </span>
         )}
         <div style={{ display: 'grid', gap: 10 }}>
           {data?.runs.map((r) => (

@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,9 +28,9 @@ const data = {
   loadClosedCases: vi.fn(async () => undefined),
   updateAccount: vi.fn(), setAccountRetired: vi.fn(), deleteAccount: vi.fn(), upsertContact: vi.fn(), addAccountProduct: vi.fn(), upsertRenewal: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
 };
-const roleState = { role: 'Admin' };
+const roleState = { role: 'Admin', denied: [] as string[] };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: roleState.role, can: () => true }) }));
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: roleState.role, can: (p: string) => !roleState.denied.includes(p) }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 // Issue #552: tested on its own (ContractHoursCard.test.tsx); this page's apiJson answers [] to everything
 vi.mock('../components/ContractHoursCard', () => ({ ContractHoursCard: () => null }));
@@ -67,7 +67,7 @@ async function snapshots(Page: React.FC) {
     shots.push(el.innerHTML.replace(/:r[0-9a-z]+:/g, ":id:"));
   };
   const tab = (t: string) => click((b) => b.classList.contains('tab-btn') && b.textContent!.startsWith(t));
-  for (const t of ['Renewals', 'Products', 'Consultancy', 'Intelligence', 'Snow Atlas', 'Documents', 'Cases', 'HOT', 'Timeline', 'Summary']) await tab(t);
+  for (const t of ['Renewals', 'Products', 'Consultancy', 'Intelligence', 'Snow Atlas', 'Snow SLM', 'Documents', 'Cases', 'HOT', 'Timeline', 'Summary']) await tab(t);
   await tab('Cases');
   await click((b) => /closed case/.test(b.textContent ?? ""));
   await tab('Products');
@@ -141,24 +141,29 @@ it('hides personal data by default until Data Privacy is selected (issue #601)',
       </MemoryRouter>
     )
   );
-  const privacyBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Data Privacy');
+  const moreBtn = () => el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  // Opens More if it is shut, and returns the Data Privacy item in it
+  const privacyBtn = () => {
+    if (moreBtn().getAttribute('aria-expanded') === 'false') act(() => moreBtn().click());
+    return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Data Privacy');
+  };
 
-  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('false');
+  expect(privacyBtn()?.getAttribute('aria-checked')).toBe('false');
   expect(el.querySelector('[data-testid="account-personal-data"]')).toBeNull();
 
   await act(async () => privacyBtn()!.click());
-  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('true');
+  expect(privacyBtn()?.getAttribute('aria-checked')).toBe('true');
   expect(el.querySelector('[data-testid="account-personal-data"]')?.textContent).toBe('Personal data for a1');
 
   await act(async () => privacyBtn()!.click());
-  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('false');
+  expect(privacyBtn()?.getAttribute('aria-checked')).toBe('false');
   expect(el.querySelector('[data-testid="account-personal-data"]')).toBeNull();
 
   // Re-open, then navigate to another account inside the same component instance: must reset to hidden
   await act(async () => privacyBtn()!.click());
   expect(el.querySelector('[data-testid="account-personal-data"]')).not.toBeNull();
   await act(async () => goToAccount('/accounts/a2'));
-  expect(privacyBtn()?.getAttribute('aria-expanded')).toBe('false');
+  expect(privacyBtn()?.getAttribute('aria-checked')).toBe('false');
   expect(el.querySelector('[data-testid="account-personal-data"]')).toBeNull();
 
   // Non-Admin roles do not see the Data Privacy button
@@ -272,4 +277,81 @@ it('opens any tab, or the form a link asks for (ORBIT\'s search bar)', async () 
   expect(await show('/accounts/a1?new=renewal')).toMatchObject({ tab: 'Renewals (1)', text: expect.stringContaining('Save Renewal') as string });
   expect((await show('/accounts/a1?new=product')).text).toContain('Add Account Product');
   expect(data.upsertContact).not.toHaveBeenCalled();
+});
+
+async function mount(url: string) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  const where = { search: '', type: '' };
+  const Probe = () => {
+    where.search = useLocation().search;
+    where.type = useNavigationType();
+    return null;
+  };
+  await act(async () => root.render(<MemoryRouter initialEntries={[url]}><Probe /><Routes><Route path="/accounts/:id" element={<AccountDetailPage />} /></Routes></MemoryRouter>));
+  const click = (text: string) => act(async () => [...el.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent!.trim().startsWith(text))!.click());
+  const done = () => {
+    act(() => root.unmount());
+    el.remove();
+  };
+  return { el, where, click, done };
+}
+
+it('keeps the tab in the address without adding history, including after a ?new= link', async () => {
+  const page = await mount('/accounts/a1');
+  expect(page.where.search).toBe('');
+  await page.click('Snow SLM');
+  expect(page.where).toEqual({ search: '?tab=snowslm', type: 'REPLACE' });
+  expect(page.el.querySelector('section[aria-label="Snow License Manager"]')).not.toBeNull();
+  await page.click('Summary');
+  expect(page.where.search).toBe('?tab=summary');
+  page.done();
+
+  const linked = await mount('/accounts/a1?new=renewal');
+  expect(linked.where.search).toBe('?tab=renewals');
+  linked.done();
+});
+
+it('offers New project and New document to people who can create them', async () => {
+  const hrefs = async (tab: string) => {
+    const page = await mount(`/accounts/a1?tab=${tab}`);
+    const found = [...page.el.querySelectorAll('a.btn-primary')].map((a) => `${a.textContent!.trim()} ${a.getAttribute('href')}`);
+    page.done();
+    return found;
+  };
+  expect(await hrefs('consultancy')).toEqual(['New project /consultancy?new=1&account=a1']);
+  expect(await hrefs('documents')).toEqual(['New document /documents?new=1&account=a1']);
+  roleState.denied = ['consultancy:write', 'documents:write'];
+  expect(await hrefs('consultancy')).toEqual([]);
+  expect(await hrefs('documents')).toEqual([]);
+  roleState.denied = [];
+});
+
+it('keeps Save and Discard out and puts the rest in an accessible More menu', async () => {
+  const page = await mount('/accounts/a1');
+  const bar = () => page.el.querySelector('.record-command-bar')!.textContent;
+  expect(bar()).toContain('Save');
+  expect(bar()).toContain('Discard');
+  expect(bar()).not.toContain('Delete');
+  const more = page.el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+  await page.click('More');
+  expect(more.getAttribute('aria-expanded')).toBe('true');
+  const items = [...page.el.querySelectorAll<HTMLButtonElement>('[role="menu"] button')];
+  expect(items.map((b) => b.textContent!.trim())).toEqual(['Email draft', 'Retire', 'Data Privacy', 'Delete']);
+  expect(items[3].classList.contains('btn-danger')).toBe(true);
+  const key = (k: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
+  expect(document.activeElement).toBe(items[0]);
+  key('ArrowUp');
+  expect(document.activeElement).toBe(items[3]);
+  key('Escape');
+  expect(page.el.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(more);
+  await page.click('More');
+  await page.click('Delete');
+  expect(page.el.querySelector('[role="menu"]')).toBeNull();
+  expect(data.deleteAccount).not.toHaveBeenCalled();
+  expect(page.el.textContent).toContain('Delete Acme');
+  page.done();
 });

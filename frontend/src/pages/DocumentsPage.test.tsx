@@ -27,6 +27,11 @@ describe('DocumentsPage', () => {
   });
   afterEach(() => act(() => root.unmount()));
 
+  it('never fills Consultant with a sample name when the user has no name', () => {
+    act(() => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'New Document')!.click());
+    expect(container.querySelector<HTMLInputElement>('#new-doc-consultant')!.value).toBe('');
+  });
+
   it('narrows to my documents, and Clear filters brings the rest back', () => {
     const names = () => [...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
     act(() => container.querySelector<HTMLInputElement>('#my-documents')!.click());
