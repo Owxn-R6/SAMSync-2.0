@@ -92,4 +92,9 @@ assert(run("hpStops(find('Full <b>')).map((l) => l[1]).join('; ')").includes("40
 page.HEALTH['Full <b>'] = { ...full, reportingPct: null, reporting: null, parts: full.parts.map((q) => ({ ...q, got: null, note: 'Not permitted' })), extenders: [], connectors: [], agentSystems: [], agentVersions: [], fixes: [], score: null, band: 'unknown' }; run('linkTH()');
 assert.deepStrictEqual(plain(run("Object.values(hpParts(find('Full <b>').th)).map((q) => q.v)")), ['Not read', 'Not read', 'Not read', 'Not read'], 'nothing read is said, never shown as nought'); assert(!/undefined|NaN/.test(html() + run('techTiles()') + ['dev', 'ext', 'con', 'ag'].map(panel).join('')));
 page.HEALTH['Full <b>'] = { ...full, agentSystems: undefined, agentVersions: [{ version: '26.2', devices: 9, support: 'supported', current: 'current' }, { version: '7.2', devices: 1, support: 'supported', current: 'old' }] }; run('linkTH()'); assert.strictEqual(run("hpParts(find('Full <b>').th).ag.v"), '90%');
+// Issue #640: read, with no devices, is never "not read"
+const gone = 'Snow Atlas has no devices for this customer (read 28 Dec 2026)';
+page.HEALTH['Full <b>'] = { ...full, devices: 0, reporting: null, reportingPct: null, parts: full.parts.map((q) => ({ ...q, got: null, note: gone })), extenders: [], connectors: [], agentSystems: [], agentVersions: [], fixes: [], score: null, band: 'unknown' }; run('linkTH()');
+assert.deepStrictEqual(plain(run("(({ dev, ag }) => [dev.v, ag.v, ag.s])(hpParts(find('Full <b>').th))")), ['No devices', 'No devices', gone]);
+assert(panel('ag').includes(gone) && panel('dev').includes(gone) && !/couldn't be read/.test(run("JSON.stringify(hpStops(find('Full <b>')))")));
 console.log('Customer health checks passed');

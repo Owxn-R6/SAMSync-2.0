@@ -61,6 +61,10 @@ static class EngineTests
 
         Systems();
 
+        // Issue #640: read, with no devices, is said in words and scores as before (not counted)
+        var empty = TechHealth.Score(With("total", 0, "reporting", 0, "agents", With(), "platform", "Snow Atlas", "checkedAt", "2026-12-28T06:00:00Z"), 70, TechHealth.Judge(new[] { With() }), new string[0], life, DateTime.UtcNow);
+        Check("no devices is said for each device part, with the read date", new[] { "coverage", "arriving", "agents" }.All(k => { var q = Json.List(empty, "parts").First(p => Json.Str(p, "key") == k); return q["got"] == null && Json.Str(q, "note") == "Snow Atlas has no devices for this customer (read 28 Dec 2026)"; }));
+
         // Issue #422: each Extender carries its RAG for the pages; a switched-off one is red but still left out of the score
         var ago = DateTime.UtcNow.AddHours(-1).ToString("O");
         var ex = TechHealth.Score(With("total", 10, "reporting", 10, "extenders", new object[] { With("name", "A", "status", "Running", "lastHeartbeat", ago), With("name", "B", "status", "Running with warning", "lastHeartbeat", ago), With("name", "C", "disabled", true) }),
