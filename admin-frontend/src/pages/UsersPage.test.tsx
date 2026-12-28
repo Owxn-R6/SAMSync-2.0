@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UsersPage } from './UsersPage';
 
@@ -34,7 +35,7 @@ describe('Can be assigned to (issue #486)', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
-    await act(async () => root.render(<UsersPage currentUserId="admin" onToast={() => {}} onRequestsChanged={async () => {}} />));
+    await act(async () => root.render(<MemoryRouter><UsersPage currentUserId="admin" onToast={() => {}} onRequestsChanged={async () => {}} /></MemoryRouter>));
 
     const rows = [...host.querySelectorAll('tbody tr')];
     expect(rows.find((r) => r.textContent?.includes('Bob Day'))?.textContent).toContain('Not assignable');

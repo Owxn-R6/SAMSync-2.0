@@ -7,6 +7,9 @@ import { ConnectionDataset, PlatformConnection } from '../types';
 import { areaOf, groupByArea, loadView, saveView } from './connectionAreas';
 import { ConnectionsPage } from './ConnectionsPage';
 
+const confirm = vi.hoisted(() => vi.fn<(o: { title: string; message?: string }) => Promise<boolean>>());
+vi.mock('../utils/confirmDialog', () => ({ confirmDialog: confirm }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('../api/adminApi', async (importOriginal) => ({
@@ -97,8 +100,7 @@ describe('ConnectionsPage (issue #421)', () => {
 
   it('shows all customers grouped by area, starts a background poll of the enabled ones and follows it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const confirm = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirm);
+    confirm.mockResolvedValue(true);
     const toast = vi.fn();
     const item = (datasetId: string, status: string, polledCount = 0, message: string | null = null) => ({ datasetId, datasetKey: null, status, polledCount, message });
     const run = (status: string, items: ReturnType<typeof item>[]) => ({
@@ -156,7 +158,7 @@ describe('ConnectionsPage (issue #421)', () => {
   });
 
   it('does nothing when the confirm is cancelled', async () => {
-    vi.stubGlobal('confirm', () => false);
+    confirm.mockResolvedValue(false);
     const { host } = mount('/connections?tab=datasets');
     await flush();
     act(() => [...host.querySelectorAll('label')].find((l) => l.textContent === 'All customers')!.querySelector('input')!.click());
@@ -166,7 +168,7 @@ describe('ConnectionsPage (issue #421)', () => {
   });
 
   it('leaves data sets sent in by their own job out of Poll all (issue #467)', async () => {
-    vi.stubGlobal('confirm', () => false);
+    confirm.mockResolvedValue(false);
     const { host } = mount('/connections?tab=datasets', undefined, { connections: [conn('fc', 'FlexeraCommunity', null)], datasets: [ds('d4', 'fc')] });
     await flush();
     act(() => [...host.querySelectorAll('label')].find((l) => l.textContent === 'All customers')!.querySelector('input')!.click());

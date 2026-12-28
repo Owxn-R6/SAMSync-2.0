@@ -476,6 +476,13 @@ abbr[title] {
   padding: 0;
 }
 
+/* Folded menu on a big screen: the bell sits under the menu button, as there's no room beside it */
+@media (min-width: 961px) {
+  .sidebar.collapsed .sidebar-brand-actions {
+    flex-direction: column;
+  }
+}
+
 .sidebar-footer {
   display: flex;
   flex-direction: column;

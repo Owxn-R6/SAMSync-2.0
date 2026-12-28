@@ -5,6 +5,9 @@ import { DocumentSectionLibraryItem, DocumentTemplateItem } from '../../types';
 import { renderHook } from './renderHookForTest';
 import { useTemplateComposer } from './useTemplateComposer';
 
+const confirm = vi.hoisted(() => vi.fn<(o: { title: string; message?: string }) => Promise<boolean>>());
+vi.mock('../../utils/confirmDialog', () => ({ confirmDialog: confirm }));
+
 vi.mock('../../api/adminApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/adminApi')>()),
   adminApi: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() },
@@ -133,7 +136,7 @@ describe('useTemplateComposer', () => {
 
   it('archiving the selected template loads the next one', async () => {
     const { result } = setup();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    confirm.mockResolvedValue(true);
     vi.mocked(adminApi.del).mockResolvedValue(undefined);
     await act(() => result.current.handleDeleteTemplate());
     expect(result.current.templates.map((t) => t.id)).toEqual(['t2']);

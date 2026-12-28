@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
+import { confirmDialog } from '../utils/confirmDialog';
 
 export interface DataModeState {
   mode: 'live' | 'demo' | 'unset';
@@ -26,11 +27,13 @@ export const DataModeCard: React.FC = () => {
   }, []);
 
   const switchTo = async (mode: 'live' | 'demo') => {
-    const message =
-      mode === 'demo'
-        ? 'Switch Sync and ORBIT to DEMO data for everyone? Users will see made-up customers until you switch back.'
-        : 'Switch Sync and ORBIT back to LIVE data for everyone?';
-    if (!window.confirm(message)) return;
+    const ok = await confirmDialog({
+      title: mode === 'demo' ? 'Switch Sync and ORBIT to DEMO data for everyone?' : 'Switch Sync and ORBIT back to LIVE data for everyone?',
+      message: mode === 'demo' ? 'Users will see made-up customers until you switch back.' : undefined,
+      confirmLabel: mode === 'demo' ? 'Show demo data' : 'Show live data',
+      word: mode.toUpperCase(),
+    });
+    if (!ok) return;
     setSaving(true);
     setError('');
     try {

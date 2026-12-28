@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { adminApi } from "../api/adminApi";
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 interface TemplateTask {
   name: string;
@@ -61,6 +62,7 @@ export const ProjectTemplatesCard: React.FC = () => {
   const changeTask = (t: Template, i: number, fields: Partial<TemplateTask>) =>
     change(t.id, { tasks: t.tasks.map((k, j) => (j === i ? { ...k, ...fields } : k)) });
   const changed = state?.available && JSON.stringify(items) !== JSON.stringify(state.items);
+  useUnsavedWarning(!!changed);
   const newTask = (): TemplateTask => ({ name: "", estimatedHours: 4, dueDays: 0 });
   return (
     <div className="card" style={{ marginBottom: 16 }}>

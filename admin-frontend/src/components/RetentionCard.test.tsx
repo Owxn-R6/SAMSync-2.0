@@ -19,6 +19,12 @@ const { RetentionCard } = await import('./RetentionCard');
 
 const button = (root: Element, text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === text)!;
 
+const type = (input: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
 // Issue #580
 describe('RetentionCard', () => {
   it('starts all off, previews without saving, and asks before switching one on', async () => {
@@ -28,7 +34,6 @@ describe('RetentionCard', () => {
       available: true, minDays: 30, maxDays: 3650,
       dataSets: dataSets.map((d) => ({ ...d, ...body.rules[d.key] })),
     }));
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
     await act(async () => root.render(<RetentionCard />));
@@ -40,14 +45,20 @@ describe('RetentionCard', () => {
     expect(api.put).not.toHaveBeenCalled();
 
     await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Contacts no longer at the customer on"]')!.click());
+    // Nothing is saved until DELETE is typed
     await act(async () => button(container, 'Save').click());
-    expect(confirm).toHaveBeenCalled();
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(dialog.textContent).toContain('cannot be undone');
+    expect(button(dialog, 'Switch on').disabled).toBe(true);
+    expect(api.put).not.toHaveBeenCalled();
+    await type(dialog.querySelector('input')!, 'DELETE');
+    await act(async () => button(dialog, 'Switch on').click());
+    expect(document.querySelector('[role=dialog]')).toBeNull();
     expect(api.put).toHaveBeenCalledWith('/api/retention', {
       rules: { contacts_inactive: { enabled: true, days: 730 }, password_links: { enabled: false, days: 30 } },
     });
     expect(container.textContent).toContain('1 of 2 on');
     act(() => root.unmount());
     container.remove();
-    confirm.mockRestore();
   });
 });

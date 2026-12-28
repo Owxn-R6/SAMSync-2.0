@@ -174,9 +174,9 @@ export function SortFilterHead<T>({ table, trailingCells = 0 }: HeadProps<T>) {
         {table.columns.map((c, i) => {
           const css = i === 0 && hideCss ? <style>{hideCss}</style> : null;
           const active = table.sort?.key === c.key ? table.sort.direction : null;
-          if (c.sortable === false) return <th key={c.key}>{css}{c.label}</th>;
+          if (c.sortable === false) return <th key={c.key} scope="col">{css}{c.label}</th>;
           return (
-            <th key={c.key} aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : 'none'}>
+            <th key={c.key} scope="col" aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : 'none'}>
               {css}
               <button
                 type="button"
