@@ -202,7 +202,7 @@ export const ServerDrawer: React.FC<Props> = ({
                 </div>
               ) : accounts ? (
                 <div className="form-group">
-                  <label htmlFor="doc-account-link">Customer Account</label>
+                  <label htmlFor="doc-account-link">Customer</label>
                   <Combobox
                     id="doc-account-link"
                     className="select"
@@ -227,7 +227,7 @@ export const ServerDrawer: React.FC<Props> = ({
                 </div>
               ) : (
                 <div className="form-group">
-                  <label htmlFor="doc-owner-readonly-acc">Customer Account</label>
+                  <label htmlFor="doc-owner-readonly-acc">Customer</label>
                   <input
                     id="doc-owner-readonly-acc"
                     className="input"

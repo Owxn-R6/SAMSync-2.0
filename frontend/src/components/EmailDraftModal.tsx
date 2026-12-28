@@ -240,7 +240,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setRecipientsError(err instanceof Error ? err.message : 'Unable to load account recipients.');
+          setRecipientsError(err instanceof Error ? err.message : 'Unable to load customer recipients.');
         }
       })
       .finally(() => {
@@ -308,7 +308,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
   const sendDisabledHint = useMemo(() => {
     if (statusLoading) return '';
     if (!status?.canSend) return status?.reason || 'Direct email sending is unavailable.';
-    if (!hasRecipientPicker) return 'Preview a mailing list or open Email draft from an account to send directly.';
+    if (!hasRecipientPicker) return 'Preview a mailing list or open Email draft from a customer to send directly.';
     if (totalSelectedToCount === 0) return 'Select at least one To recipient to send.';
     return '';
   }, [statusLoading, status, hasRecipientPicker, totalSelectedToCount]);
@@ -411,7 +411,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
         setFailedAccounts(result.failed);
         showToast(
           result.sentAccountCount > 0
-            ? `Sent to ${result.sentAccountCount} account(s), ${result.failed.length} failed.`
+            ? `Sent to ${result.sentAccountCount} customer(s), ${result.failed.length} failed.`
             : 'Email delivery failed.',
           'error'
         );
@@ -421,8 +421,8 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
       const skipNote = result.skipped.length > 0 ? ` (${result.skipped.length} skipped)` : '';
       showToast(
         result.simulated || isSimulatedDemo
-          ? `Simulated email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} account${result.sentAccountCount === 1 ? '' : 's'}${skipNote} (demo mode — no real email sent).`
-          : `Sent email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} account${result.sentAccountCount === 1 ? '' : 's'}${skipNote}.`
+          ? `Simulated email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} customer${result.sentAccountCount === 1 ? '' : 's'}${skipNote} (demo mode — no real email sent).`
+          : `Sent email to ${result.sentRecipientCount} recipient${result.sentRecipientCount === 1 ? '' : 's'} across ${result.sentAccountCount} customer${result.sentAccountCount === 1 ? '' : 's'}${skipNote}.`
       );
       onClose();
     } catch (err) {
@@ -454,7 +454,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
         <div className="modal-body" style={{ display: 'grid', gap: 12 }}>
           <div className="alert-info" role="note" style={{ marginBottom: 0 }}>
             {isSimulatedDemo
-              ? 'Demo mode: emails are simulated (nothing is emailed). Sending runs the full workflow and logs an Email activity on the account(s).'
+              ? 'Demo mode: emails are simulated (nothing is emailed). Sending runs the full workflow and logs an Email activity on the customer(s).'
               : status?.canSend
                 ? 'Edit the text below for this send without changing the shared template. Sent emails are logged automatically as an Email activity.'
                 : `${status?.reason ? `${status.reason} ` : ''}Edit the text below and copy it into your own mail client without changing the shared template.`}
@@ -561,7 +561,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
                   {recipientsLoading ? (
                     <p className="page-desc">Loading recipients...</p>
                   ) : accountContacts.length === 0 ? (
-                    <p className="page-desc">No active contacts on this account.</p>
+                    <p className="page-desc">No active contacts on this customer.</p>
                   ) : (
                     <div style={{ maxHeight: 170, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 6, padding: 8, display: 'grid', gap: 6 }}>
                       {accountContacts.map((c) => {
@@ -652,7 +652,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <strong>
                       {selectedMailingIds.length} contact{selectedMailingIds.length === 1 ? '' : 's'} across{' '}
-                      {distinctMailingAccounts} account{distinctMailingAccounts === 1 ? '' : 's'} selected
+                      {distinctMailingAccounts} customer{distinctMailingAccounts === 1 ? '' : 's'} selected
                     </strong>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button
@@ -716,7 +716,7 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
                       disabled={isMultiAccountMailing}
                       onChange={(e) => setIncludeUnsubscribeLink(e.target.checked)}
                     />
-                    Include unsubscribe link{isMultiAccountMailing ? ' (required for multi-account sends)' : ''}
+                    Include unsubscribe link{isMultiAccountMailing ? ' (required for multi-customer sends)' : ''}
                   </label>
                 </div>
               )}
@@ -775,8 +775,8 @@ export const EmailDraftModal: React.FC<EmailDraftModalProps> = ({
             >
               <Send size={14} aria-hidden="true" />{' '}
               {isSimulatedDemo
-                ? (sending ? 'Simulating...' : 'Simulate send & log to account(s)')
-                : (sending ? 'Sending...' : 'Send & log to account(s)')}
+                ? (sending ? 'Simulating...' : 'Simulate send & log to customer(s)')
+                : (sending ? 'Sending...' : 'Send & log to customer(s)')}
             </button>
             <button type="button" className="btn" onClick={onClose}>
               Close

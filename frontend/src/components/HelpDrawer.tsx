@@ -55,7 +55,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
             <div className="card-body">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>Quick jump (Accounts, Projects, Cases, Pages)</span>
+                  <span>Quick jump (Customers, Projects, Cases, Pages)</span>
                   <span className="kbd">Ctrl + K</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -83,7 +83,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
                 <div>
                   <dt style={{ fontWeight: 700 }}>HOT Customer</dt>
                   <dd style={{ margin: '2px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                    High-priority operational escalation flag that surfaces an escalation tab and pins the account to the Home triage queue.
+                    High-priority operational escalation flag that surfaces an escalation tab and pins the customer to the Home triage queue.
                   </dd>
                 </div>
                 <div>

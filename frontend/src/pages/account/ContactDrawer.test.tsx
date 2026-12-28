@@ -22,7 +22,7 @@ describe('ContactDrawer', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     act(() => root.render(<ContactDrawer contact={contact} onChange={() => undefined} canWrite={canWrite} onSubmit={() => undefined} onRemove={onRemove} onClose={() => undefined} />));
-    const remove = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Remove from account'));
+    const remove = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Remove from customer'));
     return { container, root, remove, onRemove };
   };
 

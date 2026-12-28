@@ -31,16 +31,16 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
     <div className="summary-3col">
-      {/* Column 1: Account Information, then its group (issue #556) */}
+      {/* Column 1: Customer Information, then its group (issue #556) */}
       <div>
       <div className="card">
         <div className="card-header">
-          <h3>Account Information</h3>
+          <h3>Customer Information</h3>
         </div>
         <div className="card-body">
           <div className="form-grid">
             <div className="form-group full">
-              <label htmlFor="acc-account-name">Account Name *</label>
+              <label htmlFor="acc-account-name">Customer Name *</label>
               <input id="acc-account-name"
                 className="input"
                 disabled={!canWrite}
@@ -121,7 +121,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-parent">Parent Account</label>
+              <label htmlFor="acc-parent">Parent Customer</label>
               <Combobox id="acc-parent"
                 className="select"
                 disabled={!canWrite}

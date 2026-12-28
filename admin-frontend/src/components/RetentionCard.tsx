@@ -94,8 +94,8 @@ export const RetentionCard: React.FC = () => {
         <>
           <p style={{ marginTop: 0 }}>
             Every night at 02:30 (UK) the Data Retention job anonymises or deletes records older than each switched-on period, on the
-            live and demo databases. Anonymising keeps the numbers (account, dates, scores, hours, values) and removes what identifies a
-            person. Accounts under legal hold are left alone. Use Preview first: it changes nothing.
+            live and demo databases. Anonymising keeps the numbers (customer, dates, scores, hours, values) and removes what identifies a
+            person. Customers under legal hold are left alone. Use Preview first: it changes nothing.
           </p>
           <table className="table">
             <thead>

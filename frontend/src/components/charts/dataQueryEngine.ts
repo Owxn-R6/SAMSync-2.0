@@ -64,7 +64,7 @@ export const DATASET_CATALOG: DatasetCatalogEntry[] = [
   },
   {
     key: 'cases',
-    label: 'Support Cases',
+    label: 'Cases',
     description: 'Priority, state, source, open/closed & vendor cases',
     fields: [
       { key: 'priority', label: 'Priority', kind: 'dimension' },
@@ -732,7 +732,7 @@ export const STARTER_REPORT_TEMPLATES: CustomReportDefinition[] = [
           {
             id: 'w-exec-cust',
             title: 'Active Customers',
-            subtitle: 'Non-retired accounts',
+            subtitle: 'Non-retired customers',
             visualType: 'kpi',
             dataset: 'accounts',
             aggregation: 'count',
@@ -741,7 +741,7 @@ export const STARTER_REPORT_TEMPLATES: CustomReportDefinition[] = [
           },
           {
             id: 'w-exec-open-cases',
-            title: 'Open Support Cases',
+            title: 'Open Cases',
             subtitle: 'Active ServiceNow & vendor items',
             visualType: 'kpi',
             dataset: 'cases',
@@ -830,7 +830,7 @@ export const STARTER_REPORT_TEMPLATES: CustomReportDefinition[] = [
   },
   {
     id: 'tpl-support-cases',
-    name: 'Support Cases & Workload',
+    name: 'Cases & Workload',
     description: 'Case priority breakdown, source mix, monthly trend, and team queues.',
     visibility: 'Shared',
     pages: [

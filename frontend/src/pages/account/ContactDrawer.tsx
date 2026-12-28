@@ -72,7 +72,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="acc-account-permission">Account Permission</label>
+                <label htmlFor="acc-account-permission">Customer Permission</label>
                 <Combobox id="acc-account-permission"
                   className="select"
                   disabled={!canWrite}
@@ -155,7 +155,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
           <div className="modal-footer">
             {canWrite && saved && onRemove && (
               <button type="button" className="btn" style={{ marginRight: 'auto' }} onClick={onRemove}>
-                <Trash2 size={14} /> Remove from account
+                <Trash2 size={14} /> Remove from customer
               </button>
             )}
             <button type="button" className="btn" onClick={onClose}>

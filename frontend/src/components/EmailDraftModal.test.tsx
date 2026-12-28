@@ -216,7 +216,7 @@ describe('EmailDraftModal', () => {
       (container.querySelector('input[aria-label="Cc Bob Member"]') as HTMLInputElement).click();
     });
 
-    await act(async () => btn(container, 'Send & log to account(s)').click());
+    await act(async () => btn(container, 'Send & log to customer(s)').click());
 
     expect(apiJson).toHaveBeenCalledWith('/customer-emails/send', 'Consultant', {
       method: 'POST',
@@ -235,7 +235,7 @@ describe('EmailDraftModal', () => {
     });
     expect(onSent).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(showToast).toHaveBeenCalledWith('Sent email to 3 recipients across 1 account.');
+    expect(showToast).toHaveBeenCalledWith('Sent email to 3 recipients across 1 customer.');
 
     act(() => root.unmount());
     container.remove();
@@ -261,7 +261,7 @@ describe('EmailDraftModal', () => {
       )
     );
 
-    expect(container.textContent).toContain('2 contacts across 2 accounts selected');
+    expect(container.textContent).toContain('2 contacts across 2 customers selected');
 
     const unsubCheckbox = [...container.querySelectorAll('label')]
       .find((l) => l.textContent?.includes('Include unsubscribe link'))!
@@ -273,7 +273,7 @@ describe('EmailDraftModal', () => {
     await act(async () => {
       (container.querySelector('input[aria-label="Select Bob Beta"]') as HTMLInputElement).click();
     });
-    expect(container.textContent).toContain('1 contact across 1 account selected');
+    expect(container.textContent).toContain('1 contact across 1 customer selected');
     expect(unsubCheckbox.disabled).toBe(false);
 
     // Filter and re-tick
@@ -284,9 +284,9 @@ describe('EmailDraftModal', () => {
     await act(async () => {
       (container.querySelector('input[aria-label="Select Bob Beta"]') as HTMLInputElement).click();
     });
-    expect(container.textContent).toContain('2 contacts across 2 accounts selected');
+    expect(container.textContent).toContain('2 contacts across 2 customers selected');
 
-    await act(async () => btn(container, 'Send & log to account(s)').click());
+    await act(async () => btn(container, 'Send & log to customer(s)').click());
     expect(apiJson).toHaveBeenLastCalledWith('/customer-emails/send', 'Consultant', {
       method: 'POST',
       body: expect.objectContaining({
@@ -300,7 +300,7 @@ describe('EmailDraftModal', () => {
     container.remove();
   });
 
-  it('disables Send & log to account(s) with inline explanation when SMTP is off', async () => {
+  it('disables Send & log to customer(s) with inline explanation when SMTP is off', async () => {
     statusResponse = {
       canSend: false,
       smtpConfigured: false,
@@ -315,7 +315,7 @@ describe('EmailDraftModal', () => {
       root.render(<EmailDraftModal accountId="acc-1" onClose={vi.fn()} />)
     );
 
-    const sendBtn = btn(container, 'Send & log to account(s)') as HTMLButtonElement;
+    const sendBtn = btn(container, 'Send & log to customer(s)') as HTMLButtonElement;
     expect(sendBtn.disabled).toBe(true);
     expect(container.textContent).toContain('No SMTP email connection is switched on in the Admin console.');
 
@@ -353,12 +353,12 @@ describe('EmailDraftModal', () => {
     );
 
     expect(container.textContent).toContain('Demo mode: emails are simulated (nothing is emailed).');
-    const simBtn = btn(container, 'Simulate send & log to account(s)') as HTMLButtonElement;
+    const simBtn = btn(container, 'Simulate send & log to customer(s)') as HTMLButtonElement;
     expect(simBtn.disabled).toBe(false);
 
     await act(async () => simBtn.click());
     expect(showToast).toHaveBeenLastCalledWith(
-      'Simulated email to 1 recipient across 1 account (demo mode — no real email sent).'
+      'Simulated email to 1 recipient across 1 customer (demo mode — no real email sent).'
     );
 
     act(() => root.unmount());

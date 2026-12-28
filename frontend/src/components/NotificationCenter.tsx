@@ -38,7 +38,7 @@ const ALL_ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 
 const ROUTE_PRESETS: { label: string; value: string }[] = [
   { label: 'No page link', value: '' },
   { label: 'Home (/)' , value: '/' },
-  { label: 'Accounts (/accounts)', value: '/accounts' },
+  { label: 'Customers (/accounts)', value: '/accounts' },
   { label: 'Consultancy (/consultancy)', value: '/consultancy' },
   { label: 'Consultancy Tasks (/tasks)', value: '/tasks' },
   { label: 'Documents (/documents)', value: '/documents' },

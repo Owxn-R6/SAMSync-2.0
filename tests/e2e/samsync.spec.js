@@ -4,8 +4,8 @@ const h1 = (page) => page.getByRole('heading', { level: 1 });
 
 for (const [path, heading] of [
   ['/', /Good (morning|afternoon|evening)/],
-  ['/accounts', 'Accounts'],
-  ['/cases', 'Support Cases'],
+  ['/accounts', 'Customers'],
+  ['/cases', 'Cases'],
   ['/documents', 'All Documents'],
   ['/reporting', 'Reporting'],
   ['/calendar', /Calendar/],

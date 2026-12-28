@@ -72,7 +72,7 @@ export function ContactPersonalData({ contactId, onAnonymised }: { contactId: st
         />
         <ReasonAction
           label="Anonymise now"
-          warning='Removes their name, email, job title and portal user name for good (the contact becomes "Removed contact"), drops the comments and links on their survey answers and their name from attendee lists. Scores, dates and the account stay. An opt-out keeps blocking their address. This cannot be undone.'
+          warning='Removes their name, email, job title and portal user name for good (the contact becomes "Removed contact"), drops the comments and links on their survey answers and their name from attendee lists. Scores, dates and the customer stay. An opt-out keeps blocking their address. This cannot be undone.'
           confirm="Anonymise"
           run={async (reason) => {
             await apiJson(`${base}/anonymise`, role, { method: 'POST', body: { reason } });
@@ -110,20 +110,20 @@ export function AccountPersonalData({ accountId }: { accountId: string }) {
       <h3 className="card-title">Personal data</h3>
       <p>
         {hold
-          ? 'Under legal hold: the retention schedule and the anonymise actions leave this account alone.'
+          ? 'Under legal hold: the retention schedule and the anonymise actions leave this customer alone.'
           : 'Not under legal hold. The retention schedule applies.'}
       </p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <ReasonAction
           label={hold ? 'Take off legal hold' : 'Put on legal hold'}
-          warning={hold ? 'Retention and the anonymise actions will apply to this account again.' : 'Pauses retention and blocks the anonymise actions for this account until the hold is taken off.'}
+          warning={hold ? 'Retention and the anonymise actions will apply to this customer again.' : 'Pauses retention and blocks the anonymise actions for this customer until the hold is taken off.'}
           confirm={hold ? 'Take off hold' : 'Put on hold'}
           run={async (reason) => setHold((await apiJson<{ legalHold: boolean }>(`${base}/legal-hold`, role, { method: 'PUT', body: { onHold: !hold, reason } })).legalHold)}
         />
         {!hold && (
           <ReasonAction
             label="Anonymise all people data"
-            warning="For a customer that has left and asked for their data to be deleted. Every contact becomes &quot;Removed contact&quot;; survey comments, activity attendees and notes, meeting attendees and notes, and case descriptions and comments are removed. The account, dates, scores, counts, hours and values stay for reports. This cannot be undone."
+            warning="For a customer that has left and asked for their data to be deleted. Every contact becomes &quot;Removed contact&quot;; survey comments, activity attendees and notes, meeting attendees and notes, and case descriptions and comments are removed. The customer, dates, scores, counts, hours and values stay for reports. This cannot be undone."
             confirm="Anonymise everyone"
             run={async (reason) => {
               const r = await apiJson<{ counts: Record<string, number> }>(`${base}/anonymise`, role, { method: 'POST', body: { reason } });

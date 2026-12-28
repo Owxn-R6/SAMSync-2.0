@@ -44,7 +44,7 @@ for (const theme of themes) {
 test('the page title follows the page', async ({ page, watch }) => {
   await page.goto('/accounts');
   await expect(h1(page)).toBeVisible();
-  await expect(page).toHaveTitle(/^Accounts/);
+  await expect(page).toHaveTitle(/^Customers/);
   await page.getByRole('link', { name: 'Cases', exact: true }).click();
   await expect(page).toHaveTitle(/^Cases/);
   await watch();

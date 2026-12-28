@@ -23,11 +23,11 @@ export function AccountGroupCard({ accountId }: { accountId: string }) {
   return (
     <div className="card">
       <div className="card-header">
-        <h3>Account group</h3>
+        <h3>Customer group</h3>
       </div>
       <div className="card-body">
         {above.length > 0 && (
-          <nav aria-label="Parent accounts" style={{ fontSize: 13, marginBottom: 10 }}>
+          <nav aria-label="Parent customers" style={{ fontSize: 13, marginBottom: 10 }}>
             {above.map((a) => (
               <span key={a.id}>
                 <Link to={`/accounts/${a.id}`}>{a.name}</Link> ›{' '}
@@ -39,13 +39,13 @@ export function AccountGroupCard({ accountId }: { accountId: string }) {
         {below.length > 0 && (
           <>
             <p style={{ fontSize: 13, margin: '0 0 8px' }}>
-              Group total: {below.length} account{below.length === 1 ? '' : 's'} below this one, {cases(accountId)} open
+              Group total: {below.length} customer{below.length === 1 ? '' : 's'} below this one, {cases(accountId)} open
               cases, {due(accountId)} renewals due in the next {RENEWAL_WINDOW_DAYS} days.
             </p>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Child account</th>
+                  <th>Child customer</th>
                   <th>Open cases</th>
                   <th>Renewals due</th>
                 </tr>
