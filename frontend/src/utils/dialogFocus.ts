@@ -71,7 +71,8 @@ export function installDialogFocus(): () => void {
   };
 
   const sync = () => {
-    const now = [...document.querySelectorAll<HTMLElement>(DIALOG)];
+    // Not one that has closed and is only fading away (softClose.ts)
+    const now = [...document.querySelectorAll<HTMLElement>(DIALOG)].filter((el) => !el.closest('.leaving'));
     const closed = open.filter((d) => !now.includes(d.el));
     open = open.filter((d) => now.includes(d.el));
     if (closed.length) {
