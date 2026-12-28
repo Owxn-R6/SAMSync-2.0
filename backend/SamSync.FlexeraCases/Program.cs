@@ -26,10 +26,6 @@ if (signInError is not null)
 }
 
 var (settings, configError) = JobSettings.FromEnvironment(Environment.GetEnvironmentVariable, signIn);
-if (signIn is null && settings is not null)
-{
-    Log("warning", "FLEXERA_COMMUNITY_USERNAME and FLEXERA_COMMUNITY_PASSWORD are deprecated: add the sign-in to the Support cases connection in the Admin console.", 0, 0);
-}
 if (settings is null)
 {
     Console.Error.WriteLine(configError);

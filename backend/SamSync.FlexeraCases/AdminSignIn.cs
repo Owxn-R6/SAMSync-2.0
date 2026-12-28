@@ -11,7 +11,7 @@ public sealed record AdminSignIn(Guid ConnectionId, string Username, string Pass
 {
     public override string ToString() => $"AdminSignIn {{ ConnectionId = {ConnectionId} }}";
 
-    /// <summary>Both null: the connection has no sign-in yet (or the job has no database), so the old variables are used.</summary>
+    /// <summary>Both null: the connection has no sign-in yet (or the job has no database), so there is nothing to sign in with.</summary>
     public static async Task<(AdminSignIn? SignIn, string? Error)> FindAsync(IServiceProvider services, Guid? connectionId, CancellationToken ct)
     {
         var admin = await AdminConnections.FindAsync(services, FlexeraCommunityConnectorAdapter.Platform, connectionId, ct);
