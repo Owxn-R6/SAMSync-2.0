@@ -71,7 +71,7 @@ const PARTS: Record<string, [string, string][]> = {
     ['Outbound queue and test logs', '?tab=operations'],
     ['Server monitor', '?tab=server-monitor'],
   ],
-  '/automation': [['Job runs and watermarks', '?tab=runs']],
+  '/scheduled-jobs': [['Run history', '?tab=history']],
   '/document-studio': [
     ['Reusable section library', '?tab=sections'],
     ['Brand themes and images', '?tab=themes'],

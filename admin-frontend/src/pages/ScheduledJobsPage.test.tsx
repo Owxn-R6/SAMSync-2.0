@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ScheduledJob, ScheduledJobsPage } from './ScheduledJobsPage';
 
@@ -18,6 +19,8 @@ const jobs = [
   job({ key: 'job:flexera-cases', name: 'Flexera cases', cannotRun: 'Runs only in Azure.' }),
 ];
 
+const run = { id: 'r1', jobName: 'nightly-retention', targetApp: 'samsync', triggerSource: 'Schedule', status: 'Succeeded', startedAt: '2026-12-01T02:30:00Z', summaryJson: '{}' };
+
 let root: Root;
 let posts: string[];
 let runAnswer: Response;
@@ -26,12 +29,13 @@ async function show() {
   posts = [];
   vi.stubGlobal('fetch', vi.fn((path: string, init: RequestInit = {}) => {
     if (init.method === 'POST') { posts.push(path); return Promise.resolve(runAnswer); }
-    return Promise.resolve(new Response(JSON.stringify(jobs), { status: 200 }));
+    const body = path.endsWith('/api/automation/overview') ? { runs: [run], watermarks: [] } : jobs;
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
   }));
   const toast = vi.fn();
   const host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
-  await act(async () => root.render(<ScheduledJobsPage onToast={toast} />));
+  await act(async () => root.render(<MemoryRouter><ScheduledJobsPage onToast={toast} /></MemoryRouter>));
   return { host, toast };
 }
 const button = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="Run now: ${name}"]`)!;
@@ -67,4 +71,17 @@ it('shows a refusal, such as already running, as an error', async () => {
   const { host, toast } = await show();
   await act(async () => button(host, 'Health scores').click());
   expect(toast).toHaveBeenCalledWith("It's already running, or a run is about to start.", 'error');
+});
+
+it('has a Jobs tab and a Run history tab', async () => {
+  const { host } = await show();
+  const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+  expect(tabs.map((t) => t.textContent)).toEqual(['Jobs', 'Run history']);
+  expect(host.textContent).not.toContain('nightly-retention');
+
+  await act(async () => tabs[1].click());
+  expect(host.textContent).toContain('Recent Job Executions');
+  expect(host.textContent).toContain('nightly-retention');
+  expect(host.textContent).toContain('No watermarks recorded.');
+  expect(button(host, 'Health scores')).toBeNull();
 });
