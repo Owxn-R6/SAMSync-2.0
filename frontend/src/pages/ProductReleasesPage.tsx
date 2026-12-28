@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, Search } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { LatestReleases, ProductReleaseDetail } from '../types';
-import { SortFilterHead } from '../components/TableControls';
+import { SavedViews } from '../components/SavedViews';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
+import { useListState } from '../hooks/useListState';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
@@ -54,7 +56,10 @@ export const ProductReleasesPage: React.FC = () => {
   const { data, failed } = useApi<LatestReleases>('/vendor-releases/latest');
   const products = data?.products ?? [];
 
-  const table = useTableControls(products, productColumns);
+  const [search, setSearch] = useListState('releases.search', '');
+  const needle = search.trim().toLowerCase();
+  const filtered = products.filter((p) => `${p.productName} ${p.vendor}`.toLowerCase().includes(needle));
+  const table = useTableControls(filtered, productColumns, null, 'releases');
 
   return (
     <div>
@@ -76,28 +81,70 @@ export const ProductReleasesPage: React.FC = () => {
           ) : products.length === 0 ? (
             <Empty text="No release notes synced yet. Open a product's release notes on docs.flexera.com and press Send to Sync." />
           ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <SortFilterHead table={table} />
-                <tbody>
-                  {table.rows.map((p) => (
-                    <tr key={`${p.vendor}|${p.productSlug}`}>
-                      <td>
-                        <Link className="table-link" to={`/releases/${encodeURIComponent(p.productSlug)}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          {p.productName}
-                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
-                        </Link>
-                      </td>
-                      <td>{p.vendor}</td>
-                      <td className="mono-id">{p.version}</td>
-                      <td className="mono-id">{p.releaseDate}</td>
-                      <td>{p.versions?.length ?? 1}</td>
-                      <td className="mono-id">{localDate(new Date(p.checkedAt))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="toolbar">
+                <div className="toolbar-left">
+                  <div className="search-box">
+                    <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <input
+                      className="input"
+                      aria-label="Search products by name or vendor"
+                      placeholder="Search products"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                  <FiltersToggle table={table} />
+                  <SavedViews
+                    page="releases"
+                    current={{ search, columns: table.filters, sort: table.sort }}
+                    onApply={(v) => {
+                      setSearch(v.search);
+                      table.restore(v.columns, v.sort);
+                    }}
+                  />
+                  {needle !== '' && (
+                    <button type="button" className="btn" onClick={() => setSearch('')}>
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+                <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                  Showing {table.rows.length} of {products.length} products
+                </span>
+              </div>
+              {filtered.length === 0 ? (
+                <div className="empty-state">
+                  <p>No products match your search.</p>
+                  <button type="button" className="btn" onClick={() => setSearch('')}>
+                    Clear filters
+                  </button>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <SortFilterHead table={table} />
+                    <tbody>
+                      {table.rows.map((p) => (
+                        <tr key={`${p.vendor}|${p.productSlug}`}>
+                          <td>
+                            <Link className="table-link" to={`/releases/${encodeURIComponent(p.productSlug)}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              {p.productName}
+                              <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                            </Link>
+                          </td>
+                          <td>{p.vendor}</td>
+                          <td className="mono-id">{p.version}</td>
+                          <td className="mono-id">{p.releaseDate}</td>
+                          <td>{p.versions?.length ?? 1}</td>
+                          <td className="mono-id">{localDate(new Date(p.checkedAt))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
