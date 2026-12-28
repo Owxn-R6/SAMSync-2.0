@@ -9,6 +9,9 @@ import { ConnectionsPage } from './ConnectionsPage';
 import { foundMessage, missingCodes } from './foundCodes';
 import { ServiceNowCodes } from './ServiceNowCodes';
 
+const confirm = vi.hoisted(() => vi.fn<(o: { title: string; message?: string }) => Promise<boolean>>());
+vi.mock('../utils/confirmDialog', () => ({ confirmDialog: confirm }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const accounts: AccountOption[] = ['Alpha Ltd', 'Beta Ltd', 'Gamma Ltd', 'Delta Ltd'].map((name, i) => ({ id: `a${i + 1}`, name, code: null }));
@@ -57,7 +60,7 @@ const button = (host: HTMLElement, words: string) => [...host.querySelectorAll('
 const click = (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
 const box = (host: HTMLElement, words: string) => [...host.querySelectorAll('label')].find((l) => l.textContent?.includes(words))!.querySelector('input')!;
 
-beforeEach(() => vi.stubGlobal('confirm', vi.fn(() => true)));
+beforeEach(() => void confirm.mockReset().mockResolvedValue(true));
 afterEach(() => {
   act(() => root?.unmount());
   vi.unstubAllGlobals();
@@ -77,14 +80,13 @@ describe('automatic raising (issue #21)', () => {
 
   it('asks before turning on, and does nothing if the answer is no', async () => {
     serve((_, method) => (method === 'POST' ? settings({ isOn: true, switchedOnAt: '2026-12-23T10:00:00Z', switchedOnBy: 'Sam Taylor' }) : settings()));
-    const ask = vi.fn<(words: string) => boolean>(() => false);
-    vi.stubGlobal('confirm', ask);
+    confirm.mockResolvedValue(false);
     const host = await show(<AutomaticRaising connection={connection()} accounts={accounts} showName={false} />);
     await click(button(host, 'Turn on'));
-    expect(ask.mock.calls[0][0]).toContain('At most 2 a day for one customer');
+    expect(confirm.mock.calls[0][0].message).toContain('At most 2 a day for one customer');
     expect(calls).toHaveLength(1);
 
-    ask.mockReturnValue(true);
+    confirm.mockResolvedValue(true);
     await click(button(host, 'Turn on'));
     expect(calls[1]).toMatchObject({ path: '/api/connections/c1/auto-raise/on', method: 'POST' });
     expect(host.querySelector('.pill')?.textContent).toBe('On');
@@ -97,7 +99,7 @@ describe('automatic raising (issue #21)', () => {
     const host = await show(<AutomaticRaising connection={connection()} accounts={accounts} showName={false} />);
     await click(box(host, 'Red and amber'));
     await click(button(host, 'Stop automatic raising'));
-    expect(window.confirm).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
     expect(calls[1]).toMatchObject({ path: '/api/connections/c1/auto-raise/off', method: 'POST' });
     expect(host.querySelector('.pill')?.textContent).toBe('Off');
     expect(box(host, 'Red and amber').checked).toBe(true);
@@ -114,7 +116,7 @@ describe('automatic raising (issue #21)', () => {
     expect(host.textContent).toContain('Save your choices first.');
 
     await click(button(host, 'Save choices'));
-    expect(window.confirm).not.toHaveBeenCalled(); // off, so nothing starts
+    expect(confirm).not.toHaveBeenCalled(); // off, so nothing starts
     expect(calls[1]).toEqual({
       path: '/api/connections/c1/auto-raise',
       method: 'PUT',
@@ -129,7 +131,7 @@ describe('automatic raising (issue #21)', () => {
     const host = await show(<AutomaticRaising connection={connection()} accounts={accounts} showName={false} />);
     await click(box(host, 'Red and amber'));
     await click(button(host, 'Save choices'));
-    expect(window.confirm).toHaveBeenCalledOnce();
+    expect(confirm).toHaveBeenCalledOnce();
     expect(host.querySelector('[role=alert]')?.textContent).toContain('must be 1 to 50');
     expect(host.querySelector('.pill')?.textContent).toBe('On');
   });

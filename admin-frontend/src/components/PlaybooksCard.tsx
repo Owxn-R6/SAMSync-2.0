@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { adminApi } from "../api/adminApi";
 import { Combobox } from "./Combobox";
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 interface PlaybookTask {
   name: string;
@@ -70,6 +71,7 @@ export const PlaybooksCard: React.FC = () => {
   const changeTask = (p: Playbook, i: number, fields: Partial<PlaybookTask>) =>
     change(p.id, { tasks: p.tasks.map((k, j) => (j === i ? { ...k, ...fields } : k)) });
   const changed = state?.available && JSON.stringify(items) !== JSON.stringify(state.items);
+  useUnsavedWarning(!!changed);
   const newTask = (): PlaybookTask => ({ name: "", dueDays: 0, assignTo: "SamSupport" });
   return (
     <div className="card" style={{ marginBottom: 16 }}>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { describeChanges, ImportType, Mapping, mappingForHeaders, RowResult, unmappedColumns } from '../utils/importRows';
 import { Combobox } from '../components/Combobox';
+import { confirmDialog } from '../utils/confirmDialog';
 
 interface Batch {
   id: string;
@@ -84,7 +85,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
 
   const apply = async () => {
     const counts = preview?.counts;
-    if (!counts || !window.confirm(`Import into the live data: create ${counts.create} and update ${counts.update} ${type?.label.toLowerCase()}?`)) return;
+    if (!counts || !(await confirmDialog({ title: 'Import into the live data?', message: `Create ${counts.create} and update ${counts.update} ${type?.label.toLowerCase()}.`, confirmLabel: 'Import' }))) return;
     setBusy(true);
     try {
       await send('/api/bulk-import/apply', mapping);
@@ -101,7 +102,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
   };
 
   const undo = async (batch: Batch) => {
-    if (!window.confirm(`Undo the import of ${batch.fileName}? Records it created are archived and changed fields go back.`)) return;
+    if (!(await confirmDialog({ title: `Undo the import of ${batch.fileName}?`, message: 'Records it created are archived and changed fields go back.', confirmLabel: 'Undo import' }))) return;
     try {
       await adminApi.post(`/api/bulk-import/batches/${batch.id}/undo`);
       onToast('Import undone.');
@@ -133,17 +134,18 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h1 className="card-title">Import records</h1>
-            <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
+      <div className="page-header" style={{ marginBottom: 0 }}>
+        <div>
+          <h1>Import</h1>
+          <p>
               CSV or Excel (.xlsx), up to {info ? `${info.maxFileBytes / 1_000_000} MB and ${info.maxRows.toLocaleString()} rows` : '...'}. Writes to
               the live data. Rows are matched to existing records (customers by ServiceNow ID, then exact name); a blank cell leaves
               the field as it is. Nothing is written until you confirm the import.
-            </p>
-          </div>
+          </p>
         </div>
+      </div>
+
+      <div className="card">
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end', padding: 16 }}>
           <label>
             Records

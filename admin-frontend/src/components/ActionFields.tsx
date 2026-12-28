@@ -156,7 +156,7 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
         <div className="field">
           <label htmlFor={`rb-playbook-${i}`}>Playbook</label>
           <Combobox id={`rb-playbook-${i}`} required value={text('playbookId')} onChange={(e) => onChange({ playbookId: e.target.value })}>
-            <option value="">{playbookList.length ? 'Pick a playbook...' : 'Add a playbook under Settings first'}</option>
+            <option value="">{playbookList.length ? 'Pick a playbook...' : 'Add a playbook under Lists & templates first'}</option>
             {playbookList.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.tasks.length} tasks)</option>)}
           </Combobox>
           <p style={{ color: 'var(--muted)', margin: '4px 0 0' }}>Skipped while the same playbook is still open on the customer.</p>

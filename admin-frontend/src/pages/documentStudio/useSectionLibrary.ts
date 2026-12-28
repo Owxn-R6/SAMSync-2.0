@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { adminApi, ApiError } from '../../api/adminApi';
 import { DocumentBlock, DocumentSectionLibraryItem } from '../../types';
 import { createDefaultBlock } from './studioModel';
+import { confirmDialog } from '../../utils/confirmDialog';
 
 type Toast = (msg: string, kind?: 'info' | 'error') => void;
 
@@ -119,7 +120,7 @@ export function useSectionLibrary(
   };
 
   const handleDeleteLibrarySection = async (sec: DocumentSectionLibraryItem) => {
-    if (!window.confirm(`Archive section "${sec.title}"?`)) return;
+    if (!(await confirmDialog({ title: `Archive section "${sec.title}"?`, confirmLabel: 'Archive' }))) return;
     try {
       await adminApi.del(`/api/document-studio/sections/${sec.id}`);
       setSections((prev) => prev.filter((s) => s.id !== sec.id));

@@ -28,6 +28,7 @@ const { ScheduledJobsPage } = await import('./pages/ScheduledJobsPage');
 const { ConnectionsPage } = await import('./pages/ConnectionsPage');
 const { ImportPage } = await import('./pages/ImportPage');
 const { SettingsPage } = await import('./pages/SettingsPage');
+const { ListsPage } = await import('./pages/ListsPage');
 const { AuditLogPage } = await import('./pages/AuditLogPage');
 const { DocsPage } = await import('./pages/DocsPage');
 
@@ -40,6 +41,7 @@ it.each([
   ['connections', '/connections', <ConnectionsPage onToast={toast} currentUserId="u1" />],
   ['import', '/import', <ImportPage onToast={toast} />],
   ['settings', '/settings', <SettingsPage />],
+  ['lists and templates', '/lists', <ListsPage />],
   ['audit log', '/audit', <AuditLogPage onToast={toast} />],
   ['documentation', '/docs', <DocsPage health={null} onToast={toast} />],
 ])('%s page passes axe (WCAG 2.1 AA)', async (_name, path, page) => {

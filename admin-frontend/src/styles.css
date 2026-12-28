@@ -2010,3 +2010,60 @@ tr.group-row th {
     grid-column: span 12 !important;
   }
 }
+
+/* Menu groups and search */
+.nav-row { display: flex; align-items: center; gap: 6px; }
+.nav-row > .nav-item, .nav-group-toggle { flex: 1; }
+.nav-row > .nav-badge { margin: 0 4px 0 0; text-decoration: none; }
+.nav-group, .nav-group-items { display: flex; flex-direction: column; gap: 4px; }
+.nav-group-items[hidden] { display: none; }
+.nav-group-system { margin-top: auto; }
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 4px;
+  background: transparent;
+  border: 0;
+  color: rgba(237, 238, 242, 0.68);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.nav-group-toggle:hover { color: #ffffff; }
+.nav-search { padding: 10px 10px 0; }
+.sidebar .nav-search input {
+  width: 100%;
+  background: var(--sidebar-surface);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.sidebar .nav-search input::placeholder { color: rgba(237, 238, 242, 0.75); }
+.nav-results { list-style: none; margin: 6px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.nav-results a { display: block; padding: 6px 10px; border-radius: 6px; color: #edeef2; text-decoration: none; font-size: 13px; }
+.nav-results a:hover, .nav-results a:focus { background: var(--sidebar-surface); }
+.nav-results small { display: block; color: rgba(237, 238, 242, 0.68); }
+.nav-no-result { padding: 6px 10px; font-size: 13px; }
+.sidebar.collapsed .nav-search, .sidebar.collapsed .nav-group-toggle { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A card linked to by #id clears the top bar */
+.anchor { scroll-margin-top: 72px; }
+
+.tab-icon { vertical-align: middle; margin-right: 6px; }
+.confirm-backdrop { z-index: 70; }
+.confirm-message { white-space: pre-line; margin-top: 0; }
+.toast { display: flex; align-items: center; gap: 10px; max-width: min(480px, 90vw); }
+
+/* Overview */
+.muted { color: var(--muted); }
+.overview-services { margin-bottom: 16px; }
+.overview-pills { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.overview-spacer { flex: 1; }
+.overview-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.overview-status { margin: 4px 0 10px; color: var(--muted); font-size: 13px; }
+.overview-status a, .overview-links a { color: var(--info-fg); }
+.overview-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.overview-part { padding-left: 14px; font-size: 13px; }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Play, RefreshCw } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
+import { confirmDialog } from '../utils/confirmDialog';
 
 // Issue #565: every job that runs on a timer, and Run now. The API decides who may (Admins only) and refuses a second run while one is going
 export interface ScheduledJob {
@@ -46,7 +47,7 @@ export const ScheduledJobsPage: React.FC<ScheduledJobsPageProps> = ({ onToast })
   }, [load, reconnects]);
 
   const runNow = async (job: ScheduledJob) => {
-    if (!window.confirm(`Run "${job.name}" now? It does exactly what its ${job.schedule.toLowerCase()} run does.`)) return;
+    if (!(await confirmDialog({ title: `Run "${job.name}" now?`, message: `It does exactly what its ${job.schedule.toLowerCase()} run does.`, confirmLabel: 'Run now' }))) return;
     setStarting(job.key);
     try {
       const res = await adminApi.post<{ message?: string }>(`/api/scheduled-jobs/${encodeURIComponent(job.key)}/run`);
