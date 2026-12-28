@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useOpenFromLink } from '../hooks/useOpenFromLink';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, Mail, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
@@ -26,6 +27,7 @@ import { Account, AccountContact, AccountProduct, AccountRenewal } from '../type
 import { localDate } from '../utils/localDate';
 import { describeServerIssues, isServerAlerting, ragBadgeClass, serversForAccount, worstServerStatus } from '../utils/serverHealth';
 import {
+  ACCOUNT_TABS,
   AccountTab,
   accountContactColumns,
   accountDocColumns,
@@ -34,6 +36,7 @@ import {
 } from './account/accountTables';
 import { useAccountCases, useHotHistory, useProductCatalog, useSaveShortcut } from './account/accountHooks';
 import { newRenewal } from './account/renewalEditing';
+import { newContact, newProduct } from './account/newRecords';
 import { AccountSummaryTab } from './account/AccountSummaryTab';
 import { AccountPlanCard } from '../components/AccountPlanCard';
 import { SavingsLedgerCard } from '../components/SavingsLedger';
@@ -88,11 +91,11 @@ export const AccountDetailPage: React.FC = () => {
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(sourceAccount);
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
-  // ?tab=renewals is how the data quality page links straight to a renewal; ?tab=plan is how plan reminders link here
+  // ?tab= opens any tab: the data quality page links to renewals, plan reminders to plan, and ORBIT's search bar to all of them
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<AccountTab>(() => {
     const asked = searchParams.get('tab');
-    return asked === 'renewals' || asked === 'plan' ? asked : 'summary';
+    return ACCOUNT_TABS.find((t) => t === asked) ?? 'summary';
   });
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
@@ -110,6 +113,24 @@ export const AccountDetailPage: React.FC = () => {
   const canWrite = can('accounts:write');
   const canRetire = can('accounts:retire');
   const canDelete = can('accounts:delete');
+
+  // ?new=contact, renewal or product opens that form on its own tab
+  useOpenFromLink(
+    () => canWrite && !!sourceAccount && !!draft,
+    ({ what }) => {
+      if (!sourceAccount || !draft) return;
+      if (what === 'contact') {
+        setTab('summary');
+        setEditingContact(newContact(sourceAccount.id));
+      } else if (what === 'renewal') {
+        setTab('renewals');
+        setEditingRenewal(newRenewal(sourceAccount, draft));
+      } else if (what === 'product') {
+        setTab('products');
+        setAddingProduct(newProduct(sourceAccount, draft.billingSchedule));
+      }
+    }
+  );
 
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = async () => {
@@ -207,22 +228,7 @@ export const AccountDetailPage: React.FC = () => {
     }
   };
 
-  const startNewContact = () => {
-    const today = localDate();
-    setEditingContact({
-      id: `cnt-${Date.now()}`,
-      accountId: sourceAccount.id,
-      fullName: '',
-      email: '',
-      applicationUsername: '',
-      applicationRole: 'User',
-      accountPermission: 'User',
-      inviteDate: today,
-      lastActivityDate: today,
-      flagOnHealthcheck: false,
-      isLeadContact: false,
-    });
-  };
+  const startNewContact = () => setEditingContact(newContact(sourceAccount.id));
 
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,21 +258,7 @@ export const AccountDetailPage: React.FC = () => {
     }
   };
 
-  const startNewProduct = () => {
-    setAddingProduct({
-      id: `ap-${Date.now()}`,
-      accountId: sourceAccount.id,
-      accountName: sourceAccount.name,
-      productName: '',
-      productSet: '',
-      productVendor: '',
-      orderReference: '',
-      schedule: draft.billingSchedule || 'Annual',
-      passedAggregationTest: true,
-      passedPortalTest: true,
-      testingNote: '',
-    });
-  };
+  const startNewProduct = () => setAddingProduct(newProduct(sourceAccount, draft.billingSchedule));
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();

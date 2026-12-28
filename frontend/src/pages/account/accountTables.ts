@@ -1,19 +1,23 @@
 import { AccountContact, AccountProduct, AccountRenewal, ConsultancyProject, RenewalOutcome, SamDocument } from '../../types';
 import { TableColumn } from '../../utils/tableControls';
 
-export type AccountTab =
-  | 'summary'
-  | 'plan'
-  | 'renewals'
-  | 'products'
-  | 'consultancy'
-  | 'intelligence'
-  | 'snowatlas'
-  | 'snowslm'
-  | 'documents'
-  | 'cases'
-  | 'hot'
-  | 'timeline';
+/** Every tab on a customer's page. A link can open any of them with ?tab=. */
+export const ACCOUNT_TABS = [
+  'summary',
+  'plan',
+  'renewals',
+  'products',
+  'consultancy',
+  'intelligence',
+  'snowatlas',
+  'snowslm',
+  'documents',
+  'cases',
+  'hot',
+  'timeline',
+] as const;
+
+export type AccountTab = (typeof ACCOUNT_TABS)[number];
 
 export const accountContactColumns: TableColumn<AccountContact>[] = [
   { key: 'name', label: 'Name', value: (c) => `${c.fullName} ${c.email ?? ''}` },

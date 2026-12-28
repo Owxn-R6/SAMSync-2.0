@@ -257,3 +257,19 @@ it('shows the server health alert banner when a Dedicated or shared SPE server s
   el.remove();
 });
 
+it('opens any tab, or the form a link asks for (ORBIT\'s search bar)', async () => {
+  const show = async (url: string) => {
+    const el = document.createElement('div');
+    const root = createRoot(el);
+    await act(async () => root.render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/accounts/:id" element={<AccountDetailPage />} /></Routes></MemoryRouter>));
+    const seen = { tab: el.querySelector('.tab-btn.active')?.textContent, text: el.textContent ?? '' };
+    act(() => root.unmount());
+    return seen;
+  };
+  expect((await show('/accounts/a1?tab=cases')).tab).toContain('Cases');
+  expect((await show('/accounts/a1?tab=nonsense')).tab).toBe('Summary');
+  expect((await show('/accounts/a1?new=contact')).text).toContain('New Contact');
+  expect(await show('/accounts/a1?new=renewal')).toMatchObject({ tab: 'Renewals (1)', text: expect.stringContaining('Save Renewal') as string });
+  expect((await show('/accounts/a1?new=product')).text).toContain('Add Account Product');
+  expect(data.upsertContact).not.toHaveBeenCalled();
+});

@@ -15,6 +15,7 @@ import {
 import { apiJson, isLocalDevHost } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
+import { useOpenFromLink } from '../hooks/useOpenFromLink';
 import { useOnChange } from '../components/useOnChange';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -221,6 +222,11 @@ export const CalendarPage: React.FC = () => {
   const [newNotes, setNewNotes] = useState('');
   const [newTime, setNewTime] = useState('');
   const [creating, setCreating] = useState(false);
+  // /calendar?new=1 opens the form
+  useOpenFromLink(
+    () => canWrite,
+    () => setShowCreate(true)
+  );
 
   const range = useMemo(() => getRangeWindow(anchorDate, scale), [anchorDate, scale]);
   const fromIso = useMemo(() => localDate(range.from), [range.from]);
