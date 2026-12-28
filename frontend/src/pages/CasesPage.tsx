@@ -34,9 +34,6 @@ export const CasesPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tick, not on every context change
   }, [showClosed]);
 
-  // Show vendor cases is a remembered preference, so Clear filters leaves it alone.
-  const hasFilters = search.trim() !== '' || showClosed || mineOnly;
-
   // Every case the other filters let through, closed or not, so hidden closed cases can be counted.
   const matchingAny = cases.filter((c) => {
     const matchesText =
@@ -55,6 +52,15 @@ export const CasesPage: React.FC = () => {
   const table = useTableControls(mapped, caseListColumns, null, 'cases', { viewKey: 'cases', userKey: user?.id ?? role });
   // Its own listKey, so the two tables don't overwrite each other's remembered sort and filters
   const notMappedTable = useTableControls(notMapped, table.columns, null, 'cases-unmapped');
+  const hasFilters = search.trim() !== '' || showClosed || mineOnly || showVendor || table.isFiltered || notMappedTable.isFiltered;
+  const clearFilters = () => {
+    setSearch('');
+    setShowClosed(false);
+    setMineOnly(false);
+    setShowVendor(false);
+    table.restore({}, table.sort);
+    notMappedTable.restore({}, notMappedTable.sort);
+  };
   const mappedTotal = cases.filter((c) => !isUnmappedServiceNowCase(c)).length;
   const showClosedRow = (unmapped: boolean) => (
     <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={table.columns.length + (bulk ? 1 : 0)} onShow={() => setShowClosed(true)} />
@@ -185,11 +191,7 @@ export const CasesPage: React.FC = () => {
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setShowClosed(false);
-                    setMineOnly(false);
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear filters
                 </button>
@@ -219,11 +221,7 @@ export const CasesPage: React.FC = () => {
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setShowClosed(false);
-                    setMineOnly(false);
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear filters
                 </button>

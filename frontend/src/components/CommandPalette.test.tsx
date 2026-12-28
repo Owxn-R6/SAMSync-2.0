@@ -57,6 +57,13 @@ describe('CommandPalette', () => {
     }
   });
 
+  it('offers New actions only to roles that can create', () => {
+    permissions = [];
+    for (const action of ['New project', 'New document', 'New customer']) expect(search(action)).not.toContain(action);
+    permissions = ['consultancy:write', 'documents:write', 'accounts:write'];
+    for (const action of ['New project', 'New document', 'New customer']) expect(search(action)).toContain(action);
+  });
+
   it('finds every other page, and custom pages', () => {
     permissions = [];
     for (const page of ['ServiceNow Mappings', 'Calendar', 'Problems', 'Product Releases', 'Help', 'Consultancy Tasks', 'Estate Health', 'Reporting — Report Designer', 'Team rota']) {
