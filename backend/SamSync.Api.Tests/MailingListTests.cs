@@ -207,7 +207,10 @@ public sealed class MailingListTests
 
         // A tampered or foreign link is refused; an address not on that list changes nothing; both get the same answer
         var token = Token(export);
-        Assert.Equal(400, Status(await api.Unsubscribe(new(token[..^2] + "AA", "sam@example.test"), default)));
+        // Change the signature's first character: all its bits count, so this always differs (swapping the end for "AA" sometimes didn't)
+        var at = token.LastIndexOf('.') + 1;
+        var tampered = token[..at] + (token[at] == 'A' ? 'B' : 'A') + token[(at + 1)..];
+        Assert.Equal(400, Status(await api.Unsubscribe(new(tampered, "sam@example.test"), default)));
         Assert.Equal(400, Status(await Api(db, signingKey: "another-signing-key-also-32-characters-long").Unsubscribe(new(token, "sam@example.test"), default)));
         Assert.Equal(400, Status(await api.Unsubscribe(new(token, "not an email"), default)));
         Assert.Equal(MailingListController.UnsubscribeAnswer, Body(await api.Unsubscribe(new(token, "gone@example.test"), default)).GetProperty("message").GetString());
