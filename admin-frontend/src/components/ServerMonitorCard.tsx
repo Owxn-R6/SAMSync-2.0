@@ -106,7 +106,7 @@ export const ServerMonitorCard: React.FC<{ syncUrl?: string | null }> = ({ syncU
     <ServerMonitorStatus />
     <ol>
       <li>
-        Create an API client with the <code>servers:write</code> permission on <Link to="/api-clients">API Access</Link>.
+        Create an API client with the <code>servers:heartbeat</code> permission (Server Heartbeat) on <Link to="/api-clients">API Access</Link>.
       </li>
       <li>
         In Sync, open Estate Health, open the server and choose Download Agent Config (.json).

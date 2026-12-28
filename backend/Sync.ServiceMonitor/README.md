@@ -20,7 +20,7 @@ Download the installer from the admin console (**Connections > Server monitor**)
 
 Double-click `SyncServiceMonitor-win-x64.msi` (requires Administrator):
 1. Choose installation folder (`C:\Program Files\Sync Service Monitor\` by default).
-2. **Sync Connection & Server Identity**: Optionally point to a `.json` setup file downloaded from Sync, or enter `SyncBaseUrl`, `ClientId`, masked `ClientSecret` (`servers:write` scope), `ServerName`, `ServerId` (works for both **Dedicated** and shared **SPE** servers), and optional `AccountId`.
+2. **Sync Connection & Server Identity**: Optionally point to a `.json` setup file downloaded from Sync, or enter `SyncBaseUrl`, `ClientId`, masked `ClientSecret` (give the client the `servers:heartbeat` scope, "Server Heartbeat"; `servers:write` also works), `ServerName`, `ServerId` (works for both **Dedicated** and shared **SPE** servers), and optional `AccountId`.
 3. **Server Role & Monitoring Defaults**: Select the server type (`SLM`, `Snow Inventory Server`, `Snow DB`, `Snow Gateway`, `SIM`, `Snow Extender`), optionally auto-detect matching Snow/SQL services and queue folders, and optionally enable the SQL Server database probe.
 4. On completion, leave **Open Sync Service Monitor Configurator** checked to pick exact local Windows services, browse folders, test SQL connectivity, and send a live test heartbeat.
 
