@@ -180,8 +180,10 @@ function storyCard(c, l) {
 }
 
 /* ---------- the tab ---------- */
+// Their review packs, and the button that makes today's. Nothing shows when there's neither
+const packFold = (c) => { const n = (PACKS[c.n] || []).length, save = packBtn(c); return fold('packs', 'Review packs', n ? `${n} saved` : 'None yet', packRows(c) + (save && `<div class="cl-pack">${save}</div>`)); };
 function trailTab(c) {
-  const v = custView(), x = c.th, n = (PACKS[c.n] || []).length, packs = fold('packs', 'Review packs', `${n} saved`, packRows(c));
+  const v = custView(), x = c.th, packs = packFold(c);
   if (!scored(c)) return `<section class="card cl-panel"><p class="cl-none">No score yet, so there's no line to draw. It starts the day ORBIT first measures them.</p></section>${storyCard(c, [])}${packs}`;
   if (!v.hist) return `<section class="card cl-panel" aria-busy="${!v.miss}"><p class="cl-none">${v.miss ? `ORBIT couldn't read their earlier scores. ${E(v.miss)}` : 'Reading their scores…'}</p></section>${packs}`;
   const l = trailDays(c), over = overCard(c, l), note = x.samplePast && !v.hist.length ? 'Sample: this history is made up. A real customer\'s line is the score ORBIT saved each day.' : ownRules(x) ? `Every day that's been uses the standard ${x.base.target}% target, so they can be compared. With their own (${x.target}% in ${x.days} days) they're on ${x.score} today.` : '';

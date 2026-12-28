@@ -58,4 +58,12 @@ for (const v of ["nav('scoring'", 'platform, scoring, team']) assert(read('share
 assert.strictEqual(vm.runInContext('thAside(x1)', page)[0], '<b>Contoso</b>: 30 licences short, up 25 since 17 Nov'); assert(vm.runInContext('thAside(x2)', page)[0].startsWith('NPS -20 from 3 answers')); assert.strictEqual(vm.runInContext('thAside({})', page).length, 0);
 assert(read('teams/sam-technical/health-parts.js').includes('thAside(x).map((s) => `<span>${E(s)}</span>`)'), 'and it is written safely');
 
+// Every number that opens (data-num) is inside a box open-numbers.js can fill. The average on Technical health wasn't, so pressing it did nothing (28 Dec 2026)
+{
+  const files = (d) => fs.readdirSync(path.join(web, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(d + '/' + f.name) : f.name.endsWith('.js') ? [d + '/' + f.name] : [])), boxes = read('teams/every-team/open-numbers.js').match(/box = el\.closest\('([^']+)'\)/)[1].split(', ').map((b) => b.slice(1));
+  const has = files('teams').concat(files('pages')).filter((f) => !f.endsWith('open-numbers.js') && read(f).includes('data-num="')); assert(has.length >= 3 && has.some((f) => f.endsWith('book-health.js')), 'the pages with numbers that open');
+  for (const f of has) assert(boxes.some((b) => new RegExp(`class="[^"]*\\b${b}\\b[^"]*"`).test(read(f))), `${f}: its number is in a box that opens (${boxes.join(', ')})`);
+  assert(read('styles/27-open-numbers.css').includes(boxes.map((b) => '.' + b).join(', ') + ' { position: relative; }'), 'and the panel fills that box, not the whole page');
+}
+
 console.log('Technical health on the page: all good');

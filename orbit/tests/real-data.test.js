@@ -11,7 +11,7 @@ function open(signin) {
     fetch: () => new Promise(() => {}), setTimeout() {}, requestAnimationFrame() {},
     // from files this test doesn't load
     applyAlign() {}, CSET: {}, S: { view: 'brief' }, ME: { name: 'Kim Test', home: 'tech', areas: [] }, OUTSIDE: signin,
-    custBadge: () => '', presentBtn: () => '', softcatTeam: () => '', custPeople: () => '', draw() {}, quietDraw() {}, outsideEnter() {},
+    custBadge: () => '', softcatTeam: () => '', custPeople: () => '', draw() {}, quietDraw() {}, outsideEnter() {},
     api: (q) => { asked.push(q.op); return new Promise(() => {}); }, toast() {}, shut() {},
   };
   vm.createContext(page);
