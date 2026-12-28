@@ -237,7 +237,7 @@ export const HomePage: React.FC = () => {
   };
 
   const kpis = [
-    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, total: accounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} accounts`, alert: 'dot-red' },
+    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, total: accounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} customers`, alert: 'dot-red' },
     { section: 'renewals', to: '/reporting', label: 'Renewals to watch', value: flaggedRenewals.length, sub: 'Expired or notice served', alert: 'dot-amber' },
     { section: 'cases', to: '/cases', label: 'Open support cases', value: openCases.length, sub: `${pendingMappings.length} ServiceNow mappings pending`, alert: 'dot-amber' },
     { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, total: projects.length, sub: `${projects.length} projects in total`, alert: null },
@@ -337,7 +337,7 @@ export const HomePage: React.FC = () => {
 
       <div className="home-panels">
         {shows('risk') && (
-          <Panel title="At risk" to="/accounts" linkText="All accounts" empty="No accounts at risk">
+          <Panel title="At risk" to="/accounts" linkText="All customers" empty="No customers at risk">
             {atRisk.slice(0, HOME_RISK_LIMIT).map(({ account, health: h }) => (
               <Link key={account.id} to={`/accounts/${account.id}`} className="triage-item">
                 <div>

@@ -28,7 +28,7 @@ import { Combobox } from '../components/Combobox';
 import { OverduePlanEntry, overdueQbrAccounts } from '../data/accountPlans';
 
 const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
-  { key: 'name', label: 'Account Name', value: (a) => a.name },
+  { key: 'name', label: 'Customer Name', value: (a) => a.name },
   { key: 'platform', label: 'Platform', value: (a) => a.platform },
   { key: 'location', label: 'Platform Location', value: (a) => a.platformLocation },
   { key: 'renewalDate', label: 'Renewal Date', value: (a) => a.renewalDate, type: 'date' },
@@ -266,10 +266,10 @@ export const AccountsPage: React.FC = () => {
       setNewHot(false);
       setNewHotReason('');
       setShowCreate(false);
-      showToast(`Created account "${created.name}"`);
+      showToast(`Created customer "${created.name}"`);
       navigate(`/accounts/${created.id}`);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to create account.');
+      setSubmitError(err instanceof Error ? err.message : 'Unable to create customer.');
     } finally {
       setSubmitting(false);
     }
@@ -279,29 +279,29 @@ export const AccountsPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Accounts</h1>
+          <h1>Customers</h1>
           <p className="page-desc">
-            Select a customer account to manage summary details, timeline, renewals, products, and documents
+            Select a customer to manage summary details, timeline, renewals, products, and documents
           </p>
         </div>
         <button
           type="button"
           className="btn btn-primary"
           disabled={!can('accounts:write')}
-          title={can('accounts:write') ? 'Create a new customer account' : 'Read-only for current role'}
+          title={can('accounts:write') ? 'Create a new customer' : 'Read-only for current role'}
           onClick={() => {
             setSubmitError('');
             setShowCreate(true);
           }}
         >
           <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-          <span>New account</span>
+          <span>New customer</span>
         </button>
       </div>
 
       <div className="kpi-grid kpi-compact">
         <div className="kpi-card">
-          <div className="kpi-label">Active Accounts</div>
+          <div className="kpi-label">Active Customers</div>
           <div className="kpi-value">{activeAccounts.length}</div>
         </div>
         <div className="kpi-card">
@@ -330,15 +330,15 @@ export const AccountsPage: React.FC = () => {
                 <Search size={16} strokeWidth={1.5} aria-hidden="true" />
                 <input
                   className="input"
-                  aria-label="Search accounts by name or ServiceNow ID"
-                  placeholder="Search accounts"
+                  aria-label="Search customers by name or ServiceNow ID"
+                  placeholder="Search customers"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
               <Combobox
                 className="select"
-                aria-label="Filter accounts by platform"
+                aria-label="Filter customers by platform"
                 value={platformFilter}
                 onChange={(e) => setPlatformFilter(e.target.value)}
               >
@@ -350,7 +350,7 @@ export const AccountsPage: React.FC = () => {
               </Combobox>
               <Combobox
                 className="select"
-                aria-label="Filter accounts by status"
+                aria-label="Filter customers by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as AccountStatusFilter)}
               >
@@ -363,7 +363,7 @@ export const AccountsPage: React.FC = () => {
               </Combobox>
               <Combobox
                 className="select"
-                aria-label="Filter accounts by last touch"
+                aria-label="Filter customers by last touch"
                 disabled={!lastTouch}
                 value={noTouchDays}
                 onChange={(e) => setNoTouchDays(Number(e.target.value))}
@@ -376,7 +376,7 @@ export const AccountsPage: React.FC = () => {
                 ))}
               </Combobox>
               <FiltersToggle table={table} />
-              <MineToggle id="my-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
+              <MineToggle id="my-accounts" label="My customers" checked={mineOnly} onChange={setMineOnly} />
               {qbrOverdue && <MineToggle id="overdue-qbr" label="Overdue QBR" checked={overdueQbrOnly} onChange={setOverdueQbrOnly} />}
               <SavedViews
                 page="accounts"
@@ -402,17 +402,17 @@ export const AccountsPage: React.FC = () => {
               )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {table.rows.length} of {accounts.length} accounts
+              Showing {table.rows.length} of {accounts.length} customers
             </span>
           </div>
 
           {bulk && (
-            <BulkEditBar recordType="accounts" noun="accounts" shownIds={table.rows.map((a) => a.id)} selected={selected} onSelect={setSelected} />
+            <BulkEditBar recordType="accounts" noun="customers" shownIds={table.rows.map((a) => a.id)} selected={selected} onSelect={setSelected} />
           )}
           {filtered.length === 0 ? (
             <div className="empty-state">
               <Building2 size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
-              <p>{accounts.length === 0 ? 'No customer accounts yet.' : 'No customer accounts match your current search or filters.'}</p>
+              <p>{accounts.length === 0 ? 'No customers yet.' : 'No customers match your current search or filters.'}</p>
               {hasFilters && (
                 <button
                   type="button"
@@ -451,7 +451,7 @@ export const AccountsPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <h3 id="create-account-title">New Customer Account</h3>
+              <h3 id="create-account-title">New Customer</h3>
               <button
                 type="button"
                 className="btn-icon"
@@ -470,7 +470,7 @@ export const AccountsPage: React.FC = () => {
                 )}
                 <div className="form-grid">
                   <div className="form-group full">
-                    <label htmlFor="new-acc-name">Account Name *</label>
+                    <label htmlFor="new-acc-name">Customer Name *</label>
                     <input
                       id="new-acc-name"
                       className="input"

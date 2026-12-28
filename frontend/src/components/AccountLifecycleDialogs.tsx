@@ -33,7 +33,7 @@ export const RetireAccountDialog: React.FC<RetireProps> = ({ accountName, onConf
     try {
       await onConfirm(reason.trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to retire the account.');
+      setError(err instanceof Error ? err.message : 'Unable to retire the customer.');
       setBusy(false);
     }
   };
@@ -61,8 +61,8 @@ export const RetireAccountDialog: React.FC<RetireProps> = ({ accountName, onConf
               </div>
             )}
             <p className="page-desc" style={{ marginTop: 0 }}>
-              Use this when the customer has left the service. The account and everything on it are kept for
-              reporting, it is marked Retired and hidden from the Accounts list unless you filter for it, and it
+              Use this when the customer has left the service. The customer and everything on it are kept for
+              reporting, it is marked Retired and hidden from the Customers list unless you filter for it, and it
               shows as inactive in ORBIT. You can reinstate it later.
             </p>
             <div className="form-group full">
@@ -83,7 +83,7 @@ export const RetireAccountDialog: React.FC<RetireProps> = ({ accountName, onConf
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Retiring...' : 'Retire account'}
+              {busy ? 'Retiring...' : 'Retire customer'}
             </button>
           </div>
         </form>
@@ -114,7 +114,7 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
     try {
       await onConfirm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete the account.');
+      setError(err instanceof Error ? err.message : 'Unable to delete the customer.');
       setBusy(false);
     }
   };
@@ -142,8 +142,8 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
               </div>
             )}
             <p className="page-desc" style={{ marginTop: 0 }}>
-              The account, its contacts, products and renewals disappear from Sync and ORBIT, and it drops out of
-              reports. If the customer has just left, retire the account instead so its data stays for reporting.
+              The customer, its contacts, products and renewals disappear from Sync and ORBIT, and it drops out of
+              reports. If the customer has just left, retire the customer instead so its data stays for reporting.
             </p>
             <div className="form-group full">
               <label htmlFor="delete-confirm">
@@ -163,7 +163,7 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
               Cancel
             </button>
             <button type="submit" className="btn btn-danger" disabled={!matches || busy}>
-              {busy ? 'Deleting...' : 'Delete account'}
+              {busy ? 'Deleting...' : 'Delete customer'}
             </button>
           </div>
         </form>

@@ -64,7 +64,7 @@ interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean }
 
 const TOP_ITEMS: NavItem[] = [
   { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/accounts', label: 'Accounts', icon: Building2 },
+  { to: '/accounts', label: 'Customers', icon: Building2 },
   { to: '/cases', label: 'Cases', icon: Ticket },
   { to: '/hot', label: 'HOT Customers', icon: Flame },
   { to: '/consultancy', label: 'Consultancy', icon: Briefcase },

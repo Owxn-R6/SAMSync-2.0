@@ -68,7 +68,7 @@ const ServerMonitorStatus: React.FC = () => {
               <tr>
                 <th>Server</th>
                 <th>Purpose</th>
-                <th>Account</th>
+                <th>Customer</th>
                 <th>Last heartbeat</th>
                 <th>Status</th>
               </tr>

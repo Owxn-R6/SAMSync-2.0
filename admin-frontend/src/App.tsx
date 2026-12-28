@@ -142,7 +142,7 @@ export const App: React.FC = () => {
   if (!authChecked) {
     return (
       <div className="login-shell">
-        <div style={{ color: 'var(--muted)' }}>Loading Platform Admin Console...</div>
+        <div style={{ color: 'var(--muted)' }}>Loading Admin console...</div>
       </div>
     );
   }
@@ -156,7 +156,7 @@ export const App: React.FC = () => {
           </div>
           <div className="login-card-body">
             <div className="banner banner-error" style={{ marginBottom: 0 }}>
-              Your account does not hold the <code>Admin</code> role required for the Platform Admin Console.
+              Your account does not hold the <code>Admin</code> role required for the Admin console.
             </div>
             <button type="button" className="btn" onClick={() => void handleLogout().then(() => setAccessDenied(false))}>
               Sign out and switch account
@@ -172,7 +172,7 @@ export const App: React.FC = () => {
       <div className="login-shell">
         <div className="login-card" role="alert">
           <div className="login-card-header">
-            <strong>Can't reach the Admin Console</strong>
+            <strong>Can't reach the Admin console</strong>
           </div>
           <div className="login-card-body">
             <p>Check your connection. This page carries on by itself when the service is back.</p>

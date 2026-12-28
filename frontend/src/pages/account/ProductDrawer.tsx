@@ -19,7 +19,7 @@ export function ProductDrawer({ product: addingProduct, onChange: setAddingProdu
     <div className="overlay" data-dismiss onClick={onClose}>
       <div className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
-          <h3>Add Account Product</h3>
+          <h3>Add Customer Product</h3>
           <button className="btn-icon" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>

@@ -33,14 +33,14 @@ interface PaletteEntry {
 const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-home', label: 'Home — Daily Triage Cockpit', subtitle: 'Overview & urgent exceptions', category: 'Navigate', to: '/', icon: <Compass size={15} /> },
   { id: 'nav-estate-health', label: 'Estate Health', subtitle: 'Hosted Dedicated/SPE servers, Snow SLM & Snow Atlas health', category: 'Navigate', to: '/estate-health', icon: <Activity size={15} /> },
-  { id: 'nav-accounts', label: 'Accounts', subtitle: 'CRM customer records', category: 'Navigate', to: '/accounts', icon: <Building2 size={15} /> },
+  { id: 'nav-accounts', label: 'Customers', subtitle: 'CRM customer records', category: 'Navigate', to: '/accounts', icon: <Building2 size={15} /> },
   { id: 'nav-hot', label: 'HOT Customers', subtitle: 'Escalations, cases and HOT history', category: 'Navigate', to: '/hot', icon: <Flame size={15} /> },
   { id: 'nav-consultancy', label: 'Consultancy Projects', subtitle: 'Delivery & order pipeline', category: 'Navigate', to: '/consultancy', icon: <Briefcase size={15} /> },
   { id: 'nav-tasks', label: 'Consultancy Tasks', subtitle: 'Project delivery tasks', category: 'Navigate', to: '/consultancy?tab=tasks', icon: <Compass size={15} /> },
   { id: 'nav-docs', label: 'Documents', subtitle: 'Healthchecks & Buildsheets', category: 'Navigate', to: '/documents', icon: <FileText size={15} /> },
   { id: 'nav-reporting', label: 'Reporting', subtitle: 'Joined renewal exposure report', category: 'Navigate', to: '/reporting', icon: <Compass size={15} /> },
-  { id: 'nav-cases', label: 'Support Cases', subtitle: 'Active and closed tickets', category: 'Navigate', to: '/cases', icon: <Ticket size={15} /> },
-  { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Account ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
+  { id: 'nav-cases', label: 'Cases', subtitle: 'Active and closed cases', category: 'Navigate', to: '/cases', icon: <Ticket size={15} /> },
+  { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Customer ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
   ...[
     ['/calendar', 'Calendar', 'Team bookings and renewals'],
     ['/problems', 'Problems', 'Known problems behind cases'],
@@ -92,7 +92,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
       id: `acc-${a.id}`,
       label: a.name,
       subtitle: `${a.platform} • ${a.platformLocation}`,
-      category: a.isHotCustomer ? 'HOT Account' : 'Account',
+      category: a.isHotCustomer ? 'HOT Customer' : 'Customer',
       to: `/accounts/${a.id}`,
       icon: <Building2 size={15} />,
     }));
@@ -172,8 +172,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
           <input
             className="cmdk-input"
             autoFocus
-            aria-label="Jump to account, project, document, case, or page"
-            placeholder="Jump to account, project, case, or page"
+            aria-label="Jump to customer, project, document, case, or page"
+            placeholder="Jump to customer, project, case, or page"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

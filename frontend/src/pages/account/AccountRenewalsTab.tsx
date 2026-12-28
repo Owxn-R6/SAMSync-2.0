@@ -24,10 +24,10 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
   return (
     <div className="card">
       <div className="card-header">
-        <h3>Account Renewals &amp; Per-Product License Allocations</h3>
+        <h3>Customer Renewals &amp; Per-Product License Allocations</h3>
         {canWrite && (
           <button className="btn btn-primary" onClick={onNew}>
-            <Plus size={14} /> New Account Renewal
+            <Plus size={14} /> New Customer Renewal
           </button>
         )}
       </div>
@@ -35,7 +35,7 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
         {renewals.length === 0 ? (
           <div className="alert-info">
             <CalendarClock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-            No renewals recorded for this account yet.
+            No renewals recorded for this customer yet.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
