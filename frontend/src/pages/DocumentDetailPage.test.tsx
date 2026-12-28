@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../context/ToastProvider';
 import { mockDocuments } from '../data/mockData';
@@ -40,6 +40,8 @@ vi.mock('../api/client', async (importOriginal) => ({
 
 const { DocumentDetailPage } = await import('./DocumentDetailPage');
 
+const Address = () => <output>{`${useNavigationType()} ${useLocation().search}`}</output>;
+
 const tick = () => act(() => new Promise((r) => setTimeout(r)));
 
 describe('DocumentDetailPage', () => {
@@ -72,6 +74,7 @@ describe('DocumentDetailPage', () => {
       root.render(
         <ToastProvider>
           <MemoryRouter initialEntries={[`/documents/${doc.id}`]}>
+            <Address />
             <Routes>
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
             </Routes>
@@ -145,6 +148,32 @@ describe('DocumentDetailPage', () => {
     await tick();
     expect(container.querySelector('.drawer')).toBeNull();
     expect(container.textContent).not.toContain('Throw away');
+  });
+
+  it('writes the tab to the URL without adding history', () => {
+    act(() => button('Sign-Off').click());
+    expect(container.querySelector('output')!.textContent).toBe('REPLACE ?tab=signoff');
+    act(() => button('Document Details').click());
+    expect(container.querySelector('output')!.textContent).toBe('REPLACE ');
+  });
+
+  it('opens the tab named in the URL', async () => {
+    const other = document.body.appendChild(document.createElement('div'));
+    const otherRoot = createRoot(other);
+    await act(async () =>
+      otherRoot.render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={[`/documents/${doc.id}?tab=signoff`]}>
+            <Routes>
+              <Route path="/documents/:id" element={<DocumentDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      )
+    );
+    expect(other.querySelector('.tab-btn.active')?.textContent).toBe('Sign-Off');
+    act(() => otherRoot.unmount());
+    other.remove();
   });
 
   it('blocks direct Final generation and selection on a Statement of Work when approval is required', async () => {

@@ -61,7 +61,7 @@ vi.mock('../components/accountHealth', async (original) => ({
 }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
-const { HomePage, HOME_CASE_LIMIT } = await import('./HomePage');
+const { HomePage, HOME_CASE_LIMIT, HOME_HOT_LIMIT } = await import('./HomePage');
 
 describe('HomePage', () => {
   let container: HTMLDivElement;
@@ -165,6 +165,38 @@ describe('HomePage', () => {
     const row = container.querySelector('a.triage-item[href="/accounts/a2"]')!;
     expect(row.textContent).not.toContain('Not scored');
     expect(row.querySelector('.status-dot')).toBeNull();
+  });
+
+  it('keeps the charts folded until asked, and remembers it', () => {
+    const toggle = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
+    show('Admin');
+    expect(container.querySelector('.visual-grid-section')).toBeNull();
+    act(() => toggle('Show charts').click());
+    expect(container.querySelector('.visual-grid-section')).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    show('Admin');
+    expect(toggle('Hide charts')).toBeDefined();
+  });
+
+  it('links renewals to the account renewals tab', () => {
+    show('Admin');
+    const rows = [...container.querySelectorAll('a.triage-item')].filter((a) => /Send quote|Soon Co/.test(a.textContent!));
+    expect(rows.length).toBeGreaterThan(1);
+    for (const row of rows) expect(row.getAttribute('href')).toBe('/accounts/a1?tab=renewals');
+  });
+
+  it('limits HOT escalations and links to the rest', () => {
+    const was = data.accounts;
+    data.accounts = Array.from({ length: 9 }, (_, i) => ({ id: `h${i}`, name: `Hot ${i}`, isHotCustomer: true, samSupportOwner: 'Kim Example' }));
+    try {
+      show('Admin');
+      const card = [...container.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === 'HOT escalations')!;
+      expect(card.querySelectorAll('.triage-item')).toHaveLength(HOME_HOT_LIMIT);
+      expect(card.textContent).toContain('See all 9 HOT customers');
+    } finally {
+      data.accounts = was;
+    }
   });
 
   it('shows each role its own view', () => {
