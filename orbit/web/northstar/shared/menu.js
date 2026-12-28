@@ -19,7 +19,7 @@ function draw(quiet) {
   const was = menuWas();
   root.innerHTML = S.in ? shell() : signin();
   closeLook(true); liveDraw();
-  if (!S.in) return;
+  if (!S.in) { setLight(); return; }
   if (quiet) root.firstElementChild.classList.add('still');
   menuNow(was); after(quiet);
 }

@@ -34,6 +34,11 @@ export const loadEstateHealthPage = () => import('./pages/EstateHealthPage');
 
 const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<unknown> }[] = [
   { prefix: '/', exact: true, loader: loadHomePage },
+  // One customer, project, document or case, before the list it's in
+  { prefix: '/accounts/', loader: loadAccountDetailPage },
+  { prefix: '/consultancy/', loader: loadConsultancyDetailPage },
+  { prefix: '/documents/', loader: loadDocumentDetailPage },
+  { prefix: '/cases/', loader: loadCaseDetailPage },
   { prefix: '/accounts', loader: loadAccountsPage },
   { prefix: '/consultancy', loader: loadConsultancyPage },
   { prefix: '/tasks', loader: loadTasksPage },
@@ -53,7 +58,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/help', loader: loadHelpPage },
 ];
 
-/** Preloads the chunk for a sidebar route on hover or focus so navigation feels instant. */
+/** Preloads the chunk for a link on hover or focus so navigation feels instant. */
 export function prefetchRoute(path: string): void {
   const match = ROUTE_LOADERS.find((entry) =>
     entry.exact ? path === entry.prefix : path.startsWith(entry.prefix)

@@ -41,6 +41,8 @@ import { LoadErrorBanner } from './LoadErrorBanner';
 import { ConnectionBanner } from './ConnectionBanner';
 import { KeptTextNotice } from './KeptTextNotice';
 import { ErrorBoundary } from './ErrorBoundary';
+import { PageMotion } from './PageMotion';
+import { NavPill } from './NavPill';
 import { useApiDown } from '../api/connection';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
@@ -153,12 +155,6 @@ export const Layout: React.FC = () => {
   useOnChange(isAuthenticatedMode, () => {
     if (isAuthenticatedMode) setApiConnected(true);
   });
-
-  // A new page starts at the top. Back and forward (POP) are left to the browser's own scroll restoration
-  useEffect(() => {
-    if (navigationType !== 'POP') window.scrollTo(0, 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page changes, not the query string
-  }, [location.pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -379,6 +375,7 @@ export const Layout: React.FC = () => {
               </NavLink>
             </>
           )}
+          <NavPill />
         </nav>
 
         <div className="sidebar-footer">
@@ -545,7 +542,9 @@ export const Layout: React.FC = () => {
             ) : (
               <ErrorBoundary resetKey={location.pathname}>
                 <Suspense fallback={pageSkeleton}>
-                  <Outlet />
+                  <PageMotion path={location.pathname} visit={location.key} back={navigationType === 'POP'}>
+                    <Outlet />
+                  </PageMotion>
                 </Suspense>
               </ErrorBoundary>
             )}
