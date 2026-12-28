@@ -2,6 +2,7 @@ import React from 'react';
 import { Server } from 'lucide-react';
 import { SnowSlmSummary } from '../types';
 import { atlasTime } from './snowAtlas';
+import { AdminConsoleLink } from '../pages/account/AdminConsoleLink';
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-GB'));
 
@@ -26,7 +27,8 @@ export const SnowSlmCard: React.FC<{ data: SnowSlmSummary | null }> = ({ data })
   } else if (data.status === 'no-connection') {
     body = (
       <p className="orbit-empty">
-        This customer has no Snow License Manager connection. An admin can add one in the Admin console&apos;s Connections tab.
+        This customer has no Snow License Manager connection. An admin can add one in the Admin console&apos;s Connections tab.{' '}
+        <AdminConsoleLink path="/connections">Open Connections</AdminConsoleLink>
       </p>
     );
   } else if (data.status === 'no-reading' || !data.reading) {

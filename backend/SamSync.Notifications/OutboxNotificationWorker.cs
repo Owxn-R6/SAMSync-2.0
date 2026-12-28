@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -84,15 +83,13 @@ public sealed class OutboxNotificationWorker(
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var startedAt = DateTimeOffset.UtcNow;
 
-        // Events waiting out a back-off stay Pending, so read a few more than we'll handle and skip those
-        var pending = (await db.OutboxEvents
-                .Where(e => e.Status == "Pending")
-                .OrderBy(e => e.CreatedAt)
-                .Take(100)
-                .ToListAsync(ct))
-            .Where(e => NextAttemptAt(e) is not { } next || next <= startedAt)
+        // Events waiting out a back-off stay Pending, so leave them out before taking a batch.
+        // A requeued event (RetryCount 0) goes at once, whatever its last back-off was.
+        var pending = await db.OutboxEvents
+            .Where(e => e.Status == "Pending" && (e.RetryCount == 0 || e.NextAttemptAt == null || e.NextAttemptAt <= startedAt))
+            .OrderBy(e => e.CreatedAt)
             .Take(25)
-            .ToList();
+            .ToListAsync(ct);
 
         if (pending.Count == 0)
         {
@@ -270,7 +267,7 @@ public sealed class OutboxNotificationWorker(
                     // Issue #28: a channel that may work later keeps the event Pending, with back-off
                     evt.RetryCount++;
                     evt.LastError = Truncate(string.Join("; ", stillFailing), 2000);
-                    state["nextAttemptAt"] = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount)).ToString("O");
+                    evt.NextAttemptAt = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount));
                     logger.LogWarning("Outbox event {EventId} will be retried (attempt {RetryCount}): {Error}", evt.Id, evt.RetryCount, evt.LastError);
                 }
                 else if (failures.Count > 0)
@@ -304,7 +301,7 @@ public sealed class OutboxNotificationWorker(
                 evt.RetryCount++;
                 evt.LastError = Truncate(ex.Message, 2000);
                 evt.Status = evt.RetryCount >= MaxAttempts ? "DeadLetter" : "Pending";
-                state["nextAttemptAt"] = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount)).ToString("O");
+                evt.NextAttemptAt = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount));
                 logger.LogWarning(ex, "Failed to process outbox event {EventId} (attempt {RetryCount})", evt.Id, evt.RetryCount);
             }
 
@@ -321,25 +318,6 @@ public sealed class OutboxNotificationWorker(
         }
 
         return processedCount;
-    }
-
-    /// <summary>When a Pending event that failed before may be tried again, or null to try it now.</summary>
-    public static DateTimeOffset? NextAttemptAt(PlatformOutboxEvent evt)
-    {
-        if (evt.RetryCount == 0 || !evt.PayloadJson.Contains(DeliveryStateKey, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        try
-        {
-            var raw = (JsonNode.Parse(evt.PayloadJson) as JsonObject)?[DeliveryStateKey]?["nextAttemptAt"]?.GetValue<string>();
-            return DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
-        {
-            return null;
-        }
     }
 
     private static List<ChannelDeliveryLog> ReadLogs(string? json)
