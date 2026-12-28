@@ -11,7 +11,7 @@ const HK_ONLY = "For Softcat only. Don't send this one to the customer.";
 const hkSafe = (t) => (HUSH.test(t) || /\bscor(e|es|ed|ing)\b/i.test(t) ? '' : String(t || '').replace(/\bthey\b/g, 'you').replace(/\bThey\b/g, 'You').replace(/\btheir\b/g, 'your').replace(/\bTheir\b/g, 'Your').replace(/\bthem\b/g, 'you'));
 
 /* ---------- what goes in it. The page and Copy are both made from these ---------- */
-const hkS = (t, body, cls = '') => (body ? `<section class="${cls}"><h2>${t}</h2>${body}</section>` : ''), hkT = (heads, rows, cls = '') => `<table class="${cls}"><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const hkS = (t, body, cls = '') => (body ? `<section class="${cls}"><h2>${t}</h2>${body}</section>` : ''), hkT = (heads, rows, cls = '') => `<table class="${cls}"><thead><tr>${heads.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const hkIs = (k, t) => `<b class="${k}">${t}</b>`, hkJoin = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '');
 // When devices last checked in: [when, how many, colour]
 const hkAge = (x) => { const s = x.seen || {}; return s[7] != null && s[14] != null && s[30] != null ? [['In the last 7 days', s[7], 'g'], ['8 to 14 days ago', s[14] - s[7], 'l'], ['15 to 30 days ago', s[30] - s[14], 'a'], ['Over 30 days ago', x.devices - s[30], 'x']] : [[`In the last ${x.days || 7} days`, x.reporting, 'g'], ['Before that', x.devices - x.reporting, 'a']]; };

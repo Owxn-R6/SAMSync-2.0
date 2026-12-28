@@ -8,7 +8,8 @@ const line = () => { let pts = []; const len = (i) => Math.hypot(pts[i + 1][0] -
   return { setAttribute: (k, d) => { pts = d.slice(1).split('L').map((p) => p.split(',').map(Number)); }, getTotalLength: () => pts.slice(1).reduce((sum, p, i) => sum + len(i), 0),
     getPointAtLength: (at) => { let i = 0; while (i < pts.length - 2 && at > len(i)) { at -= len(i); i++; } const k = Math.max(0, Math.min(1, at / len(i))); return { x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, y: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k }; } }; };
 let customers = [], cases = [];
-const page = { TEAMS, BESIDE_SAMSYNC: true, wm: () => 'ORBIT', menuName: (T) => T.n, allCust: () => customers, scored: (c) => c.score != null, snCases: () => cases, lightGL: {}, lightSoft: false, lightStill: () => false, addEventListener() {}, document: { addEventListener() {}, createElementNS: line } };
+const ME = { areas: TEAMS.map((T) => T.k) };
+const page = { ME, TEAMS, BESIDE_SAMSYNC: true, wm: () => 'ORBIT', menuName: (T) => T.n, allCust: () => customers, scored: (c) => c.score != null, snCases: () => cases, lightGL: {}, lightSoft: false, lightStill: () => false, addEventListener() {}, document: { addEventListener() {}, createElementNS: line } };
 vm.createContext(page); vm.runInContext(read('pages/how-orbit-works.js'), page, { filename: 'how-orbit-works.js' });
 const get = (x) => vm.runInContext(x, page), copy = (x) => JSON.parse(JSON.stringify(x)), SRC = copy(get('P_SRC')), FROM = copy(get('P_FROM')), TURN = get('FLOW_MS'), N = get('FLOW_N'), plan = (srcs) => { page.l = srcs; return copy(get('flowPlan(P_FROM, TEAMS, l)')); }, boxes = (p, side) => [...new Set(p.filter((x) => x.side === side).map((x) => x.k))];
 const only = (...on) => SRC.map((s) => [s[0], s[1], s[2], s[3], on.includes(s[0]) ? undefined : 1]);
@@ -16,6 +17,9 @@ const only = (...on) => SRC.map((s) => [s[0], s[1], s[2], s[3], on.includes(s[0]
 { // Every source is in one of the three boxes, once, and every team says what it gets and is fed by sources that exist
   assert.deepStrictEqual(FROM.flatMap((f) => f[4]).sort(), SRC.map((s) => s[0]).sort());
   for (const T of TEAMS) { assert(/^(sees|gets) [^.]+$/.test(T.how.says), `${T.n} finishes the sentence, with no full stop of its own`); for (const k of T.how.feeds) assert(SRC.some((s) => s[0] === k), `${T.n} is fed by ${k}, which isn't on the page`); }
+}
+{ // A team you can't open is shown muted with a note, and can't be clicked
+  ME.areas = [TEAMS[0].k]; const html = get('platform()'); assert.strictEqual((html.match(/data-team-go=/g) || []).length, 1); assert.strictEqual((html.match(/Not in your access/g) || []).length, TEAMS.length - 1); assert.strictEqual((html.match(/data-to=/g) || []).length, TEAMS.length, 'every team still has its line'); ME.areas = TEAMS.map((T) => T.k);
 }
 { // It never says more than is true: what's read today and what's still coming are both named, and a count only shows once something has come across
   customers = []; cases = []; const words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), foot = words(get('platform()').split('class="flown')[1].split('>').slice(1).join('>')), [now, soon] = foot.split('Coming');

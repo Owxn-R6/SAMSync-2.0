@@ -37,8 +37,10 @@ const base = (more) => vm.createContext({ console, document: { addEventListener(
 }
 { // The menu, team by team, in the order and the words Rob chose on 26 Dec 2026, and the Monday meeting he asked for on 28 Dec. Every page in it has something that draws it, and every new file is on the page
   const words = vm.runInNewContext(`(${read('teams/every-team/team-menu.js').match(/const TEAM_MENU = (\{.*?\});/)[1]})`), shared = read('teams/every-team/team-menu.js').match(/const TEAM_PAGES = \{(.*)\};/)[1], menu = (f) => { const t = read(`teams/${f}/team.js`), own = vm.runInNewContext(`(${(t.match(/words: (\{[^}]*\})/) || [0, '{}'])[1]})`); return JSON.parse(t.match(/menu: (\[[^\]]*\])/)[1].replace(/'/g, '"')).map((k) => { assert(shared.includes(`${k}: (T)`) || new RegExp(`pages: \\{[^\\n]*\\b${k}: `).test(t), `${f}: nothing draws ${k}`); return own[k] || words[k]; }); };
-  assert.deepStrictEqual(menu('sam-technical'), ['Team actions', 'Technical health', 'Engagement', 'Consultancy implementations', 'Monday meeting']); assert.deepStrictEqual(menu('sam-intelligence'), ['Team actions', 'Service score', 'Engagement']); assert.deepStrictEqual(menu('delivery'), ['Team actions', 'Licence positions', 'Engagement']);
-  assert.deepStrictEqual(menu('aternity-dex'), ['Team actions', 'Device experience', 'Engagement']); assert.deepStrictEqual(menu('finops'), ['Team actions', 'Cloud spend', 'Engagement']);
+  assert.deepStrictEqual(menu('sam-technical'), ['Technical health', 'Team actions', 'Engagement', 'Consultancy implementations', 'Monday meeting']); assert.deepStrictEqual(menu('sam-intelligence'), ['Service score', 'Team actions', 'Engagement', 'Overview']); assert.deepStrictEqual(menu('delivery'), ['Licence positions', 'Team actions', 'Engagement', 'Overview']);
+  assert.deepStrictEqual(menu('aternity-dex'), ['Device experience', 'Team actions', 'Engagement', 'Overview']); assert.deepStrictEqual(menu('finops'), ['Cloud spend', 'Team actions', 'Engagement', 'Overview']);
+  // Every team opens on a named first page, which is the first in its list
+  for (const f of ['sam-technical', 'sam-intelligence', 'delivery', 'aternity-dex', 'finops', 'customer-journey']) { const t = read(`teams/${f}/team.js`); assert.strictEqual(t.match(/main: '(\w+)'/)[1], t.match(/menu: \['(\w+)'/)[1], f); }
   for (const f of ['teams/every-team/team-tables.js', 'teams/delivery/licence-positions.js']) assert(read('index.html').includes(`src="${f}"`));
 }
 console.log('Team table checks passed');

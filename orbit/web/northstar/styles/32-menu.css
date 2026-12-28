@@ -1,0 +1,40 @@
+/* The slimmer menu (28 Dec 2026), Help's What's new tab, and the narrow icon rail. 33-phone.css comes after it */
+.side [hidden] { display: none !important; }
+.side .find { margin-bottom: 8px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.side .find kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--muted); }
+.side button.grp { display: flex; align-items: center; justify-content: space-between; text-align: left; border-radius: 8px; }
+.side button.grp:hover { color: var(--text); }
+.side button.grp:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+.side button.grp .chev { font-size: 15px; line-height: 1; transition: transform .25s var(--ease); }
+.side button.grp[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.side > .nav:last-of-type { margin-top: 12px; }
+.adm { display: grid; gap: 1px; margin-top: 6px; }
+.wn-page { padding: 4px 20px 8px; }
+.wn-tips { margin: 14px 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.fbox.to.off { opacity: .5; cursor: default; }
+.fbox.to.off small { display: block; }
+.railbtn { display: none; }
+
+/* Only between a phone (33-phone.css, which has its own bar and sliding menu) and 900px */
+@media (min-width: 761px) and (max-width: 899px) and (min-height: 501px), (min-width: 761px) and (max-width: 899px) and (pointer: fine) {
+  .shell:not(.wide) { grid-template-columns: 64px minmax(0, 1fr); }
+  .railbtn { display: grid; place-items: center; flex: none; align-self: flex-end; width: 36px; height: 30px; border-radius: 8px; color: var(--muted); }
+  .shell:not(.wide) .railbtn { align-self: center; }
+  .railbtn .i { transform: rotate(-90deg); }
+  .shell.wide .railbtn .i { transform: rotate(90deg); }
+  .railbtn:hover { background: var(--hover); color: var(--text); }
+  .railbtn:focus-visible { outline: 2px solid var(--pink); }
+  .shell:not(.wide) .side { padding-inline: 8px; }
+  /* Out of sight but still read out */
+  .shell:not(.wide) .side :is(.nav > .lbl, .grp > .lbl, .meb > span:not(.av)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shell:not(.wide) .side :is(.subnav, .logo .wm, kbd, .tnav .chev) { display: none; }
+  .shell:not(.wide) .side :is(.nav, button.grp) { justify-content: center; min-height: 34px; padding-inline: 0; }
+  .shell:not(.wide) .side button.grp { margin-inline: 0; }
+  .shell:not(.wide) .side .plat-switch > summary { justify-content: center; padding-inline: 0; }
+  .shell:not(.wide) .side .tnav[aria-current] { background: var(--surface); box-shadow: var(--shadow); }
+  .shell:not(.wide) .side .nav .nhot { position: absolute; top: -2px; right: 0; margin: 0; gap: 1px; font-size: 10.5px; }
+  .shell:not(.wide) .side .foot { margin-inline: -8px; padding-inline: 8px; }
+  .shell:not(.wide) .side :is(.me, .winbtns) { flex-direction: column; padding-inline: 0; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  #live { left: calc(50% + 32px); }
+}

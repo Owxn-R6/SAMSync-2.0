@@ -19,6 +19,8 @@ function custPlace() {
   if (PLAT[S.cp]) return { n: v[3].length === 1 ? v[0] : S.cp, list: onPlat(S.cp) };
   return v ? { n: v[0], list: onVendor(v) } : { n: 'Customers', list: allCust() };
 }
+// Where the menu opens Customers: the filter you chose yourself, else your own when you have any, else everyone
+const custStart = () => S.cpick ?? (mine().length ? 'mine' : null);
 // HOT first and the hottest of those at the top, then the lowest score, then anybody with no score yet, with the ones still being set up last
 const custRank = (c) => (hotOf(c) ? 0 : scored(c) ? 1 : inSetup(c) ? 3 : 2);
 const custOrder = (a, b) => custRank(a) - custRank(b) || (hotOf(a) ? HOT_RANK[hotRag(hotOf(a))] - HOT_RANK[hotRag(hotOf(b))] : 0) || worstFirst(a, b);
@@ -91,7 +93,7 @@ document.addEventListener('click', (e) => {
   const p = e.target.closest('[data-cpick]');
   if (p) {
     // Choosing the one you're on lets it go: a platform goes back to its vendor, and anything else to everyone
-    const k = p.dataset.cpick, v = vendorIn(); S.cp = k !== S.cp ? k || null : v && v[3].length > 1 && PLAT[k] ? 'v:' + v[0] : null; S.call = false;
+    const k = p.dataset.cpick, v = vendorIn(); S.cp = k !== S.cp ? k || null : v && v[3].length > 1 && PLAT[k] ? 'v:' + v[0] : null; S.call = false; S.cpick = S.cp || 'all';
     document.getElementById('cfilt').innerHTML = custFilters(); redrawCust(); document.querySelector(`[data-cpick="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); return;
   }
   if (e.target.closest('[data-call]')) { S.call = true; redrawCust(); document.querySelectorAll('#clist [data-c]')[CUST_FIRST]?.focus({ preventScroll: true }); }

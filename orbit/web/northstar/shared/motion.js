@@ -16,9 +16,9 @@ const placeNow = () => [S.view, S.team, S.tt, S.ep, S.srcv, S.cp, S.cust, S.set,
 // How deep into a page you are. Going deeper is "in", coming back is "out"
 const depthNow = () => (S.home ? 1 : 0) + (S.view === 'sources' && S.srcv ? 1 : 0) + (S.cust ? 2 : 0) + (S.set ? 4 : 0);
 // The place's position in the menu, from the top. TO ADD A PAGE: put its name here in the same order as the menu (shell in menu.js)
-const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, scoring: 4, people: 30, sources: 31 }[S.view]; };
+const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 20, scoring: 20, news: 20, people: 30, sources: 31 }[S.view]; };
 // The tab's position on a page that has tabs along the top: Engagement
-const tabPos = () => { const T = S.view === 'team' && S.tt === 'eng' && teamOf(S.team); return T && T.eng ? T.eng.indexOf(engAt(T)) : 0; };   // Customer Journey's Engagement has none
+const tabPos = () => { const h = HELP.findIndex(([k]) => k === S.view); if (h >= 0) return h; const T = S.view === 'team' && S.tt === 'eng' && teamOf(S.team); return T && T.eng ? T.eng.indexOf(engAt(T)) : 0; };   // Customer Journey's Engagement has none
 const SCROLLS = {};   // how far down each place was, by its name
 // CLICK: the last thing clicked, where, and its colour. A button's colour is --av (a customer), --tc or --c (a team)
 let CLICK = null;
@@ -158,8 +158,8 @@ function launch(from) {
 
 /* ---------- the menu: the highlight slides to its new place, and a team's choices drop down, instead of everything jumping ---------- */
 const menuKey = (b) => b.dataset.view || (b.dataset.teamGo ? `${b.dataset.teamGo}:${b.dataset.tt || ''}` : b.textContent);
-const menuItems = () => [...root.querySelectorAll('.side > .nav, .side .subnav button, .side .grp')];
-const pillBox = () => { const on = root.querySelector('.side > .nav.on, .side .subnav button.on'); return on && { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight }; };
+const menuItems = () => [...root.querySelectorAll('.side > .nav, .side .subnav button, .side .grp')].filter((b) => !b.closest('[hidden]'));
+const pillBox = () => { const on = root.querySelector('.side > .nav.on, .side .subnav button.on'); return on && on.offsetWidth && { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight }; };
 const pillFrame = (p) => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: `${p.w}px`, height: `${p.h}px` });
 // Where everything is, just before a redraw
 const menuWas = () => { const s = root.querySelector('.side'); return s && { top: s.scrollTop, pill: pillBox(), at: new Map(menuItems().map((b) => [menuKey(b), b.offsetTop])) }; };
@@ -175,7 +175,7 @@ function menuNow(was) {
     if (y == null) b.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { ...t, duration: 200, delay: 16 * i++, fill: 'backwards' });
     else if (y !== b.offsetTop) b.animate([{ transform: `translateY(${y - b.offsetTop}px)` }, { transform: 'none' }], t); });
 }
-window.addEventListener('resize', () => { const el = root.querySelector('.navpill'), p = pillBox(); if (el && p) Object.assign(el.style, pillFrame(p)); });
+window.addEventListener('resize', () => { const el = root.querySelector('.navpill'), p = pillBox(); if (el) el.hidden = !p; if (el && p) Object.assign(el.style, pillFrame(p)); });
 
 /* ---------- pop-ups, panels and lists ---------- */
 // Closes a pop-up by its id: it fades away, then it's really gone. now: straight away. Use this, never remove(), so nothing vanishes with a snap

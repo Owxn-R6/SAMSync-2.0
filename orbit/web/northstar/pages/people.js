@@ -8,7 +8,7 @@ const pState = (p) => (!p.active ? '<i class="pst r">Turned off</i>' : p.expired
 function pplTable() {
   if (S.pplErr) return `<p class="tnone">${E(S.pplErr)}</p>`;
   if (!S.ppl) return '<p class="tnone">Loading people…</p>';
-  return `<table class="tbl ptbl"><tr><th>Person</th><th>Team</th>${TEAMS.map((T) => `<th class="c">${T.n}</th>`).join('')}<th class="c">Admin</th><th></th></tr>
+  return `<table class="tbl ptbl"><tr><th scope="col">Person</th><th scope="col">Team</th>${TEAMS.map((T) => `<th scope="col" class="c">${T.n}</th>`).join('')}<th scope="col" class="c">Admin</th><th scope="col"></th></tr>
     ${S.ppl.map((p) => `<tr class="${p.active ? '' : 'isoff'}"><td><b>${E(p.name)}</b><small>${E(p.user)}${pState(p) ? ' · ' + pState(p) : ''}</small></td><td><span class="pill">${TEAMS.find((T) => T.k === p.home).n}</span></td>${TEAMS.map((T) => p.areas.includes(T.k)).concat(p.admin).map((v) => `<td class="c"><span class="tick ${v ? 'on' : ''}" role="img" aria-label="${v ? 'Yes' : 'No'}">${v ? '✓' : ''}</span></td>`).join('')}<td><button class="btn sm q" data-pp="edit" data-id="${p.id}">Edit</button></td></tr>`).join('')}</table>`;
 }
 async function loadPeople() {

@@ -53,7 +53,7 @@ assert.strictEqual(parts.map((p) => p[1]).join(), '40,25,20,10,5', 'Rob, 27 Dec 
 assert(made.includes(`>${green} and over<`) && made.includes(`>${amber} to ${green - 1}<`) && made.includes(`>Under ${amber}<`) && made.includes(`go past ${green - 1} until`), 'and so are the colours');
 assert(engine.includes('last > 168 ? 0') && engine.includes('last <= 48 ? 1 : 0.5') && engine.includes('age <= 24 ? ArrivingMax : age <= 72 ? ArrivingMax / 2 : 0') && engine.includes('gap <= 1 ? 1 : gap == 2 ? 0.5 : 0') && engine.includes('wide.Take(2)'), 'if one of these changes, change the words in how-scores-work.js too');
 assert(!/undefined|NaN/.test(made) && !/made up|thMade/.test(read('pages/customer/customer-page.js').replace(/^\s*(?:\/\/|\/?\*).*$|^   .*How the score.*$/gm, '')), "it isn't on a customer's page as well");
-for (const v of ["nav('scoring'", 'platform, scoring, team']) assert(read('shared/menu.js').includes(v)); assert(read('shared/menu.js').indexOf("nav('platform'") < read('shared/menu.js').indexOf("nav('scoring'"), 'under How ORBIT works');
+for (const v of ["['scoring', 'How scores work']", 'platform, scoring, news, team']) assert(read('shared/menu.js').includes(v), 'it is a tab of Help, next to How ORBIT works');
 // What isn't in the score still says so on their page, in words
 assert.strictEqual(vm.runInContext('thAside(x1)', page)[0], '<b>Contoso</b>: 30 licences short, up 25 since 17 Nov'); assert(vm.runInContext('thAside(x2)', page)[0].startsWith('NPS -20 from 3 answers')); assert.strictEqual(vm.runInContext('thAside({})', page).length, 0);
 assert(read('teams/sam-technical/health-parts.js').includes('thAside(x).map((s) => `<span>${E(s)}</span>`)'), 'and it is written safely');

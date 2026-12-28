@@ -5,6 +5,7 @@ function after(quiet) {
   paintFollow(); setLight(); countUp(quiet); trailLoad(); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
   ringFill(quiet);
   phAfter(); if (!PHONE.matches) document.getElementById('cq')?.focus({ preventScroll: true });
+  if (S.view === 'news' && !S.cust && !S.set) { newsSeen(); document.querySelectorAll('.mdot, .memenu [data-news] b').forEach((x) => x.remove()); }
   // Home: the clock starts, and the search bar is ready to type in. Not on a phone, where that would open the keyboard over the page
   homeTick(); if (!PHONE.matches && document.getElementById('askin') && (!quiet || document.activeElement === document.body)) { focusAsk(); if (S.askt && S.askt !== S.ask) askDraw(askGuess(S.askt)); }
 }
@@ -59,7 +60,7 @@ document.addEventListener('click', (e) => {
   // A team in the menu, or one of the choices under it (data-tt). Its filters and search start again
   const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.', 'hint'); return; } if (tg) { go(() => { S.home = S.view === 'brief' && !S.cust && !!tg.closest('.canvas'); S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
   // Moving to another page clears the searches and filters, so a page never opens already filtered
-  const v = t.closest('[data-view]'); if (v) { go(() => { S.view = v.dataset.view; S.home = false; S.ask = null; S.askt = ''; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.call = false; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
+  const v = t.closest('[data-view]'); if (v) { go(() => { S.view = v.dataset.view; S.home = false; S.ask = null; S.askt = ''; S.cust = null; S.set = null; S.cp = v.dataset.cp || (v.dataset.view === 'customers' && custStart()) || null; S.cq = ''; S.call = false; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
   const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.cust = o.dataset.c; });
 });
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is

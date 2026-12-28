@@ -115,6 +115,6 @@ function dataCheck() {
     <div class="dsum reveal" style="--i:1"><div><b class="display">${on.length}</b><small>active customers</small></div><div><b class="display">${all.length - on.length}</b><small>lapsed, not shown</small></div><div><b class="display">${when ? when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}</b><small>last read · every 5 minutes</small></div>
       <div><b class="display">${DCOLS.filter((d) => d[2] !== 'none' && can(d[2])).reduce((n, d) => n + missing(d), 0)}</b><small>gaps to fill in Sync</small></div></div>
     ${notes.map((n) => `<p class="mline reveal" style="--i:2">${n}</p>`).join('')}
-    <div class="card wcard reveal dcheck" style="--i:3">${on.length ? `<table><thead><tr><th>Customer</th>${DCOLS.map((d) => `<th>${d[0]}${can(d[2]) && d[2] !== 'none' && missing(d) ? `<small>${missing(d)} missing</small>` : ''}</th>`).join('')}</tr></thead>
+    <div class="card wcard reveal dcheck" style="--i:3">${on.length ? `<table><thead><tr><th scope="col">Customer</th>${DCOLS.map((d) => `<th scope="col">${d[0]}${can(d[2]) && d[2] !== 'none' && missing(d) ? `<small>${missing(d)} missing</small>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${on.slice().sort((a, b) => a.n.localeCompare(b.n)).map((r) => `<tr><th><button class="plink" data-act="conn" data-c="${E((allCust().find((c) => c.ss === r) || r).n)}">${E(r.n)}</button></th>${DCOLS.map((d) => cell(r, d)).join('')}</tr>`).join('')}</tbody></table>` : '<p class="tnone">Sync has no active customers yet.</p>'}</div></div>`;
 }

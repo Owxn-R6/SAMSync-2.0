@@ -5,6 +5,7 @@
 //   title  a few words. text: one or two plain sentences saying what changed and how to use it
 // ORBIT's service remembers each person's newest seen id (news.seen in OrbitStore.cs), so New follows them to any computer
 const NEWS = [
+  { id: '2026-12-28-04-menu', title: 'A shorter menu', text: 'Search is at the top, with My day under Home. Your team stays open, the others are under Other teams, and How ORBIT works, How scores work and What\'s new are together in Help. Presentation is now behind your name, under Admin. Every team opens on its first page, and Customers opens on yours.' },
   { id: '2026-12-28-03-monday-meeting', title: 'The Monday meeting', text: "SAM Technical has a Monday meeting page, and the slides put themselves together each time: who needs help, what stage every project is at, one consultant at a time, what's booked, what Customer Journey need, technical health and what's been raised. Give somebody a job on any slide and it stays on the list until it's ticked off. Stuck before Monday? Press Ask for help on a project. It takes the place of the team's old slides." },
   { id: '2026-12-28-02-on-a-phone', title: 'ORBIT on your phone', text: 'Open ORBIT on your phone and it fits: the same pages, buttons and search, laid out for a small screen. Home, Customers and your team are along the bottom, and everything else is under Menu. Press and hold a customer for a quick look, and swipe to move through slides. On a laptop nothing has changed.' },
   { id: '2026-12-28-01-over-time', title: "See what's coming, before it happens", text: 'Open a customer and choose Over time. Drag back to see how they got here, and forward 90 days to see two futures: if nobody acts, and with our help. It shows the day a renewal, the end of agent support or a stopped connector lands, and Play runs through it for you. Technical health warns you too, when somebody is heading the wrong way. It takes the place of the Present button on their page. It shows their score, so keep it between us: to show a customer, use their Health pack, or ask the search bar to present to them. Save review pack has moved to Over time.' },
@@ -65,6 +66,10 @@ const NEWS = [
 const newsNew = (n) => n.id > (ME.newsSeen || '');
 const newsDate = (n) => new Date(n.id.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const newsRow = (n) => `<li class="wn-item ${newsNew(n) ? 'is-new' : ''}"><div class="wn-top">${newsNew(n) ? '<span class="wn-tag">New</span>' : ''}<b>${E(n.title)}</b><time datetime="${n.id.slice(0, 10)}">${newsDate(n)}</time></div><p>${E(n.text)}</p></li>`;
+
+const NEWS_TIPS = '<p class="wn-tips"><b>Tips</b> Press Ctrl K (or /) to search from any page. Press Space on a customer\'s row for a quick look. My day, in the menu, says what to do first.</p>';
+// The What's new tab of Help. It's marked seen once it's drawn (after, in start.js)
+const news = () => `<div class="wpage"><div class="ph reveal"><div><h1 class="display">What's new</h1></div></div><section class="card wn-page reveal" style="--i:1">${NEWS_TIPS}<ul class="wn-list">${NEWS.map(newsRow).join('')}</ul></section></div>`;
 
 // Marks everything seen: straight away on this page, then saved for next time. If saving fails it just shows as New again next visit
 function newsSeen() {

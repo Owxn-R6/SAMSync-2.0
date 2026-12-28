@@ -54,7 +54,7 @@ S({ tp: 'Snow Atlas' }); assert(/data-tf="con"[^]*?<b>1<\/b> customer needs help
 S({ tq: 'spe on' }); assert(has('Spe Only') && !has('Atlas Poor'), 'a search finds somebody with no score');
 S({ tq: 'nobody at all' }); assert(html().includes('No customers match'));
 S({ tf: 'con' }); assert(has('Atlas Poor') && !html().includes('No score yet'), 'a problem filter is only about those with a reading');
-S({ tv: 'table' }); assert(has('Spe Only') && has('Atlas Poor') && html().includes('<th>Platforms</th>') && !/undefined|NaN/.test(html())); const cells = html().split('<tr').slice(1).map((r) => (r.match(/<t[hd]/g) || []).length); assert(cells.every((n) => n === cells[0]), 'every row has every column');
+S({ tv: 'table' }); assert(has('Spe Only') && has('Atlas Poor') && html().includes('<th scope="col">Platforms</th>') && !/undefined|NaN/.test(html())); const cells = html().split('<tr').slice(1).map((r) => (r.match(/<t[hd]/g) || []).length); assert(cells.every((n) => n === cells[0]), 'every row has every column');
 
 // "Connectors" on its own said nothing in the score and the table: there it's SaaS and cloud connectors (the old ORBIT's words). The card can say it short, because its picture and "0 of 1" say the rest (the approved design, 25 Dec 2026)
 S({}); assert(/title="Connectors: 0 of 1\. 1 not working"/.test(html()));
