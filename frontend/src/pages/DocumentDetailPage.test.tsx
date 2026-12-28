@@ -116,7 +116,9 @@ describe('DocumentDetailPage', () => {
   });
 
   it('asks "Discard changes?" before Esc closes an edited drawer, and saving adds to the draft', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const asked = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+    const answer = (text: string) =>
+      act(async () => [...asked()!.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
     act(() => button('Healthcheck Advice').click());
     act(() => button('New Recommendation').click());
     await tick();
@@ -125,7 +127,8 @@ describe('DocumentDetailPage', () => {
 
     type(comment, 'Check the agents');
     escape();
-    expect(confirm).toHaveBeenCalledWith('Discard changes?');
+    expect(asked()?.textContent).toContain('Discard changes?');
+    await answer('Cancel');
     expect(container.querySelector('.drawer')).not.toBeNull();
     expect(comment.value).toBe('Check the agents');
 
@@ -137,8 +140,8 @@ describe('DocumentDetailPage', () => {
     act(() => button('New Recommendation').click());
     await tick();
     type(container.querySelector('#doc-comment') as HTMLTextAreaElement, 'Throw away');
-    confirm.mockReturnValue(true);
     escape();
+    await answer('Discard changes');
     await tick();
     expect(container.querySelector('.drawer')).toBeNull();
     expect(container.textContent).not.toContain('Throw away');

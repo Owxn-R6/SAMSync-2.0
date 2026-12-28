@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useListState } from '../hooks/useListState';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { TasksPage } from './TasksPage';
 import { Briefcase, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useOpenFromLink } from '../hooks/useOpenFromLink';
@@ -38,7 +39,26 @@ const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[]
   ...(showFinance ? [{ key: 'revenue', label: 'Revenue', value: (p: ConsultancyProject) => p.revenue, type: 'number' as const }] : []),
 ];
 
+/** Projects and their tasks, as two tabs. The tab is in the address (?tab=tasks), so it can be linked to */
 export const ConsultancyPage: React.FC = () => {
+  const [params, setParams] = useSearchParams();
+  const tasks = params.get('tab') === 'tasks';
+  return (
+    <div>
+      <div className="tabs" role="tablist" aria-label="Consultancy views">
+        <button type="button" role="tab" aria-selected={!tasks} className={`tab-btn ${tasks ? '' : 'active'}`} onClick={() => setParams({})}>
+          Projects
+        </button>
+        <button type="button" role="tab" aria-selected={tasks} className={`tab-btn ${tasks ? 'active' : ''}`} onClick={() => setParams({ tab: 'tasks' })}>
+          Tasks
+        </button>
+      </div>
+      {tasks ? <TasksPage /> : <ProjectsTab />}
+    </div>
+  );
+};
+
+const ProjectsTab: React.FC = () => {
   const { can, currentUserName, role, user } = useRole();
   const { projects, accounts, addProject, upsertTask } = useSamSyncData();
   const { showToast } = useToast();

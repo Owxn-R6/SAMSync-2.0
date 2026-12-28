@@ -1,6 +1,8 @@
 // Focus management for every dialog in the app (WCAG 2.1 AA: 2.1.2, 2.4.3), in one place so new ones get it too.
 // A dialog is any .modal, .drawer or .cmdk-modal: move focus in, keep Tab inside, Escape closes, focus goes back.
 // Escape, the X and a backdrop marked data-dismiss ask first if a field was edited.
+import { confirmDialog } from '../components/confirmDialog';
+
 const DIALOG = '.modal, .drawer, .cmdk-modal';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -27,10 +29,8 @@ const closeButton = (top: HTMLElement) =>
   );
 
 // Changed and then changed back is not dirty
-const mayDiscard = ({ el, initial, edited }: Open) =>
-  el.matches('.cmdk-modal') ||
-  ![...edited].some((f) => f.isConnected && valueOf(f) !== initial.get(f)) ||
-  window.confirm('Discard changes?');
+const isClean = ({ el, initial, edited }: Open) =>
+  el.matches('.cmdk-modal') || ![...edited].some((f) => f.isConnected && valueOf(f) !== initial.get(f));
 
 let ids = 0;
 
@@ -50,6 +50,20 @@ export function installDialogFocus(): () => void {
     open.find((d) => d.el.contains(f) && f.matches(FIELD))?.edited.add(f);
   };
 
+  // The click that would close was stopped, so make it again once the answer is yes
+  const askThenClose = async (close: HTMLElement) => {
+    const discard = await confirmDialog({
+      title: 'Discard changes?',
+      message: "Your unsaved changes will be lost. This can't be undone.",
+      confirmLabel: 'Discard changes',
+      danger: true,
+    });
+    if (!discard || !close.isConnected) return;
+    confirmed = true;
+    close.click();
+    confirmed = false;
+  };
+
   const onClick = (e: MouseEvent) => {
     const d = open[open.length - 1];
     if (!d || confirmed) return;
@@ -57,9 +71,10 @@ export function installDialogFocus(): () => void {
     const x = target.closest(CLOSE);
     const closing = (x && d.el.contains(x)) || (target === d.el.parentElement && target.hasAttribute('data-dismiss'));
     // Capture on document runs before React, so stopping here keeps the dialog open
-    if (closing && !mayDiscard(d)) {
+    if (closing && !isClean(d)) {
       e.preventDefault();
       e.stopPropagation();
+      void askThenClose((x ?? target) as HTMLElement);
     }
   };
 
@@ -116,7 +131,8 @@ export function installDialogFocus(): () => void {
       // Keeps the dialogs' own Escape handlers from closing without asking
       e.preventDefault();
       e.stopPropagation();
-      if (close.matches(':disabled') || !mayDiscard(d)) return;
+      if (close.matches(':disabled')) return;
+      if (!isClean(d)) return void askThenClose(close);
       confirmed = true;
       close.click();
       confirmed = false;
