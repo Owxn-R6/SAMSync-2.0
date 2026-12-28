@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../api/adminApi';
 import { DocumentStudioPage } from './DocumentStudioPage';
@@ -32,7 +33,7 @@ describe('DocumentStudioPage', () => {
     vi.mocked(adminApi.get).mockImplementation((path: string) => Promise.resolve(responses[path]) as never);
     const el = document.createElement('div');
     const root = createRoot(el);
-    await act(async () => root.render(<DocumentStudioPage onToast={() => undefined} />));
+    await act(async () => root.render(<MemoryRouter><DocumentStudioPage onToast={() => undefined} /></MemoryRouter>));
 
     expect(el.textContent).toContain('Health Pack (v2 · Draft)');
     expect(el.textContent).toContain('Cover Section');

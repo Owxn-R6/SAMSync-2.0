@@ -1,23 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  Activity,
-  BookOpen,
-  CalendarClock,
-  Cable,
-  Code2,
-  Database,
-  FileText,
-  KeyRound,
+  ChevronDown,
+  ChevronRight,
   LogOut,
   Menu,
   Moon,
-  Settings,
   ShieldCheck,
   Sun,
-  Upload,
-  Users,
-  Workflow,
 } from 'lucide-react';
 import { AuthMeResponse, HealthResponse } from '../types';
 import { useApiDown } from '../api/connection';
@@ -25,6 +15,9 @@ import { ConnectionBanner } from './ConnectionBanner';
 import { KeptTextNotice } from './KeptTextNotice';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useOnChange } from '../hooks/useOnChange';
+import { useHashScroll } from '../hooks/useHashScroll';
+import { NavSearch } from './NavSearch';
+import { GROUPS, HOME, NavPage, groupAt, pageAt } from './nav';
 
 interface LayoutProps {
   me: AuthMeResponse;
@@ -33,24 +26,26 @@ interface LayoutProps {
   onLogout: () => Promise<void>;
 }
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Overview', icon: ShieldCheck, end: true },
-  { to: '/users', label: 'Users & Access', icon: Users },
-  { to: '/api-clients', label: 'API Access', icon: KeyRound },
-  { to: '/automation', label: 'Automation', icon: Workflow },
-  { to: '/scheduled-jobs', label: 'Scheduled jobs', icon: CalendarClock },
-  { to: '/pages', label: 'Page Studio', icon: Code2 },
-  { to: '/document-studio', label: 'Document Studio', icon: FileText },
-  { to: '/connections', label: 'Connections', icon: Cable },
-  { to: '/import', label: 'Import', icon: Upload },
-  { to: '/settings', label: 'Settings', icon: Settings },
-  { to: '/database', label: 'Database', icon: Database },
-  { to: '/audit', label: 'Audit Log', icon: Activity },
-  { to: '/docs', label: 'Documentation', icon: BookOpen },
-];
+const NAV_KEY = 'samsync_admin_nav';
+
+/** The open groups and the folded sidebar, as last left in this browser. */
+function savedNav(): { open: string[]; folded: boolean } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAV_KEY) ?? '{}') as { open?: string[]; folded?: boolean };
+    return { open: Array.isArray(saved.open) ? saved.open : [], folded: saved.folded === true };
+  } catch {
+    return { open: [], folded: false };
+  }
+}
 
 export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onLogout }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const location = useLocation();
+  const [nav, setNav] = useState(() => {
+    const saved = savedNav();
+    const here = groupAt(location.pathname);
+    return here && !saved.open.includes(here) ? { ...saved, open: [...saved.open, here] } : saved;
+  });
+  const searchRef = useRef<HTMLInputElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -59,10 +54,55 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
       return 'dark';
     }
   });
-  const location = useLocation();
   const apiDown = useApiDown();
 
-  useOnChange(location.pathname, () => setMobileOpen(false));
+  useOnChange(location.key, () => setMobileOpen(false));
+  // The current page's group opens by itself
+  useOnChange(location.pathname, () => {
+    const here = groupAt(location.pathname);
+    if (here && !nav.open.includes(here)) setNav({ ...nav, open: [...nav.open, here] });
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAV_KEY, JSON.stringify(nav));
+    } catch {
+      // Ignore storage error
+    }
+  }, [nav]);
+  useHashScroll();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k' || document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      setNav((n) => ({ ...n, folded: false }));
+      if (window.innerWidth <= 960) setMobileOpen(true);
+      // After the sidebar is showing again
+      window.setTimeout(() => searchRef.current?.focus());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // The narrow-window drawer is never folded to icons
+  const folded = nav.folded && !mobileOpen;
+  const toggleGroup = (id: string) =>
+    setNav((n) => ({ ...n, open: n.open.includes(id) ? n.open.filter((g) => g !== id) : [...n.open, id] }));
+  const badge = pendingRequests > 0 && (
+    <Link
+      to="/users?tab=requests"
+      className="nav-badge"
+      aria-label={`${pendingRequests} pending access request${pendingRequests === 1 ? '' : 's'}`}
+    >
+      {pendingRequests}
+    </Link>
+  );
+  const navLink = ({ to, label, icon: Icon }: NavPage) => (
+    <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title={label}>
+      <Icon size={16} strokeWidth={1.6} />
+      <span className="nav-label">{label}</span>
+    </NavLink>
+  );
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -75,13 +115,11 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
     }
   };
 
-  const currentTitle =
-    NAV_ITEMS.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)))?.label ??
-    'Platform Admin';
+  const currentTitle = pageAt(location.pathname)?.label;
 
   // Screen readers announce the tab title, so it names the page (WCAG 2.4.2)
   useEffect(() => {
-    document.title = `${currentTitle} — Platform Admin Console`;
+    document.title = currentTitle ? `${currentTitle} — Platform Admin Console` : 'Platform Admin Console';
   }, [currentTitle]);
 
   return (
@@ -90,7 +128,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
 
       <a className="skip-link" href="#main-content">Skip to content</a>
 
-      <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+      <aside className={`sidebar ${folded ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-brand">
           <NavLink to="/" className="brand-lockup">
             <ShieldCheck size={20} strokeWidth={1.75} />
@@ -100,32 +138,50 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
           <button
             type="button"
             className="btn-icon"
-            onClick={() => (window.innerWidth <= 960 ? setMobileOpen(false) : setCollapsed((c) => !c))}
-            aria-label="Toggle sidebar"
-            aria-expanded={!collapsed}
+            onClick={() => (window.innerWidth <= 960 ? setMobileOpen(false) : setNav((n) => ({ ...n, folded: !n.folded })))}
+            aria-label={folded ? 'Expand menu' : 'Collapse menu'}
+            aria-expanded={!folded}
           >
             <Menu size={16} />
           </button>
         </div>
 
+        <NavSearch inputRef={searchRef} />
+
         <nav className="nav-list" aria-label="Admin navigation">
-          <div className="sidebar-group-label">Control Plane</div>
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
+          {navLink(HOME)}
+          {GROUPS.map((group) => {
+            const open = nav.open.includes(group.id);
+            const Chevron = open ? ChevronDown : ChevronRight;
+            const people = group.id === 'people';
             return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                title={item.label}
-              >
-                <Icon size={16} strokeWidth={1.6} />
-                <span className="nav-label">{item.label}</span>
-                {item.to === '/users' && pendingRequests > 0 && (
-                  <span className="nav-badge">{pendingRequests}</span>
-                )}
-              </NavLink>
+              <div key={group.id} className={`nav-group nav-group-${group.id}`}>
+                <div className="nav-row">
+                  <button
+                    type="button"
+                    className="nav-group-toggle"
+                    aria-expanded={folded || open}
+                    aria-controls={`nav-${group.id}`}
+                    onClick={() => toggleGroup(group.id)}
+                  >
+                    <Chevron size={13} aria-hidden="true" />
+                    <span>{group.label}</span>
+                  </button>
+                  {people && !open && badge}
+                </div>
+                <div id={`nav-${group.id}`} className="nav-group-items" hidden={!folded && !open}>
+                  {group.pages.map((page) =>
+                    page.to === '/users' ? (
+                      <div key={page.to} className="nav-row">
+                        {navLink(page)}
+                        {open && badge}
+                      </div>
+                    ) : (
+                      navLink(page)
+                    )
+                  )}
+                </div>
+              </div>
             );
           })}
         </nav>
@@ -152,7 +208,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
             >
               <Menu size={16} />
             </button>
-            <span className="topbar-title">{currentTitle}</span>
+            <span className="topbar-title">{currentTitle ?? 'Platform Admin'}</span>
             {health && (
               <span className={`pill ${health.status === 'Healthy' ? 'pill-green' : 'pill-amber'}`}>
                 {health.status}

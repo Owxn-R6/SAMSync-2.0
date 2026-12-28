@@ -5,6 +5,7 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { ApiClientSummary, ApiResourceDescriptor } from '../types';
 import { Combobox } from '../components/Combobox';
+import { confirmDialog } from '../utils/confirmDialog';
 
 interface ApiClientsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -91,7 +92,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
   };
 
   const handleRotate = async (c: ApiClientSummary) => {
-    if (!window.confirm(`Rotate secret for "${c.name}"? The existing secret will immediately stop working.`)) return;
+    if (!(await confirmDialog({ title: `Rotate secret for "${c.name}"?`, message: 'The existing secret will immediately stop working.', confirmLabel: 'Rotate' }))) return;
     try {
       const res = await adminApi.post<{ client: ApiClientSummary; clientId: string; clientSecret: string }>(`/api/api-clients/${c.id}/rotate`);
       setRevealed({ name: res.client.name, clientId: res.clientId, clientSecret: res.clientSecret });
@@ -102,7 +103,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
   };
 
   const handleDelete = async (c: ApiClientSummary) => {
-    if (!window.confirm(`Delete API client "${c.name}"?`)) return;
+    if (!(await confirmDialog({ title: `Delete API client "${c.name}"?`, message: 'Systems using it lose access.', confirmLabel: 'Delete' }))) return;
     try {
       await adminApi.del(`/api/api-clients/${c.id}`);
       onToast(`Deleted API client "${c.name}"`);

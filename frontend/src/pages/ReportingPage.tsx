@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useOnChange } from '../components/useOnChange';
 import { BarChart3, Download, Search } from 'lucide-react';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { EscalationsReport } from './EscalationsReport';
@@ -93,14 +94,18 @@ export const ReportingPage: React.FC = () => {
   }, [reportingOverride?.layoutJson]);
 
   const [params] = useSearchParams();
-  const initialTab = params.get('tab');
-  const [tab, setTab] = useState<'renewals' | 'cases' | 'escalations' | 'designer'>(
-    initialTab === 'escalations' && can('escalations:read')
+  const wanted = params.get('tab');
+  const linkedTab =
+    wanted === 'escalations' && can('escalations:read')
       ? 'escalations'
-      : initialTab === 'designer' || initialTab === 'cases'
-        ? initialTab
-        : 'renewals'
-  );
+      : wanted === 'designer' || wanted === 'cases'
+        ? wanted
+        : null;
+  const [tab, setTab] = useState<'renewals' | 'cases' | 'escalations' | 'designer'>(linkedTab ?? 'renewals');
+  // Ctrl+K can pick another tab while Reporting is already open. A link with no tab leaves the page as it is
+  useOnChange(useLocation().key, () => {
+    if (linkedTab) setTab(linkedTab);
+  });
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
 

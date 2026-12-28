@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
-import { NotificationDeliveryCard } from '../components/NotificationDeliveryCard';
+import { ENTRIES, GROUPS } from '../components/nav';
 import { useReconnectCount } from '../api/connection';
 import { auditTarget } from '../utils/auditTarget';
 import { appLabel } from '../utils/appLabel';
@@ -61,6 +61,15 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
     void fetchCounts();
   }, [fetchCounts, reconnects]);
 
+  // What each group's card says about it, from what the page has already loaded
+  const status: Record<string, string> = {
+    people: `${usersCount} active staff accounts · ${clientsCount} active API keys`,
+    integrations: `${connectionsCount} connections switched on`,
+    automation: `${rulesCount} rules switched on`,
+    content: 'Templates, pages and the choices Sync offers',
+    system: health?.mode === 'postgres' ? (health.databaseConnected ? 'Database connected' : 'Database disconnected') : 'Local demo store',
+  };
+
   return (
     <div>
       <div className="page-header">
@@ -81,11 +90,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
         </button>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header" style={{ marginBottom: 8 }}>
+      <div className="card overview-services">
+        <div className="card-header">
           <h2 className="card-title">Connected Platform Services</h2>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <div className="overview-pills">
           <span className={`pill ${health?.mode === 'postgres' ? (health.databaseConnected ? 'pill-green' : 'pill-red') : 'pill-info'}`}>
             Database: {health?.mode === 'postgres' ? (health.databaseConnected ? 'PostgreSQL Connected' : 'Disconnected') : 'Local Demo Store'}
           </span>
@@ -95,7 +104,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
           <span className={`pill ${health?.notifyEngineConfigured ? 'pill-green' : 'pill-muted'}`}>
             Notify Engine: {health?.notifyEngineConfigured ? 'Wired' : 'Not Configured'}
           </span>
-          <span style={{ flex: 1 }} />
+          <span className="overview-spacer" />
           {health?.samsyncSiteUrl && (
             <a href={health.samsyncSiteUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
               <span>Open Sync</span>
@@ -111,30 +120,29 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
         </div>
       </div>
 
-      <div className="kpi-grid">
-        <Link to="/users" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <div className="kpi-label">Active Staff Accounts</div>
-          <div className="kpi-value">{loading ? '—' : usersCount}</div>
-          <div className="kpi-sub">{pendingCount > 0 ? `${pendingCount} pending access request(s)` : 'No pending requests'}</div>
-        </Link>
-        <Link to="/api-clients" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <div className="kpi-label">Active API Credentials</div>
-          <div className="kpi-value">{loading ? '—' : clientsCount}</div>
-          <div className="kpi-sub">Keys that let other systems connect</div>
-        </Link>
-        <Link to="/automation" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <div className="kpi-label">Enabled Automation Rules</div>
-          <div className="kpi-value">{loading ? '—' : rulesCount}</div>
-          <div className="kpi-sub">Jobs that run on their own</div>
-        </Link>
-        <Link to="/connections" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <div className="kpi-label">Platform Connections</div>
-          <div className="kpi-value">{loading ? '—' : connectionsCount}</div>
-          <div className="kpi-sub">Links to other systems, switched on</div>
-        </Link>
+      <div className="overview-groups">
+        {GROUPS.map((group) => (
+          <section key={group.id} className="card overview-group" aria-labelledby={`overview-${group.id}`}>
+            <h2 className="card-title" id={`overview-${group.id}`}>{group.label}</h2>
+            <p className="overview-status">
+              {loading && group.id !== 'content' && group.id !== 'system' ? 'Loading…' : status[group.id]}
+              {group.id === 'people' && pendingCount > 0 && (
+                <>
+                  {' · '}
+                  <Link to="/users?tab=requests">{pendingCount} pending access request(s)</Link>
+                </>
+              )}
+            </p>
+            <ul className="overview-links">
+              {ENTRIES.filter((e) => e.group === group.id).map((e) => (
+                <li key={e.to} className={e.page ? 'overview-part' : undefined}>
+                  <Link to={e.to}>{e.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
-
-      <NotificationDeliveryCard />
 
       <div className="card">
         <div className="card-header">
@@ -155,7 +163,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
             <tbody>
               {recentAudit.length === 0 && (
                 <tr>
-                  <td colSpan={5} style={{ color: 'var(--muted)' }}>No audit entries recorded yet.</td>
+                  <td colSpan={5} className="muted">No audit entries recorded yet.</td>
                 </tr>
               )}
               {recentAudit.map((item) => (

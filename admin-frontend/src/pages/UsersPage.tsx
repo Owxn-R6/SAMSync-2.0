@@ -6,6 +6,9 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
 import { Combobox } from '../components/Combobox';
+import { TabPanel, Tabs } from '../components/Tabs';
+import { useTabParam } from '../hooks/useTabParam';
+import { confirmDialog } from '../utils/confirmDialog';
 
 const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
 // ORBIT's teams. Keep in step with TeamNames in orbit/src/Orbit.Core/OrbitStore.cs, which turns these names into a home team.
@@ -27,7 +30,7 @@ interface SecretNotice {
 }
 
 export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, onRequestsChanged }) => {
-  const [tab, setTab] = useState<'users' | 'requests' | 'impersonation' | 'rbac'>('users');
+  const [tab, setTab] = useTabParam(['users', 'requests', 'impersonation', 'rbac']);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
   const [impLogs, setImpLogs] = useState<ImpersonationLogEntry[]>([]);
@@ -160,7 +163,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   };
 
   const handleResetPassword = async (u: AdminUser) => {
-    if (!window.confirm(`Reset password for ${u.fullName} (${u.email})?`)) return;
+    if (!(await confirmDialog({ title: `Reset password for ${u.fullName}?`, message: u.email, confirmLabel: 'Reset password' }))) return;
     try {
       const res = await adminApi.post<{ email: string; temporaryPassword: string }>(`/api/users/${u.id}/reset-password`, {});
       setSecretNotice({
@@ -175,7 +178,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   };
 
   const handleSendLink = async (u: AdminUser) => {
-    if (!window.confirm(`Email ${u.fullName} (${u.email}) a link to choose a new password?`)) return;
+    if (!(await confirmDialog({ title: `Email ${u.fullName} a link to choose a new password?`, message: u.email, confirmLabel: 'Send link' }))) return;
     try {
       const res = await adminApi.post<LinkResult>(`/api/users/${u.id}/send-reset-link`, {});
       setLinkNotice({ email: u.email, result: res });
@@ -185,7 +188,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   };
 
   const handleArchive = async (u: AdminUser) => {
-    if (!window.confirm(`Archive ${u.fullName}? They will lose access to both Sync and ORBIT.`)) return;
+    if (!(await confirmDialog({ title: `Archive ${u.fullName}?`, message: 'They will lose access to both Sync and ORBIT.', confirmLabel: 'Archive' }))) return;
     try {
       await adminApi.del(`/api/users/${u.id}`);
       onToast(`Archived ${u.fullName}`);
@@ -381,21 +384,19 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
         </div>
       )}
 
-      <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'users' ? 'active' : ''}`} onClick={() => setTab('users')}>
-          Staff Directory ({users.length})
-        </button>
-        <button type="button" className={`tab-btn ${tab === 'requests' ? 'active' : ''}`} onClick={() => setTab('requests')}>
-          Access Requests {pendingCount > 0 ? `(${pendingCount} Pending)` : ''}
-        </button>
-        <button type="button" className={`tab-btn ${tab === 'impersonation' ? 'active' : ''}`} onClick={() => setTab('impersonation')}>
-          Impersonation Logs ({impLogs.length})
-        </button>
-        <button type="button" className={`tab-btn ${tab === 'rbac' ? 'active' : ''}`} onClick={() => setTab('rbac')}>
-          6-Role Matrix
-        </button>
-      </div>
+      <Tabs
+        label="Users and access"
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'users', label: `Staff Directory (${users.length})` },
+          { id: 'requests', label: `Access Requests ${pendingCount > 0 ? `(${pendingCount} Pending)` : ''}` },
+          { id: 'impersonation', label: `Impersonation Logs (${impLogs.length})` },
+          { id: 'rbac', label: '6-Role Matrix' },
+        ]}
+      />
 
+      <TabPanel tab={tab}>
       {tab === 'users' && (
         <div className="card">
           <div className="card-header">
@@ -636,6 +637,8 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           </div>
         </div>
       )}
+
+      </TabPanel>
 
       {modalOpen && (
         <div className="modal-backdrop">

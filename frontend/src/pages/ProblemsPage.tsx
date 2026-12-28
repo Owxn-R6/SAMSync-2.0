@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Save, Trash2, Layers } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
@@ -9,6 +9,7 @@ import { useToast } from '../context/ToastContext';
 import { useProblemList } from '../data/problems';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { confirmDialog } from '../components/confirmDialog';
 
 // Issue #485: problems (one issue hitting several customers) and the suggested groupings to accept or dismiss
 // (GET/POST /api/problems...). Problems live in Sync only; nothing here is sent to ServiceNow.
@@ -198,19 +199,22 @@ export const ProblemsPage: React.FC = () => {
           {problems === null ? (
             <p>Loading problems…</p>
           ) : problems.length === 0 ? (
-            <p className="page-desc">No problems yet.</p>
+            <div className="empty-state">
+              <Layers size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+              <p>No problems yet.</p>
+            </div>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Problem</th>
-                    <th>Status</th>
-                    <th>Owner</th>
-                    <th>Product or platform</th>
-                    <th>Customers</th>
-                    <th>Cases</th>
-                    <th>Updated</th>
+                    <th scope="col">Problem</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Owner</th>
+                    <th scope="col">Product or platform</th>
+                    <th scope="col">Customers</th>
+                    <th scope="col">Cases</th>
+                    <th scope="col">Updated</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -242,11 +246,11 @@ const CaseTable: React.FC<{ rows: LinkedCase[]; onUnlink?: (c: LinkedCase) => vo
     <table className="data-table">
       <thead>
         <tr>
-          <th>Case</th>
-          <th>{vendor ? 'Vendor reference' : 'Customer'}</th>
-          <th>Short description</th>
-          <th>State</th>
-          {onUnlink && <th><span className="sr-only">Unlink</span></th>}
+          <th scope="col">Case</th>
+          <th scope="col">{vendor ? 'Vendor reference' : 'Customer'}</th>
+          <th scope="col">Short description</th>
+          <th scope="col">State</th>
+          {onUnlink && <th scope="col"><span className="sr-only">Unlink</span></th>}
         </tr>
       </thead>
       <tbody>
@@ -341,7 +345,7 @@ export const ProblemDetailPage: React.FC = () => {
   const unlink = canDelete ? (c: LinkedCase) => void send(`${base}/cases/${c.id}`, 'DELETE', undefined, "The case wasn't unlinked.") : undefined;
 
   const remove = async () => {
-    if (!window.confirm(`Delete problem ${problem.title}? Its cases stay as they are.`)) return;
+    if (!(await confirmDialog({ title: 'Delete problem?', message: `${problem.title} will be deleted. Its cases stay as they are. This can't be undone.`, confirmLabel: 'Delete problem', danger: true }))) return;
     try {
       await apiJson(base, role, { method: 'DELETE' });
       navigate('/problems');

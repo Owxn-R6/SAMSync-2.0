@@ -16,6 +16,7 @@ import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
 import { Combobox } from '../components/Combobox';
+import { confirmDialog } from '../components/confirmDialog';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -110,7 +111,7 @@ export const CaseDetailPage: React.FC = () => {
 
   const handleDelete = async () => {
     // A synced case stays deleted: the sync updates the archived row instead of bringing it back.
-    if (!window.confirm(`Delete case ${source.caseNumber}? It will no longer show in Sync.`)) return;
+    if (!(await confirmDialog({ title: 'Delete case?', message: `Case ${source.caseNumber} will no longer show in Sync. You can't undo this in Sync.`, confirmLabel: 'Delete case', danger: true }))) return;
     try {
       await deleteCase(source.id);
       showToast(`Deleted case ${source.caseNumber}`);

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 type Mode = 'off' | 'manual' | 'automatic';
 
@@ -61,6 +62,7 @@ export const AiSummariesCard: React.FC = () => {
   };
 
   const changed = state?.available && (mode !== state.mode || limit !== state.dailyLimit);
+  useUnsavedWarning(!!changed);
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header" style={{ marginBottom: 8 }}>

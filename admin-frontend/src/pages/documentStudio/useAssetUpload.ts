@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { adminApi, ApiError } from '../../api/adminApi';
 import { DocumentAssetItem } from '../../types';
 import { assetFileError } from './studioModel';
+import { confirmDialog } from '../../utils/confirmDialog';
 
 type Toast = (msg: string, kind?: 'info' | 'error') => void;
 
@@ -67,7 +68,7 @@ export function useAssetUpload(
   };
 
   const handleDeleteAsset = async (asset: DocumentAssetItem) => {
-    if (!window.confirm(`Archive asset "${asset.name}" (${asset.assetKey})?`)) return;
+    if (!(await confirmDialog({ title: `Archive asset "${asset.name}" (${asset.assetKey})?`, confirmLabel: 'Archive' }))) return;
     try {
       await adminApi.del(`/api/document-studio/assets/${asset.id}`);
       setAssets((prev) => prev.filter((a) => a.id !== asset.id));

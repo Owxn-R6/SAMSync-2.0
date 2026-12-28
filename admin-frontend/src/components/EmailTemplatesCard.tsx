@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 export type EmailTemplateCategory = 'Vulnerability' | 'Maintenance' | 'ServiceUpdate' | 'Incident';
 
@@ -54,6 +55,8 @@ export const EmailTemplatesCard: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const base = draft && (templates.find((t) => t.id === draft.id) ?? emptyDraft());
+  useUnsavedWarning(!!draft && (['name', 'category', 'subject', 'body', 'isActive'] as const).some((k) => draft[k] !== base?.[k]));
 
   const load = () =>
     adminApi

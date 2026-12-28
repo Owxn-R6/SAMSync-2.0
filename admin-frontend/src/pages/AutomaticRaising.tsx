@@ -5,6 +5,7 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { AccountOption, PlatformConnection } from '../types';
 import { AutoRaise, AutoRaiseChoices, choicesOf, KINDS, summaryOf } from './autoRaise';
+import { confirmDialog } from '../utils/confirmDialog';
 
 // With this many customers or more, the list gets a search box
 const SEARCH_FROM = 9;
@@ -80,21 +81,25 @@ export function AutomaticRaising({ connection, accounts, showName }: Props) {
   };
 
   const summary = summaryOf(draft, accounts);
-  const save = () => {
+  const save = async () => {
     if (
       saved.isOn &&
-      !window.confirm(
-        `Automatic raising is on, so this applies straight away.\n\n${summary}\n\nIf it now covers more customers, colours or kinds of problem, it starts again from now: older problems aren't raised.`
-      )
+      !(await confirmDialog({
+        title: 'Save these choices?',
+        message: `Automatic raising is on, so this applies straight away.\n\n${summary}\n\nIf it now covers more customers, colours or kinds of problem, it starts again from now: older problems aren't raised.`,
+        confirmLabel: 'Save',
+      }))
     )
       return;
     void run(() => adminApi.put<AutoRaise>(url, choicesOf(draft, accounts)), 'Saved.');
   };
-  const turnOn = () => {
+  const turnOn = async () => {
     if (
-      !window.confirm(
-        `Turn on automatic raising?\n\n${summary}\n\nOnly problems found from now on are raised. Sending to ServiceNow is switched off, so they only go on the "not sent" list.`
-      )
+      !(await confirmDialog({
+        title: 'Turn on automatic raising?',
+        message: `${summary}\n\nOnly problems found from now on are raised. Sending to ServiceNow is switched off, so they only go on the "not sent" list.`,
+        confirmLabel: 'Turn on',
+      }))
     )
       return;
     void run(() => adminApi.post<AutoRaise>(`${url}/on`), 'Automatic raising is on.');
@@ -135,7 +140,7 @@ export function AutomaticRaising({ connection, accounts, showName }: Props) {
         ) : (
           <div className="auto-raise-on">
             {whyNotOn && <small className="field-hint">{whyNotOn}</small>}
-            <button type="button" className="btn" disabled={busy || !!whyNotOn} onClick={turnOn}>
+            <button type="button" className="btn" disabled={busy || !!whyNotOn} onClick={() => void turnOn()}>
               <Play size={14} />
               <span>Turn on…</span>
             </button>
@@ -229,7 +234,7 @@ export function AutomaticRaising({ connection, accounts, showName }: Props) {
       </div>
 
       <div className="auto-raise-foot">
-        <button type="button" className="btn btn-primary" disabled={!changed || busy} onClick={save}>
+        <button type="button" className="btn btn-primary" disabled={!changed || busy} onClick={() => void save()}>
           Save choices
         </button>
         {changed && (

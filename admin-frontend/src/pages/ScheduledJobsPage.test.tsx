@@ -3,6 +3,9 @@ import { createRoot, Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ScheduledJob, ScheduledJobsPage } from './ScheduledJobsPage';
 
+const confirm = vi.hoisted(() => vi.fn<(o: { title: string; message?: string }) => Promise<boolean>>());
+vi.mock('../utils/confirmDialog', () => ({ confirmDialog: confirm }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const job = (over: Partial<ScheduledJob>): ScheduledJob => ({
@@ -48,18 +51,18 @@ it('lists each job with its last result, and only offers Run now where it can st
 it('asks before running, and says what the API answered', async () => {
   runAnswer = new Response(JSON.stringify({ message: 'Asked. ORBIT starts it within a minute.' }), { status: 202 });
   const { host, toast } = await show();
-  vi.stubGlobal('confirm', vi.fn(() => false));
+  confirm.mockResolvedValue(false);
   await act(async () => button(host, 'Health scores').click());
   expect(posts).toEqual([]);
 
-  vi.stubGlobal('confirm', vi.fn(() => true));
+  confirm.mockResolvedValue(true);
   await act(async () => button(host, 'Health scores').click());
   expect(posts).toEqual(['/api/scheduled-jobs/orbit.stored-readings/run']);
   expect(toast).toHaveBeenCalledWith('Asked. ORBIT starts it within a minute.');
 });
 
 it('shows a refusal, such as already running, as an error', async () => {
-  vi.stubGlobal('confirm', vi.fn(() => true));
+  confirm.mockResolvedValue(true);
   runAnswer = new Response(JSON.stringify({ error: "It's already running, or a run is about to start." }), { status: 409 });
   const { host, toast } = await show();
   await act(async () => button(host, 'Health scores').click());

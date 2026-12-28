@@ -42,7 +42,7 @@ describe('SavedViews', () => {
     vi.restoreAllMocks();
   });
 
-  it('saves, reapplies, renames and deletes a view for the signed-in user only', () => {
+  it('saves, reapplies, renames and deletes a view for the signed-in user only', async () => {
     render();
     vi.spyOn(window, 'prompt').mockReturnValueOnce('  My cases  ');
     act(() => button('Save view').click());
@@ -62,8 +62,8 @@ describe('SavedViews', () => {
     userId = 'u1';
     render();
 
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
     act(() => button('Delete').click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent === 'Delete')!.click());
     expect(loadViews('u1', 'cases')).toEqual([]);
   });
 

@@ -47,6 +47,8 @@ import { summaryOf, usePollAllRun } from './pollAll';
 import { Combobox } from '../components/Combobox';
 
 import { SLM_TEST_STEPS } from './snowSlm';
+import { TabPanel, Tabs } from '../components/Tabs';
+import { confirmDialog } from '../utils/confirmDialog';
 const SNOW_ATLAS = 'SnowAtlas';
 const SNOW_SLM = 'SnowSLM';
 const isStepTestPlatform = (platformType: string) => platformType === SNOW_ATLAS || platformType === SNOW_SLM;
@@ -109,6 +111,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   const tabAsked = query.get('tab');
   const activeTab: ControlPlaneTab = (tabAsked === 'datasets' && !platform?.signInOnly) || (tabAsked === 'operations' && !vendor) ? tabAsked : 'connections';
   const setActiveTab = (tab: ControlPlaneTab) => setQuery(tab === 'connections' ? {} : { tab });
+  const showTabs = !vendor || !!platform;
 
   // Shared connection registry & catalog
   const [connections, setConnections] = useState<PlatformConnection[]>([]);
@@ -334,6 +337,14 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   };
 
   const handleResetCircuit = async (c: PlatformConnection) => {
+    if (
+      !(await confirmDialog({
+        title: `Reset the circuit breaker for "${c.displayName}"?`,
+        message: 'After repeated failures, calls to this system are stopped for a while. Resetting lets them start again now. If the system is still failing, they will be stopped again.',
+        confirmLabel: 'Reset',
+      }))
+    )
+      return;
     try {
       await adminApi.post(`/api/connections/${c.id}/reset-circuit`);
       onToast(`Reset circuit breaker for "${c.displayName}"`);
@@ -354,7 +365,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   };
 
   const handleDelete = async (c: PlatformConnection) => {
-    if (!window.confirm(`Delete connection "${c.displayName}"?`)) return;
+    if (!(await confirmDialog({ title: `Delete connection "${c.displayName}"?`, confirmLabel: 'Delete' }))) return;
     try {
       await adminApi.del(`/api/connections/${c.id}`);
       onToast(`Deleted "${c.displayName}"`);
@@ -481,7 +492,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   };
 
   const handleDeleteDataset = async (ds: ConnectionDataset) => {
-    if (!window.confirm(`Delete dataset "${ds.datasetKey}"?`)) return;
+    if (!(await confirmDialog({ title: `Delete dataset "${ds.datasetKey}"?`, confirmLabel: 'Delete' }))) return;
     try {
       await adminApi.del(`/api/connections/datasets/${ds.id}`);
       onToast(`Deleted dataset "${ds.datasetKey}"`);
@@ -533,7 +544,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   };
 
   const handlePollAll = async (ids: string[]) => {
-    if (!window.confirm(`Poll ${ids.length} data set(s) now? They are read one at a time in the background, within each connection's rate limit.`)) return;
+    if (!(await confirmDialog({ title: `Poll ${ids.length} data set(s) now?`, message: "They are read one at a time in the background, within each connection's rate limit.", confirmLabel: 'Poll' }))) return;
     try {
       const res = await pollAll.start(ids);
       setHiddenPollRunId(null);
@@ -619,36 +630,20 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
         </div>
       </div>
 
-      {(!vendor || platform) && (
-        <div className="tabs">
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'connections' ? 'active' : ''}`}
-            onClick={() => setActiveTab('connections')}
-          >
-            {platform ? `Connections (${shown.length})` : 'Vendors'}
-          </button>
-          {!platform?.signInOnly && (
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === 'datasets' ? 'active' : ''}`}
-              onClick={() => setActiveTab('datasets')}
-            >
-              Data it reads
-            </button>
-          )}
-          {!vendor && (
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === 'operations' ? 'active' : ''}`}
-              onClick={() => setActiveTab('operations')}
-            >
-              Outbound queue and test logs
-            </button>
-          )}
-        </div>
+      {showTabs && (
+        <Tabs
+          label="Connections"
+          active={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { id: 'connections', label: platform ? `Connections (${shown.length})` : 'Vendors' },
+            ...(platform?.signInOnly ? [] : [{ id: 'datasets' as const, label: 'Data it reads' }]),
+            ...(vendor ? [] : [{ id: 'operations' as const, label: 'Outbound queue and test logs' }]),
+          ]}
+        />
       )}
 
+      <TabPanel tab={showTabs ? activeTab : null}>
       {vendor && !platform && <PlatformDoors vendor={vendor} connections={connections} state={loadState} />}
 
       {/* =================================================================== */}
@@ -1351,6 +1346,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
           </div>
         </div>
       )}
+
+      </TabPanel>
 
       {previewShown && <ReadPreviewOverlay title={previewShown.title} preview={previewShown.preview} onClose={closePreview} />}
 

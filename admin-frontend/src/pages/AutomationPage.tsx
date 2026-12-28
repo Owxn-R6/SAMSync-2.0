@@ -5,6 +5,9 @@ import { useReconnectCount } from '../api/connection';
 import { RuleBuilder } from '../components/RuleBuilder';
 import { RuleHistory } from '../components/RuleHistory';
 import { RunRuleDialog } from '../components/RunRuleDialog';
+import { TabPanel, Tabs } from '../components/Tabs';
+import { useTabParam } from '../hooks/useTabParam';
+import { confirmDialog } from '../utils/confirmDialog';
 import { describeSchedule } from '../utils/ruleBuilder';
 import { appLabel } from '../utils/appLabel';
 import { AutomationJobRun, AutomationRule, SyncWatermark } from '../types';
@@ -14,7 +17,7 @@ interface AutomationPageProps {
 }
 
 export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
-  const [tab, setTab] = useState<'rules' | 'runs'>('rules');
+  const [tab, setTab] = useTabParam(['rules', 'runs']);
   const [appFilter, setAppFilter] = useState<'all' | 'samsync' | 'orbit'>('all');
   const [engineConfigured, setEngineConfigured] = useState(false);
   // Issue #29: set when the engine didn't answer and the page shows what the database has instead
@@ -70,7 +73,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
   };
 
   const handleDelete = async (rule: AutomationRule) => {
-    if (!window.confirm(`Delete custom rule "${rule.name}"?`)) return;
+    if (!(await confirmDialog({ title: `Delete custom rule "${rule.name}"?`, confirmLabel: 'Delete' }))) return;
     try {
       await adminApi.del(`/api/automation/rules/${rule.id}`);
       onToast(`Deleted "${rule.name}"`);
@@ -101,15 +104,17 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
         </div>
       </div>
 
-      <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'rules' ? 'active' : ''}`} onClick={() => setTab('rules')}>
-          Automation Rules ({rules.length})
-        </button>
-        <button type="button" className={`tab-btn ${tab === 'runs' ? 'active' : ''}`} onClick={() => setTab('runs')}>
-          Job Runs &amp; Watermarks ({runs.length})
-        </button>
-      </div>
+      <Tabs
+        label="Automation"
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'rules', label: `Automation Rules (${rules.length})` },
+          { id: 'runs', label: `Job Runs & Watermarks (${runs.length})` },
+        ]}
+      />
 
+      <TabPanel tab={tab}>
       {tab === 'rules' && (
         <div className="card">
           <div className="card-header">
@@ -254,6 +259,8 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
           </div>
         </div>
       )}
+
+      </TabPanel>
 
       {editing && (
         <RuleBuilder

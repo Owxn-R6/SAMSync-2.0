@@ -20,7 +20,6 @@ import {
   loadHomePage,
   loadReportingPage,
   loadServiceNowMappingPage,
-  loadTasksPage,
   loadProductReleasesPage,
   loadProblemsPage,
   loadMailingListPage,
@@ -39,7 +38,6 @@ const ConsultancyPage = lazy(() =>
 const ConsultancyDetailPage = lazy(() =>
   loadConsultancyDetailPage().then((m) => ({ default: m.ConsultancyDetailPage }))
 );
-const TasksPage = lazy(() => loadTasksPage().then((m) => ({ default: m.TasksPage })));
 const DocumentsPage = lazy(() => loadDocumentsPage().then((m) => ({ default: m.DocumentsPage })));
 const DocumentDetailPage = lazy(() =>
   loadDocumentDetailPage().then((m) => ({ default: m.DocumentDetailPage }))
@@ -93,7 +91,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/accounts/:id" element={<AccountDetailPage />} />
               <Route path="/consultancy" element={<ConsultancyPage />} />
               <Route path="/consultancy/:id" element={<ConsultancyDetailPage />} />
-              <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/tasks" element={<Navigate to="/consultancy?tab=tasks" replace />} />
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
               <Route path="/reporting" element={<ReportingPage />} />
