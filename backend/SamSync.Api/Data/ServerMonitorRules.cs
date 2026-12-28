@@ -146,7 +146,7 @@ public static partial class ServerMonitorRules
     public static string ApplyStaleness(string? storedMonitorRag, DateTimeOffset lastTelemetryAt, DateTimeOffset now)
     {
         var age = now - lastTelemetryAt;
-        var staleness = age > TimeSpan.FromMinutes(30) ? "Red"
+        var staleness = age > SamSyncOrbit.SharedData.Entities.SamMasterServer.LateAfter ? "Red"
             : age > TimeSpan.FromMinutes(15) ? "Amber"
             : "Green";
         return Worst(NormalizeRag(storedMonitorRag), staleness);
