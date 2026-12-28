@@ -126,6 +126,28 @@ describe('polling', () => {
     expect(loads()).toBe(3);
   });
 
+  it('toasts once per run of failed polls, stops after 5, and Retry starts it again', async () => {
+    let ok = true;
+    const { host, toast, stub } = await mount(() => (ok ? answer([job({ running: true })]) : answer({ error: 'Database is away.' }, 500)));
+    ok = false;
+    for (let i = 0; i < 5; i++) await tick(5000);
+    expect(stub).toHaveBeenCalledTimes(6);
+    expect(toast).toHaveBeenCalledTimes(1);
+    await tick(20000);
+    expect(stub).toHaveBeenCalledTimes(6);
+    expect(retry(host)).toBeDefined();
+
+    ok = true;
+    await act(async () => retry(host).click());
+    await tick(5000);
+    expect(stub).toHaveBeenCalledTimes(8);
+    expect(retry(host)).toBeUndefined();
+
+    ok = false;
+    await tick(10000);
+    expect(toast).toHaveBeenCalledTimes(2);
+  });
+
   it('does not poll when idle, and after Run now polls until the run is done', async () => {
     confirm.mockResolvedValue(true);
     let running = false;
