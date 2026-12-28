@@ -27,7 +27,9 @@ function saveSvc() {
 // The consultants who can be picked: SAMSync's Consultants and Leads, SAM Technical's first (samsync.js sends them). A name that isn't here can still be typed
 const consultants = () => ((SAMFEED && SAMFEED.consultants) || []).slice().sort((a, b) => /technical/i.test(b[1]) - /technical/i.test(a[1]) || a[0].localeCompare(b[0])).map((x) => x[0]);
 const ALIGN = {};
-const canAlign = () => !ME.view && (ME.admin || ME.team === 'Technical' || ME.home === 'cjt');
+const canRules = () => !ME.view && (ME.admin || ME.team === 'Technical' || ME.home === 'cjt');
+// The aligned consultant goes into Sync's project, so Sync's Support role can't change it (ORBIT refuses it too)
+const canAlign = () => canRules() && !ME.support;
 // Their open SAMSync project's consultant (the newest open one with somebody on it)
 const ssProject = (c) => (c && c.ss && (c.ss.projects || []).find((x) => x.open && x.who)) || null;
 const fromProject = (c) => { const p = projOf(c), s = ssProject(c); return p ? p.who0 || p.who : s ? s.who : ''; };
