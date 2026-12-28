@@ -1,19 +1,25 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Info, AlertCircle, X } from 'lucide-react';
 import { ApiError } from '../api/client';
+import { calm, LEAVE_MS } from '../utils/motion';
 import { ToastContext, type ToastType } from './ToastContext';
 
 interface ToastItem {
   id: string;
   message: string;
   type: ToastType;
+  leaving?: boolean;
 }
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismiss = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    const remove = () => setToasts((prev) => prev.filter((t) => t.id !== id));
+    if (calm()) return remove();
+    // Fades away first
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    window.setTimeout(remove, LEAVE_MS);
   }, []);
 
   const showToast = useCallback(
@@ -46,7 +52,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       <div className="toast-stack" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.type}`} role={t.type === 'error' ? 'alert' : undefined}>
+          <div key={t.id} className={`toast toast-${t.type}${t.leaving ? ' toast-leaving' : ''}`} role={t.type === 'error' ? 'alert' : undefined}>
             {t.type === 'success' && <CheckCircle2 size={16} aria-hidden="true" />}
             {t.type === 'error' && <AlertCircle size={16} aria-hidden="true" />}
             {t.type === 'info' && <Info size={16} aria-hidden="true" />}

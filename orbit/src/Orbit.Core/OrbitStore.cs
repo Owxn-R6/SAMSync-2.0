@@ -252,6 +252,7 @@ public class OrbitStore
     // WHAT A ROLE AND TEAM IN THE ADMIN CONSOLE MEAN HERE. Change these only if both developers agree, and add a test
     //   Admin      ORBIT admin            ReadOnly, or a role ORBIT doesn't know   can look at everything and change nothing
     //   the rest   everyday work          team   their home team. Everybody can look at every team's pages
+    //   Support    everyday work, but never the aligned consultant, as in Sync's ConsultancyWrite (owner decision, 25 Dec)
     static void Follow(Dictionary<string, object> p, Visitor v)
     {
         string role = v.Role ?? "", team = Regex.Replace((v.Team ?? "").ToLowerInvariant(), "[^a-z]", ""), home, name = Regex.Replace((v.Name ?? "").Trim(), @"\s+", " "), email = (v.Email ?? "").Trim().ToLowerInvariant();
@@ -259,6 +260,7 @@ public class OrbitStore
         p["name"] = name == "" ? email : name.Length > 60 ? name.Substring(0, 60) : name; p["user"] = email;
         p["home"] = TeamNames.TryGetValue(team, out home) ? home : ""; p["areas"] = Teams.ToList(); p["active"] = true;
         p["admin"] = role == "Admin"; p["view"] = !new[] { "Admin", "Lead", "Consultant", "Support", "CJT" }.Contains(role);
+        p["support"] = role == "Support";
     }
 
     static bool FromSamSync(string id) { return id.StartsWith("samsync:", StringComparison.Ordinal); }
@@ -448,6 +450,8 @@ public class OrbitStore
         if ((store == "cust" || store == "plats") && !admin) throw new Refused("denied", "Only an ORBIT admin can change customers and their connections.");
         if (store == "looks" && !admin) throw new Refused("denied", "Only an ORBIT admin can change the team colours.");
         if ((store == "align" || store == "rules") && !admin && !tech && !cjt) throw new Refused("denied", "Only SAM Technical can change that.");
+        // The aligned consultant is written into Sync's consultancy project, so it also follows Sync's ConsultancyWrite: not Support (owner decision, 25 Dec)
+        if (store == "align" && Bool(me, "support")) throw new Refused("denied", "Your role can't change the aligned consultant.");
         if (store == "service" && !admin && !intel && !cjt) throw new Refused("denied", "Only SAM Intelligence can change that.");
         // A page can never say a case exists: only ServiceNow's own answer is kept (RaiseCase)
         if (store == "raised") throw new Refused("denied", "Cases are raised in ServiceNow, so they can't be changed here.");
@@ -1250,7 +1254,7 @@ public class OrbitStore
     {
         var d = new Dictionary<string, object>();
         foreach (var k in new[] { "id", "name", "user", "home", "areas", "admin" }) d[k] = p[k];
-        d["view"] = Bool(p, "view"); d["console"] = Console && Bool(p, "admin") ? AdminSite : ""; d["samsync"] = Console ? SamSyncSite : "";   // for the switcher on the logo: ORBIT and SAMSync, and the admin console for admins
+        d["view"] = Bool(p, "view"); d["support"] = Bool(p, "support"); d["console"] = Console && Bool(p, "admin") ? AdminSite : ""; d["samsync"] = Console ? SamSyncSite : "";   // for the switcher on the logo: ORBIT and SAMSync, and the admin console for admins
         d["raise"] = Cases != null || NotSent != null;   // can cases be raised here at all?
         d["notSent"] = Cases == null && NotSent != null;   // raising only saves the request for review
         d["journey"] = Calls != null;   // can calls be booked and written up here at all?

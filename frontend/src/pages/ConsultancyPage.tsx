@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useListState } from '../hooks/useListState';
 import { Link, useNavigate } from 'react-router-dom';
 import { Briefcase, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
@@ -43,10 +44,10 @@ export const ConsultancyPage: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [search, setSearch] = useListState('consultancy.search', '');
+  const [statusFilter, setStatusFilter] = useListState('consultancy.statusFilter', 'All');
 
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useListState('consultancy.mineOnly', false);
   const bulk = can('bulk:data');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
@@ -328,7 +329,7 @@ export const ConsultancyPage: React.FC = () => {
           {filtered.length === 0 ? (
             <div className="empty-state">
               <Briefcase size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
-              <p>No consultancy projects match your current filter.</p>
+              <p>{projects.length === 0 ? 'No consultancy projects yet.' : 'No consultancy projects match your current filter.'}</p>
               {hasFilters && (
                 <button
                   type="button"

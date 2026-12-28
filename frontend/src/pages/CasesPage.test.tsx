@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetListState } from '../hooks/useListState';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,6 +48,8 @@ describe('CasesPage', () => {
     );
 
   beforeEach(() => {
+    // The page remembers its filters between visits, so each test starts from a fresh list
+    forgetListState();
     data.loadClosedCases.mockClear();
     window.localStorage.clear();
     container = document.createElement('div');

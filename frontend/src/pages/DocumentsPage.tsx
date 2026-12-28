@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useListState } from '../hooks/useListState';
 import { Link, useNavigate } from 'react-router-dom';
 import { FileText, Lock, Plus, Search, X } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
@@ -188,8 +189,8 @@ export const DocumentsPage: React.FC = () => {
   const { showToast } = useToast();
   const { documents, accounts, projects, addDocument } = useSamSyncData();
 
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Draft' | 'Final'>('All');
+  const [search, setSearch] = useListState('documents.search', '');
+  const [statusFilter, setStatusFilter] = useListState<'All' | 'Draft' | 'Final'>('documents.statusFilter', 'All');
   const [templates, setTemplates] = useState<PublishedTemplateSummary[]>(FALLBACK_TEMPLATES);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -228,7 +229,7 @@ export const DocumentsPage: React.FC = () => {
     return matchesText && matchesStatus;
   });
 
-  const table = useTableControls(filtered, documentColumns, null, 'documents', { viewKey: 'documents', userKey: user?.id ?? role });
+  const table = useTableControls(filtered, documentColumns, { key: 'date', direction: 'desc' }, 'documents', { viewKey: 'documents', userKey: user?.id ?? role });
 
   const documentCell = (key: string, doc: SamDocument): React.ReactNode => {
     switch (key) {
@@ -407,7 +408,7 @@ export const DocumentsPage: React.FC = () => {
           {filtered.length === 0 ? (
             <div className="empty-state">
               <FileText size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
-              <p>No documents match your current filter.</p>
+              <p>{documents.length === 0 ? 'No documents yet.' : 'No documents match your current filter.'}</p>
               {hasFilters && (
                 <button
                   type="button"
