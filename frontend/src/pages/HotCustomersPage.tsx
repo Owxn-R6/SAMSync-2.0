@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Flame, History, MessageSquare } from 'lucide-react';
+import { Flame, History, MessageSquare, Search } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
@@ -17,6 +17,10 @@ import { daysBetween, ragColour, sortHotAccounts } from '../data/hotCustomers';
 import { Account, HotCustomerPeriod, SupportCase, TimelineNote } from '../types';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { MineToggle } from '../components/MineToggle';
+import { SavedViews } from '../components/SavedViews';
+import { isMyAccount, useMe } from '../data/mine';
+import { useListState } from '../hooks/useListState';
 
 const muted = { fontSize: 12, color: 'var(--muted)' } as const;
 const compactBtn = { padding: '2px 8px', fontSize: 12 } as const;
@@ -47,6 +51,18 @@ export const HotCustomersPage: React.FC = () => {
   const counts = { red: 0, amber: 0, green: 0 };
   hot.forEach((a) => counts[ragColour(a.hotEscalationLevel)]++);
 
+  const [search, setSearch] = useListState('hot.search', '');
+  const [mineOnly, setMineOnly] = useListState('hot.mineOnly', false);
+  const me = useMe();
+  const hasFilters = search.trim() !== '' || mineOnly;
+  const clearFilters = () => {
+    setSearch('');
+    setMineOnly(false);
+  };
+  const shown = hot.filter(
+    (a) => a.name.toLowerCase().includes(search.trim().toLowerCase()) && (!mineOnly || isMyAccount(me, a))
+  );
+
   return (
     <div>
       <div className="page-header">
@@ -73,20 +89,64 @@ export const HotCustomersPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        hot.map((acc) => (
-          <HotCustomerCard
-            key={acc.id}
-            account={acc}
-            cases={cases}
-            notes={notes}
-            history={history.filter((h) => h.accountId === acc.id)}
-            canWrite={canWrite}
-            canWriteCases={can('cases:write')}
-            onAddNote={addNote}
-            onDeleteNote={deleteNote}
-            onSave={updateAccount}
-          />
-        ))
+        <>
+          <div className="toolbar">
+            <div className="toolbar-left">
+              <div className="search-box">
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                <input
+                  className="input"
+                  aria-label="Search HOT customers by name"
+                  placeholder="Search customers"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <MineToggle id="my-hot-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
+              <SavedViews
+                page="hot-customers"
+                current={{ search, mineOnly }}
+                onApply={(v) => {
+                  setSearch(v.search);
+                  setMineOnly(v.mineOnly);
+                }}
+              />
+              {hasFilters && (
+                <button type="button" className="btn" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              )}
+            </div>
+            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+              Showing {shown.length} of {hot.length} HOT customers
+            </span>
+          </div>
+          {shown.length === 0 ? (
+            <div className="card">
+              <div className="card-body empty-state">
+                <p>No HOT customers match your current search or filters.</p>
+                <button type="button" className="btn" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              </div>
+            </div>
+          ) : (
+            shown.map((acc) => (
+              <HotCustomerCard
+                key={acc.id}
+                account={acc}
+                cases={cases}
+                notes={notes}
+                history={history.filter((h) => h.accountId === acc.id)}
+                canWrite={canWrite}
+                canWriteCases={can('cases:write')}
+                onAddNote={addNote}
+                onDeleteNote={deleteNote}
+                onSave={updateAccount}
+              />
+            ))
+          )}
+        </>
       )}
     </div>
   );

@@ -1,12 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save, Trash2, Layers } from 'lucide-react';
+import { ArrowLeft, Save, Search, Trash2, Layers } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { useProblemList } from '../data/problems';
+import { ProblemSummary, useProblemList } from '../data/problems';
+import { MineToggle } from '../components/MineToggle';
+import { SavedViews } from '../components/SavedViews';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { isMyProblem, useMe } from '../data/mine';
+import { useListState } from '../hooks/useListState';
+import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
@@ -159,6 +166,16 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
   );
 };
 
+const problemColumns: TableColumn<ProblemSummary>[] = [
+  { key: 'title', label: 'Problem', value: (p) => p.title },
+  { key: 'status', label: 'Status', value: (p) => p.status },
+  { key: 'owner', label: 'Owner', value: (p) => p.ownerName },
+  { key: 'product', label: 'Product or platform', value: (p) => p.product },
+  { key: 'customers', label: 'Customers', value: (p) => p.customerCount, type: 'number' },
+  { key: 'cases', label: 'Cases', value: (p) => p.caseCount, type: 'number' },
+  { key: 'updated', label: 'Updated', value: (p) => p.updatedAt, type: 'date' },
+];
+
 export const ProblemsPage: React.FC = () => {
   const { role, can } = useRole();
   const { showToast } = useToast();
@@ -167,6 +184,18 @@ export const ProblemsPage: React.FC = () => {
   // A new query string reloads the list after a suggestion is accepted
   const problems = useProblemList(`?v=${reloads}`);
   const [title, setTitle] = useState('');
+  const [search, setSearch] = useListState('problems.search', '');
+  const [mineOnly, setMineOnly] = useListState('problems.mineOnly', false);
+  const me = useMe();
+  const hasFilters = search.trim() !== '' || mineOnly;
+  const clearFilters = () => {
+    setSearch('');
+    setMineOnly(false);
+  };
+  const filtered = (problems ?? []).filter(
+    (p) => p.title.toLowerCase().includes(search.trim().toLowerCase()) && (!mineOnly || isMyProblem(me, p))
+  );
+  const table = useTableControls(filtered, problemColumns, null, 'problems');
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -204,34 +233,68 @@ export const ProblemsPage: React.FC = () => {
               <p>No problems yet.</p>
             </div>
           ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Problem</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Owner</th>
-                    <th scope="col">Product or platform</th>
-                    <th scope="col">Customers</th>
-                    <th scope="col">Cases</th>
-                    <th scope="col">Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {problems.map((p) => (
-                    <tr key={p.id}>
-                      <td><Link className="table-link" to={`/problems/${p.id}`}>{p.title}</Link></td>
-                      <td>{p.status}</td>
-                      <td>{p.ownerName ?? ''}</td>
-                      <td>{p.product ?? ''}</td>
-                      <td>{p.customerCount}</td>
-                      <td>{p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}</td>
-                      <td className="mono-id">{localDate(new Date(p.updatedAt))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="toolbar">
+                <div className="toolbar-left">
+                  <div className="search-box">
+                    <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <input
+                      className="input"
+                      aria-label="Search problems by title"
+                      placeholder="Search problems"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                  <FiltersToggle table={table} />
+                  <MineToggle id="my-problems" label="My problems" checked={mineOnly} onChange={setMineOnly} />
+                  <SavedViews
+                    page="problems"
+                    current={{ search, mineOnly, columns: table.filters, sort: table.sort }}
+                    onApply={(v) => {
+                      setSearch(v.search);
+                      setMineOnly(v.mineOnly);
+                      table.restore(v.columns, v.sort);
+                    }}
+                  />
+                  {hasFilters && (
+                    <button type="button" className="btn" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+                <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                  Showing {table.rows.length} of {problems.length} problems
+                </span>
+              </div>
+              {filtered.length === 0 ? (
+                <div className="empty-state">
+                  <p>No problems match your current search or filters.</p>
+                  <button type="button" className="btn" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <SortFilterHead table={table} />
+                    <tbody>
+                      {table.rows.map((p) => (
+                        <tr key={p.id}>
+                          <td><Link className="table-link" to={`/problems/${p.id}`}>{p.title}</Link></td>
+                          <td>{p.status}</td>
+                          <td>{p.ownerName ?? ''}</td>
+                          <td>{p.product ?? ''}</td>
+                          <td>{p.customerCount}</td>
+                          <td>{p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}</td>
+                          <td className="mono-id">{localDate(new Date(p.updatedAt))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

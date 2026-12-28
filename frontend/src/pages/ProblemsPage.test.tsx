@@ -5,13 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiJson } from '../api/client';
 import { ProblemBadges, ProblemCount } from '../components/ProblemBadges';
 import { chooseOption, chosenValue } from '../components/chooseOption';
+import { forgetListState } from '../hooks/useListState';
 import { ProblemDetailPage, ProblemsPage } from './ProblemsPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const perms = { write: true, del: false };
 vi.mock('../auth/RoleContext', () => ({
-  useRole: () => ({ role: 'CJT', can: (p: string) => (p === 'cases:delete' ? perms.del : perms.write) }),
+  useRole: () => ({ role: 'CJT', can: (p: string) => (p === 'cases:delete' ? perms.del : perms.write),
+    currentUserName: 'Kim Test', isAuthenticatedMode: false }),
 }));
 vi.mock('../api/client', () => ({ apiJson: vi.fn() }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
@@ -46,6 +48,8 @@ const button = (c: HTMLElement, text: string) => [...c.querySelectorAll('button'
 describe('Problems', () => {
   beforeEach(() => {
     Object.assign(perms, { write: true, del: false });
+    forgetListState();
+    window.localStorage.clear();
     vi.mocked(apiJson).mockReset().mockImplementation((path: string) => respond(path) as never);
   });
 
@@ -63,6 +67,26 @@ describe('Problems', () => {
     await act(async () => chooseOption(container.querySelector('#target-s1')!, 'p1'));
     await act(async () => button(container, 'Accept')!.click());
     expect(apiJson).toHaveBeenCalledWith('/problems/suggestions/s1/accept', 'CJT', { method: 'POST', body: { problemId: 'p1' } });
+    done();
+  });
+
+  it('narrows to my problems, remembers that, and restores a saved view', async () => {
+    const mine = { ...summary, id: 'p2', title: 'Beacon offline', ownerName: 'Kim Test' };
+    vi.mocked(apiJson).mockImplementation((path: string) =>
+      (path.startsWith('/problems/suggestions') ? Promise.resolve([]) : Promise.resolve([summary, mine])) as never);
+    window.localStorage.setItem('samsync_saved_views:local:problems',
+      JSON.stringify([{ name: 'Agents', state: { search: 'agents', mineOnly: false, columns: {}, sort: null } }]));
+    const titles = (c: HTMLElement) => [...c.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
+
+    const first = await render(<ProblemsPage />);
+    await act(async () => first.container.querySelector<HTMLInputElement>('#my-problems')!.click());
+    expect(titles(first.container)).toEqual(['Beacon offline']);
+    first.done();
+
+    const { container, done } = await render(<ProblemsPage />);
+    expect(titles(container)).toEqual(['Beacon offline']);
+    await act(async () => chooseOption(container.querySelector('input[aria-label="Saved views"]')!, 'Agents'));
+    expect(titles(container)).toEqual(['Agents stopped reporting']);
     done();
   });
 
