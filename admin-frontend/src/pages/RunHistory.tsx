@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { appLabel } from '../utils/appLabel';
@@ -10,20 +10,47 @@ interface RunHistoryProps {
   refresh: number;
 }
 
+/** The row a table shows until its first load answers, and after a load that failed. */
+export const LoadRow: React.FC<{ cols: number; failed: boolean; loading: boolean; onRetry: () => void }> = ({ cols, failed, loading, onRetry }) =>
+  failed ? (
+    <tr>
+      <td colSpan={cols} style={{ color: 'var(--muted)' }}>
+        It didn&apos;t load. <button type="button" className="btn btn-sm" onClick={onRetry}>Retry</button>
+      </td>
+    </tr>
+  ) : loading ? (
+    <tr><td colSpan={cols} style={{ color: 'var(--muted)' }}>Loading…</td></tr>
+  ) : null;
+
 export const RunHistory: React.FC<RunHistoryProps> = ({ onToast, refresh }) => {
   const [runs, setRuns] = useState<AutomationJobRun[]>([]);
-  const [watermarks, setWatermarks] = useState<SyncWatermark[]>([]);
+  const [watermarks, setWatermarks] = useState<SyncWatermark[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const reconnects = useReconnectCount();
 
+  const load = useCallback(
+    () =>
+      adminApi
+        .get<{ runs: AutomationJobRun[]; watermarks: SyncWatermark[] }>('/api/automation/overview')
+        .then((res) => {
+          setRuns(res.runs ?? []);
+          setWatermarks(res.watermarks ?? []);
+          setFailed(false);
+        })
+        .catch((err) => {
+          setFailed(true);
+          onToast(err instanceof ApiError ? err.message : 'Failed to load the run history.', 'error');
+        }),
+    [onToast]
+  );
+
   useEffect(() => {
-    adminApi
-      .get<{ runs: AutomationJobRun[]; watermarks: SyncWatermark[] }>('/api/automation/overview')
-      .then((res) => {
-        setRuns(res.runs ?? []);
-        setWatermarks(res.watermarks ?? []);
-      })
-      .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load the run history.', 'error'));
-  }, [onToast, reconnects, refresh]);
+    void load();
+  }, [load, reconnects, refresh]);
+
+  const loadRow = (cols: number) => (
+    <LoadRow cols={cols} failed={failed} loading={watermarks === null} onRetry={() => { setFailed(false); void load(); }} />
+  );
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -42,6 +69,7 @@ export const RunHistory: React.FC<RunHistoryProps> = ({ onToast, refresh }) => {
               </tr>
             </thead>
             <tbody>
+              {loadRow(6)}
               {runs.map((run) => (
                 <tr key={run.id}>
                   <td className="mono">{run.jobName}</td>
@@ -71,8 +99,9 @@ export const RunHistory: React.FC<RunHistoryProps> = ({ onToast, refresh }) => {
               </tr>
             </thead>
             <tbody>
-              {watermarks.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>No watermarks recorded.</td></tr>}
-              {watermarks.map((w) => (
+              {loadRow(5)}
+              {watermarks?.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>No watermarks recorded.</td></tr>}
+              {watermarks?.map((w) => (
                 <tr key={w.id}>
                   <td><strong>{w.integrationName}</strong></td>
                   <td><span className="pill pill-muted">{w.status}</span></td>

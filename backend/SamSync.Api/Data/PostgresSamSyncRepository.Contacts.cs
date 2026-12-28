@@ -7,9 +7,14 @@ namespace SamSync.Api.Data;
 // Account contacts, including main/backup and lead flags.
 public sealed partial class PostgresSamSyncRepository
 {
-    public async Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default) => ListContactsAsync(db.Contacts, ct);
+
+    public async Task<IReadOnlyList<AccountContact>> GetAccountContactsAsync(string accountId, CancellationToken ct = default)
+        => Guid.TryParse(accountId, out var id) ? await ListContactsAsync(db.Contacts.Where(c => c.AccountId == id), ct) : [];
+
+    private async Task<IReadOnlyList<AccountContact>> ListContactsAsync(IQueryable<SharedContact> query, CancellationToken ct)
     {
-        var contacts = await db.Contacts.AsNoTracking()
+        var contacts = await query.AsNoTracking()
             .Where(c => c.ArchivedAt == null)
             .OrderBy(c => c.FullName)
             .ToListAsync(ct);

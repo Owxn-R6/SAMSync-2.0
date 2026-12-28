@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useSaveShortcut } from '../hooks/useSaveShortcut';
+import { TaskStatusPicker } from '../components/TaskStatusPicker';
 import { ArrowLeft, CheckSquare, FileDown, FileText, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
@@ -14,7 +16,6 @@ import { ConsultancyProject, ConsultancyTask, SamDocument } from '../types';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
-import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 
 const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
@@ -24,6 +25,8 @@ const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'hours', label: 'Est. Hours', value: (t) => t.estimatedHours, type: 'number' },
   { key: 'assigned', label: 'Assigned To', value: (t) => t.assignedTo },
 ];
+
+const tabs = ['general', 'sow', 'tasks', 'documents'] as const;
 
 const projectDocColumns: TableColumn<SamDocument>[] = [
   { key: 'name', label: 'Document Name', value: (d) => d.documentName },
@@ -53,7 +56,14 @@ export const ConsultancyDetailPage: React.FC = () => {
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [tab, setTab] = useState<'general' | 'sow' | 'tasks' | 'documents'>('general');
+  // The tab lives in the address, so a link or a reload comes back to it
+  const [params, setParams] = useSearchParams();
+  const tab = tabs.find((t) => t === params.get('tab')) ?? 'general';
+  const setTab = (next: (typeof tabs)[number]) =>
+    setParams((prev) => {
+      prev.set('tab', next);
+      return prev;
+    }, { replace: true });
   const [newTaskName, setNewTaskName] = useState('');
   const [prereqOpen, setPrereqOpen] = useState(false);
 
@@ -77,16 +87,7 @@ export const ConsultancyDetailPage: React.FC = () => {
     showToast(`Saved project "${activeDraft.projectName}"`);
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite && source && activeDraft) {
-        e.preventDefault();
-        void handleSave();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  useSaveShortcut(dirty && canWrite && !!source, () => void handleSave());
 
   // Hooks stay above the early return below.
   const projectId = source?.id;
@@ -148,12 +149,28 @@ export const ConsultancyDetailPage: React.FC = () => {
       taskName: newTaskName.trim(),
       status: 'New',
       estimatedHours: 4,
-      bookedDate: localDate(),
+      bookedDate: '',
       assignedTo: activeDraft.consultant,
       assignedUserId: activeDraft.consultantUserId,
     };
     const sent = newTaskName;
     if (await saveTask(task)) setNewTaskName((now) => (now === sent ? '' : now));
+  };
+
+  // Saved on leaving the box, not on each key. A value that can't be saved is put back.
+  const saveTaskInput = async (task: ConsultancyTask, field: 'bookedDate' | 'estimatedHours', input: HTMLInputElement) => {
+    const before = String(task[field]);
+    const text = input.value;
+    // badInput: a half-typed date reads as '', which must not clear the saved one
+    const bad = input.validity.badInput || (field === 'estimatedHours' ? !/^\d{1,4}$/.test(text) || Number(text) > 1000 : text !== '' && !/^20\d\d-/.test(text));
+    if (!bad && text === before) return;
+    if (bad) showToast(field === 'estimatedHours' ? 'Hours must be a whole number from 0 to 1000.' : 'Enter a full date from 2000 to 2099.', 'error');
+    else if (await saveTask({ ...task, [field]: field === 'estimatedHours' ? Number(text) : text })) return;
+    input.value = before;
+  };
+
+  const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') e.currentTarget.blur();
   };
 
   return (
@@ -500,21 +517,35 @@ export const ConsultancyDetailPage: React.FC = () => {
                       <tr key={t.id}>
                         <td style={{ fontWeight: 600 }}>{t.taskName}</td>
                         <td>
-                          <Combobox aria-label={`Status of ${t.taskName}`}
-                            className="select"
-                            disabled={!canWriteTasks}
-                            value={t.status}
-                            onChange={(e) =>
-                              void saveTask({ ...t, status: e.target.value as ConsultancyTask['status'] })
-                            }
-                          >
-                            <option value="New">New</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Completed">Completed</option>
-                          </Combobox>
+                          <TaskStatusPicker task={t} />
                         </td>
-                        <td>{t.bookedDate}</td>
-                        <td>{t.estimatedHours}h</td>
+                        <td>
+                          <input aria-label={`Booked date of ${t.taskName}`}
+                            key={t.bookedDate}
+                            className="input"
+                            type="date"
+                            min="2000-01-01"
+                            max="2099-12-31"
+                            disabled={!canWriteTasks}
+                            defaultValue={t.bookedDate}
+                            onBlur={(e) => void saveTaskInput(t, 'bookedDate', e.currentTarget)}
+                            onKeyDown={blurOnEnter}
+                          />
+                        </td>
+                        <td>
+                          <input aria-label={`Estimated hours of ${t.taskName}`}
+                            key={t.estimatedHours}
+                            className="input"
+                            style={{ width: 80 }}
+                            type="number"
+                            min={0}
+                            max={1000}
+                            disabled={!canWriteTasks}
+                            defaultValue={t.estimatedHours}
+                            onBlur={(e) => void saveTaskInput(t, 'estimatedHours', e.currentTarget)}
+                            onKeyDown={blurOnEnter}
+                          />
+                        </td>
                         <td>
                           <PersonPicker ariaLabel={`Assigned to for ${t.taskName}`}
                             disabled={!canWriteTasks}
@@ -537,6 +568,11 @@ export const ConsultancyDetailPage: React.FC = () => {
         <div className="card">
           <div className="card-header">
             <h3>Linked Documents</h3>
+            {can('documents:write') && (
+              <Link className="btn" to={`/documents?new=1&account=${encodeURIComponent(activeDraft.accountId)}`}>
+                <Plus size={14} /> New document
+              </Link>
+            )}
           </div>
           <div className="card-body">
             {myDocs.length === 0 ? (
