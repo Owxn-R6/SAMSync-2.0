@@ -35,4 +35,8 @@ function open(chip, { day = false, saved = {} } = {}) {
   // In the middle of Team Day it goes back behind the slides, not behind the page they cover
   const t = open('yes', { day: true }); t.home = []; t.lose(); t.back(); assert.deepStrictEqual(t.home, ['present']);
 }
+{ // The sign-in page has the light too, in ORBIT's own colours and moving, but the blank page before it (S.wait) doesn't
+  const w = open('yes'); w.run('S = { in: false, view: "brief", wait: true }; lightOn = false'); w.frames = []; w.run('setLight()'); assert.strictEqual(w.frames.length, 0);
+  w.run('S.wait = false; setLight()'); assert.strictEqual(w.frames.length, 1); assert.deepStrictEqual([w.run('LG.k'), w.run('LG.mv'), w.run('lightMood().a')], [.72, 1, w.run('LIGHT.a')]);
+}
 console.log('Light checks passed');
