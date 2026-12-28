@@ -2,7 +2,7 @@
 /* ============================================================ THE MONDAY MEETING (28 Dec 2026)
    Consultancy comes first: who needs help, what stage every project is at, one consultant at a time, what's in the calendar, and what Customer Journey needs from us.
    Then technical health, what's been raised, and who's doing what. It took the place of the team's old Present slides, and everything they had is in here except Engagement, which its own page presents.
-   Nothing on these slides is typed in for the meeting. Projects, steps and calls are Sync's (PROJ in projects.js, jnMeets in journey.js), scores and problems are technical-health.js's, and tickets are technical-actions.js's.
+   Nothing on these slides is typed in for the meeting. Projects, steps and calls are Sync's (PROJ in projects.js, jnMeets in journey.js), scores and problems are technical-health.js's, and cases are technical-actions.js's.
    The one thing that's kept is the jobs people agree to and who's asking for help (MONDAY, in monday-jobs.js). Those carry over until somebody ticks them off, so each meeting starts with what was said at the last one.
    It's shown in Present's frame (openPresent in present.js). Only its buttons and the keys change the slide, because so much on it can be clicked.
    It's for us only: it shows health scores. A customer never sees it.
@@ -174,7 +174,7 @@ function mnsRaised(step) {
   const row = (no, n, t, h, who, i) => `<li class="${who ? '' : 'a'}" style="--i:${i}">${mnBadge(n)}<div class="mn-w"><b>${mnCust(n)}</b><small>${mnSay(t)}. ${E(no)}${h == null ? '' : `, waiting ${taFor(h)}`}</small></div>${mnWho(who)}<div class="mn-a">${who ? '' : mnAct(`Pick up ${no}`, n, `case:${no}`)}</div></li>`;
   return `${psHead('ServiceNow', "What's raised", psSeg(['Since last Monday', 'This month'], step))}
     <div class="ps-stats mn-four">${stat(to, 'Still to raise', 'problems with no case yet', to ? 'r' : 'g')}${stat(r.raised.length, 'Raised', taKnown() ? `${r.cust} by customers, ${when}` : when)}${stat(r.closed.length, 'Closed', when, 'g')}${stat(open.length, 'Open now', p1 ? `${p1} critical` : 'none critical', p1 ? 'r' : '')}</div>
-    ${q.length ? `<h3 class="mn-h">Tickets nobody has</h3>${mnList(q.slice(0, few).map((x, i) => row(x.no, x.n, x.t, x.h, '', i)))}${q.length > few ? `<p class="mn-foot">and ${q.length - few} more on Team actions</p>` : ''}` : old.length ? `<h3 class="mn-h">Every ticket has somebody. These have waited longest</h3>${mnList(old.map((k, i) => row(k.number, k.cust, k.title || k.number, taHours(k), taWho(k), i)))}` : mnNone('No open tickets')}`;
+    ${q.length ? `<h3 class="mn-h">Cases nobody has</h3>${mnList(q.slice(0, few).map((x, i) => row(x.no, x.n, x.t, x.h, '', i)))}${q.length > few ? `<p class="mn-foot">and ${q.length - few} more on Team actions</p>` : ''}` : old.length ? `<h3 class="mn-h">Every case has somebody. These have waited longest</h3>${mnList(old.map((k, i) => row(k.number, k.cust, k.title || k.number, taHours(k), taWho(k), i)))}` : mnNone('No open cases')}`;
 }
 
 // 9. Who's doing what: everything that's been agreed, by person
