@@ -62,7 +62,7 @@ public sealed class CustomerEmailsController(
         var isDemo = services.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true };
         if (isDemo)
         {
-            var hasDemoDb = services.GetService<PlatformDbContext>() is not null;
+            var hasDemoDb = services.GetService<SamSyncDbContext>() is not null;
             return Ok(new
             {
                 canSend = hasDemoDb,
@@ -73,7 +73,7 @@ public sealed class CustomerEmailsController(
             });
         }
 
-        var hasLiveDb = services.GetLivePlatformDb() is not null;
+        var hasLiveDb = services.GetLiveSamSyncDb() is not null;
         var baseUrl = config["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
 
         var smtpConfigured = false;
@@ -103,7 +103,7 @@ public sealed class CustomerEmailsController(
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<IActionResult> Recipients([FromQuery] Guid? accountId, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             if (accountId.HasValue && services.GetService<ISamSyncRepository>() is { } repo)
@@ -195,7 +195,7 @@ public sealed class CustomerEmailsController(
     public async Task<IActionResult> Send([FromBody] SendRequest req, CancellationToken ct)
     {
         var isDemo = services.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true };
-        var db = isDemo ? services.GetService<PlatformDbContext>() : services.GetLivePlatformDb();
+        var db = isDemo ? services.GetService<SamSyncDbContext>() : services.GetLiveSamSyncDb();
         if (db is null)
         {
             return Conflict(new { error = isDemo ? "Direct email sending requires a demo database." : "Direct email sending requires a live database." });
@@ -703,7 +703,7 @@ public sealed class CustomerEmailsController(
     }
 
     private static async Task<Dictionary<Guid, string>> LoadPlatformsAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken ct)
     {

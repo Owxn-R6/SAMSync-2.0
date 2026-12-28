@@ -20,8 +20,8 @@ public sealed class DataVersionsTests
     [Fact]
     public void Every_counted_table_exists()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"dv-{Guid.NewGuid():N}").Options;
-        using var db = new PlatformDbContext(options);
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"dv-{Guid.NewGuid():N}").Options;
+        using var db = new SamSyncDbContext(options);
         var tables = db.Model.GetEntityTypes().Select(e => $"{e.GetSchema()}.{e.GetTableName()}").ToHashSet();
         Assert.All(PostgresSamSyncRepository.ListTables.Values.SelectMany(t => t), t => Assert.Contains(t, tables));
     }
@@ -45,13 +45,13 @@ public sealed class DataVersionsTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using (var setup = new PlatformDbContext(options)) await setup.Database.EnsureCreatedAsync();
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using (var setup = new SamSyncDbContext(options)) await setup.Database.EnsureCreatedAsync();
 
             var before = await Versions(options);
             Assert.Equal(PostgresSamSyncRepository.ListTables.Keys.Order(), before.Keys.Order());
 
-            await using (var write = new PlatformDbContext(options))
+            await using (var write = new SamSyncDbContext(options))
             {
                 write.TimelineNotes.Add(new SharedTimelineNote { Id = Guid.NewGuid(), EntityId = Guid.NewGuid(), Body = "hello" });
                 await write.SaveChangesAsync();
@@ -82,12 +82,12 @@ public sealed class DataVersionsTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using (var setup = new PlatformDbContext(options)) await setup.Database.EnsureCreatedAsync();
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using (var setup = new SamSyncDbContext(options)) await setup.Database.EnsureCreatedAsync();
             var cache = new ListCache(TimeProvider.System);
             async Task<int> CachedNotes()
             {
-                await using var db = new PlatformDbContext(options);
+                await using var db = new SamSyncDbContext(options);
                 var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null);
                 return (await cache.GetAsync("live", "notes", null, () => repo.GetDataVersionsAsync(), () => repo.GetNotesAsync(null, null))).Count;
             }
@@ -112,9 +112,9 @@ public sealed class DataVersionsTests
     }
 
 
-    private static async Task<IReadOnlyDictionary<string, long>> Versions(DbContextOptions<PlatformDbContext> options)
+    private static async Task<IReadOnlyDictionary<string, long>> Versions(DbContextOptions<SamSyncDbContext> options)
     {
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         return (await new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null).GetDataVersionsAsync())!;
     }
 

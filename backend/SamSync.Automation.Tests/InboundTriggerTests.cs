@@ -19,7 +19,7 @@ public sealed class InboundTriggerTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await using var secrets = new InboundDbContext(new DbContextOptionsBuilder<InboundDbContext>().UseInMemoryDatabase($"inbound-{Guid.NewGuid():N}").Options);
         var bus = new PostgresOutboxMessageBus(db);
         var limiter = new InboundRuleLimiter();
@@ -72,7 +72,7 @@ public sealed class InboundTriggerTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var rule = new PlatformAutomationRule
         {
             Name = "Orders", TriggerType = "Api", ActionsJson = Actions,

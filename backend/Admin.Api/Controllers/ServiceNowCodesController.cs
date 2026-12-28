@@ -22,7 +22,7 @@ public sealed class ServiceNowCodesController(IServiceProvider services) : Contr
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is not null)
             return Ok(new { mappings = await db.ServiceNowCodeMappings.AsNoTracking().OrderBy(m => m.Field).ThenBy(m => m.Label).ToListAsync(ct) });
         var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -34,7 +34,7 @@ public sealed class ServiceNowCodesController(IServiceProvider services) : Contr
     public async Task<IActionResult> Found(CancellationToken ct)
     {
         List<string> records;
-        if (services.GetService<PlatformDbContext>() is { } db)
+        if (services.GetService<SamSyncDbContext>() is { } db)
         {
             // The newest say which codes are in use now, and a cap keeps one click cheap
             records = await db.ConnectorRecords.AsNoTracking()
@@ -61,7 +61,7 @@ public sealed class ServiceNowCodesController(IServiceProvider services) : Contr
         if (clean.DistinctBy(m => (m.Field, m.Label.ToLowerInvariant())).Count() != clean.Count)
             return BadRequest(new { error = "The same label is listed twice." });
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();

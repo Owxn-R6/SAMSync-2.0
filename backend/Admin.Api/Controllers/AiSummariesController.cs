@@ -20,7 +20,7 @@ public sealed class AiSummariesController(IServiceProvider services) : Controlle
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Ok(new { available = false });
         var settings = await db.AppSettings.AsNoTracking()
             .Where(s => s.Key == AiSummaries.ModeKey || s.Key == AiSummaries.DailyLimitKey)
@@ -42,7 +42,7 @@ public sealed class AiSummariesController(IServiceProvider services) : Controlle
         var mode = payload.Mode?.Trim().ToLowerInvariant();
         if (!AiSummaries.Modes.Contains(mode)) return BadRequest(new { error = "Mode must be off, manual or automatic." });
         if (payload.DailyLimit is < 0 or > 1000) return BadRequest(new { error = "The daily limit must be between 0 and 1000." });
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Conflict(new { error = "AI summaries need the PostgreSQL database." });
 
         var actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;

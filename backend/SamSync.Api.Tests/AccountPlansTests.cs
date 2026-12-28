@@ -57,7 +57,7 @@ public sealed class AccountPlansTests
 
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
 
-    private static AccountPlansController As(PlatformDbContext db, string email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static AccountPlansController As(SamSyncDbContext db, string email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -67,7 +67,7 @@ public sealed class AccountPlansTests
 
     [Fact]
     public Task Plans_items_and_overdue_work_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"plans-{Guid.NewGuid():N}").Options));
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"plans-{Guid.NewGuid():N}").Options));
 
     [Fact]
     public async Task Plans_items_and_overdue_work_on_real_postgres_and_script_112_runs_twice()
@@ -79,7 +79,7 @@ public sealed class AccountPlansTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "112_account_plans.sql"));
             await Execute(connection, script);
@@ -92,7 +92,7 @@ public sealed class AccountPlansTests
         }
     }
 
-    private static async Task Scenario(PlatformDbContext db)
+    private static async Task Scenario(SamSyncDbContext db)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = "cjt@example.test" };

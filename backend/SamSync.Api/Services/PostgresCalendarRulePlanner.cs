@@ -6,7 +6,7 @@ using SamSyncOrbit.SharedData.Entities;
 namespace SamSync.Api.Services;
 
 /// <summary>Works out each rule's per-account schedule and turns it into Planned events.</summary>
-internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, PlatformDbContext ruleDb)
+internal sealed class PostgresCalendarRulePlanner(SamSyncDbContext db, SamSyncDbContext ruleDb)
 {
     public async Task<IReadOnlyList<CalendarRuleWithAccountsDto>> GetRulesAsync(CancellationToken ct = default)
     {

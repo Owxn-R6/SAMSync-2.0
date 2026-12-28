@@ -16,7 +16,7 @@ public sealed class WeeklyDigestTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
         var rule = await db.AutomationRules.SingleAsync(r => r.JobKey == WeeklyDigest.JobKey);
         Assert.Equal("30 7 * * 1", rule.ScheduleCron);
@@ -33,7 +33,7 @@ public sealed class WeeklyDigestTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
         var now = DateTimeOffset.UtcNow;
         var today = DateOnly.FromDateTime(now.UtcDateTime);

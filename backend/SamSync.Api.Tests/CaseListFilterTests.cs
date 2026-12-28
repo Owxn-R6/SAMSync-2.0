@@ -17,7 +17,7 @@ public sealed class CaseListFilterTests
     [Fact]
     public async Task Keeps_open_and_recently_closed_cases_and_filters_by_account()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"case-list-filter-{Guid.NewGuid():N}").Options);
         var account = Guid.NewGuid();
         var longAgo = DateTimeOffset.UtcNow.AddDays(-400);

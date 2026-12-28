@@ -62,7 +62,7 @@ public static class InboundTrigger
     }
 
     public static async Task<(int Status, string? Error, bool Notified)> ReceiveAsync(
-        PlatformDbContext db, InboundDbContext secrets, IMessageBus bus, InboundRuleLimiter limiter,
+        SamSyncDbContext db, InboundDbContext secrets, IMessageBus bus, InboundRuleLimiter limiter,
         Guid ruleId, InboundCall call, CancellationToken ct, IServiceProvider? services = null)
     {
         var rule = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct);

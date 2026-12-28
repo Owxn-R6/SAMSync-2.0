@@ -119,12 +119,12 @@ public sealed class DocumentGeneratorFieldFillingTests
         }
         """;
 
-    private static async Task<(PlatformDbContext Db, Guid DocumentId)> SaveDocumentAsync()
+    private static async Task<(SamSyncDbContext Db, Guid DocumentId)> SaveDocumentAsync()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-fill-{Guid.NewGuid():N}")
             .Options;
-        var db = new PlatformDbContext(options);
+        var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Pharma" });
         await db.SaveChangesAsync();

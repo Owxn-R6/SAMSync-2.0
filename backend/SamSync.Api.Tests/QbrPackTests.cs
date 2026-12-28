@@ -27,7 +27,7 @@ public sealed class QbrPackTests
         }
     }
 
-    private static QbrPackController As(PlatformDbContext db, InMemoryStore store, IPdfRenderer pdf, string role)
+    private static QbrPackController As(SamSyncDbContext db, InMemoryStore store, IPdfRenderer pdf, string role)
         => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider(), new InMemorySamSyncRepository(store), pdf)
         {
             ControllerContext = new ControllerContext
@@ -39,7 +39,7 @@ public sealed class QbrPackTests
     [Fact]
     public async Task Money_only_for_finance_roles_ORBIT_pack_sanitised_and_each_download_audited()
     {
-        var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"qbr-{Guid.NewGuid():N}").Options);
+        var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"qbr-{Guid.NewGuid():N}").Options);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso <b>" };
         db.Accounts.Add(account);

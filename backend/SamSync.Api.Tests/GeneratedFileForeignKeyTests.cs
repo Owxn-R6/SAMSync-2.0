@@ -16,7 +16,7 @@ public class GeneratedFileForeignKeyTests
     [InlineData(typeof(SamDocumentEntity))]
     public void Generated_file_id_is_a_known_foreign_key(System.Type entity)
     {
-        using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseNpgsql("Host=unused").UseSnakeCaseNamingConvention().Options);
         var fk = db.Model.FindEntityType(entity)!.GetForeignKeys()
             .SingleOrDefault(f => f.Properties.Single().Name == "GeneratedFileId");

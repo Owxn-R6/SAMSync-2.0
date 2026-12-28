@@ -83,7 +83,7 @@ public sealed class ServiceNowAutoRaiseController(IServiceProvider services) : C
     private async Task<IActionResult> Run(Guid id, string? action, Func<ServiceNowAutoRaise, SharedPlatformConnection, DateTimeOffset, string?> change, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -143,7 +143,7 @@ public sealed class ServiceNowAutoRaiseController(IServiceProvider services) : C
 
     private async Task<int> CountCustomers(Guid[] accounts, CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is { } db) return await db.Accounts.CountAsync(a => accounts.Contains(a.Id) && a.IsActive, ct);
+        if (services.GetService<SamSyncDbContext>() is { } db) return await db.Accounts.CountAsync(a => accounts.Contains(a.Id) && a.IsActive, ct);
         var store = services.GetRequiredService<AdminInMemoryStore>();
         lock (store.SyncRoot) return store.Accounts.Count(a => accounts.Contains(a.Id));
     }

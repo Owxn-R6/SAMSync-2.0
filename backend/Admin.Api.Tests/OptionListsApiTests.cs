@@ -26,7 +26,7 @@ public sealed class OptionListsApiTests(WebApplicationFactory<Program> factory) 
     private readonly string _liveName = $"ol-live-{Guid.NewGuid():N}";
     private readonly string _demoName = $"ol-demo-{Guid.NewGuid():N}";
 
-    private PlatformDbContext Db(string name) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+    private SamSyncDbContext Db(string name) => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
 
     private HttpClient Client(bool withDemo, string role = "Admin")
     {
@@ -39,11 +39,11 @@ public sealed class OptionListsApiTests(WebApplicationFactory<Program> factory) 
             builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
             builder.ConfigureTestServices(services =>
             {
-                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
                              || d.ServiceType == typeof(DemoDatabase)
-                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
+                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
                     services.Remove(d);
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(liveName));
+                services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(liveName));
                 if (withDemo) services.AddSingleton(new DemoDatabase(() => Db(demoName)));
                 services.AddTransient<RoleAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(o =>

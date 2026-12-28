@@ -124,10 +124,10 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     [Fact]
     public async Task Postgres_repository_creates_and_updates_master_servers()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"servers-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Pharma" });
         await db.SaveChangesAsync();

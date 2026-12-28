@@ -23,9 +23,9 @@ public sealed class ServiceNowAutoRaiseTests(WebApplicationFactory<Program> fact
     private WebApplicationFactory<Program> WithDatabase()
     {
         var name = $"auto-raise-{Guid.NewGuid():N}";
-        var app = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name))));
+        var app = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(name))));
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.Users.Add(new SharedUser { Id = Admin.Api.Auth.AdminDemoAuthHandler.DemoAdminId, FullName = "Sam Taylor", Email = "sam.taylor@example.com", AppRole = "Admin" });
         db.PlatformConnections.Add(new SharedPlatformConnection { Id = Connection, PlatformType = "ServiceNow", ConnectionName = "ServiceNow", AuthMode = "None" });
         db.Accounts.AddRange(new SharedAccount { Id = Alpha, Name = "Alpha Ltd" }, new SharedAccount { Id = Beta, Name = "Beta Ltd" }, new SharedAccount { Id = Left, Name = "Left Ltd", IsActive = false });
@@ -59,7 +59,7 @@ public sealed class ServiceNowAutoRaiseTests(WebApplicationFactory<Program> fact
 
         // Looking saves nothing
         using var scope = app.Services.CreateScope();
-        Assert.Empty(scope.ServiceProvider.GetRequiredService<PlatformDbContext>().ServiceNowAutoRaise);
+        Assert.Empty(scope.ServiceProvider.GetRequiredService<SamSyncDbContext>().ServiceNowAutoRaise);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class ServiceNowAutoRaiseTests(WebApplicationFactory<Program> fact
         Assert.NotEqual(first, (string?)(await Json(await client.PostAsync(Url($"{Connection}", "/on"), null)))["switchedOnAt"]);
 
         using var scope = app.Services.CreateScope();
-        var logs = await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().AuditLogs.OrderBy(a => a.OccurredAt).ToListAsync();
+        var logs = await scope.ServiceProvider.GetRequiredService<SamSyncDbContext>().AuditLogs.OrderBy(a => a.OccurredAt).ToListAsync();
         Assert.Equal(["ServiceNowAutoRaiseChanged", "ServiceNowAutoRaiseSwitchedOn", "ServiceNowAutoRaiseSwitchedOff", "ServiceNowAutoRaiseSwitchedOn"], logs.Select(l => l.Action));
         Assert.All(logs, l => Assert.Equal((Connection, "servicenow_auto_raise", (Guid?)Admin.Api.Auth.AdminDemoAuthHandler.DemoAdminId), (l.EntityId!.Value, l.EntityTable, l.ActorUserId)));
         Assert.Contains("\"from\"", logs[0].DiffJson);
@@ -132,7 +132,7 @@ public sealed class ServiceNowAutoRaiseTests(WebApplicationFactory<Program> fact
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(Url($"{Connection}"), bad)).StatusCode);
 
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         Assert.Empty(db.ServiceNowAutoRaise);
         Assert.Empty(db.AuditLogs);
     }
@@ -198,7 +198,7 @@ public sealed class ServiceNowAutoRaiseTests(WebApplicationFactory<Program> fact
     {
         await using var app = WithDatabase();
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         SharedConnectorRecord Record(string key, string code, DateTimeOffset? archived = null) => new()
         {
             Id = Guid.NewGuid(), ConnectionId = Connection, PlatformType = "ServiceNow", DatasetKey = key, ExternalId = $"{Guid.NewGuid()}", ArchivedAt = archived,

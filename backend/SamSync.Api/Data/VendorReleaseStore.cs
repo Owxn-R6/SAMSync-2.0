@@ -19,12 +19,12 @@ public interface IVendorReleaseStore
 }
 
 public sealed class PostgresVendorReleaseStore(
-    PlatformDbContext requestDb,
-    [FromKeyedServices(DataModes.LiveDbKey)] PlatformDbContext? liveDb = null,
+    SamSyncDbContext requestDb,
+    [FromKeyedServices(DataModes.LiveDbKey)] SamSyncDbContext? liveDb = null,
     ActiveDataMode? dataMode = null) : IVendorReleaseStore
 {
     // Issue #319: release notes are public, so demo mode reads and saves live's.
-    private readonly PlatformDbContext db = requestDb.ReferenceDb(liveDb, dataMode);
+    private readonly SamSyncDbContext db = requestDb.ReferenceDb(liveDb, dataMode);
 
     public async Task<IReadOnlyList<SharedVendorReleaseNote>?> ListAsync(CancellationToken ct = default)
     {

@@ -38,7 +38,7 @@ public sealed record SowApprovalSettings
         }
     }
 
-    public static async Task<SowApprovalSettings> ReadAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<SowApprovalSettings> ReadAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var json = await db.AppSettings.AsNoTracking()
             .Where(s => s.Key == Key)

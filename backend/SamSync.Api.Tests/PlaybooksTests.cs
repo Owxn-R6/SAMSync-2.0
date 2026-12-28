@@ -26,7 +26,7 @@ public sealed class PlaybooksTests
 
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
 
-    private static PlaybooksController As(PlatformDbContext db, string email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static PlaybooksController As(SamSyncDbContext db, string email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -36,7 +36,7 @@ public sealed class PlaybooksTests
 
     [Fact]
     public Task Playbooks_start_once_track_progress_and_close_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"playbooks-{Guid.NewGuid():N}").Options));
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"playbooks-{Guid.NewGuid():N}").Options));
 
     [Fact]
     public async Task Playbooks_work_on_real_postgres_script_131_runs_twice_and_only_one_run_is_open()
@@ -48,7 +48,7 @@ public sealed class PlaybooksTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             // The script's own table and column, not the ones EnsureCreated made from the model
             await Execute(connection, "ALTER TABLE samsync.consultancy_tasks DROP COLUMN playbook_run_id; DROP TABLE samsync.account_playbooks");
@@ -69,7 +69,7 @@ public sealed class PlaybooksTests
         }
     }
 
-    private static async Task<Guid> Scenario(PlatformDbContext db)
+    private static async Task<Guid> Scenario(SamSyncDbContext db)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = "cjt@example.test" };

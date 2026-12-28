@@ -80,7 +80,7 @@ public sealed class RenewalForecastTests(WebApplicationFactory<Program> factory)
     [Fact]
     public async Task The_value_is_saved_and_its_change_audited()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"renewal-value-{Guid.NewGuid():N}").Options);
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"renewal-value-{Guid.NewGuid():N}").Options);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         db.AddRange(account, new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = account.Id, StartDate = new(2026, 1, 1), EndDate = new(2027, 1, 1) });
         await db.SaveChangesAsync();

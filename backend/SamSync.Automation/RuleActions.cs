@@ -22,7 +22,7 @@ public static class RuleActions
 
     /// <returns>What was done, or with dryRun what would be done.</returns>
     public static async Task<(string Summary, bool Notified)> RunAsync(
-        PlatformDbContext db, IMessageBus bus, PlatformAutomationRule rule, JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
+        SamSyncDbContext db, IMessageBus bus, PlatformAutomationRule rule, JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
     {
         var type = Text(action, "type")?.ToLowerInvariant() ?? "";
         if (subject is null)
@@ -199,10 +199,10 @@ public static class RuleActions
     }
 
     /// <summary>Who owns the record: the case's assignee, else the customer's SAM Support owner. Null when nobody active does.</summary>
-    public static async Task<SharedUser?> OwnerOfAsync(PlatformDbContext db, RuleSubject subject, CancellationToken ct)
+    public static async Task<SharedUser?> OwnerOfAsync(SamSyncDbContext db, RuleSubject subject, CancellationToken ct)
         => await LoadAsync(db, subject, ct) is { } target ? await OwnerAsync(db, target, ct) : null;
 
-    private static async Task<SharedUser?> OwnerAsync(PlatformDbContext db, Target target, CancellationToken ct)
+    private static async Task<SharedUser?> OwnerAsync(SamSyncDbContext db, Target target, CancellationToken ct)
     {
         if (target.Case?.AssignedUserId is { } assigned && await ActiveUserAsync(db, assigned, ct) is { } user) return user;
         var profile = await db.AccountProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.AccountId == target.Account.Id, ct);
@@ -212,10 +212,10 @@ public static class RuleActions
         return Escalations.OwnerOf(profile, lookups, users).Id is { } owner ? await ActiveUserAsync(db, owner, ct) : null;
     }
 
-    private static Task<SharedUser?> ActiveUserAsync(PlatformDbContext db, Guid id, CancellationToken ct)
+    private static Task<SharedUser?> ActiveUserAsync(SamSyncDbContext db, Guid id, CancellationToken ct)
         => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.IsActive && u.ArchivedAt == null, ct);
 
-    private static async Task<Target?> LoadAsync(PlatformDbContext db, RuleSubject subject, CancellationToken ct)
+    private static async Task<Target?> LoadAsync(SamSyncDbContext db, RuleSubject subject, CancellationToken ct)
     {
         SharedCase? found = null;
         var accountId = subject.AccountId;

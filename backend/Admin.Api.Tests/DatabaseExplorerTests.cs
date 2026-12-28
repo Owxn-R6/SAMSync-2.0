@@ -33,10 +33,10 @@ public sealed class DatabaseExplorerTests(WebApplicationFactory<Program> factory
             builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
             builder.ConfigureTestServices(services =>
             {
-                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
-                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
+                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
                     services.Remove(d);
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name));
+                services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(name));
                 services.AddTransient<RoleAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(o =>
                 {

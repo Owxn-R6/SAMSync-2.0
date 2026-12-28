@@ -126,7 +126,7 @@ public sealed class OrbitServiceNowRequestScriptTests
         var direct = await Scalar(db, "SET ROLE role_auto_engine; SELECT platform.record_servicenow_case_request('automation', 'Beta Ltd', 'rule|direct', '{}')");
         Assert.Equal("NotSent|platform.automation_rules", await Scalar(db, $"SELECT status || '|' || entity_table FROM platform.outbound_sync_jobs WHERE id = '{direct}'"));
 
-        await using var ctx = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(db).Options);
+        await using var ctx = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(db).Options);
         var alpha = await ctx.Accounts.SingleAsync(a => a.Name == "Alpha Ltd");
         var rule = new PlatformAutomationRule { Id = Guid.NewGuid(), Name = "P1 cases" };
         async Task<string> Run(string title)

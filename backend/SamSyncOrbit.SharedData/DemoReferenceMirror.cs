@@ -13,7 +13,7 @@ namespace SamSyncOrbit.SharedData;
 /// </summary>
 public static class DemoReferenceMirror
 {
-    public static Task<int> SyncAsync(PlatformDbContext live, PlatformDbContext demo, CancellationToken ct = default)
+    public static Task<int> SyncAsync(SamSyncDbContext live, SamSyncDbContext demo, CancellationToken ct = default)
         => demo.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             demo.ChangeTracker.Clear();   // a retry starts again from what the database holds
@@ -33,7 +33,7 @@ public static class DemoReferenceMirror
 
     private static string Aside(Guid id) => $" ~demo {id:N}";
 
-    private static async Task<int> MirrorAsync<T>(PlatformDbContext live, PlatformDbContext demo, Func<T, Guid> id,
+    private static async Task<int> MirrorAsync<T>(SamSyncDbContext live, SamSyncDbContext demo, Func<T, Guid> id,
         Func<T, string>? uniqueKey, Action<T>? setAside, CancellationToken ct) where T : class
     {
         var liveRows = await live.Set<T>().AsNoTracking().ToListAsync(ct);
@@ -74,7 +74,7 @@ public static class DemoReferenceMirror
     }
 
     // Every single-column foreign key that points at T's table, read from the demo database's own catalog.
-    private static async Task RepointAsync<T>(PlatformDbContext demo, Guid from, Guid to, CancellationToken ct)
+    private static async Task RepointAsync<T>(SamSyncDbContext demo, Guid from, Guid to, CancellationToken ct)
     {
         if (!demo.Database.IsRelational()) return;
         var entity = demo.Model.FindEntityType(typeof(T))!;

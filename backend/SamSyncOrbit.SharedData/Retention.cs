@@ -105,7 +105,7 @@ public static class Retention
             ? $"{bad.Label}: the period must be between {MinDays} and {MaxDays} days." : null;
     }
 
-    public static async Task<Dictionary<string, RetentionRule>> LoadSettingsAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<Dictionary<string, RetentionRule>> LoadSettingsAsync(SamSyncDbContext db, CancellationToken ct)
         => ParseSettings(await db.AppSettings.AsNoTracking().Where(s => s.Key == SettingsKey).Select(s => s.Value).FirstOrDefaultAsync(ct));
 
     /// <summary>
@@ -127,7 +127,7 @@ public static class Retention
     }
 
     /// <summary>True when the account is under legal hold: nothing of it may be anonymised.</summary>
-    public static async Task<bool> OnLegalHoldAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    public static async Task<bool> OnLegalHoldAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == accountId && a.LegalHold, ct);
 
     /// <summary>"The customer left and wants their data deleted": every person's data on the account, keeping its stats. Check the legal hold first.</summary>

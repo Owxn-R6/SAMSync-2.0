@@ -25,7 +25,7 @@ public static class StakeholderAlerts
     // A removal older than this is history, so the first run doesn't alert about every champion ever removed
     private const int RemovedWithinDays = 30;
 
-    public static async Task<IReadOnlyList<StakeholderAlert>> FindAsync(PlatformDbContext db, DateTimeOffset now, CancellationToken ct)
+    public static async Task<IReadOnlyList<StakeholderAlert>> FindAsync(SamSyncDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.ArchivedAt == null && a.RetiredAt == null)

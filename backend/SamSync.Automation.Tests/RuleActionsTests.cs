@@ -18,7 +18,7 @@ public sealed class RuleActionsTests
     {
         var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.Users.Add(new SharedUser { Id = OwnerId, FullName = "Sam Owner", Email = "owner@example.test" });
         db.Accounts.AddRange(new SharedAccount { Id = AccountId, Name = "Contoso" },
             new SharedAccount { Id = RetiredId, Name = "Gone Ltd", RetiredAt = DateTimeOffset.UtcNow });
@@ -42,7 +42,7 @@ public sealed class RuleActionsTests
              {"type":"notify","audience":"owner","title":"Look"}]
             """);
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
 
         var (_, notified) = await ScheduledAutomationWorker.ExecuteCustomActionsAsync(
             rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), CancellationToken.None, new RuleSubject("Case", CaseId));
@@ -84,7 +84,7 @@ public sealed class RuleActionsTests
              {"type":"create_task","title":"Call"},{"type":"flag_hot"},{"type":"notify","audience":"owner"}]
             """);
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
 
         var steps = await RulePreview.RunAsync(db, rule, CancellationToken.None, new RuleSubject("Case", CaseId));
 
@@ -108,7 +108,7 @@ public sealed class RuleActionsTests
     {
         await using var factory = await SeededAsync();
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 
         var hot = Rule("""[{"type":"flag_hot"}]""");
@@ -153,7 +153,7 @@ public sealed class RuleActionsTests
     {
         await using var factory = await SeededAsync();
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
         var atRisk = new Playbook(Guid.NewGuid(), "At-risk", [new("Call the customer", 0, "SamSupport"), new("Plan a review", 7, "L3Escalation")]);
         db.AppSettings.Add(new SharedAppSetting { Key = Playbook.Key, Value = JsonSerializer.Serialize(new[] { atRisk }, JsonSerializerOptions.Web) });

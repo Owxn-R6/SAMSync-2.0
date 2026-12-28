@@ -39,7 +39,7 @@ These apply to every schema change, for SAMSync and ORBIT alike. Changes are new
 
 ### The `EFCore.NamingConventions` digit pitfall
 
-`UseSnakeCaseNamingConvention()` splits on digits in ways you won't expect: `SupportCases12m` and `L3EscalationUserId` don't map to `support_cases_12m` and `l3_escalation_user_id`. When a property name contains a digit, always set `.HasColumnName("exact_name")` in `OnModelCreating`, as `PlatformDbContext.cs` does.
+`UseSnakeCaseNamingConvention()` splits on digits in ways you won't expect: `SupportCases12m` and `L3EscalationUserId` don't map to `support_cases_12m` and `l3_escalation_user_id`. When a property name contains a digit, always set `.HasColumnName("exact_name")` in `OnModelCreating`, as `SharedDbContext.cs` does.
 
 ### Changing a `shared.*` column
 

@@ -54,7 +54,7 @@ public sealed class DatabaseExplorerController(IServiceProvider services) : Cont
         if (preview is null) return NotFound(new { error = "No such table." });
 
         // Audited in the live database whichever one was read, like every other admin action.
-        var live = services.GetRequiredService<PlatformDbContext>();
+        var live = services.GetRequiredService<SamSyncDbContext>();
         live.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -70,13 +70,13 @@ public sealed class DatabaseExplorerController(IServiceProvider services) : Cont
         return Ok(preview);
     }
 
-    private sealed record Target(string Name, PlatformDbContext Db, IAsyncDisposable? Owned);
+    private sealed record Target(string Name, SamSyncDbContext Db, IAsyncDisposable? Owned);
 
     private (Target?, IActionResult?) Open(string? db)
     {
         var name = string.IsNullOrWhiteSpace(db) ? DataModes.Live : db.Trim().ToLowerInvariant();
         if (!DataModes.IsKnown(name)) return (null, BadRequest(new { error = "db must be 'live' or 'demo'." }));
-        var live = services.GetService<PlatformDbContext>();
+        var live = services.GetService<SamSyncDbContext>();
         if (live is null || !live.Database.IsNpgsql()) return (null, Conflict(new { error = "The database explorer needs the PostgreSQL database." }));
         if (name == DataModes.Live) return (new Target(name, live, null), null);
         var demo = services.GetService<DemoDatabase>();
@@ -126,7 +126,7 @@ public static partial class DatabaseCatalog
     }
 
     /// <summary>Runs <paramref name="work"/> in a READ ONLY transaction with a short statement timeout, then rolls back.</summary>
-    public static async Task<T> RunReadOnlyAsync<T>(PlatformDbContext db, Func<NpgsqlConnection, Task<T>> work, CancellationToken ct)
+    public static async Task<T> RunReadOnlyAsync<T>(SamSyncDbContext db, Func<NpgsqlConnection, Task<T>> work, CancellationToken ct)
     {
         await db.Database.OpenConnectionAsync(ct);
         try

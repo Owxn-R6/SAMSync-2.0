@@ -99,7 +99,7 @@ public sealed class MailingListTests
 
     private static int Status(IActionResult r) => r is ObjectResult o ? o.StatusCode ?? 200 : 0;
 
-    private static MailingListController Api(PlatformDbContext db, bool demo = false, string? signingKey = "test-signing-key-that-is-at-least-32-chars", string email = AdminEmail, string role = Roles.Admin)
+    private static MailingListController Api(SamSyncDbContext db, bool demo = false, string? signingKey = "test-signing-key-that-is-at-least-32-chars", string email = AdminEmail, string role = Roles.Admin)
     {
         var services = new ServiceCollection().AddSingleton(db);
         if (demo)
@@ -126,7 +126,7 @@ public sealed class MailingListTests
     [Fact]
     public async Task Lists_exclude_suppressed_and_unsubscribe_and_staff_opt_out_work_in_memory()
     {
-        var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"mailer-{Guid.NewGuid():N}").Options);
+        var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"mailer-{Guid.NewGuid():N}").Options);
         await Scenario(db);
         await OptOutScenario(db);
     }
@@ -141,7 +141,7 @@ public sealed class MailingListTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             // The script's table, not EF's, so its checks are what the test runs against
             await Execute(connection, "DROP TABLE shared.contact_suppressions");
@@ -169,7 +169,7 @@ public sealed class MailingListTests
         }
     }
 
-    private static async Task Scenario(PlatformDbContext db)
+    private static async Task Scenario(SamSyncDbContext db)
     {
         var admin = new SharedUser { Id = Guid.NewGuid(), FullName = "Ada Admin", Email = AdminEmail };
         var contoso = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
@@ -240,7 +240,7 @@ public sealed class MailingListTests
     }
 
     // Staff opt a contact out (CJT included), it covers every contact with the address, and only an Admin can undo it
-    private static async Task OptOutScenario(PlatformDbContext db)
+    private static async Task OptOutScenario(SamSyncDbContext db)
     {
         const string cjtEmail = "cjt@example.test";
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = cjtEmail };
@@ -299,7 +299,7 @@ public sealed class MailingListTests
     [Fact]
     public async Task Advanced_filters_return_only_present_values_and_combine_correctly()
     {
-        var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"mailer-filters-{Guid.NewGuid():N}").Options);
+        var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"mailer-filters-{Guid.NewGuid():N}").Options);
         var snow = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform", Code = "snow_atlas", DisplayName = "Snow Atlas" };
         var flexera = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform", Code = "flexera_one", DisplayName = "FlexeraOne" };
         var unusedPlatform = new SamLookupItem { Id = Guid.NewGuid(), Category = "platform", Code = "servicenow", DisplayName = "ServiceNow" };

@@ -86,7 +86,7 @@ public sealed class ItxmSpecialistsScriptTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             await Execute(connection, await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "099_account_managers.sql")));
             await Execute(connection, await Script());

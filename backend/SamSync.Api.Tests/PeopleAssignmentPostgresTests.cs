@@ -28,7 +28,7 @@ public sealed class PeopleAssignmentPostgresTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var (lead, ann, bob) = (new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = Actor },
                 new SharedUser { Id = Guid.NewGuid(), FullName = "Ann Lee", Email = "ann@example.test" },

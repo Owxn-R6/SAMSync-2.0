@@ -15,12 +15,12 @@ public sealed record CaseJournal(IReadOnlyList<CaseJournalEntry> Entries, IReadO
 /// <summary>Issue #150: reads who wrote ServiceNow case comments and work notes. Never writes to ServiceNow.</summary>
 public interface ICaseJournalReader
 {
-    Task<CaseJournal> ReadAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct);
+    Task<CaseJournal> ReadAsync(SamSyncDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct);
 }
 
 public sealed class ServiceNowCaseJournalReader(ConnectorSyncWorker worker) : ICaseJournalReader
 {
-    public Task<CaseJournal> ReadAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
+    public Task<CaseJournal> ReadAsync(SamSyncDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
         => worker.ReadServiceNowJournalAsync(db, caseSysIds, since, ct);
 }
 
@@ -34,7 +34,7 @@ public static class CaseResponses
     /// contact on the case's account, and either a Sync user (by ServiceNow sys_id or email) or a member of the case's assignment
     /// group. Anyone else counts as the customer.
     /// </summary>
-    public static async Task<int> RefreshAsync(PlatformDbContext db, ICaseJournalReader reader, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
+    public static async Task<int> RefreshAsync(SamSyncDbContext db, ICaseJournalReader reader, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
     {
         var cases = (await db.Cases
             .Where(c => c.ArchivedAt == null && c.IsActive && !c.IsVendorCase && c.ServicenowCaseId != null)

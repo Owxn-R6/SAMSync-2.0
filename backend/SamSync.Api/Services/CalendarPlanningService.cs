@@ -34,7 +34,7 @@ public sealed class CalendarPlanningService(IServiceScopeFactory scopes, IJobLoc
     public async Task<bool> AskedAsync(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        if (scope.ServiceProvider.GetLivePlatformDb() is not { } db) return false;
+        if (scope.ServiceProvider.GetLiveSamSyncDb() is not { } db) return false;
         try { return await ScheduledJobState.TakeRequestAsync(db, ScheduledJobState.CalendarPlanning, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -51,7 +51,7 @@ public sealed class CalendarPlanningService(IServiceScopeFactory scopes, IJobLoc
             await using var held = await jobLock.AcquireAsync("samsync-calendar-planning", wait: false, ct);
             if (held is null) return;
             using var scope = scopes.CreateScope();
-            if (scope.ServiceProvider.GetLivePlatformDb() is not { } db) return;
+            if (scope.ServiceProvider.GetLiveSamSyncDb() is not { } db) return;
             await RecordAsync(() => ScheduledJobState.StartedAsync(db, ScheduledJobState.CalendarPlanning, ct));
             var ok = false;
             try

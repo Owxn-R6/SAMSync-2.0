@@ -106,7 +106,7 @@ public static partial class ProblemSuggestions
     }
 
     /// <summary>Cases the rules look at; see the class summary.</summary>
-    public static async Task<IReadOnlyList<CaseRow>> OpenCasesAsync(PlatformDbContext db, DateTimeOffset now, CancellationToken ct)
+    public static async Task<IReadOnlyList<CaseRow>> OpenCasesAsync(SamSyncDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var since = now.AddDays(-WindowDays);
         return await db.Cases.AsNoTracking()
@@ -120,7 +120,7 @@ public static partial class ProblemSuggestions
     /// Runs the rules and brings the open suggestions in line: new groups are added, open ones no longer found are
     /// removed, and dismissed or accepted ones are never offered again.
     /// </summary>
-    public static async Task<(int Open, int Added)> RefreshAsync(PlatformDbContext db, DateTimeOffset now, CancellationToken ct)
+    public static async Task<(int Open, int Added)> RefreshAsync(SamSyncDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var candidates = Find(await OpenCasesAsync(db, now, ct)).DistinctBy(c => c.Signature).ToList();
         var existing = await db.ProblemSuggestions.ToDictionaryAsync(s => s.Signature, ct);

@@ -38,7 +38,7 @@ public sealed class AdversarialDataAccessTests(WebApplicationFactory<Program> fa
     [Fact]
     public async Task Without_a_person_no_notifications_are_read_or_changed()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"notifications-{Guid.NewGuid():N}").Options);
         var someone = Guid.NewGuid();
         var note = new PlatformNotification { Id = Guid.NewGuid(), RecipientUserId = someone, Title = "t", Message = "m" };

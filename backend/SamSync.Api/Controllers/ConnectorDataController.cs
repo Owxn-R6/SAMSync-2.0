@@ -27,7 +27,7 @@ public sealed class ConnectorDataController(IServiceProvider services) : Control
         var safeLimit = Math.Clamp(limit, 1, 200);
         var safeOffset = Math.Max(0, offset);
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             return Ok(new

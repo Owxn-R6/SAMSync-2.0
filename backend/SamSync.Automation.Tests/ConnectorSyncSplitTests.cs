@@ -41,8 +41,8 @@ public sealed class ConnectorSyncSplitTests
         public HttpClient CreateClient(string name) => throw new InvalidOperationException("No HTTP in these tests.");
     }
 
-    private static PlatformDbContext NewDb()
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"sync-split-{Guid.NewGuid():N}").Options);
+    private static SamSyncDbContext NewDb()
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"sync-split-{Guid.NewGuid():N}").Options);
 
     [Fact]
     public void ScrubMessage_removes_every_credential_and_the_internal_key_and_caps_the_length()
@@ -164,7 +164,7 @@ public sealed class ConnectorSyncSplitTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
                 Id = connId, PlatformType = "ServiceNow", ConnectionName = "SN",
@@ -196,6 +196,6 @@ public sealed class ConnectorSyncSplitTests
         Assert.Equal(0, response.FailedCount);
         Assert.Equal(0, calls);
         using var verify = factory.Services.CreateScope();
-        Assert.Equal(0, (await verify.ServiceProvider.GetRequiredService<PlatformDbContext>().PlatformConnections.SingleAsync()).ConsecutiveFailures);
+        Assert.Equal(0, (await verify.ServiceProvider.GetRequiredService<SamSyncDbContext>().PlatformConnections.SingleAsync()).ConsecutiveFailures);
     }
 }

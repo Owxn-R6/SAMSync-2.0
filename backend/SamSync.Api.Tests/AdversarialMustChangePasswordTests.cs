@@ -34,14 +34,14 @@ public sealed class AdversarialMustChangePasswordTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(config);
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         services.AddSingleton<ApiClientAuthService>();
         services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
 
         var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.Users.AddRange(
             new SharedUser { Id = TempUserId, FullName = "Temp User", Email = "temp@example.test", AppRole = Roles.Consultant },
             new SharedUser { Id = SettledUserId, FullName = "Settled User", Email = "settled@example.test", AppRole = Roles.Consultant },
@@ -113,7 +113,7 @@ public sealed class AdversarialMustChangePasswordTests
         using var provider = BuildServices(out var config);
         using (var scope = provider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var cred = await db.LocalCredentials.SingleAsync(c => c.UserId == TempUserId);
             cred.MustChangePassword = false;
             await db.SaveChangesAsync();

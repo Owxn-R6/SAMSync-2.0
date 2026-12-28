@@ -3,8 +3,8 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSyncOrbit.SharedData;
 
-// Issue #33: samsync.*, Sync's own tables.
-public sealed partial class PlatformDbContext
+/// <summary>shared.*, platform.* and samsync.*, Sync's own tables.</summary>
+public sealed class SamSyncDbContext(DbContextOptions<SamSyncDbContext> options) : PlatformDbContext(options)
 {
     public DbSet<SamAccountActivity> AccountActivities => Set<SamAccountActivity>();
     public DbSet<SamActivityContact> ActivityContacts => Set<SamActivityContact>();
@@ -37,8 +37,10 @@ public sealed partial class PlatformDbContext
     public DbSet<SamEmailTemplate> EmailTemplates => Set<SamEmailTemplate>();
     public DbSet<SamCustomReport> CustomReports => Set<SamCustomReport>();
 
-    private static void ConfigureSamSync(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<SamAccountActivity>(e =>
         {
             e.ToTable("account_activities", "samsync");

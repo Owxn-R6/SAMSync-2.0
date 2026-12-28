@@ -19,7 +19,7 @@ namespace SamSync.Automation;
 public static class RuleOutsideActions
 {
     public static async Task<(string Summary, bool Notified)> RunAsync(
-        PlatformDbContext db, IMessageBus bus, IServiceProvider? services, PlatformAutomationRule rule, Guid runId,
+        SamSyncDbContext db, IMessageBus bus, IServiceProvider? services, PlatformAutomationRule rule, Guid runId,
         JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
     {
         var type = Text(action, "type")?.ToLowerInvariant();

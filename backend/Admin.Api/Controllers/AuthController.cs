@@ -27,7 +27,7 @@ public sealed class AuthController(
     public IActionResult Me()
     {
         var role = User.FindFirstValue(ClaimTypes.Role) ?? "ReadOnly";
-        var isPostgres = services.GetService<PlatformDbContext>() is not null;
+        var isPostgres = services.GetService<SamSyncDbContext>() is not null;
 
         return Ok(new
         {
@@ -64,7 +64,7 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             return Ok(new
@@ -149,7 +149,7 @@ public sealed class AuthController(
     [AllowAnonymous]
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is not null && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
             // Ends every session of theirs, so a copied cookie stops working. Saved with the audit entry.
@@ -177,7 +177,7 @@ public sealed class AuthController(
             return BadRequest(new { error = basic });
         }
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             return Ok(new { ok = true, mode = "demo" });
@@ -227,7 +227,7 @@ public sealed class AuthController(
     }
 
     private static async Task WriteAuditAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         Guid userId,
         string action,
         object diff,

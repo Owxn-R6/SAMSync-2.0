@@ -26,13 +26,13 @@ public sealed class NotificationOutboxTests(WebApplicationFactory<Program> facto
             b.UseSetting("NOTIFY_ENGINE_URL", "http://notify.test");
             b.ConfigureServices(s =>
             {
-                s.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+                s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
                 s.AddHttpClient(NotificationOutboxController.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Engine(engineCalls));
             });
         });
         using (var scope = app.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.OutboxEvents.AddRange(
                 Evt(Dead, "DeadLetter", 5, "smtp to user 1: The email server refused it (SMTP 550)"),
                 Evt(Retrying, "Pending", 2, "webhook to user 2: HTTP 503"),
@@ -54,7 +54,7 @@ public sealed class NotificationOutboxTests(WebApplicationFactory<Program> facto
         Assert.Equal([$"http://notify.test/api/outbox/{Dead}/retry"], engineCalls);
 
         using var check = app.Services.CreateScope();
-        Assert.True(await check.ServiceProvider.GetRequiredService<PlatformDbContext>().AuditLogs
+        Assert.True(await check.ServiceProvider.GetRequiredService<SamSyncDbContext>().AuditLogs
             .AnyAsync(a => a.Action == "NotificationRetried" && a.EntityId == Dead));
     }
 

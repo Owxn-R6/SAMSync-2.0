@@ -23,7 +23,7 @@ public sealed class ContractHoursAlertTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
         var rule = await db.AutomationRules.SingleAsync(r => r.JobKey == ContractHoursAlerts.JobKey);
         Assert.False(rule.IsEnabled);

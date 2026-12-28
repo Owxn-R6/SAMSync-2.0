@@ -36,7 +36,7 @@ public static class QbrPacks
         }
     }
 
-    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(string conditionsJson, PlatformDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
+    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(string conditionsJson, SamSyncDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
     {
         var days = Parse(conditionsJson).DaysBefore;
         var due = (await AccountPlans.QbrsDueByAsync(db, today.AddDays(days), today, null, ct)).Where(d => d.DueDate >= today).ToList();

@@ -17,7 +17,7 @@ Sync covers accounts with ORBIT's health score and Sync's own warning signs, a M
 | `backend/Admin.Api` | Admin console API: users and access requests, API clients, connections, automation rules, pages, audit log and Document Studio |
 | `backend/SamSync.Automation` | Background worker for scheduled automation rules and connector syncs |
 | `backend/SamSync.Notifications` | Background worker that sends notifications from the outbox |
-| `backend/SamSyncOrbit.SharedData` | EF Core `PlatformDbContext` and password rules, shared by Sync and ORBIT |
+| `backend/SamSyncOrbit.SharedData` | EF Core contexts (`SharedDbContext`, `PlatformDbContext`, `SamSyncDbContext`) and password rules, shared by Sync and ORBIT |
 | `backend/SamSyncOrbit.Connectors` | Connectors for ServiceNow, Snow SLM, Aternity and generic OAuth2 REST, with secret storage and outbound URL checks |
 | `backend/SamSyncOrbit.SnowAtlas` | Snow Atlas health connector for the automation engine. It compiles ORBIT's own `Orbit.Core` Snow Atlas and health score files, so a change to those files affects both apps |
 | `backend/SamSync.FlexeraCases` | Scheduled job that brings in Flexera Community cases and release notes |

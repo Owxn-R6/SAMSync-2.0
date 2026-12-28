@@ -27,8 +27,8 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
     private const string Analysts = AccountFieldOptions.IntelligenceAnalystCategory;
     private const string Actor = "lead@example.test";
 
-    private static PlatformDbContext InMemory(string name)
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+    private static SamSyncDbContext InMemory(string name)
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
 
     private static ActiveDataMode Mode(string mode)
     {
@@ -37,10 +37,10 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
         return m;
     }
 
-    // A request scope as Program wires it: PlatformDbContext follows the mode, the keyed one is always live.
+    // A request scope as Program wires it: SamSyncDbContext follows the mode, the keyed one is always live.
     private static void Register(IServiceCollection services, string live, string demo, string mode)
     {
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(mode == DataModes.Demo ? demo : live));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(mode == DataModes.Demo ? demo : live));
         services.AddKeyedScoped(DataModes.LiveDbKey, (_, _) => InMemory(live));
         services.AddScoped(_ => Mode(mode));
     }
@@ -161,12 +161,12 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
 
         // Without the demo wiring (in-memory runs, most tests) the optional keyed context resolves to null.
         var services = new ServiceCollection();
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase($"plain-{Guid.NewGuid():N}"));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase($"plain-{Guid.NewGuid():N}"));
         services.AddScoped<PostgresCalendarService>();
         await using var sp = services.BuildServiceProvider();
         using var scope = sp.CreateScope();
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<PostgresCalendarService>().GetRulesAsync());
-        Assert.Same(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), scope.ServiceProvider.GetReferencePlatformDb());
+        Assert.Same(scope.ServiceProvider.GetRequiredService<SamSyncDbContext>(), scope.ServiceProvider.GetReferenceSamSyncDb());
     }
 
     [Fact]
@@ -202,8 +202,8 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
         }
         await using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-            services.RemoveAll<PlatformDbContext>();
+            services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+            services.RemoveAll<SamSyncDbContext>();
             Register(services, liveName, demoName, DataModes.Demo);
         }));
         var client = app.CreateClient();
@@ -226,8 +226,8 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
         }
         await using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-            services.RemoveAll<PlatformDbContext>();
+            services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+            services.RemoveAll<SamSyncDbContext>();
             Register(services, liveName, demoName, DataModes.Demo);
         }));
         var client = app.CreateClient();
@@ -253,12 +253,12 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
             foreach (var name in new[] { liveName, demoName })
             {
                 await Execute(Connection(name), "CREATE EXTENSION citext");
-                await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(name)).Options);
+                await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(Connection(name)).Options);
                 // The model maps the foreign key a new product must satisfy in demo (#435), so EnsureCreated makes it
                 await db.Database.EnsureCreatedAsync();
             }
             var accountId = Guid.NewGuid();
-            await using (var demo = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(demoName)).Options))
+            await using (var demo = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(Connection(demoName)).Options))
             {
                 demo.Accounts.Add(new SharedAccount { Id = accountId, Name = "Demo Co", IsActive = true });
                 await demo.SaveChangesAsync();
@@ -280,12 +280,12 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
                     .SaveAsync(new FlexeraReleaseNotePage("https://docs.example/rn", "p", "P", "rn", "Notes", "text", "<p>text</p>", "hash"), DateTimeOffset.UtcNow);
             }
 
-            await using var live = sp.GetRequiredKeyedService<PlatformDbContext>(DataModes.LiveDbKey);
+            await using var live = sp.GetRequiredKeyedService<SamSyncDbContext>(DataModes.LiveDbKey);
             Assert.Equal(["New product"], await live.Products.Select(p => p.ProductName).ToListAsync());
             Assert.Equal(1, await live.VendorReleaseNotes.CountAsync());
             Assert.Empty(await live.AccountProducts.ToListAsync());
             Assert.Empty(await live.Accounts.ToListAsync());
-            await using var check = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(demoName)).Options);
+            await using var check = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(Connection(demoName)).Options);
             Assert.Equal(1, await check.AccountProducts.CountAsync());
             Assert.Equal(0, await check.VendorReleaseNotes.CountAsync());
         }

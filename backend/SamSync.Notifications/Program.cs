@@ -28,7 +28,7 @@ builder.Services.AddSingleton<IJobLock>(dbConfigured ? new PostgresJobLock(pgCon
 
 if (dbConfigured)
 {
-    builder.Services.AddSharedPostgres(pgConnection!);
+    builder.Services.AddPlatformPostgres(pgConnection!);
     builder.Services.AddSingleton<OutboxNotificationWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<OutboxNotificationWorker>());
 }

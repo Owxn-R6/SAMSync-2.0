@@ -15,7 +15,7 @@ public static class RuleRunLimit
     /// Under the limit: saves <paramref name="run"/> and returns true. Over it: marks the run Skipped, saves it only if it is the
     /// first skip in the hour (so the rule's history shows it once), and returns false.
     /// </summary>
-    public static async Task<bool> TryStartAsync(PlatformDbContext db, PlatformAutomationRule rule, PlatformAutomationJobRun run, CancellationToken ct)
+    public static async Task<bool> TryStartAsync(SamSyncDbContext db, PlatformAutomationRule rule, PlatformAutomationJobRun run, CancellationToken ct)
     {
         if (run.TriggerSource == Manual)
         {

@@ -1,7 +1,7 @@
 // Customer Journey: where every customer is, who has them right now, what's next, and what we owe them. No page is drawn here
 /* Everything comes from what Sync and ORBIT already hold in the one database they share (c.ss, SamSyncCustomers.cs), and nothing is copied. A call booked in either app is the same call.
    journey-pages.js draws the four pages, journey-customer.js one customer, journey-calls.js the boxes that save, journey-report.js the reports.
-   CAREFUL: anything with "them" in its name is read by the customer. No health score, HOT, renewal or ticket priority ever goes in it (owner decision, 23 Dec 2026). tests/customer-journey.test.js checks
+   CAREFUL: anything with "them" in its name is read by the customer. No health score, HOT, renewal or case priority ever goes in it (owner decision, 23 Dec 2026). tests/customer-journey.test.js checks
    Our services, and what each one promises, are typed in by an admin and live in the database. They're Softcat's own, so none of their words or dates ever go in this file: the code is public */
 
 /* How often we speak, in days, for a customer whose service doesn't say. call: with a managed service, checkin: without, hot: while they're HOT.
@@ -88,7 +88,7 @@ function jnReady(c) {
     toFix(x).filter((f) => f.level === 'red').slice(0, 2).forEach((f) => add(/^(connector|extender)\|/.test(f.key) ? 'r' : 'a', 'tech', fixWrong(f, x), caseSays(x, f).wrong));
     if (x.trend <= -5) add(x.trend <= -10 ? 'r' : 'a', 'tech', `Health is down ${-x.trend} this week, to ${x.score}`);
   }
-  if (t && t[0] >= 5) { const usual = Math.max(1, t[1] / 3); if (t[0] >= 1.6 * usual) add(t[0] >= 2 * usual ? 'r' : 'a', 'tech', `${t[0]} tickets this month, against about ${Math.round(usual)} in a normal one`, "You've had more tickets than usual this month, and we know that's frustrating."); }
+  if (t && t[0] >= 5) { const usual = Math.max(1, t[1] / 3); if (t[0] >= 1.6 * usual) add(t[0] >= 2 * usual ? 'r' : 'a', 'tech', `${t[0]} cases this month, against about ${Math.round(usual)} in a normal one`, "You've had more cases than usual this month, and we know that's frustrating."); }
   if (h) add(hotRag(h) === 'r' ? 'r' : 'a', 'cjt', `HOT${h.since ? ` for ${ago(h.since).replace(' ago', '').replace(/(\d+)d/, (m, n) => plural(+n, 'day'))}` : ''}${h.why ? `: ${h.why}` : ''}`);
   if (jnQuiet(c)) add('a', 'cjt', `Nobody has spoken to them for ${-last.d} days`, "It's been longer than it should have been since we last spoke.");
   l.sort((a, b) => (b.lv === 'r') - (a.lv === 'r')); return { lv: l.some((v) => v.lv === 'r') ? 'r' : l.length ? 'a' : 'g', l };
@@ -146,7 +146,7 @@ const jnAgendaThem = (c, e) => { const s = jnShops(c)[0], p = projOf(c), n = ((c
   if (e.kind === 'Sign-off') return ['What you now have', 'Anything that isn\'t right yet', 'Signing it off', 'Who looks after you from here'];
   if (inSetup(c)) return ["What's done", p && stepNow(p) ? `What's next: ${stepNow(p).name}` : "What's next", 'What we need from each other', 'Dates'];
   if (e.kind === 'QBR') return ['Where we said we would be', 'What got done', `How your ${c.plats.length > 1 ? 'platforms are' : 'platform is'} doing`, s ? `What to do next: ${s.t}` : 'What to do next', 'Dates'];
-  return ['How things are with you', n ? `Your open ticket${n > 1 ? 's' : ''}` : 'Anything you need from us', s ? `An idea for you: ${s.t}` : 'What you want from us next', 'What happens next']; };
+  return ['How things are with you', n ? `Your open case${n > 1 ? 's' : ''}` : 'Anything you need from us', s ? `An idea for you: ${s.t}` : 'What you want from us next', 'What happens next']; };
 const jnSign = (c) => `${jnPerson(c) || ME.name}\nCustomer Journey, Softcat`, jnHi = (c) => { const m = jnMain(c); return m ? `Hi ${jnFirst(m[0])},` : 'Hello,'; };
 // Two days before a call. { s the subject, b the words }
 const jnBeforeThem = (c, e) => ({ s: `Our ${e.kind === 'QBR' ? 'quarterly review' : jnKind(e.kind)} on ${jnLong(e.d)}${e.time ? `, ${e.time}` : ''}`, b: [jnHi(c), `We're speaking on ${jnLong(e.d)}${e.time ? ` at ${e.time}` : ''}. This is what I'd like to go through:`, jnAgendaThem(c, e).map((a) => `- ${a}`).join('\n'), "If there's anything else on your mind, reply and I'll add it.", jnSign(c)].join('\n\n') });

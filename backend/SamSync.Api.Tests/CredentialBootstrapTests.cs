@@ -14,7 +14,7 @@ public sealed class CredentialBootstrapTests
     {
         var name = Guid.NewGuid().ToString();
         await using var services = new ServiceCollection()
-            .AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name))
+            .AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(name))
             .BuildServiceProvider();
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -34,7 +34,7 @@ public sealed class CredentialBootstrapTests
         }
 
         using var scope = services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         Assert.All(await db.Users.ToListAsync(), u => Assert.Equal(Roles.Admin, u.AppRole));
         return (await db.Users.CountAsync(), await db.LocalCredentials.CountAsync(c => c.MustChangePassword));
     }

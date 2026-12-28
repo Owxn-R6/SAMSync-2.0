@@ -136,9 +136,9 @@ public sealed class ScheduledJobsTests(WebApplicationFactory<Program> factory) :
         });
     }
 
-    private static (ScheduledJobsController, PlatformDbContext) Controller(string connection, StubHandler engine, IContainerAppJobs jobs)
+    private static (ScheduledJobsController, SamSyncDbContext) Controller(string connection, StubHandler engine, IContainerAppJobs jobs)
     {
-        var services = new ServiceCollection().AddDbContext<PlatformDbContext>(o => o.UseSharedPostgres(connection)).BuildServiceProvider();
+        var services = new ServiceCollection().AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(connection)).BuildServiceProvider();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["AUTO_ENGINE_URL"] = "http://engine.test" }).Build();
         var auto = new AdminAutoEngineClient(new SingleHandlerFactory(engine), config);
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, AdminId.ToString()), new Claim(ClaimTypes.Role, "Admin")], "test"));
@@ -146,7 +146,7 @@ public sealed class ScheduledJobsTests(WebApplicationFactory<Program> factory) :
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { RequestServices = services, User = user } },
         };
-        return (controller, services.GetRequiredService<PlatformDbContext>());
+        return (controller, services.GetRequiredService<SamSyncDbContext>());
     }
 
     private static int? Status(IActionResult result) => (result as ObjectResult)?.StatusCode;

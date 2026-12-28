@@ -15,7 +15,7 @@ public sealed class ServerMonitorStatusTests
     [Fact]
     public async Task Lists_live_servers_with_only_the_listed_fields_and_their_status()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"server-monitor-{Guid.NewGuid():N}").Options);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         var now = DateTimeOffset.UtcNow;

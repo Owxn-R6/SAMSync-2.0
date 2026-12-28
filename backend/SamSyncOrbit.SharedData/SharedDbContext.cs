@@ -3,9 +3,14 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSyncOrbit.SharedData;
 
-// Issue #33: shared.*, used by Sync, the Admin console and ORBIT.
-public sealed partial class PlatformDbContext
+/// <summary>Issue #579: shared.* only. <see cref="PlatformDbContext"/> adds platform.* and <see cref="SamSyncDbContext"/> adds samsync.*.
+/// Each inherits the one before, so whichever an app registers is one change tracker and one SaveChanges: a row and its outbox event
+/// still commit together, and queries still join across schemas. orbit.* is in <see cref="OrbitDbContext"/> (issue #33).</summary>
+public class SharedDbContext : DbContext
 {
+    public SharedDbContext(DbContextOptions<SharedDbContext> options) : base(options) { }
+    protected SharedDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<SharedUser> Users => Set<SharedUser>();
     public DbSet<SharedLocalCredential> LocalCredentials => Set<SharedLocalCredential>();
     public DbSet<SharedAccessRequest> AccessRequests => Set<SharedAccessRequest>();
@@ -41,7 +46,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SharedContactSuppression> ContactSuppressions => Set<SharedContactSuppression>();
     public DbSet<SharedContactSurveyResponse> ContactSurveyResponses => Set<SharedContactSurveyResponse>();
 
-    private static void ConfigureShared(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<SharedUser>(e =>
         {
@@ -274,8 +279,6 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("document_snapshots", "shared");
             e.HasKey(x => x.Id);
-            // Declared so EF inserts the generated file before rows that point at it (FK in db/002, db/013).
-            e.HasOne<PlatformGeneratedFile>().WithMany().HasForeignKey(x => x.GeneratedFileId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.DataSnapshotJson).HasColumnType("jsonb");
             e.Property(x => x.RenderedHtmlSha256).HasColumnName("rendered_html_sha256");
             e.Ignore(x => x.VersionLabel);

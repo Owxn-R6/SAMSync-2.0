@@ -26,7 +26,7 @@ namespace SamSync.Api.Controllers;
 [Authorize]
 public sealed class QbrPackController(IServiceProvider services, ISamSyncRepository repo, IPdfRenderer pdfRenderer) : ControllerBase
 {
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
 
     [HttpGet("{accountId:guid}/qbr-pack")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]

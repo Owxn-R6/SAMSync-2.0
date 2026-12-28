@@ -20,7 +20,7 @@ namespace SamSync.Automation.Tests;
 /// </summary>
 public sealed class SnowAtlasAccountFillTests
 {
-    private readonly PlatformDbContext _db = new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"atlas-fill-{Guid.NewGuid():N}").Options);
+    private readonly SamSyncDbContext _db = new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"atlas-fill-{Guid.NewGuid():N}").Options);
     private readonly ConnectorUpsertPipeline _pipeline = new(NullLogger<ConnectorUpsertPipeline>.Instance);
     private readonly Guid _accountId = Guid.NewGuid();
     private SharedPlatformConnection _conn = null!;

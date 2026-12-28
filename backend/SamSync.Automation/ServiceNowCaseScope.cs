@@ -26,7 +26,7 @@ public static class ServiceNowCaseScope
 
     /// <summary>The sys_ids the dataset should read, or null when the dataset isn't read from the cases.</summary>
     public static async Task<IReadOnlyList<string>?> SysIdsAsync(
-        PlatformDbContext db, Guid connectionId, string datasetKey, DateTimeOffset now, CancellationToken ct)
+        SamSyncDbContext db, Guid connectionId, string datasetKey, DateTimeOffset now, CancellationToken ct)
     {
         var key = datasetKey.Trim().ToLowerInvariant();
         if (key is not ("accounts" or "contacts")) return null;
@@ -74,7 +74,7 @@ public static class ServiceNowCaseScope
     /// read, the stored copy has contact_type (even empty), so each case drops off this list. Issue #474: so does a case
     /// asked for OriginRereadTries times and never returned (deleted in ServiceNow, or no longer visible to us).
     /// </summary>
-    public static async Task<IReadOnlyList<string>> OriginUnreadSysIdsAsync(PlatformDbContext db, Guid connectionId, CancellationToken ct)
+    public static async Task<IReadOnlyList<string>> OriginUnreadSysIdsAsync(SamSyncDbContext db, Guid connectionId, CancellationToken ct)
     {
         var rows = await db.ConnectorRecords.AsNoTracking()
             .Where(r => r.ConnectionId == connectionId && r.DatasetKey == "cases" && r.ArchivedAt == null)
@@ -103,7 +103,7 @@ public static class ServiceNowCaseScope
     private const string OriginRereadMisses = "_samsync_origin_reread_misses";
 
     /// <summary>Issue #474: notes on each stored copy that ServiceNow was asked for the case and did not return it.</summary>
-    public static async Task MarkOriginRereadMissedAsync(PlatformDbContext db, Guid connectionId, IReadOnlyCollection<string> sysIds, CancellationToken ct)
+    public static async Task MarkOriginRereadMissedAsync(SamSyncDbContext db, Guid connectionId, IReadOnlyCollection<string> sysIds, CancellationToken ct)
     {
         if (sysIds.Count == 0) return;
         var rows = await db.ConnectorRecords

@@ -24,7 +24,7 @@ public sealed class RetentionController(IServiceProvider services) : ControllerB
     public sealed record SettingsPayload(Dictionary<string, RetentionRule>? Rules);
     public sealed record ReasonPayload(string? Reason);
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private Guid? CurrentAdminId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
     [HttpGet("retention")]

@@ -16,7 +16,7 @@ public sealed class RenewalWorkbenchTests
     [Fact]
     public async Task Owner_next_action_and_outcome_are_saved_and_audited()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"renewal-workbench-{Guid.NewGuid():N}").Options);
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Rita Owner", Email = "rita@example.test" };
         db.Users.AddRange(owner, new SharedUser { Id = Guid.NewGuid(), FullName = "Lead", Email = Actor });
@@ -70,7 +70,7 @@ public sealed class RenewalWorkbenchTests
     [Fact]
     public async Task What_they_bought_and_answered_is_saved_and_an_edit_that_leaves_it_out_keeps_it()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"renewal-workbench-{Guid.NewGuid():N}").Options);
         var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Lead", Email = Actor };
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };

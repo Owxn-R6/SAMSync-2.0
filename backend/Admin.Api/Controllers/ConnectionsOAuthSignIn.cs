@@ -34,7 +34,7 @@ public sealed partial class ConnectionsController
     [HttpPost("{id:guid}/oauth/start")]
     public async Task<IActionResult> StartOAuthSignIn(Guid id, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         var secretStore = services.GetService<IConnectorSecretStore>();
         if (db is null || secretStore is null)
         {
@@ -139,7 +139,7 @@ public sealed partial class ConnectionsController
             // Reported as a failure below.
         }
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is not null)
         {
             db.AuditLogs.Add(new SharedAuditLog

@@ -19,8 +19,8 @@ public sealed class AccountAreaQueryTests
     [Fact]
     public async Task Lists_show_the_right_names_on_the_in_memory_provider()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"area-a-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(options);
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"area-a-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(options);
         await SeedAndCheck(db);
     }
 
@@ -33,8 +33,8 @@ public sealed class AccountAreaQueryTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using var db = new PlatformDbContext(options);
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using var db = new SamSyncDbContext(options);
             await db.Database.EnsureCreatedAsync();
             await SeedAndCheck(db);
         }
@@ -44,7 +44,7 @@ public sealed class AccountAreaQueryTests
         }
     }
 
-    private static async Task SeedAndCheck(PlatformDbContext db)
+    private static async Task SeedAndCheck(SamSyncDbContext db)
     {
         var (owner, retirer, analyst, unrelated) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         db.Users.AddRange(

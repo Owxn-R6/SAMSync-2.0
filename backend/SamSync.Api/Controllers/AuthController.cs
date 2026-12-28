@@ -71,7 +71,7 @@ public sealed class AuthController(
     [Authorize]
     public async Task<IActionResult> Me(CancellationToken ct)
     {
-        var db = services.GetLivePlatformDb();
+        var db = services.GetLiveSamSyncDb();
         if (db is null)
         {
             return Ok(new
@@ -130,7 +130,7 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var db = services.GetLivePlatformDb();
+        var db = services.GetLiveSamSyncDb();
         if (db is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -355,7 +355,7 @@ public sealed class AuthController(
         var adminUserIdRaw = User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim);
         if (!string.IsNullOrWhiteSpace(adminUserIdRaw))
         {
-            var db = services.GetLivePlatformDb();
+            var db = services.GetLiveSamSyncDb();
             if (db is not null && Guid.TryParse(adminUserIdRaw, out var adminUserId))
             {
                 Guid? targetUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedTarget)
@@ -393,7 +393,7 @@ public sealed class AuthController(
         // Ends every session of the person signed in (the Admin, when viewing as somebody else), so a copied cookie stops working.
         var sessionOwner = adminUserIdRaw ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (User.FindFirstValue(ApiClientAuthService.AuthTypeClaim) == ApiClientAuthService.AuthTypeUserSession &&
-            services.GetLivePlatformDb() is { } sessions && Guid.TryParse(sessionOwner, out var ownerId) &&
+            services.GetLiveSamSyncDb() is { } sessions && Guid.TryParse(sessionOwner, out var ownerId) &&
             await sessions.Users.FirstOrDefaultAsync(u => u.Id == ownerId, ct) is { } owner)
         {
             owner.SessionVersion++;
@@ -414,7 +414,7 @@ public sealed class AuthController(
                 new { error = "Password cannot be changed while impersonating another user." });
         }
 
-        var db = services.GetLivePlatformDb();
+        var db = services.GetLiveSamSyncDb();
         if (db is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -503,7 +503,7 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimits.Login)]
     public async Task<IActionResult> SetPassword([FromBody] SetPasswordRequest request, CancellationToken ct)
     {
-        var db = services.GetLivePlatformDb();
+        var db = services.GetLiveSamSyncDb();
         if (db is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Password management is unavailable in InMemory mode." });
@@ -518,7 +518,7 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimits.Requests)]
     public async Task<IActionResult> RequestAccess([FromBody] SubmitAccessRequest request, CancellationToken ct)
     {
-        var db = services.GetLivePlatformDb();
+        var db = services.GetLiveSamSyncDb();
         if (db is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -602,7 +602,7 @@ public sealed class AuthController(
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetLivePlatformDb();
+        var db = services.GetLiveSamSyncDb();
 
         if (db is null)
         {
@@ -708,7 +708,7 @@ public sealed class AuthController(
     public async Task<IActionResult> ConsumeImpersonationHandoff([FromBody] ImpersonationHandoffRequest? request, CancellationToken ct)
     {
         var token = request?.Token;
-        var db = services.GetLivePlatformDb();
+        var db = services.GetLiveSamSyncDb();
         if (db is null)
         {
             return NoContent();

@@ -175,7 +175,7 @@ public sealed class BulkUpdateTests(WebApplicationFactory<Program> factory) : IC
         },
     };
 
-    private static async Task<(Guid A, Guid B)> SeedProjects(PlatformDbContext db)
+    private static async Task<(Guid A, Guid B)> SeedProjects(SamSyncDbContext db)
     {
         var account = Guid.NewGuid();
         var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
@@ -191,7 +191,7 @@ public sealed class BulkUpdateTests(WebApplicationFactory<Program> factory) : IC
     [Fact]
     public async Task In_demo_mode_the_change_and_its_audit_go_to_the_demo_database_only()
     {
-        static PlatformDbContext Db(string name) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+        static SamSyncDbContext Db(string name) => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
         await using var demo = Db($"bulk-demo-{Guid.NewGuid():N}");
         await using var live = Db($"bulk-live-{Guid.NewGuid():N}");
         var (a, b) = await SeedProjects(demo);
@@ -223,7 +223,7 @@ public sealed class BulkUpdateTests(WebApplicationFactory<Program> factory) : IC
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var (a, b) = await SeedProjects(db);
             var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null);

@@ -57,7 +57,7 @@ public sealed class ScheduledJobsController(
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db)
+        if (services.GetService<SamSyncDbContext>() is not { } db)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The scheduled jobs need the database." });
 
         var jobs = new List<JobView>();
@@ -102,7 +102,7 @@ public sealed class ScheduledJobsController(
     [HttpPost("{key}/run")]
     public async Task<IActionResult> Run(string key, CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db)
+        if (services.GetService<SamSyncDbContext>() is not { } db)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The scheduled jobs need the database." });
 
         if (InAppJobs.FirstOrDefault(j => j.Key == key) is { } inApp)
@@ -159,7 +159,7 @@ public sealed class ScheduledJobsController(
     private sealed record Rule(Guid Id, string Name, bool BuiltIn, int IntervalMinutes, string? Cron, DateTimeOffset? LastRunAt, string? LastStatus, bool Running);
 
     // Enabled schedule rules only: a rule someone switched off stays off. Running is a run of it started in the last hour and not finished
-    private static Task<List<Rule>> RulesAsync(PlatformDbContext db, Guid? id, CancellationToken ct) =>
+    private static Task<List<Rule>> RulesAsync(SamSyncDbContext db, Guid? id, CancellationToken ct) =>
         QueryAsync(db, """
             SELECT r.id, r.name, r.is_built_in, r.schedule_interval_minutes, r.schedule_cron, r.last_run_at, r.last_run_status,
                    EXISTS (SELECT 1 FROM platform.automation_job_runs j WHERE j.rule_id = r.id AND j.status = 'Running' AND j.started_at > now() - interval '1 hour')
@@ -169,7 +169,7 @@ public sealed class ScheduledJobsController(
             """, [("id", id)],
             r => new Rule(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetInt32(3), Text(r, 4) is { Length: > 0 } cron ? cron : null, Time(r, 5), Text(r, 6), r.GetBoolean(7)), ct);
 
-    private static async Task<List<T>> QueryAsync<T>(PlatformDbContext db, string sql, (string Name, object? Value)[] args, Func<DbDataReader, T> read, CancellationToken ct)
+    private static async Task<List<T>> QueryAsync<T>(SamSyncDbContext db, string sql, (string Name, object? Value)[] args, Func<DbDataReader, T> read, CancellationToken ct)
     {
         var conn = db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await db.Database.OpenConnectionAsync(ct);
@@ -201,7 +201,7 @@ public sealed class ScheduledJobsController(
 
     private Guid? CurrentAdminId() => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    private async Task AuditAsync(PlatformDbContext db, string key, CancellationToken ct)
+    private async Task AuditAsync(SamSyncDbContext db, string key, CancellationToken ct)
     {
         db.AuditLogs.Add(new SharedAuditLog
         {

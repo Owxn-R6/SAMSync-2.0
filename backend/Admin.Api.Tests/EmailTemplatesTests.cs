@@ -24,7 +24,7 @@ public sealed class EmailTemplatesTests(WebApplicationFactory<Program> factory) 
     private static string _role = "Admin";
     private readonly string _dbName = $"et-{Guid.NewGuid():N}";
 
-    private PlatformDbContext Db() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(_dbName).Options);
+    private SamSyncDbContext Db() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(_dbName).Options);
 
     private HttpClient DbClient(string role = "Admin")
     {
@@ -36,10 +36,10 @@ public sealed class EmailTemplatesTests(WebApplicationFactory<Program> factory) 
             builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
             builder.ConfigureTestServices(services =>
             {
-                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
-                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
+                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
                     services.Remove(d);
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+                services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
                 services.AddTransient<RoleAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(o =>
                 {

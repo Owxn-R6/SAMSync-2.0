@@ -15,7 +15,7 @@ public static class LoginLockout
     /// Counts a sign-in try before the password is checked, in one statement, so guesses sent at the same moment
     /// can't all read the old count and slip past the limit. False when the account is locked. A right password resets the count.
     /// </summary>
-    public static async Task<bool> TryCountAttemptAsync(PlatformDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct)
+    public static async Task<bool> TryCountAttemptAsync(SharedDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct)
     {
         DateTimeOffset? lockUntil = now.Add(Duration);
         return await db.LocalCredentials
