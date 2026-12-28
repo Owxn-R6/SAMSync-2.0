@@ -543,6 +543,12 @@ static class StoreTests
             && new[] { "cust", "plats", "looks" }.All(s => save(cy, cys, s, "X Ltd", With()).Code == "denied") && save(cy, cys, "cust", "X Ltd", null).Code == "denied"
             && ask(cy, new object[] { "op", "people", "token", cys }).Code == "denied");
         eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "align", "X Ltd", "Eve").Ok);
+        // The aligned consultant goes into Sync's consultancy project, so it follows Sync's ConsultancyWrite too: Support is refused, even in SAM Technical (owner decision, 25 Dec)
+        var sue = who("sue", "Support", "SAM Technical"); string sues = enter(sue).Text("token");
+        Check("Support in SAM Technical can't change the aligned consultant, and the page is told", enter(sue).Yes("me", "support") && save(sue, sues, "align", "X Ltd", "Sue").Code == "denied" && save(sue, sues, "align", "X Ltd", null).Code == "denied");
+        Check("but keeps the rest of SAM Technical's work", save(sue, sues, "rules", "X Ltd", With("target", 80, "days", 30)).Ok && save(sue, sues, "am", "X Ltd", "Zoe").Ok);
+        Check("Consultant, Lead, CJT and Admin can change it as before", new[] { who("c1", "Consultant", "SAM Technical"), who("l1", "Lead", "SAM Technical"), who("j1", "CJT", "Customer Journey"), who("a1", "Admin", "Delivery") }
+            .All(v => { string t = enter(v).Text("token"); return !enter(v).Yes("me", "support") && save(v, t, "align", "X Ltd", "Eve").Ok; }));
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
         Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service", "takes" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");

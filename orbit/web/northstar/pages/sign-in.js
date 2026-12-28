@@ -3,7 +3,7 @@
 // and takes them off a page they can no longer see. me.raw is kept to notice that change
 function setMe(m) {
   // CAREFUL: ME.team is 'Technical' for SAM Technical (not its full name), and several places check for exactly that word. ME.home, the short key, is the safer one to check
-  Object.assign(ME, { name: m.name, home: m.home, team: m.home === 'tech' ? 'Technical' : m.home ? teamOf(m.home).n : '', areas: m.areas, admin: m.admin, view: !!m.view, console: m.console || '', samsync: m.samsync || '', newsSeen: m.newsSeen || '', id: m.id, raw: m });
+  Object.assign(ME, { name: m.name, home: m.home, team: m.home === 'tech' ? 'Technical' : m.home ? teamOf(m.home).n : '', areas: m.areas, admin: m.admin, view: !!m.view, support: !!m.support, console: m.console || '', samsync: m.samsync || '', newsSeen: m.newsSeen || '', id: m.id, raw: m });
   if ((S.view === 'team' && !m.areas.includes(S.team)) || (!adminPages() && S.view === 'people') || (!ME.admin && S.view === 'sources')) { S.view = 'brief'; S.set = null; }
 }
 // People & access and Sources: admins only. People & access only away from SAMSync (next to it the admin console does that job). Next to SAMSync, Sources is only Source health and the Data check (sources.js)
