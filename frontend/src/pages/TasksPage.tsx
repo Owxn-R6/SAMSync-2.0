@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { useListState } from '../hooks/useListState';
 import { Link } from 'react-router-dom';
 import { CheckSquare } from 'lucide-react';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -24,10 +25,10 @@ const taskColumns: TableColumn<ConsultancyTask>[] = [
 
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useListState('tasks.statusFilter', 'All');
   const today = localDate();
 
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useListState('tasks.mineOnly', false);
   const me = useMe();
 
   const filtered = tasks.filter(

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useListState } from '../hooks/useListState';
 import {
   ColumnPreferences,
   columnStorageKey,
@@ -54,8 +55,9 @@ export function useTableControls<T>(
 ): TableControls<T> {
   const storageKey = `samsync.filters.${listKey}`;
   const [filtersOpen, setFiltersOpen] = useState(() => !!listKey && localStorage.getItem(storageKey) === '1');
-  const [sort, setSort] = useState<SortState | null>(initialSort);
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  // A list page (listKey set) keeps its sort and filters when someone opens a record and comes back
+  const [sort, setSort] = useListState<SortState | null>(listKey ? `table.${listKey}.sort` : null, initialSort);
+  const [filters, setFilters] = useListState<Record<string, string>>(listKey ? `table.${listKey}.filters` : null, {});
 
   const viewKey = typeof columnOptions === 'string' ? columnOptions : columnOptions?.viewKey;
   const userKey = typeof columnOptions === 'string' ? 'local' : (columnOptions?.userKey || 'local');

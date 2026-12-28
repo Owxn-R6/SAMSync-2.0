@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useListState } from '../hooks/useListState';
 import { Link } from 'react-router-dom';
 import { Search, Ticket } from 'lucide-react';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
@@ -18,11 +19,11 @@ import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 
 export const CasesPage: React.FC = () => {
   const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
-  const [search, setSearch] = useState('');
-  const [showClosed, setShowClosed] = useState(false);
+  const [search, setSearch] = useListState('cases.search', '');
+  const [showClosed, setShowClosed] = useListState('cases.showClosed', false);
   const [showVendor, setShowVendor] = useShowVendorCases();
 
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useListState('cases.mineOnly', false);
   const { can, role, user } = useRole();
   const bulk = can('bulk:data');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -52,7 +53,8 @@ export const CasesPage: React.FC = () => {
   const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
   const notMapped = filtered.filter(isUnmappedServiceNowCase);
   const table = useTableControls(mapped, caseListColumns, null, 'cases', { viewKey: 'cases', userKey: user?.id ?? role });
-  const notMappedTable = useTableControls(notMapped, table.columns, null, 'cases');
+  // Its own listKey, so the two tables don't overwrite each other's remembered sort and filters
+  const notMappedTable = useTableControls(notMapped, table.columns, null, 'cases-unmapped');
   const mappedTotal = cases.filter((c) => !isUnmappedServiceNowCase(c)).length;
   const showClosedRow = (unmapped: boolean) => (
     <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={table.columns.length + (bulk ? 1 : 0)} onShow={() => setShowClosed(true)} />
@@ -212,7 +214,7 @@ export const CasesPage: React.FC = () => {
           {mapped.length === 0 && closedHidden(false) === 0 ? (
             <div className="empty-state">
               <Ticket size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
-              <p>No support cases match your current filter.</p>
+              <p>{cases.length === 0 ? 'No open support cases.' : 'No support cases match your current filter.'}</p>
               {hasFilters && (
                 <button
                   type="button"
