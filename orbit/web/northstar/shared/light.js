@@ -65,8 +65,8 @@ function lightStart() {
 // Tries again after it was taken away. Five times, so a graphics chip that keeps failing is left alone, and the count starts again once the light has lasted ten minutes. On Team Day it goes back behind the slides (tdLight in team-day.js)
 function lightBack() { if (lightGL) return; lightStart(); if (!lightGL) return; if (!document.querySelector('.lightb')) document.querySelector('.theme')?.insertAdjacentHTML('beforeend', lightBtn()); setLight(); }
 function lightFit() { if (!lightGL) return; const size = LIGHT_SIZE[+lightSoft]; lightCV.width = Math.max(1, Math.round(innerWidth * size)); lightCV.height = Math.max(1, Math.round(innerHeight * size)); lightGL.viewport(0, 0, lightCV.width, lightCV.height); }
-// Is there anybody to see it? A review pack and workshop mode cover the whole screen, but Present and Team Day have the light behind them (tdLight in team-day.js)
-const lightSeen = () => !!lightGL && S.in && !document.hidden && (!document.body.matches('.pr-open, .pack-open') || document.body.matches('.td-on'));
+// Is there anybody to see it? The sign-in page has it too, but not the blank page before it (S.wait). A review pack and workshop mode cover the whole screen, but Present and Team Day have the light behind them (tdLight in team-day.js)
+const lightSeen = () => !!lightGL && !S.wait && !document.hidden && (!document.body.matches('.pr-open, .pack-open') || document.body.matches('.td-on'));
 // Starts it again after anything that stopped it. Safe to call as often as you like
 function lightWake() { lightUsed = Date.now(); if (lightOn || !lightSeen()) return; lightOn = true; lightLast = 0; requestAnimationFrame(lightDraw); }
 function lightDraw(ms) {
@@ -90,6 +90,7 @@ function lightDraw(ms) {
 // While an admin is choosing Team colours it's the team they're choosing for, wherever they are
 function lightMood() {
   if (document.body.matches('.td-on')) return tdMood();
+  if (!S.in) return { a: LIGHT.a, b: LIGHT.b, k: .72, sh: .5, fr: LIGHT_SHAPES[0][1], mv: LIGHT_MOVES[1][1] };   // signing in: ORBIT's own colours, a little softer than Home
   const c = find(S.set || S.cust || ''), band = c && scored(c) && custBand(c), T = PAINT ? teamOf(PAINT.k) : S.view === 'team' ? teamOf(S.team) : null;
   const own = !band && !c && T, [a, b] = band ? LIGHT_HEALTH[band] : own ? [T.c, T.c2] : [LIGHT.a, LIGHT.b];
   return { a, b, k: S.view === 'brief' && !c ? .95 : .44, sh: band ? 1.1 : own ? .5 + TEAMS.indexOf(T) * .28 : .5, fr: LIGHT_SHAPES[own ? T.fl : 0][1], mv: LIGHT_MOVES[own ? T.sp : 1][1] };
