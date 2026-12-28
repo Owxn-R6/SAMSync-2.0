@@ -1,10 +1,13 @@
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SnowSlmCard } from './SnowSlmCard';
 import { SnowSlmSummary } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The no-connection message asks who is signed in (AdminConsoleLink.test.tsx covers the link)
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Consultant' }) }));
 
 describe('SnowSlmCard', () => {
   let host: HTMLDivElement;
