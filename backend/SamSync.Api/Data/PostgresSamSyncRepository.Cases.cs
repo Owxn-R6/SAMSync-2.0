@@ -24,6 +24,16 @@ public sealed partial class PostgresSamSyncRepository
             // Resolved and some synced cases have no closed date, so fall back to the next best one.
             query = query.Where(c => c.IsActive || (c.ClosedAt ?? c.ResolvedAt ?? c.ServicenowUpdatedAt ?? c.UpdatedAt) >= cutoff);
         }
+        return await ToCaseDtosAsync(query, ct);
+    }
+
+    public async Task<SupportCase?> GetCaseAsync(string id, CancellationToken ct = default)
+        => Guid.TryParse(id, out var caseId)
+            ? (await ToCaseDtosAsync(db.Cases.AsNoTracking().Where(c => c.Id == caseId && c.ArchivedAt == null), ct)).SingleOrDefault()
+            : null;
+
+    private async Task<IReadOnlyList<SupportCase>> ToCaseDtosAsync(IQueryable<SharedCase> query, CancellationToken ct)
+    {
         var cases = await query
             .OrderByDescending(c => c.OpenedAt)
             .ToListAsync(ct);

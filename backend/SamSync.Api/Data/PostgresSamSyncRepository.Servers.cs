@@ -8,14 +8,24 @@ namespace SamSync.Api.Data;
 // Master servers on the Servers tab and Estate Health dashboard.
 public sealed partial class PostgresSamSyncRepository
 {
-    public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default) => ListServersAsync(null, ct);
+    public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default) => ListServersAsync(db.MasterServers, ct);
 
-    // onlyId lets create/update return the saved server without reading the whole table.
-    private async Task<IReadOnlyList<MasterServer>> ListServersAsync(Guid? onlyId, CancellationToken ct)
+    public async Task<MasterServer?> GetServerAsync(string id, CancellationToken ct = default)
+        => Guid.TryParse(id, out var serverId) ? (await ListServersAsync(db.MasterServers.Where(s => s.Id == serverId), ct)).SingleOrDefault() : null;
+
+    public async Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default)
     {
-        var servers = await db.MasterServers.AsNoTracking()
-            .Where(s => s.ArchivedAt == null && (onlyId == null || s.Id == onlyId))
-            .ToListAsync(ct);
+        if (!Guid.TryParse(account.Id, out var id)) return [];
+        var speEnv = string.Equals(account.Platform, "SPE", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(account.PlatformLocation)
+            ? account.PlatformLocation : null;
+        return await ListServersAsync(db.MasterServers.Where(s => s.AccountId == id
+            || db.ServerAccounts.Any(l => l.ServerId == s.Id && l.AccountId == id)
+            || (speEnv != null && s.SpeEnvironment == speEnv)), ct);
+    }
+
+    private async Task<IReadOnlyList<MasterServer>> ListServersAsync(IQueryable<SamMasterServer> query, CancellationToken ct)
+    {
+        var servers = await query.AsNoTracking().Where(s => s.ArchivedAt == null).ToListAsync(ct);
         if (servers.Count == 0) return [];
 
         var serverIds = servers.Select(s => s.Id).ToList();
@@ -188,7 +198,7 @@ public sealed partial class PostgresSamSyncRepository
             new { entity.ServerName, entity.AccountId, entity.HostingType, entity.SpeEnvironment }, now);
         await db.SaveChangesAsync(ct);
 
-        return new ServerMutationResult(ServerMutationStatus.Success, (await ListServersAsync(entity.Id, ct)).Single());
+        return new ServerMutationResult(ServerMutationStatus.Success, (await GetServerAsync(entity.Id.ToString(), ct))!);
     }
 
     public async Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default)
@@ -240,7 +250,7 @@ public sealed partial class PostgresSamSyncRepository
             new { entity.ServerName, entity.AppVersion, entity.HwSpecRag, entity.AppVersionRag, entity.HostingType, entity.SpeEnvironment }, now);
         await db.SaveChangesAsync(ct);
 
-        return new ServerMutationResult(ServerMutationStatus.Success, (await ListServersAsync(serverId, ct)).Single());
+        return new ServerMutationResult(ServerMutationStatus.Success, (await GetServerAsync(serverId.ToString(), ct))!);
     }
 
     public async Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default)
@@ -333,7 +343,7 @@ public sealed partial class PostgresSamSyncRepository
         });
 
         await db.SaveChangesAsync(ct);
-        var resultDto = (await ListServersAsync(entity.Id, ct)).Single();
+        var resultDto = (await GetServerAsync(entity.Id.ToString(), ct))!;
 
         if (shouldAlert)
         {

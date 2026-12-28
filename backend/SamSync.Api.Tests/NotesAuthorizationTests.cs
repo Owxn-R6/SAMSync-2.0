@@ -83,7 +83,7 @@ public sealed class NotesAuthorizationTests(WebApplicationFactory<Program> facto
         var res = await client.DeleteAsync($"/api/notes/{note.Id}");
 
         Assert.Equal(expected, res.StatusCode);
-        var left = (await client.GetFromJsonAsync<List<TimelineNote>>("/api/notes"))!;
+        var left = (await client.GetFromJsonAsync<List<TimelineNote>>($"/api/notes?entityType={note.EntityType}"))!;
         Assert.Equal(expected == HttpStatusCode.Forbidden, left.Any(n => n.Id == note.Id));
     }
 
