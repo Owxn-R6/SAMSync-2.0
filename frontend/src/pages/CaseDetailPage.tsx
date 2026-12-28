@@ -18,6 +18,23 @@ import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
 
+// ServiceNow's field names as the preview shows them (KEEP IN STEP with ServiceNowCaseFields.From)
+const SERVICENOW_LABELS: Record<string, string> = {
+  short_description: 'Short description',
+  description: 'Description',
+  account: 'Account',
+  contact: 'Contact',
+  category: 'Category',
+  subcategory: 'Subcategory',
+  priority: 'Priority',
+  state: 'State',
+  assignment_group: 'Assignment group',
+  assigned_to: 'Assigned to',
+  u_customer_ref: 'Customer reference',
+  close_notes: 'Close notes',
+};
+const fieldLabel = (field: string) => SERVICENOW_LABELS[field] ?? field;
+
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can, role } = useRole();
@@ -179,7 +196,7 @@ export const CaseDetailPage: React.FC = () => {
         <div style={{ display: 'flex', gap: 8 }}>
           {canWrite && !source.isVendorCase && !source.serviceNowId && source.caseSource !== 'ServiceNow' && (
             <button className="btn" disabled={dirty} onClick={handleRaise} title={dirty ? 'Save the case first.' : 'Preview the ServiceNow case. Nothing is sent.'}>
-              <Send size={14} /> Raise in ServiceNow
+              <Send size={14} /> Preview ServiceNow case
             </button>
           )}
           {canDelete && (
@@ -203,13 +220,14 @@ export const CaseDetailPage: React.FC = () => {
             <span className="badge badge-amber">Not sent: sending disabled</span>
           </div>
           <div className="card-body">
-            {preview.missing.length > 0 && <p>No value for: {preview.missing.join(', ')}</p>}
+            <p>This is a preview only. Nothing has been sent to ServiceNow.</p>
+            {preview.missing.length > 0 && <p>No value for: {preview.missing.map(fieldLabel).join(', ')}</p>}
             {preview.groupNote && <p>{preview.groupNote}</p>}
-          {!!preview.unmapped?.length && <p>No ServiceNow code for (the label is used): {preview.unmapped.join(', ')}</p>}
+          {!!preview.unmapped?.length && <p>No ServiceNow code for (the label is used): {preview.unmapped.map((u) => u.replace(/^\w+/, fieldLabel)).join(', ')}</p>}
             <dl>
               {Object.entries(preview.payload).map(([field, value]) => (
                 <React.Fragment key={field}>
-                  <dt className="mono" style={{ color: 'var(--muted)' }}>{field}</dt>
+                  <dt style={{ color: 'var(--muted)' }}>{fieldLabel(field)}</dt>
                   <dd style={{ margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{value}</dd>
                 </React.Fragment>
               ))}

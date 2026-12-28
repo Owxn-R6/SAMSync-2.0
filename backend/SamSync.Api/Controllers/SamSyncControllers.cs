@@ -429,6 +429,7 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
         var existing = (await repo.GetTasksAsync(ct)).FirstOrDefault(t => t.Id == id);
         if (existing is null) return NotFound();
         if (AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (AccountFieldOptions.ValidateTask(updated, existing) is { Count: > 0 } taskErrors) return ValidationProblem(new ValidationProblemDetails(taskErrors));
         var res = await repo.UpdateTaskAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }

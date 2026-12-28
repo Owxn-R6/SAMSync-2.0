@@ -912,6 +912,8 @@ public sealed class PlatformOutboxEvent
     public string? LastError { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ProcessedAt { get; set; }
+    /// <summary>db/147: when a Pending event that failed may be tried again.</summary>
+    public DateTimeOffset? NextAttemptAt { get; set; }
 }
 
 /// <summary>Issue #30 (db/063): something that happened in the app, for event rules. Written in the same save as the change.</summary>

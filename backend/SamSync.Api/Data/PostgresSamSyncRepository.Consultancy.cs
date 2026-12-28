@@ -234,7 +234,8 @@ public sealed partial class PostgresSamSyncRepository
         entity.TaskName = updated.TaskName;
         entity.StatusCode = string.IsNullOrWhiteSpace(updated.Status) ? entity.StatusCode : updated.Status;
         entity.EstimatedHours = updated.EstimatedHours;
-        if (DateTimeOffset.TryParse(updated.BookedDate, out var bd)) entity.BookedAt = bd.ToUniversalTime();
+        if (string.IsNullOrEmpty(updated.BookedDate)) entity.BookedAt = null;
+        else if (DateTimeOffset.TryParse(updated.BookedDate, out var bd)) entity.BookedAt = bd.ToUniversalTime();
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 

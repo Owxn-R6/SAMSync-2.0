@@ -28,6 +28,7 @@ vi.mock('../api/client', async (importOriginal) => ({
   apiJson: vi.fn(async () => []),
 }));
 
+const { apiJson } = await import('../api/client');
 const { CaseDetailPage } = await import('./CaseDetailPage');
 
 describe('CaseDetailPage save', () => {
@@ -70,6 +71,30 @@ describe('CaseDetailPage save', () => {
     expect(container.textContent).not.toContain('Saved case');
     expect(container.textContent).toContain('Unsaved Changes');
     expect(input.value).toBe('Edited');
+  });
+
+  it('saves with Ctrl+S', async () => {
+    const input = [...container.querySelectorAll('input')].find((i) => i.value === 'Broken')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Fixed');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    updateCase.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }));
+    });
+    expect(updateCase).toHaveBeenLastCalledWith(expect.objectContaining({ contactName: 'Fixed' }));
+  });
+
+  it('previews the ServiceNow case with friendly labels, saying nothing is sent', async () => {
+    vi.mocked(apiJson).mockResolvedValueOnce({ payload: { short_description: 'Broken' }, missing: ['assigned_to'], unmapped: ['priority: P9'] });
+    const button = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Preview ServiceNow case')!;
+    await act(async () => button.click());
+    expect(container.textContent).toContain('Nothing has been sent to ServiceNow');
+    expect(container.textContent).toContain('Short description');
+    expect(container.textContent).toContain('Assigned to');
+    expect(container.textContent).toContain('Priority: P9');
+    expect(container.textContent).not.toContain('short_description');
   });
 
   it('saves Active from State: Resolved and Closed take a case out of the open lists', async () => {

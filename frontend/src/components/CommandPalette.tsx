@@ -7,12 +7,13 @@ import {
   Compass,
   FileText,
   Flame,
+  Plus,
   Search,
   Ticket,
   X,
 } from 'lucide-react';
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { useRole } from '../auth/RoleContext';
+import { useRole, type PermissionAction } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { offersPage } from './pageAccess';
 
@@ -54,6 +55,13 @@ const ROUTE_ENTRIES: PaletteEntry[] = [
   ].map(([to, label, subtitle]) => ({ id: `nav-${to}`, label, subtitle, category: 'Navigate', to, icon: <Compass size={15} /> })),
 ];
 
+// Each opens its page's "new" form; offered on the same permission the page uses
+const ACTIONS: [string, string, PermissionAction][] = [
+  ['New project', '/consultancy?new=1', 'consultancy:write'],
+  ['New document', '/documents?new=1', 'documents:write'],
+  ['New customer', '/accounts?new=1', 'accounts:write'],
+];
+
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   const { accounts, projects, documents, cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
   const { can } = useRole();
@@ -69,7 +77,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once when a search starts
   }, [searching]);
 
+  const actionEntries: PaletteEntry[] = ACTIONS.filter(([, , needs]) => can(needs)).map(([label, to]) => ({
+    id: `new-${to}`, label, subtitle: 'Create', category: 'Action', to, icon: <Plus size={15} />,
+  }));
   const pageEntries: PaletteEntry[] = [
+    ...actionEntries,
     // Mappings is view-only without the edit right: out of the menu for those roles, but still found here
     ...ROUTE_ENTRIES.filter((e) => e.to === '/mappings' || offersPage(can, e.to)),
     ...customPages.map((cp) => ({ id: `custom-${cp.slug}`, label: cp.title, subtitle: 'Custom page', category: 'Navigate', to: `/custom/${cp.slug}`, icon: <Compass size={15} /> })),
@@ -120,7 +132,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   // A page searched for by name comes before records, or enough matching records would push it off the list
   const named = (e: PaletteEntry) => e.label.toLowerCase().includes(q);
   const filtered = !q
-    ? [...recordEntries, ...pageEntries].slice(0, 10)
+    ? [...actionEntries, ...recordEntries, ...pageEntries.slice(actionEntries.length)].slice(0, 10)
     : [...pageEntries.filter(named), ...recordEntries.filter(matches), ...pageEntries.filter((e) => !named(e) && matches(e))].slice(0, 12);
 
   const choose = (entry: PaletteEntry) => {
