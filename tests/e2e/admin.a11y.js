@@ -5,7 +5,10 @@ const h1 = (page) => page.getByRole('heading', { level: 1 });
 // Overview links to the same pages, so the menu's own links are asked for
 const menu = (page) => page.getByRole('navigation', { name: 'Admin navigation' });
 const openGroups = (page) =>
-  page.addInitScript(() => localStorage.setItem('samsync_admin_nav', JSON.stringify({ open: ['people', 'integrations', 'automation', 'content', 'system'] })));
+  page.addInitScript(() => {
+    // Not in the sandboxed preview frames, which have no storage
+    if (window === window.top) localStorage.setItem('samsync_admin_nav', JSON.stringify({ open: ['people', 'integrations', 'automation', 'content', 'system'] }));
+  });
 
 for (const theme of themes) {
   test.describe(`${theme} theme`, () => {
