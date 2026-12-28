@@ -32,7 +32,11 @@ public sealed record SlaPolicy(Guid Id, string Name, double P1Hours, double P2Ho
 }
 
 /// <summary>One task of a <see cref="ProjectTemplate"/>: booked DueDays calendar days after the project's booked date.</summary>
-public sealed record ProjectTemplateTask(string Name, int EstimatedHours, int DueDays);
+public sealed record ProjectTemplateTask(string Name, int EstimatedHours, int DueDays)
+{
+    /// <summary>The most hours a task can have, in a template or edited later.</summary>
+    public const int MaxHours = 1000;
+}
 
 /// <summary>
 /// Issue #547: a reusable task list for a consultancy offering, offered when a project is created. Admins keep the list in the
@@ -55,7 +59,7 @@ public sealed record ProjectTemplate(Guid Id, string Name, IReadOnlyList<Project
         {
             if (t.Tasks is not { Count: > 0 and <= 100 }) return $"\"{t.Name}\" needs between 1 and 100 tasks.";
             if (t.Tasks.Any(k => string.IsNullOrWhiteSpace(k?.Name) || k.Name.Trim().Length > 200)) return $"Every task in \"{t.Name}\" needs a name of up to 200 characters.";
-            if (t.Tasks.Any(k => k.EstimatedHours is < 0 or > 1000)) return $"Task hours in \"{t.Name}\" must be between 0 and 1000.";
+            if (t.Tasks.Any(k => k.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours)) return $"Task hours in \"{t.Name}\" must be between 0 and {ProjectTemplateTask.MaxHours}.";
             if (t.Tasks.Any(k => k.DueDays is < 0 or > 730)) return $"Due days in \"{t.Name}\" must be between 0 and 730.";
         }
         return null;

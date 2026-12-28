@@ -138,7 +138,7 @@ describe('ConsultancyDetailPage: what Customer Journey reads in ORBIT', () => {
     await leave(hours);
     expect(data.upsertTask).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1', estimatedHours: 12 }));
     data.upsertTask.mockClear();
-    type(hours, '1000');
+    type(hours, '1001');
     await leave(hours);
     expect(data.upsertTask).not.toHaveBeenCalled();
     expect(hours.value).toBe('4');

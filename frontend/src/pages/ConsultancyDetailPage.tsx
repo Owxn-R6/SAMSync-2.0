@@ -162,9 +162,9 @@ export const ConsultancyDetailPage: React.FC = () => {
     const before = String(task[field]);
     const text = input.value;
     // badInput: a half-typed date reads as '', which must not clear the saved one
-    const bad = input.validity.badInput || (field === 'estimatedHours' ? !/^\d{1,3}$/.test(text) : text !== '' && !/^20\d\d-/.test(text));
+    const bad = input.validity.badInput || (field === 'estimatedHours' ? !/^\d{1,4}$/.test(text) || Number(text) > 1000 : text !== '' && !/^20\d\d-/.test(text));
     if (!bad && text === before) return;
-    if (bad) showToast(field === 'estimatedHours' ? 'Hours must be a whole number from 0 to 999.' : 'Enter a full date from 2000 to 2099.', 'error');
+    if (bad) showToast(field === 'estimatedHours' ? 'Hours must be a whole number from 0 to 1000.' : 'Enter a full date from 2000 to 2099.', 'error');
     else if (await saveTask({ ...task, [field]: field === 'estimatedHours' ? Number(text) : text })) return;
     input.value = before;
   };
@@ -539,7 +539,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                             style={{ width: 80 }}
                             type="number"
                             min={0}
-                            max={999}
+                            max={1000}
                             disabled={!canWriteTasks}
                             defaultValue={t.estimatedHours}
                             onBlur={(e) => void saveTaskInput(t, 'estimatedHours', e.currentTarget)}

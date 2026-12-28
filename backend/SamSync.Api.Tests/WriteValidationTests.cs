@@ -98,11 +98,11 @@ public sealed class WriteValidationTests(WebApplicationFactory<Program> factory)
     }
 
     [Theory]
-    [InlineData(1000, "2027-01-04", HttpStatusCode.BadRequest)]
+    [InlineData(1001, "2027-01-04", HttpStatusCode.BadRequest)]
     [InlineData(-1, "2027-01-04", HttpStatusCode.BadRequest)]
     [InlineData(8, "04/01/2027", HttpStatusCode.BadRequest)]
     [InlineData(8, "0002-01-04", HttpStatusCode.BadRequest)]
-    [InlineData(999, "2027-01-04", HttpStatusCode.OK)]
+    [InlineData(1000, "2027-01-04", HttpStatusCode.OK)]
     [InlineData(0, "", HttpStatusCode.OK)]
     public async Task Task_update_checks_hours_and_booked_date(int hours, string bookedDate, HttpStatusCode expected)
     {
