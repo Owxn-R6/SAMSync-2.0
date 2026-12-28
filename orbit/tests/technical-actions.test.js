@@ -63,7 +63,7 @@ const reading = (score, band, ...fixes) => ({ checkedAt: ago(5), devices: 100, r
 
   // A new ticket while you're here
   run('taNews(); 1'); eq([...page.said], [], 'what is there already is not news'); const more = JSON.parse(JSON.stringify(feed)); more.customers[2].cases = [kase('CS0000009', 'Help', '', { opened: ago(.1) })];
-  run('takeSamSync(f0); taNews(); taNews(); 1', { f0: more }); eq([...page.said], ['New ticket from Gamma'], 'said once');
+  run('takeSamSync(f0); taNews(); taNews(); 1', { f0: more }); eq([...page.said], ['New case from Gamma'], 'said once');
 
   // Sync's cases not shared yet: it says so, instead of saying nothing came in
   run('takeSamSync(f0); 1', { f0: { v: 3, ok: true, access: {}, recent: null, customers: [cust('Alpha', { cases: undefined })] } });

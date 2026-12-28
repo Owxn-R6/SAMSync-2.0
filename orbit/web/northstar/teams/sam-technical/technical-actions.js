@@ -54,7 +54,7 @@ const taSync = () => !SAMFEED || casesShared();
 function taQueueBox() {
   const l = taQueue(), old = l.filter((x) => x.h != null).at(-1);
   const row = (x) => { const c = find(x.n), fresh = x.h != null && x.h < 1; return `<div class="ta-r ${fresh ? 'new' : ''}">${c ? custBadge(c) : '<span></span>'}<button class="ta-t" data-tacase="${E(x.no)}"><b>${E(x.t)}</b><small>${x.via ? `<i class="by-${x.via}"></i>` : ''}${E(x.n)}${x.via ? `, raised by ${TA_BY[x.via]}` : ''}</small></button><span>${fresh ? '<em>New</em>' : ''}<small>${taAgo(x.h)}</small></span>${taCan() ? `<button class="btn sm q" data-tatake="${E(x.no)}">I'll take it</button>` : ''}</div>`; };
-  return `<header><h2>Unassigned tickets${l.length ? `<b>${l.length}</b>` : ''}</h2>${old ? `<p>Longest wait <b>${taFor(old.h)}</b></p>` : ''}</header>${!taSync() ? `<p class="ta-0">Sync's cases aren't shared with ORBIT yet</p>` : l.length ? `<div class="ta-l">${l.map(row).join('')}</div>` : `<p class="ta-0"><i>${TA_TICK}</i><b>Every ticket has somebody on it</b></p>`}`;
+  return `<header><h2>Unassigned cases${l.length ? `<b>${l.length}</b>` : ''}</h2>${old ? `<p>Longest wait <b>${taFor(old.h)}</b></p>` : ''}</header>${!taSync() ? `<p class="ta-0">Sync's cases aren't shared with ORBIT yet</p>` : l.length ? `<div class="ta-l">${l.map(row).join('')}</div>` : `<p class="ta-0"><i>${TA_TICK}</i><b>Every case has somebody on it</b></p>`}`;
 }
 function taWeekBox() {
   const l = taRecent(), mon = taMonday(), now = taToday() - mon, week = l.filter((k) => k.d >= mon), at = (v, d) => week.filter((k) => k.via === v && (d == null || k.d === mon + d)).length, last = (v) => l.filter((k) => k.via === v && k.d >= mon - 7 && k.d < mon).length, known = taKnown(), ours = week.filter((k) => k.via === 'team' || !k.via).length;
@@ -131,7 +131,7 @@ function taTake(no, back) {
 let TA_SEEN = null;
 function taNews() {
   if (ME.home !== 'tech' || (BESIDE_SAMSYNC && !SAMFEED)) return; const l = taQueue(), was = TA_SEEN; TA_SEEN = new Set(l.map((x) => x.no)); if (!was) return;
-  const fresh = l.filter((x) => !was.has(x.no) && x.h != null && x.h < 24); if (fresh.length) toast(fresh.length === 1 ? `New ticket from ${fresh[0].n}` : `${fresh.length} new tickets`);
+  const fresh = l.filter((x) => !was.has(x.no) && x.h != null && x.h < 24); if (fresh.length) toast(fresh.length === 1 ? `New case from ${fresh[0].n}` : `${fresh.length} new cases`);
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-tatake], [data-taback], [data-tacase], [data-tawk], [data-ta], [data-tamine], [data-tamore], [data-taall]'); if (!b) return; const d = b.dataset;

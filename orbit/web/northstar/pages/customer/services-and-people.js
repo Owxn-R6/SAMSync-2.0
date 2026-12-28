@@ -59,7 +59,7 @@ function softcatTeam(c, alone) {
 // The customer's own people, under "At <customer>". From SAMSync they come as [name, job, main contact?, from ServiceNow?, backup?]: the main contact
 // (ServiceNow's primary contact for the account, or SAMSync's lead), then the backup to try if they can't be reached, then everyone else
 function custPeople(c) {
-  if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in Sync yet. Add them on the account there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
+  if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in Sync yet. Add them on their customer page there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
   // Main and backup sit together: a numbered card each, joined by a line. Everyone else waits behind the Others button (18 Dec 2026).
   // With no main contact there's nobody to lead with, so the first three show and the rest wait
   const ini = (n) => E(n).split(' ').map((w) => w[0]).join('').slice(0, 2);
@@ -88,4 +88,4 @@ function saveAm() {
   if (am === (c.am || NOAM)) return;
   c.am = am; keep('am', c.n, am === NOAM && fromSamSync(c) ? null : am);   // SAMSync is told nobody, never the words "Not set"
 }
-const amField = (c) => fld('Account manager', `<input id="acctmgr" list="ppl-am" autocomplete="off" value="${E(c.am === NOAM ? '' : c.am)}" placeholder="Who owns the account at Softcat">`) + `<datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist>`;
+const amField = (c) => fld('Account manager', `<input id="acctmgr" list="ppl-am" autocomplete="off" value="${E(c.am === NOAM ? '' : c.am)}" placeholder="Who owns this customer at Softcat">`) + `<datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist>`;
