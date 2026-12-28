@@ -9,6 +9,7 @@ import { localDate } from '../utils/localDate';
 import { pounds } from '../utils/renewals';
 import { Combobox } from './Combobox';
 import { PersonPicker } from './PersonPicker';
+import { confirmDialog } from './confirmDialog';
 
 // Issue #550: the savings ledger (GET /api/account-savings/...). Finance data: the API refuses roles without consultancy:finance.
 
@@ -177,8 +178,8 @@ export const SavingsLedgerCard: React.FC<{ accountId: string }> = ({ accountId }
     if (ok) setDraft(null);
   };
 
-  const remove = (s: Saving) => {
-    if (!window.confirm(`Delete "${s.title}" from the savings ledger?`)) return;
+  const remove = async (s: Saving) => {
+    if (!(await confirmDialog({ title: 'Delete saving?', message: `"${s.title}" will be deleted from the savings ledger. This can't be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     void run(() => apiJson<void>(`/account-savings/${accountId}/${s.id}`, role, { method: 'DELETE' }), 'Removed from the ledger', "It wasn't removed.");
   };
 

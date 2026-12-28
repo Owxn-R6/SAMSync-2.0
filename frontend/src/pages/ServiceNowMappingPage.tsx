@@ -7,6 +7,7 @@ import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
 import { Combobox } from '../components/Combobox';
+import { confirmDialog } from '../components/confirmDialog';
 
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
@@ -52,11 +53,11 @@ export const ServiceNowMappingPage: React.FC = () => {
                         aria-label={`Sync customer for ${m.serviceNowAccountName}`}
                         disabled={!can('mappings:write')}
                         value={m.mappedAccountId ?? ''}
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const value = e.target.value;
                           if (
                             value === NEW_ACCOUNT_FROM_MAPPING &&
-                            !window.confirm(`Create a new Sync customer called "${m.serviceNowAccountName}"?`)
+                            !(await confirmDialog({ title: 'Create customer?', message: `A new Sync customer called "${m.serviceNowAccountName}" will be created and mapped. You can't undo this from here.`, confirmLabel: 'Create customer' }))
                           ) {
                             return;
                           }
