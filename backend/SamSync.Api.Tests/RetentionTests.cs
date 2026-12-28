@@ -109,7 +109,7 @@ public sealed class RetentionTests(ScriptedDatabase databases) : IClassFixture<S
     private static readonly Guid OldAudit = Guid.NewGuid(), AncientAudit = Guid.NewGuid(), Batch = Guid.NewGuid(), Link = Guid.NewGuid(), Connection = Guid.NewGuid();
     private const string Email = "pat.person@customer.example";
 
-    private static PlatformDbContext Open(string c) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(c).Options);
+    private static SamSyncDbContext Open(string c) => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(c).Options);
 
     private static async Task SeedAsync(string c) => await Sql.Exec(c, $$"""
         INSERT INTO shared.accounts (id, name) VALUES ('{{Account}}', 'Contoso'), ('{{Other}}', 'Fabrikam');
@@ -282,7 +282,7 @@ public sealed class RetentionTests(ScriptedDatabase databases) : IClassFixture<S
         Assert.All(await Retention.RunAsync(again, AllOn(), dryRun: true, DateTimeOffset.UtcNow, default), kv => Assert.True(kv.Value == 0, $"{kv.Key}: {kv.Value}"));
     }
 
-    private static PersonalDataController Api(PlatformDbContext db) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static PersonalDataController Api(SamSyncDbContext db) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {

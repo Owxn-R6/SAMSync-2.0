@@ -61,7 +61,7 @@ public sealed class RuleBuilderTests
         };
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.Accounts.Add(account);
             db.ConsultancyProjects.AddRange(Project("Wanted", "Upgrade"), Project("Other", "Migration"));
             db.AutomationRules.Add(rule);
@@ -70,7 +70,7 @@ public sealed class RuleBuilderTests
 
         // The endpoints answer "not configured" without a connection string, so the preview is called directly
         using var check = factory.Services.CreateScope();
-        var context = check.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var context = check.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var step = Assert.Single(await RulePreview.RunAsync(context, rule, CancellationToken.None));
         Assert.Equal("Would create 5 task(s) on 1 project(s).", step.Summary);
         Assert.Equal("Contoso: Wanted (Upgrade)", Assert.Single(step.Items));
@@ -91,7 +91,7 @@ public sealed class RuleBuilderTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var rule = new PlatformAutomationRule
         {
             Id = Guid.NewGuid(), Name = "Broken", ActionsJson = """[{"type":"mark_expired_renewals"}]""",

@@ -104,7 +104,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
     {
         var appKey = NormalizeAppKey(app);
         var builtIn = BuiltInRoutes[appKey];
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -200,7 +200,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         var updatedBy = CurrentActorName();
         var now = DateTimeOffset.UtcNow;
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -300,7 +300,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         var key = routePath.Trim();
         var now = DateTimeOffset.UtcNow;
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -352,7 +352,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         var updatedBy = CurrentActorName();
         var now = DateTimeOffset.UtcNow;
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -447,7 +447,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         var cleanSlug = slug.Trim().ToLowerInvariant();
         var now = DateTimeOffset.UtcNow;
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();

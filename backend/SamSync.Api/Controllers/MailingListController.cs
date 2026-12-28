@@ -50,8 +50,8 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
 
     public sealed record Row(Guid ContactId, string Name, string? Email, string AccountName, string Platform = "");
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
-    private PlatformDbContext? RefDb => services.GetReferencePlatformDb() ?? Db;
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
+    private SamSyncDbContext? RefDb => services.GetReferenceSamSyncDb() ?? Db;
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
 
     /// <summary>Distinct non-empty filter values present across active accounts.</summary>
@@ -163,7 +163,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
             return BadRequest(new { error = "Enter the email address the message was sent to." });
 
         // Demo exports hold only made-up people, so there is nothing real to opt out
-        if (token.Demo || services.GetLivePlatformDb() is not { } db) return Ok(new { message = UnsubscribeAnswer });
+        if (token.Demo || services.GetLiveSamSyncDb() is not { } db) return Ok(new { message = UnsubscribeAnswer });
 
         var export = await db.AuditLogs.AsNoTracking().FirstOrDefaultAsync(l => l.Id == token.ExportId && l.Action == ExportedAction, ct);
         var contactIds = export is null ? [] : ContactIds(export.DiffJson);
@@ -261,7 +261,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
     }
 
     /// <summary>The contact's address as stored in suppressions (trimmed, lower case); empty if it has none or it isn't valid; null if no such contact.</summary>
-    private static async Task<string?> ContactEmailAsync(PlatformDbContext db, Guid contactId, CancellationToken ct)
+    private static async Task<string?> ContactEmailAsync(SamSyncDbContext db, Guid contactId, CancellationToken ct)
     {
         var contact = await db.Contacts.AsNoTracking().Where(c => c.Id == contactId).Select(c => new { c.Email }).FirstOrDefaultAsync(ct);
         if (contact is null) return null;
@@ -269,7 +269,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         return MailAddress.TryCreate(email, out var parsed) && parsed.Address == email ? email : string.Empty;
     }
 
-    private static async Task<object> StatusAsync(PlatformDbContext db, string email, CancellationToken ct)
+    private static async Task<object> StatusAsync(SamSyncDbContext db, string email, CancellationToken ct)
     {
         var row = email.Length == 0 ? null : await db.ContactSuppressions.AsNoTracking().FirstOrDefaultAsync(s => s.Email == email || s.Email == Retention.HashEmail(email), ct);
         if (row is null) return new { optedOut = false, hasEmail = email.Length > 0 };
@@ -277,7 +277,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         return new { optedOut = true, hasEmail = true, source = row.Source, channel = row.Channel, note = row.Note, createdAt = row.CreatedAt, by };
     }
 
-    private Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
         => db.Users.AsNoTracking().Where(u => u.Email == ActorEmail).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
 
     private SharedAuditLog Audit(string action, Guid contactId, Guid? actorId, DateTimeOffset now, object data) => new()
@@ -289,7 +289,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
 
     /// <summary>Active contacts on active accounts, deduplicated by address; suppressed, missing and bad addresses are excluded.</summary>
     public static async Task<(List<Row> Recipients, List<(Row Row, string Reason)> Excluded)> BuildAsync(
-        PlatformDbContext db, ListFilter filter, CancellationToken ct, PlatformDbContext? refDb = null)
+        SamSyncDbContext db, ListFilter filter, CancellationToken ct, SamSyncDbContext? refDb = null)
     {
         var search = filter.Search?.Trim().ToLower();
         var query = from c in db.Contacts.AsNoTracking()
@@ -371,7 +371,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
     /// Which of these (trimmed, lower-case) addresses are opted out, also when the opt-out is kept only as a hash because the
     /// contact was anonymised (issue #580, <see cref="Retention.HashEmail"/>).
     /// </summary>
-    public static async Task<HashSet<string>> SuppressedAsync(PlatformDbContext db, IReadOnlyCollection<string> addresses, CancellationToken ct)
+    public static async Task<HashSet<string>> SuppressedAsync(SamSyncDbContext db, IReadOnlyCollection<string> addresses, CancellationToken ct)
     {
         var hashes = addresses.ToDictionary(Retention.HashEmail, a => a);
         var keys = addresses.Concat(hashes.Keys).ToList();
@@ -388,7 +388,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
 
     /// <summary>Agent versions from each account's latest platform check per source; empty when orbit.platform_checks isn't set up.</summary>
     private static async Task<Dictionary<Guid, HashSet<string>>> AgentVersionsByAccountAsync(
-        PlatformDbContext db, IReadOnlyCollection<Guid> accountIds, CancellationToken ct)
+        SamSyncDbContext db, IReadOnlyCollection<Guid> accountIds, CancellationToken ct)
     {
         if (accountIds.Count == 0) return [];
         try

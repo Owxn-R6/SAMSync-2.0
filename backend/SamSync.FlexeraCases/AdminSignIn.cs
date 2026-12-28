@@ -31,7 +31,7 @@ public sealed record AdminSignIn(Guid ConnectionId, string Username, string Pass
         if (string.IsNullOrWhiteSpace(database)) return (null, null);
 
         var services = new ServiceCollection();
-        services.AddSharedPostgres(database);
+        services.AddPlatformPostgres(database);
         services.AddConnectorSecretStore(configuration);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();

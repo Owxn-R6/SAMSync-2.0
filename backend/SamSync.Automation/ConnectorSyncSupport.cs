@@ -33,7 +33,7 @@ public sealed class ConnectorSyncSupport(
     public TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
 
     public static void RecordSuccess(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection conn,
         DateTimeOffset now)
     {
@@ -69,7 +69,7 @@ public sealed class ConnectorSyncSupport(
 
     /// <summary>Counts a failure; true when this one tripped the circuit to Open (the caller then wakes the notify engine).</summary>
     public static async Task<bool> RecordFailureAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus? bus,
         SharedPlatformConnection conn,
         string scrubbedError,
@@ -139,7 +139,7 @@ public sealed class ConnectorSyncSupport(
     /// shortcut: a window starts at its first request and resets a minute later, so up to twice the limit can pass across a
     /// reset; use a sliding log if a remote API ever objects.
     /// </summary>
-    public async Task<bool> TryAcquireRateLimitAsync(PlatformDbContext db, SharedPlatformConnection conn, CancellationToken ct)
+    public async Task<bool> TryAcquireRateLimitAsync(SamSyncDbContext db, SharedPlatformConnection conn, CancellationToken ct)
     {
         var rpm = Math.Clamp(conn.RateLimitRpm <= 0 ? 60 : conn.RateLimitRpm, 1, 6000);
         if (!db.Database.IsNpgsql())

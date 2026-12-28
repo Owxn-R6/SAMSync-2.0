@@ -23,7 +23,7 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
 
     public sealed record TaskInput(bool Done);
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Playbooks need the database." });
 
@@ -84,18 +84,18 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
     }
 
     private async Task<IReadOnlyList<Playbook>> ReadPlaybooksAsync(CancellationToken ct)
-        => services.GetReferencePlatformDb() is { } reference ? await Playbook.ReadAsync(reference, ct) : [];
+        => services.GetReferenceSamSyncDb() is { } reference ? await Playbook.ReadAsync(reference, ct) : [];
 
-    private static Task<SharedAccount?> AccountAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static Task<SharedAccount?> AccountAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private async Task<object> DetailAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         // Open runs, and the five latest closed ones so a finished playbook doesn't vanish the moment it's done

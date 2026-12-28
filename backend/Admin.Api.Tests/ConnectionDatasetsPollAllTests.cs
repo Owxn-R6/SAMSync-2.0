@@ -145,13 +145,13 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
             b.UseSetting("AUTO_ENGINE_URL", "http://engine.test");
             b.ConfigureServices(s =>
             {
-                s.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+                s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
                 s.AddHttpClient(AdminAutoEngineClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeEngine(engine));
             });
         });
         using (var scope = app.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             Guid a = Guid.NewGuid(), b = Guid.NewGuid();
             db.PlatformConnections.AddRange(Conn(a), Conn(b));
             db.ConnectionDatasets.AddRange(
@@ -180,7 +180,7 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
         var runId = Guid.Parse((string)(await res.Content.ReadFromJsonAsync<JsonObject>())!["run"]!["id"]!);
         using (var scope = app.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             (await db.DatasetPollRuns.FirstAsync(r => r.Id == runId)).Status = "running";
             await db.SaveChangesAsync();
             await DatasetPollRunWorker.ProcessAsync(db, scope.ServiceProvider.GetRequiredService<AdminAutoEngineClient>(), runId, default);

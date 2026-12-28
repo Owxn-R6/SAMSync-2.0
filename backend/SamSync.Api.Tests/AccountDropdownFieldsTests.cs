@@ -170,10 +170,10 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
     [Fact]
     public async Task Postgres_repository_saves_platform_location_and_vendors()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"account-dropdowns-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
 
         // The seeded SLM row (renamed by db/015) must be reused, not duplicated.
@@ -359,10 +359,10 @@ public sealed class AccountPeopleTests(WebApplicationFactory<Program> factory)
     [Fact]
     public async Task Postgres_repository_saves_people_as_users_and_keeps_unmatched_old_names()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"account-people-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var casey = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Brooks", Email = "casey@example.test" };
         var priya = new SharedUser { Id = Guid.NewGuid(), FullName = "Priya Shah", Email = "priya@example.test" };
         var oldName = new SamLookupItem { Id = Guid.NewGuid(), Category = AccountFieldOptions.IntelligenceAnalystCategory, Code = "x", DisplayName = "Nobody Matched", IsActive = true };

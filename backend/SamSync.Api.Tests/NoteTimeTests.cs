@@ -12,10 +12,10 @@ public sealed class NoteTimeTests
     [Fact]
     public async Task Saved_note_times_carry_the_utc_zone()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"note-time-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
 
         var created = await repo.CreateNoteAsync(

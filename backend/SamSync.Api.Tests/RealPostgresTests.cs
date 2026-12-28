@@ -43,8 +43,8 @@ public sealed class RealPostgresTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using var db = new PlatformDbContext(options);
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using var db = new SamSyncDbContext(options);
             await db.Database.EnsureCreatedAsync();
             var accountId = Guid.NewGuid();
             db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
@@ -92,7 +92,7 @@ public sealed class RealPostgresTests
     {
         var (liveName, demoName) = ($"samsync_live_{Guid.NewGuid():N}", $"samsync_demo_{Guid.NewGuid():N}");
         string Connection(string db) => new NpgsqlConnectionStringBuilder(Server) { Database = db, Pooling = false }.ConnectionString;
-        PlatformDbContext Open(string db) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(db)).Options);
+        SamSyncDbContext Open(string db) => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(Connection(db)).Options);
         await Execute(Server, $"CREATE DATABASE {liveName}");
         await Execute(Server, $"CREATE DATABASE {demoName}");
         try

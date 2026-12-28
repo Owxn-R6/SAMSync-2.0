@@ -88,7 +88,7 @@ public sealed class AutomationController(
             }
         }
 
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         if (db is null)
         {
             if (engineError is not null)
@@ -138,7 +138,7 @@ public sealed class AutomationController(
         if (ValidateRulePayload(payload) is { } invalid) return BadRequest(new { error = invalid });
         if (!autoClient.IsConfigured)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is null)
             {
                 var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
@@ -211,7 +211,7 @@ public sealed class AutomationController(
         if (!autoClient.IsConfigured && ValidateRulePayload(payload) is { } invalid) return BadRequest(new { error = invalid });
         if (!autoClient.IsConfigured)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is null)
             {
                 var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
@@ -275,7 +275,7 @@ public sealed class AutomationController(
     {
         if (!autoClient.IsConfigured)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is null)
             {
                 var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
@@ -312,7 +312,7 @@ public sealed class AutomationController(
     {
         if (!autoClient.IsConfigured)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is null)
             {
                 var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
@@ -348,7 +348,7 @@ public sealed class AutomationController(
         if (record is { Length: > 100 }) return BadRequest(new { error = "The record number or ID is too long." });
         if (!autoClient.IsConfigured)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is null)
             {
                 var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
@@ -456,7 +456,7 @@ public sealed class AutomationController(
     {
         if (!autoClient.IsConfigured)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is not null)
             {
                 return Ok(await db.AutomationJobRuns.AsNoTracking()
@@ -492,7 +492,7 @@ public sealed class AutomationController(
     {
         if (!autoClient.IsConfigured)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is null)
             {
                 var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
@@ -534,7 +534,7 @@ public sealed class AutomationController(
 
     private async Task RecordAuditAsync(string action, Guid? entityId, object diff, CancellationToken ct)
     {
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         if (db is null) return;
 
         db.AuditLogs.Add(new SharedAuditLog

@@ -17,9 +17,9 @@ namespace SamSync.Api.Tests;
 /// </summary>
 public sealed class VendorCaseGapTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private static async Task<(PlatformDbContext Db, PostgresSamSyncRepository Repo)> RepoWithServiceNowWriteBack()
+    private static async Task<(SamSyncDbContext Db, PostgresSamSyncRepository Repo)> RepoWithServiceNowWriteBack()
     {
-        var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"vendor-gaps-{Guid.NewGuid():N}").Options);
         var sn = Guid.NewGuid();
         db.PlatformConnections.Add(new SharedPlatformConnection

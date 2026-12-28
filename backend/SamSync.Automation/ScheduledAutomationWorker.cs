@@ -68,7 +68,7 @@ public sealed partial class ScheduledAutomationWorker(
     {
         if (_bootstrapped) return;
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
         _bootstrapped = true;
     }
@@ -80,7 +80,7 @@ public sealed partial class ScheduledAutomationWorker(
         if (turn is null) return;
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await EnsureBootstrappedAsync(ct);
 
         var now = DateTimeOffset.UtcNow;
@@ -107,7 +107,7 @@ public sealed partial class ScheduledAutomationWorker(
     public async Task<PlatformAutomationJobRun> RunJobAsync(string jobName, string triggerSource, CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await EnsureBootstrappedAsync(ct);
 
         var matchingRule = await db.AutomationRules.AsNoTracking()
@@ -174,7 +174,7 @@ public sealed partial class ScheduledAutomationWorker(
     private async Task<PlatformAutomationJobRun> RunRuleLockedAsync(Guid ruleId, string triggerSource, CancellationToken ct, RuleRecord? record = null, int depth = 0)
     {
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         try
         {
             return await RunRuleWithAsync(db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), scope.ServiceProvider, ruleId, triggerSource, record, depth, ct);
@@ -188,7 +188,7 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     private async Task<PlatformAutomationJobRun> RunRuleWithAsync(
-        PlatformDbContext db, IMessageBus bus, IServiceProvider services, Guid ruleId, string triggerSource, RuleRecord? record, int depth, CancellationToken ct)
+        SamSyncDbContext db, IMessageBus bus, IServiceProvider services, Guid ruleId, string triggerSource, RuleRecord? record, int depth, CancellationToken ct)
     {
         await EnsureBootstrappedAsync(ct);
 
@@ -258,7 +258,7 @@ public sealed partial class ScheduledAutomationWorker(
     /// <summary>Issue #176: one digest per owner, in the app and by email where the person has email alerts on.</summary>
     private async Task<(object Summary, bool PublishedNotification)> RunWeeklyDigestAsync(
         string conditionsJson,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus bus,
         CancellationToken ct)
     {
@@ -285,7 +285,7 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     /// <summary>Issue #485: finds groups of open cases across customers that may be one problem. People accept or dismiss them in Sync.</summary>
-    private static async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(PlatformDbContext db, CancellationToken ct)
+    private static async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var (open, added) = await ProblemSuggestions.RefreshAsync(db, DateTimeOffset.UtcNow, ct);
         return (new { open, added }, false);
@@ -295,7 +295,7 @@ public sealed partial class ScheduledAutomationWorker(
     /// Issue #180: one notification per champion or decision maker at risk, to the account's owner or, with none, the Leads (no Leads at
     /// all: the Admins, as escalations do), with its record in the audit log. The first run only records what is already at risk.
     /// </summary>
-    private static async Task<(object Summary, bool PublishedNotification)> RunStakeholderAlertsAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
+    private static async Task<(object Summary, bool PublishedNotification)> RunStakeholderAlertsAsync(SamSyncDbContext db, IMessageBus bus, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var alerts = await StakeholderAlerts.FindAsync(db, now, ct);
@@ -335,7 +335,7 @@ public sealed partial class ScheduledAutomationWorker(
     /// before it is due (or at once if that has passed), once per due date. It goes to the QBR or item owner, else the
     /// account's SAM Support person (<see cref="Escalations.OwnerOf"/>), else all Leads.
     /// </summary>
-    private static async Task<(object Summary, bool PublishedNotification)> RunAccountPlanRemindersAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
+    private static async Task<(object Summary, bool PublishedNotification)> RunAccountPlanRemindersAsync(SamSyncDbContext db, IMessageBus bus, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var dueBy = today.AddDays(AccountPlans.ReminderDays);
@@ -392,7 +392,7 @@ public sealed partial class ScheduledAutomationWorker(
         string jobKey,
         Guid runId,
         string conditionsJson,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus bus,
         CancellationToken ct)
     {
@@ -418,7 +418,7 @@ public sealed partial class ScheduledAutomationWorker(
 
     private static async Task<(object Summary, bool PublishedNotification)> RunRenewalsExpiryCheckAsync(
         string conditionsJson,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus bus,
         CancellationToken ct)
     {
@@ -496,7 +496,7 @@ public sealed partial class ScheduledAutomationWorker(
 
     private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyTaskSpawnerAsync(
         string conditionsJson,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus bus,
         CancellationToken ct)
     {
@@ -552,7 +552,7 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     internal static async Task<(int Scanned, List<SamConsultancyProject> ToSeed)> ProjectsToSeedAsync(
-        PlatformDbContext db, string conditionsJson, CancellationToken ct)
+        SamSyncDbContext db, string conditionsJson, CancellationToken ct)
     {
         TryReadStringCondition(conditionsJson, "workType", out var workType);
         var projects = (await RuleRecords.ProjectsAsync(db, conditionsJson, ct))
@@ -568,7 +568,7 @@ public sealed partial class ScheduledAutomationWorker(
 
     private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyChaserAsync(
         string conditionsJson,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus bus,
         CancellationToken ct)
     {
@@ -602,7 +602,7 @@ public sealed partial class ScheduledAutomationWorker(
 
     private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyCloserAsync(
         string conditionsJson,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         CancellationToken ct)
     {
         var readyToClose = RuleRecords.ReadyToClose(await RuleRecords.ProjectsAsync(db, conditionsJson, ct)).ToList();
@@ -631,7 +631,7 @@ public sealed partial class ScheduledAutomationWorker(
     /// </summary>
     private async Task<(object Summary, bool PublishedNotification)> RunEscalationCheckAsync(
         string conditionsJson,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus bus,
         CancellationToken ct)
     {
@@ -686,7 +686,7 @@ public sealed partial class ScheduledAutomationWorker(
     private static async Task<(object Summary, bool PublishedNotification)> RunSyncWatermarkAsync(
         string integrationName,
         Guid runId,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -714,7 +714,7 @@ public sealed partial class ScheduledAutomationWorker(
     public static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
         PlatformAutomationRule rule,
         Guid runId,
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus bus,
         CancellationToken ct,
         RuleSubject? subject = null,

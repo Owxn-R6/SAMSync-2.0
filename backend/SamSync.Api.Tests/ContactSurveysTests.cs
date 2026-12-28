@@ -61,7 +61,7 @@ public sealed class ContactSurveysTests
 
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
 
-    private static ContactSurveysController As(PlatformDbContext db, string email, string role) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static ContactSurveysController As(SamSyncDbContext db, string email, string role) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -71,7 +71,7 @@ public sealed class ContactSurveysTests
 
     [Fact]
     public Task Answers_work_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"surveys-{Guid.NewGuid():N}").Options), null);
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"surveys-{Guid.NewGuid():N}").Options), null);
 
     [Fact]
     public async Task Answers_work_on_real_postgres_script_138_runs_twice_and_the_orbit_view_matches()
@@ -83,7 +83,7 @@ public sealed class ContactSurveysTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "138_contact_surveys.sql"));
             await Execute(connection, script);
@@ -96,7 +96,7 @@ public sealed class ContactSurveysTests
         }
     }
 
-    private static async Task Scenario(PlatformDbContext db, string? connection)
+    private static async Task Scenario(SamSyncDbContext db, string? connection)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var admin = new SharedUser { Id = Guid.NewGuid(), FullName = "Ada Admin", Email = "admin@example.test" };

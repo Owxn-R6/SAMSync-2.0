@@ -291,10 +291,10 @@ public sealed class EstateHealthTests(WebApplicationFactory<Program> factory)
     [Fact]
     public async Task Postgres_repository_tracks_spe_server_accounts_and_dedupes_alert_notifications()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"spe-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         var accId = Guid.NewGuid();
         var userId = Guid.NewGuid();

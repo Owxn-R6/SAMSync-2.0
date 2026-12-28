@@ -103,8 +103,8 @@ public sealed class AccountManagersScriptTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(
-                new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(
+                new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             await Execute(connection, await Script());
             db.Accounts.Add(new SamSyncOrbit.SharedData.Entities.SharedAccount { Id = Guid.NewGuid(), Name = "Other", AccountManager = "Jane Doe", IsActive = true });

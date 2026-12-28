@@ -8,7 +8,7 @@ namespace SamSync.Api.Services;
 /// so scale-to-zero Dev containers wake immediately on new events.
 /// </summary>
 public sealed class NotifyingOutboxMessageBus(
-    PlatformDbContext db,
+    SamSyncDbContext db,
     NotifyEngineClient notifyClient) : IMessageBus
 {
     private readonly PostgresOutboxMessageBus _inner = new(db);

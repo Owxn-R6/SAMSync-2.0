@@ -20,7 +20,7 @@ public sealed partial class ScheduledAutomationWorker
         if (turn is null) return;
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var now = DateTimeOffset.UtcNow;
         var rules = (await db.AutomationRules.AsNoTracking()
                 .Where(r => r.IsEnabled && !r.IsBuiltIn && r.TriggerType == AppEvents.Trigger && r.TriggerEventType != null)

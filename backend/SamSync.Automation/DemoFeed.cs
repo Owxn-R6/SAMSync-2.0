@@ -19,7 +19,7 @@ namespace SamSync.Automation;
 /// Only ever writes to the demo database: it refuses any database whose name lacks "demo" or that is the live one.
 /// </summary>
 public sealed class DemoFeed(
-    Func<PlatformDbContext> openDemo,
+    Func<SamSyncDbContext> openDemo,
     string liveConnection,
     ConnectorUpsertPipeline pipeline,
     OutboundUrlValidator urlValidator,
@@ -94,7 +94,7 @@ public sealed class DemoFeed(
     }
 
     /// <summary>Fails closed unless the target is a demo database (the db scripts' and apply-db.ps1's rule) and not the live one.</summary>
-    public static async Task EnsureDemoAsync(PlatformDbContext db, string liveConnection, CancellationToken ct)
+    public static async Task EnsureDemoAsync(SamSyncDbContext db, string liveConnection, CancellationToken ct)
     {
         var name = await db.Database.SqlQueryRaw<string>("SELECT current_database() AS \"Value\"").SingleAsync(ct);
         if (!IsDemoTarget(name, db.Database.GetConnectionString() ?? "", liveConnection))

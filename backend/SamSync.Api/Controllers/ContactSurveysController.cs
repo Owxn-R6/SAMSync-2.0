@@ -25,7 +25,7 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
     public sealed record Summary(int NpsResponses, int Promoters, int Detractors, int? Nps, int CsatResponses, decimal? CsatAverage, DateOnly? LastResponseOn);
 
     private const int MaxComment = 2000;
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -97,13 +97,13 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
         return NoContent();
     }
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private void Audit(PlatformDbContext db, Guid? actorId, string action, Guid entityId, object diff, DateTimeOffset now)
+    private void Audit(SamSyncDbContext db, Guid? actorId, string action, Guid entityId, object diff, DateTimeOffset now)
         => db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -117,7 +117,7 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
             OccurredAt = now,
         });
 
-    private static async Task<object> DetailAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
         var contacts = await db.Contacts.AsNoTracking().Where(c => c.AccountId == accountId && c.ArchivedAt == null)
             .OrderBy(c => c.FullName).Select(c => new { c.Id, c.FullName, c.Email }).ToListAsync(ct);

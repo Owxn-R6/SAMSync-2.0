@@ -36,7 +36,7 @@ public sealed class DbScriptsSchemaTests
             var missing = new List<string>();
             await using var conn = new NpgsqlConnection(connection);
             await conn.OpenAsync();
-            await using var platform = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var platform = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await using var orbit = OrbitDbContext.On(platform);
             foreach (var model in new DbContext[] { platform, orbit })
             {

@@ -25,15 +25,15 @@ public sealed class AccountLinkAdminTests
         .AddInMemoryCollection(new Dictionary<string, string?> { ["SAMSYNC_SITE_URL"] = "https://sync.example.test" })
         .Build();
 
-    private static (ServiceProvider Provider, UsersController Users, PlatformDbContext Db) Setup()
+    private static (ServiceProvider Provider, UsersController Users, SamSyncDbContext Db) Setup()
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(Config);
         var name = $"links-{Guid.NewGuid():N}";
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(name));
         var provider = services.BuildServiceProvider();
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         db.Users.Add(new SharedUser { Id = AdminId, FullName = "Admin", Email = "admin@example.test", AppRole = "Admin" });
         db.SaveChanges();
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, AdminId.ToString())], "test"));

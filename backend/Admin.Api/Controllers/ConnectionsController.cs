@@ -37,7 +37,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -114,7 +114,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
 
         var hasNewCreds = TryBuildCredentials(payload.Credentials, out var creds);
         var secretStore = services.GetService<IConnectorSecretStore>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -272,7 +272,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         var lower = name.ToLowerInvariant();
         var created = new { id = entity.Id, name, code = (string?)null };
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -319,7 +319,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         var now = DateTimeOffset.UtcNow;
         var hasNewCreds = TryBuildCredentials(payload.Credentials, out var creds);
         var secretStore = services.GetService<IConnectorSecretStore>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -454,7 +454,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         }
 
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -533,7 +533,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     {
         var secretStore = services.GetService<IConnectorSecretStore>();
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -616,7 +616,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     public async Task<IActionResult> Toggle(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -670,7 +670,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     {
         var now = DateTimeOffset.UtcNow;
         var secretStore = services.GetService<IConnectorSecretStore>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();

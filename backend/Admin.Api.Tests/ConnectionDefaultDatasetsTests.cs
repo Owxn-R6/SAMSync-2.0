@@ -47,7 +47,7 @@ public sealed class ConnectionDefaultDatasetsTests(WebApplicationFactory<Program
     {
         var dbName = $"defaults-{Guid.NewGuid():N}";
         await using var app = factory.WithWebHostBuilder(b =>
-            b.ConfigureServices(s => s.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName))));
+            b.ConfigureServices(s => s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName))));
         var client = app.CreateBrowserClient();
         var accountId = await NewCustomer(client);
 
@@ -58,7 +58,7 @@ public sealed class ConnectionDefaultDatasetsTests(WebApplicationFactory<Program
         var other = await Create(client, await NewCustomer(client), createDefaults: true);
 
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var sets = await db.ConnectionDatasets.Where(d => d.ConnectionId == connId).ToListAsync();
         Assert.Equal(3, sets.Count);
         Assert.All(sets, d => Assert.Equal(60, d.PollingIntervalMinutes));

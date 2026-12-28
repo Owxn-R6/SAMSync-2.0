@@ -32,7 +32,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         Guid ProblemId, Guid Id, string? CaseNumber, Guid? AccountId, string? ShortDescription, string State, bool IsActive, bool IsVendorCase, string? VendorName, string? VendorCaseRef);
 
     private const int MaxText = 8000;
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Problems need the database." });
 
@@ -265,7 +265,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         return NoContent();
     }
 
-    private static async Task<string?> ValidateAsync(PlatformDbContext db, ProblemInput input, CancellationToken ct)
+    private static async Task<string?> ValidateAsync(SamSyncDbContext db, ProblemInput input, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length > 200) return "Give the problem a title of 200 characters or fewer.";
         if (input.Status is not null && !SamProblem.Statuses.Contains(input.Status)) return $"Status must be one of: {string.Join(", ", SamProblem.Statuses)}.";
@@ -296,7 +296,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
 
     private static object Fields(SamProblem p) => new { p.Title, p.Description, p.Status, p.OwnerUserId, p.Product, p.RootCause, p.Workaround };
 
-    private void Link(PlatformDbContext db, Guid problemId, IReadOnlyList<Guid> caseIds, Guid? actorId, DateTimeOffset now)
+    private void Link(SamSyncDbContext db, Guid problemId, IReadOnlyList<Guid> caseIds, Guid? actorId, DateTimeOffset now)
     {
         foreach (var caseId in caseIds)
         {
@@ -305,16 +305,16 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         }
     }
 
-    private static async Task<bool> MissingCaseAsync(PlatformDbContext db, IReadOnlyList<Guid> ids, CancellationToken ct)
+    private static async Task<bool> MissingCaseAsync(SamSyncDbContext db, IReadOnlyList<Guid> ids, CancellationToken ct)
         => ids.Count > 0 && await db.Cases.CountAsync(c => ids.Contains(c.Id) && c.ArchivedAt == null, ct) != ids.Count;
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private void Audit(PlatformDbContext db, Guid? actorId, string action, Guid? entityId, object diff, DateTimeOffset now, string table = "problems")
+    private void Audit(SamSyncDbContext db, Guid? actorId, string action, Guid? entityId, object diff, DateTimeOffset now, string table = "problems")
         => db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -334,26 +334,26 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         catch (JsonException) { return []; }
     }
 
-    private static async Task<List<LinkedCase>> LinkedCasesAsync(PlatformDbContext db, List<Guid> problemIds, CancellationToken ct)
+    private static async Task<List<LinkedCase>> LinkedCasesAsync(SamSyncDbContext db, List<Guid> problemIds, CancellationToken ct)
         => await (from l in db.ProblemCases.AsNoTracking()
                   join c in db.Cases.AsNoTracking() on l.CaseId equals c.Id
                   where problemIds.Contains(l.ProblemId) && c.ArchivedAt == null
                   select new LinkedCase(l.ProblemId, c.Id, c.CaseNumber, c.AccountId, c.ShortDescription, c.State, c.IsActive, c.IsVendorCase, c.VendorName, c.VendorCaseRef))
             .ToListAsync(ct);
 
-    private static async Task<Dictionary<Guid, string>> UserNamesAsync(PlatformDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
+    private static async Task<Dictionary<Guid, string>> UserNamesAsync(SamSyncDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
     {
         var list = ids.OfType<Guid>().Distinct().ToList();
         return await db.Users.AsNoTracking().Where(u => list.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
     }
 
-    private static async Task<Dictionary<Guid, string>> AccountNamesAsync(PlatformDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
+    private static async Task<Dictionary<Guid, string>> AccountNamesAsync(SamSyncDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
     {
         var list = ids.OfType<Guid>().Distinct().ToList();
         return await db.Accounts.AsNoTracking().Where(a => list.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
     }
 
-    private static async Task<object> DetailAsync(PlatformDbContext db, SamProblem p, CancellationToken ct)
+    private static async Task<object> DetailAsync(SamSyncDbContext db, SamProblem p, CancellationToken ct)
     {
         var links = await LinkedCasesAsync(db, [p.Id], ct);
         var accounts = await AccountNamesAsync(db, links.Select(l => l.AccountId), ct);

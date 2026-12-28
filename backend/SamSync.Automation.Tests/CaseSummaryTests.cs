@@ -210,10 +210,10 @@ public sealed class CaseSummaryTests
         Assert.Equal(CaseCategories.Pairs.Count(), CaseCategories.Pairs.Distinct().Count());
     }
 
-    private static PlatformDbContext NewDb()
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"case-summary-{Guid.NewGuid():N}").Options);
+    private static SamSyncDbContext NewDb()
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"case-summary-{Guid.NewGuid():N}").Options);
 
-    private static SharedCase AddCase(PlatformDbContext db, string sysId, bool mapped = true, bool active = true)
+    private static SharedCase AddCase(SamSyncDbContext db, string sysId, bool mapped = true, bool active = true)
     {
         var c = new SharedCase
         {
@@ -224,7 +224,7 @@ public sealed class CaseSummaryTests
         return c;
     }
 
-    private static void Settings(PlatformDbContext db, string mode, int limit)
+    private static void Settings(SamSyncDbContext db, string mode, int limit)
     {
         foreach (var (k, v) in new[] { (AiSummaries.ModeKey, mode), (AiSummaries.DailyLimitKey, limit.ToString()) })
         {
@@ -244,7 +244,7 @@ public sealed class CaseSummaryTests
     private sealed class FakeNotes : ICaseNotesReader
     {
         public string? Text { get; set; } = Notes;
-        public Task<string?> ReadAsync(PlatformDbContext db, string serviceNowCaseId, CancellationToken ct) => Task.FromResult(Text);
+        public Task<string?> ReadAsync(SamSyncDbContext db, string serviceNowCaseId, CancellationToken ct) => Task.FromResult(Text);
     }
 
     /// <summary>Behaves like the real client: replies go through the same validation, so a bad reply throws.</summary>

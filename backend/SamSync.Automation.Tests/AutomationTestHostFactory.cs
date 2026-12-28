@@ -46,9 +46,9 @@ internal sealed class AutomationTestHostFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-            services.RemoveAll<PlatformDbContext>();
-            services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(_dbName));
+            services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+            services.RemoveAll<SamSyncDbContext>();
+            services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(_dbName));
 
             services.RemoveAll<IDnsResolver>();
             services.AddSingleton<IDnsResolver>(new StubPublicDnsResolver());

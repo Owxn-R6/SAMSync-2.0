@@ -149,11 +149,11 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
         // Postgres enforces account_products_product_id_fkey but the EF model has no relationship,
         // so a new product and its account product must not go in the same SaveChanges batch.
         var batches = new BatchRecorder();
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"account-items-order-{Guid.NewGuid():N}")
             .AddInterceptors(batches)
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Adatum Borough Council" });
         await db.SaveChangesAsync();
@@ -190,10 +190,10 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
     [Fact]
     public async Task Postgres_repository_saves_contacts_and_reuses_catalogue_products()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"account-items-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Pharma" });
         var existingProduct = new SharedProduct { Id = Guid.NewGuid(), ProductName = "SIM Connector - Microsoft 365", ProductSet = "SIM Connectors", ProductVendor = "Flexera / Snow", IsConnector = true };

@@ -32,14 +32,14 @@ public sealed class SessionRevocationTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(Config);
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, AdminSignedCookieAuthHandler>(AdminSignedCookieAuthHandler.SchemeName, _ => { });
         using var provider = services.BuildServiceProvider();
 
         using (var seed = provider.CreateScope())
         {
-            var db = seed.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = seed.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.Users.Add(new SharedUser { Id = AdminId, FullName = "Admin", Email = "admin@example.test", AppRole = "Admin" });
             db.SaveChanges();
         }

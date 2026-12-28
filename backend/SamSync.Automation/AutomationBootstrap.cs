@@ -10,7 +10,7 @@ public static class AutomationBootstrap
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public static async Task EnsureSchemaAndSeedAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         ILogger logger,
         CancellationToken ct,
         IJobLock? jobLock = null)

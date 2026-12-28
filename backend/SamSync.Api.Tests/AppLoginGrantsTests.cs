@@ -349,8 +349,8 @@ public sealed class AppLoginGrantsTests
     private static string As(string connection, string login)
         => new NpgsqlConnectionStringBuilder(connection) { Options = $"-c role={login}" }.ConnectionString;
 
-    private static PlatformDbContext Open(string connection)
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+    private static SamSyncDbContext Open(string connection)
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
 
     // A live and a demo database built by the db scripts, as db/apply-db.ps1 builds them (without the made-up data)
     private static async Task WithDatabasesAsync(Func<string, string, Task> test)

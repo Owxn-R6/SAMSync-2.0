@@ -16,10 +16,10 @@ public sealed class ServiceNowMappingTests
     [Fact]
     public async Task Mapping_creates_a_customer_from_the_ServiceNow_account_and_makes_the_sync_due()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"sn-mapping-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Samira Patel", Email = Actor });
         var sn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
         db.PlatformConnections.Add(sn);
@@ -49,10 +49,10 @@ public sealed class ServiceNowMappingTests
     [Fact]
     public async Task Mappings_show_one_row_per_ServiceNow_account_by_its_account_number()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"sn-mapping-rows-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var sn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
         db.PlatformConnections.Add(sn);
         db.ConnectorRecords.Add(new SharedConnectorRecord

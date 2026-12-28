@@ -37,7 +37,7 @@ public sealed class RetentionControllerTests
         }
     }
 
-    private static RetentionController Api(PlatformDbContext db, Files? files = null) => new(new ServiceCollection().AddSingleton(db)
+    private static RetentionController Api(SamSyncDbContext db, Files? files = null) => new(new ServiceCollection().AddSingleton(db)
         .AddSingleton<SamSyncOrbit.Documents.IDocumentBlobStore>(files ?? new Files()).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
@@ -56,7 +56,7 @@ public sealed class RetentionControllerTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             // ORBIT's readings table isn't in this model; the Preview thins it
             await Execute(connection, "CREATE SCHEMA IF NOT EXISTS orbit; CREATE TABLE orbit.account_metrics_daily (id uuid PRIMARY KEY, account_id uuid, metric_date date, source_platform text)");

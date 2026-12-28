@@ -88,8 +88,8 @@ public sealed class DataQualityTests(WebApplicationFactory<Program> factory, ITe
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using var db = new PlatformDbContext(options);
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using var db = new SamSyncDbContext(options);
             await db.Database.EnsureCreatedAsync();
             var account = Guid.NewGuid();
             db.Accounts.Add(new SharedAccount { Id = account, Name = "Alpha", IsActive = true });
@@ -135,8 +135,8 @@ public sealed class DataQualityTests(WebApplicationFactory<Program> factory, ITe
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using var db = new PlatformDbContext(options);
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using var db = new SamSyncDbContext(options);
             await db.Database.EnsureCreatedAsync();
             Guid[] products = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
             db.Products.AddRange(products.Select((id, i) => new SharedProduct { Id = id, ProductName = $"Product {i}" }));

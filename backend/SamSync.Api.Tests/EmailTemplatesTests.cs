@@ -39,8 +39,8 @@ public sealed class EmailTemplatesTests(WebApplicationFactory<Program> factory) 
     {
         var liveName = $"et-live-{Guid.NewGuid():N}";
         var demoName = $"et-demo-{Guid.NewGuid():N}";
-        await using (var live = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(liveName).Options))
-        await using (var demo = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(demoName).Options))
+        await using (var live = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(liveName).Options))
+        await using (var demo = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(demoName).Options))
         {
             live.EmailTemplates.AddRange(
                 new SamEmailTemplate { Id = Guid.NewGuid(), Name = "Active live", Category = "Incident", Subject = "S1", Body = "B1", IsActive = true },
@@ -53,11 +53,11 @@ public sealed class EmailTemplatesTests(WebApplicationFactory<Program> factory) 
 
         await using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-            services.RemoveAll<PlatformDbContext>();
-            services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(demoName));
+            services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+            services.RemoveAll<SamSyncDbContext>();
+            services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(demoName));
             services.AddKeyedScoped(DataModes.LiveDbKey, (_, _) =>
-                new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(liveName).Options));
+                new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(liveName).Options));
             services.AddScoped(_ =>
             {
                 var mode = new ActiveDataMode();

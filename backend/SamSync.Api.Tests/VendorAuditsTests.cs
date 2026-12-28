@@ -26,7 +26,7 @@ public sealed class VendorAuditsTests
 
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
 
-    private static VendorAuditsController As(PlatformDbContext db, string email, string role) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static VendorAuditsController As(SamSyncDbContext db, string email, string role) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -40,7 +40,7 @@ public sealed class VendorAuditsTests
 
     [Fact]
     public Task Audits_work_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"audits-{Guid.NewGuid():N}").Options), null);
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"audits-{Guid.NewGuid():N}").Options), null);
 
     [Fact]
     public async Task Audits_work_on_real_postgres_script_137_runs_twice_and_the_orbit_view_counts_open_ones()
@@ -52,7 +52,7 @@ public sealed class VendorAuditsTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             // The script's own tables, not the ones EnsureCreated made from the model
             await Execute(connection, "DROP TABLE samsync.vendor_audit_milestones; DROP TABLE samsync.vendor_audits");
@@ -67,7 +67,7 @@ public sealed class VendorAuditsTests
         }
     }
 
-    private static async Task Scenario(PlatformDbContext db, string? connection)
+    private static async Task Scenario(SamSyncDbContext db, string? connection)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = "cjt@example.test" };

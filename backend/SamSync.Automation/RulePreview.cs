@@ -14,7 +14,7 @@ public static class RulePreview
     private const int Shown = 20;
 
     /// <param name="record">Issue #30: for an event rule, the record to try it on.</param>
-    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct,
+    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(SamSyncDbContext db, PlatformAutomationRule rule, CancellationToken ct,
         RuleSubject? subject = null, RuleRecord? record = null)
     {
         subject ??= record?.Subject;

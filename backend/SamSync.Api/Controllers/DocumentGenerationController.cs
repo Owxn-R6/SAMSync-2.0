@@ -106,7 +106,7 @@ public sealed partial class DocumentGenerationController(
         CancellationToken ct = default)
     {
         // Issue #319: templates are shared, so demo mode lists live's.
-        var db = serviceProvider.GetReferencePlatformDb();
+        var db = serviceProvider.GetReferenceSamSyncDb();
         IReadOnlyList<DocumentTemplate> templates;
 
         if (db is not null)
@@ -158,7 +158,7 @@ public sealed partial class DocumentGenerationController(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DocumentPreviewRequest? request = null,
         CancellationToken ct = default)
     {
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         var customOverride = MergeCustomFields(request?.CustomFieldsJson, request?.CustomFields);
 
         if (db is not null)
@@ -176,7 +176,7 @@ public sealed partial class DocumentGenerationController(
             }
 
             // Templates, themes and assets come from live in demo mode (#319); the document itself from db.
-            var studio = serviceProvider.GetReferencePlatformDb()!;
+            var studio = serviceProvider.GetReferenceSamSyncDb()!;
             var template = await ResolveTemplateFromDbAsync(studio, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
             {
@@ -272,7 +272,7 @@ public sealed partial class DocumentGenerationController(
         var isFinal = normalizedStatus == "Final";
         var actorEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var customOverride = MergeCustomFields(request?.CustomFieldsJson, request?.CustomFields);
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
 
         if (db is not null)
         {
@@ -303,7 +303,7 @@ public sealed partial class DocumentGenerationController(
             }
 
             // Templates, themes and assets come from live in demo mode (#319); the document itself from db.
-            var studio = serviceProvider.GetReferencePlatformDb()!;
+            var studio = serviceProvider.GetReferenceSamSyncDb()!;
             var template = await ResolveTemplateFromDbAsync(studio, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
             {
@@ -659,7 +659,7 @@ public sealed partial class DocumentGenerationController(
         string id,
         CancellationToken ct = default)
     {
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
 
         if (db is not null)
         {
@@ -740,7 +740,7 @@ public sealed partial class DocumentGenerationController(
             return NotFound(new { error = $"Snapshot '{snapshotId}' not found." });
         }
 
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         DocumentSnapshot? snapshot;
         string docTitle;
 
@@ -820,7 +820,7 @@ public sealed partial class DocumentGenerationController(
         }
         if (reason.Length > 1000) reason = reason[..1000];
         var actorEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
 
         if (db is not null)
         {
@@ -949,7 +949,7 @@ public sealed partial class DocumentGenerationController(
         string? consultantName;
         string? themeColor;
 
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         if (db is not null)
         {
             if (!Guid.TryParse(projectId, out var projectGuid))
@@ -969,7 +969,7 @@ public sealed partial class DocumentGenerationController(
             consultantName = project.ConsultantUserId is Guid cu
                 ? await db.Users.AsNoTracking().Where(u => u.Id == cu).Select(u => u.FullName).FirstOrDefaultAsync(ct)
                 : null;
-            var studio = serviceProvider.GetReferencePlatformDb();
+            var studio = serviceProvider.GetReferenceSamSyncDb();
             var theme = studio is not null ? await ResolveThemeFromDbAsync(studio, null, ct) : null;
 
             customerName = account?.Name ?? "Customer";
@@ -1053,7 +1053,7 @@ public sealed partial class DocumentGenerationController(
     }
 
     private async Task<DocumentTemplate?> ResolveTemplateFromDbAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         Guid? templateId,
         string? documentFormat,
         bool explicitTemplateRequested,
@@ -1131,7 +1131,7 @@ public sealed partial class DocumentGenerationController(
     }
 
     private static async Task<DocumentTheme?> ResolveThemeFromDbAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         Guid? themeId,
         CancellationToken ct)
     {

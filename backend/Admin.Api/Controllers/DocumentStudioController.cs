@@ -132,7 +132,7 @@ public sealed partial class DocumentStudioController(
     }
 
     private static void AddAudit(
-        PlatformDbContext? db,
+        SamSyncDbContext? db,
         AdminInMemoryStore? store,
         Guid? actorId,
         string action,
@@ -174,7 +174,7 @@ public sealed partial class DocumentStudioController(
     [HttpGet("accounts")]
     public async Task<IActionResult> GetAccounts(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -209,7 +209,7 @@ public sealed partial class DocumentStudioController(
     [HttpGet("themes")]
     public async Task<IActionResult> ListThemes(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -273,7 +273,7 @@ public sealed partial class DocumentStudioController(
             UpdatedByUserId = CurrentAdminId(),
         };
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -321,7 +321,7 @@ public sealed partial class DocumentStudioController(
         }
 
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -374,7 +374,7 @@ public sealed partial class DocumentStudioController(
     public async Task<IActionResult> DeleteTheme(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -413,7 +413,7 @@ public sealed partial class DocumentStudioController(
     [HttpGet("assets")]
     public async Task<IActionResult> ListAssets(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -455,7 +455,7 @@ public sealed partial class DocumentStudioController(
     [HttpGet("assets/{id:guid}/raw")]
     public async Task<IActionResult> GetAssetRaw(Guid id, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         DocumentAsset? asset;
         if (db is null)
         {
@@ -559,7 +559,7 @@ public sealed partial class DocumentStudioController(
             UpdatedAt = now
         };
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -605,7 +605,7 @@ public sealed partial class DocumentStudioController(
     public async Task<IActionResult> DeleteAsset(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -643,7 +643,7 @@ public sealed partial class DocumentStudioController(
         CancellationToken ct)
     {
         List<DocumentSectionBlock> items;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -729,7 +729,7 @@ public sealed partial class DocumentStudioController(
             UpdatedByUserId = CurrentAdminId(),
         };
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -778,7 +778,7 @@ public sealed partial class DocumentStudioController(
         var ruleError = ShowWhenRule.ValidateBlocks(blocks, "Section");
         if (ruleError is not null) return BadRequest(new { error = ruleError });
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -845,7 +845,7 @@ public sealed partial class DocumentStudioController(
     public async Task<IActionResult> DeleteSection(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -881,7 +881,7 @@ public sealed partial class DocumentStudioController(
     [HttpGet("templates")]
     public async Task<IActionResult> ListTemplates(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -956,7 +956,7 @@ public sealed partial class DocumentStudioController(
             UpdatedByUserId = CurrentAdminId(),
         };
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -1010,7 +1010,7 @@ public sealed partial class DocumentStudioController(
         var ruleError = ShowWhenRule.ValidateSchema(schema);
         if (ruleError is not null) return BadRequest(new { error = ruleError });
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -1081,7 +1081,7 @@ public sealed partial class DocumentStudioController(
     public async Task<IActionResult> DeleteTemplate(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -1115,7 +1115,7 @@ public sealed partial class DocumentStudioController(
     public async Task<IActionResult> PublishTemplate(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -1162,7 +1162,7 @@ public sealed partial class DocumentStudioController(
     public async Task<IActionResult> CloneTemplate(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -1274,7 +1274,7 @@ public sealed partial class DocumentStudioController(
     [HttpGet("history")]
     public async Task<IActionResult> GetHistory(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -1407,7 +1407,7 @@ public sealed partial class DocumentStudioController(
     public async Task<IActionResult> DownloadSnapshotPdf(Guid snapshotId, CancellationToken ct)
     {
         DocumentSnapshot? snapshot;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -1462,7 +1462,7 @@ public sealed partial class DocumentStudioController(
         PreviewTemplatePayload? payload,
         CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         DocumentTemplate? template;
         DocumentTheme? theme = null;
 

@@ -62,7 +62,7 @@ public sealed class EscalationTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         // Wednesday 2 Dec 2026, 15:00 UK; both cases last heard from at 09:00, six working hours ago
         var now = new DateTimeOffset(2026, 12, 2, 15, 0, 0, TimeSpan.Zero);
         var hot = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
@@ -92,7 +92,7 @@ public sealed class EscalationTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         // Wednesday 2 Dec 2026, 15:00 UK; every case last heard from at 12:00, three working hours ago
         var now = new DateTimeOffset(2026, 12, 2, 15, 0, 0, TimeSpan.Zero);
         var gold = new SlaPolicy(Guid.NewGuid(), "Gold", 2, 3, 8, 8);
@@ -158,7 +158,7 @@ public sealed class EscalationTests
             };
         });
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
 
         var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", BaseUrl = "https://example.service-now.com", AuthMode = "Basic" };
@@ -241,7 +241,7 @@ public sealed class EscalationTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var now = new DateTimeOffset(2026, 12, 2, 15, 0, 0, TimeSpan.Zero);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         db.Accounts.Add(account);
@@ -288,7 +288,7 @@ public sealed class EscalationTests
         try
         {
             await Sql(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var now = DateTimeOffset.UtcNow;
             var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
@@ -301,7 +301,7 @@ public sealed class EscalationTests
             var reader = new FakeJournal(new CaseJournal([new(c.ServicenowCaseId!, "svc.flow", now.AddHours(-1))], new HashSet<string> { c.ServicenowCaseId! }, ["svc.flow"], []));
             Assert.Equal(1, await CaseResponses.RefreshAsync(db, reader, new EscalationThresholds(), now, CancellationToken.None));
 
-            await using var fresh = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var fresh = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             var stored = await fresh.Cases.SingleAsync();
             Assert.Null(stored.LastHumanResponseAt);
             Assert.NotNull(stored.HumanResponseCheckedAt);
@@ -325,7 +325,7 @@ public sealed class EscalationTests
 
     private sealed class FakeJournal(CaseJournal journal) : ICaseJournalReader
     {
-        public Task<CaseJournal> ReadAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct) => Task.FromResult(journal);
+        public Task<CaseJournal> ReadAsync(SamSyncDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct) => Task.FromResult(journal);
     }
 
     private static object Entry(string caseSysId, string by, string on) => new

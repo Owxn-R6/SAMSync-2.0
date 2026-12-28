@@ -35,7 +35,7 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
         var now = support.Time.GetUtcNow();
 
         using var scope = support.ScopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
         var bus = scope.ServiceProvider.GetService<IMessageBus>();
 
@@ -244,7 +244,7 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
     }
 
     private static async Task<List<PlatformOutboundSyncJob>> ClaimDueOutboundJobsAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         int batchSize,
         DateTimeOffset now,
         CancellationToken ct)
@@ -341,7 +341,7 @@ public sealed class OutboundSyncProcessor(ConnectorSyncSupport support)
     }
 
     private static async Task WriteBackCanonicalOutboundAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedPlatformConnection conn,
         PlatformOutboundSyncJob job,
         ConnectorOutboundResult result,

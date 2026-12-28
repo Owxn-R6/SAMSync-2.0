@@ -64,10 +64,10 @@ public sealed class ConnectorSyncWorker
     public Task<PollDueResponse> PollDueAsync(string? triggeredBy = null, CancellationToken ct = default)
         => _poller.PollDueAsync(triggeredBy, ct);
 
-    public Task<string?> ReadServiceNowCaseNotesAsync(PlatformDbContext db, string caseSysId, CancellationToken ct)
+    public Task<string?> ReadServiceNowCaseNotesAsync(SamSyncDbContext db, string caseSysId, CancellationToken ct)
         => _poller.ReadServiceNowCaseNotesAsync(db, caseSysId, ct);
 
-    public Task<CaseJournal> ReadServiceNowJournalAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
+    public Task<CaseJournal> ReadServiceNowJournalAsync(SamSyncDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
         => _poller.ReadServiceNowJournalAsync(db, caseSysIds, since, ct);
 
     public Task<OutboundProcessResponse> ProcessOutboundAsync(int batchSize = OutboundSyncProcessor.MaxOutboundBatchSize, CancellationToken ct = default)

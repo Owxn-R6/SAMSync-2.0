@@ -10,20 +10,20 @@ namespace Admin.Api.Tests;
 
 public class DocumentStudioSeederTests
 {
-    private static DbContextOptions<PlatformDbContext> InMemory() =>
-        new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"seed-{Guid.NewGuid():N}").Options;
+    private static DbContextOptions<SamSyncDbContext> InMemory() =>
+        new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"seed-{Guid.NewGuid():N}").Options;
 
     private static async Task<int> SeedAndCountLiveAsync(DemoDatabase demo)
     {
         var live = InMemory();
         await using var services = new ServiceCollection()
-            .AddScoped(_ => new PlatformDbContext(live))
+            .AddScoped(_ => new SamSyncDbContext(live))
             .BuildServiceProvider();
         await new DocumentStudioSeederHostedService(
             services.GetRequiredService<IServiceScopeFactory>(),
             NullLogger<DocumentStudioSeederHostedService>.Instance,
             demo).StartAsync(default);
-        await using var db = new PlatformDbContext(live);
+        await using var db = new SamSyncDbContext(live);
         return await db.DocumentTemplates.CountAsync();
     }
 
@@ -32,9 +32,9 @@ public class DocumentStudioSeederTests
     {
         var demo = InMemory();
 
-        var liveCount = await SeedAndCountLiveAsync(new DemoDatabase(() => new PlatformDbContext(demo)));
+        var liveCount = await SeedAndCountLiveAsync(new DemoDatabase(() => new SamSyncDbContext(demo)));
 
-        await using var db = new PlatformDbContext(demo);
+        await using var db = new SamSyncDbContext(demo);
         Assert.NotEqual(0, liveCount);
         Assert.Equal(liveCount, await db.DocumentTemplates.CountAsync());
     }

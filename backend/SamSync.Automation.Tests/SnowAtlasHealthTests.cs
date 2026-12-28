@@ -224,7 +224,7 @@ public sealed class SnowAtlasHealthTests
     [Fact]
     public async Task Pipeline_StoresTheRawReading_ForOrbit_WithoutScoringIt()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"atlas-{Guid.NewGuid():N}").Options);
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"atlas-{Guid.NewGuid():N}").Options);
         var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Ltd", IsActive = true });
@@ -288,7 +288,7 @@ public sealed class SnowAtlasHealthTests
     [Fact]
     public async Task Pipeline_SkipsTheDailyCounts_WhenTheInventoryCouldNotBeRead()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"atlas-{Guid.NewGuid():N}").Options);
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"atlas-{Guid.NewGuid():N}").Options);
         var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Ltd", IsActive = true });
@@ -315,7 +315,7 @@ public sealed class SnowAtlasHealthTests
         var accountId = Guid.NewGuid();
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Harbour Lane Foods", IsActive = true });
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
@@ -341,7 +341,7 @@ public sealed class SnowAtlasHealthTests
         using (var afterTest = factory.Services.CreateScope())
         {
             // A test only shows what it read; nothing is stored until the dataset is polled
-            Assert.Equal(0, await OrbitDbContext.On(afterTest.ServiceProvider.GetRequiredService<PlatformDbContext>()).PlatformChecks.CountAsync());
+            Assert.Equal(0, await OrbitDbContext.On(afterTest.ServiceProvider.GetRequiredService<SamSyncDbContext>()).PlatformChecks.CountAsync());
         }
 
         var draft = await (await client.PostAsJsonAsync("/api/connectors/test-draft", new
@@ -358,7 +358,7 @@ public sealed class SnowAtlasHealthTests
         Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
 
         using var verify = factory.Services.CreateScope();
-        var vdb = verify.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var vdb = verify.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var check = await OrbitDbContext.On(vdb).PlatformChecks.SingleAsync();
         Assert.Equal(accountId, check.AccountId);
         Assert.Null(JsonNode.Parse(check.SummaryJson)!["score"]);

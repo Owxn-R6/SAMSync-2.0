@@ -52,7 +52,8 @@ public sealed class AccountLinkTests
         services.AddLogging();
         services.AddSingleton<IConfiguration>(config);
         var name = $"links-{Guid.NewGuid():N}";
-        services.AddDbContext<PlatformDbContext>(db ?? (o => o.UseInMemoryDatabase(name)));
+        services.AddDbContext<SamSyncDbContext>(db ?? (o => o.UseInMemoryDatabase(name)));
+        services.ForwardPlatformDbContext();
         if (engine is not null) services.AddSingleton<IHttpClientFactory>(new Factory(engine));
         return services.BuildServiceProvider();
     }
@@ -63,7 +64,7 @@ public sealed class AccountLinkTests
         IsActive = active, ArchivedAt = retired ? DateTimeOffset.UtcNow : null,
     };
 
-    private static async Task<SharedUser> Seed(PlatformDbContext db, SharedUser user)
+    private static async Task<SharedUser> Seed(SamSyncDbContext db, SharedUser user)
     {
         db.Users.Add(user);
         db.LocalCredentials.Add(new SharedLocalCredential
@@ -112,7 +113,7 @@ public sealed class AccountLinkTests
     public async Task Only_the_hash_is_stored_and_a_new_link_replaces_the_old()
     {
         await using var provider = Services(null);
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         var user = await Seed(db, Person());
 
         var first = await AccountLinks.IssueAsync(db, user, AccountLinks.Reset, null, "samsync", default);
@@ -137,7 +138,7 @@ public sealed class AccountLinkTests
     public async Task Retired_and_switched_off_accounts_get_no_link()
     {
         await using var provider = Services(new FakeEngine());
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         var retired = await Seed(db, Person(retired: true));
         var off = await Seed(db, Person(active: false));
 
@@ -152,7 +153,7 @@ public sealed class AccountLinkTests
     {
         var engine = new FakeEngine();
         await using var provider = Services(engine);
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         var user = await Seed(db, Person());
         await Seed(db, Person(Roles.Admin));
 
@@ -174,7 +175,7 @@ public sealed class AccountLinkTests
     {
         var engine = new FakeEngine();
         await using var provider = Services(engine);
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         await Seed(db, Person(Roles.Admin));
 
         await AccountLinks.ForgotPasswordAsync(provider, "nobody@example.test", "samsync", default);
@@ -189,7 +190,7 @@ public sealed class AccountLinkTests
     public async Task Without_email_the_admins_are_told_but_never_see_the_link()
     {
         await using var provider = Services(new FakeEngine(status: "Skipped", configured: false));
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         var user = await Seed(db, Person());
         await Seed(db, Person(Roles.Admin));
 
@@ -211,7 +212,7 @@ public sealed class AccountLinkTests
     {
         var engine = new FakeEngine();
         await using var provider = Services(engine);
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         var user = await Seed(db, Person());
 
         for (var i = 0; i < AccountLinks.ResetsPerAccountPerHour + 2; i++)
@@ -229,7 +230,7 @@ public sealed class AccountLinkTests
     public async Task The_answer_is_the_same_whether_or_not_the_account_exists(bool emailConnected)
     {
         await using var provider = Services(new FakeEngine(configured: emailConnected));
-        var db = provider.GetRequiredService<PlatformDbContext>();
+        var db = provider.GetRequiredService<SamSyncDbContext>();
         var user = await Seed(db, Person());
         var controller = new AuthController(provider, provider.GetRequiredService<IConfiguration>());
 
@@ -272,7 +273,7 @@ public sealed class AccountLinkTests
         try
         {
             await Execute(cs, "CREATE EXTENSION IF NOT EXISTS citext");
-            PlatformDbContext Open() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(cs).Options);
+            SamSyncDbContext Open() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(cs).Options);
             await using (var setup = Open())
             {
                 await setup.Database.EnsureCreatedAsync();

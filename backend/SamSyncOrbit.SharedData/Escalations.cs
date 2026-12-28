@@ -88,7 +88,7 @@ public static class Escalations
     /// <paramref name="thresholds"/>. <paramref name="policies"/> defaults to those saved in <paramref name="db"/>: pass live's in demo mode.
     /// </summary>
     public static async Task<IReadOnlyList<EscalationItem>> ReadAsync(
-        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct, IReadOnlyList<SlaPolicy>? policies = null)
+        SamSyncDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct, IReadOnlyList<SlaPolicy>? policies = null)
     {
         policies ??= await SlaPolicy.ReadAsync(db, ct);
         var byId = policies.ToDictionary(p => p.Id);

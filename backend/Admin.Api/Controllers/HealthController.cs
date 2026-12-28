@@ -20,7 +20,7 @@ public sealed class HealthController(
         // Only Admins see how the platform is set up; anyone else (signed out included) just learns it answers.
         // Container Apps uses /health/live and /health/ready.
         if (!User.IsInRole(SamSyncOrbit.Auth.Roles.Admin)) return Ok(new { status = "Healthy" });
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         var mode = db is null ? "demo" : "postgres";
         var dbConnected = false;
 

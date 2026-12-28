@@ -79,7 +79,7 @@ public sealed class AdviceCaseTests(WebApplicationFactory<Program> factory) : IC
                          .Order(StringComparer.Ordinal))
                 await Execute(connection, await File.ReadAllTextAsync(script));
 
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Alpha Ltd", ServicenowAccountId = "a0000000000000000000000000000001", IsActive = true };
             var doc = new SamDocumentEntity { Id = Guid.NewGuid(), AccountId = account.Id, DocumentName = "Alpha healthcheck" };
             SamDocumentRecommendation Rec(string title) => new() { Id = Guid.NewGuid(), DocumentId = doc.Id, Severity = "PRIORITY IMPROVEMENTS REQUIRED", Title = title, Comment = title };
@@ -123,7 +123,7 @@ public sealed class AdviceCaseTests(WebApplicationFactory<Program> factory) : IC
 
             // The sender claims nothing, and leaves both as they were
             var services = new ServiceCollection()
-                .AddDbContext<PlatformDbContext>(o => o.UseSharedPostgres(connection))
+                .AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(connection))
                 .AddSingleton<IConnectorSecretStore, InMemoryConnectorSecretStore>()
                 .AddHttpClient().BuildServiceProvider();
             var sent = await new OutboundSyncProcessor(new ConnectorSyncSupport(

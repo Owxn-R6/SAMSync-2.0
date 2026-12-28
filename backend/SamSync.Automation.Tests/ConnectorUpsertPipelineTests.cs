@@ -9,12 +9,12 @@ namespace SamSync.Automation.Tests;
 
 public sealed class ConnectorUpsertPipelineTests
 {
-    private static PlatformDbContext CreateInMemoryDb()
+    private static SamSyncDbContext CreateInMemoryDb()
     {
-        var opts = new DbContextOptionsBuilder<PlatformDbContext>()
+        var opts = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"upsert-pipeline-{Guid.NewGuid():N}")
             .Options;
-        return new PlatformDbContext(opts);
+        return new SamSyncDbContext(opts);
     }
 
     [Fact]

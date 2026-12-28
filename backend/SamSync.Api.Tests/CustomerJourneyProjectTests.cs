@@ -52,7 +52,7 @@ public sealed class CustomerJourneyProjectTests
                 await Execute(connection, await File.ReadAllTextAsync(script));
             }
 
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             var (lead, accountId) = (new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = Actor }, Guid.NewGuid());
             db.AddRange(lead, new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
             await db.SaveChangesAsync();

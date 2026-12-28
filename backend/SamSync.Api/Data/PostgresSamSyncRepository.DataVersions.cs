@@ -43,7 +43,7 @@ public sealed partial class PostgresSamSyncRepository
     /// PostgreSQL's own per-table write counters, whoever wrote (ORBIT, sync jobs, automation): one small query, no triggers.
     /// They reach the view up to a few seconds after a commit and reset when the server restarts; neither loses a change.
     /// </summary>
-    private static async Task<Dictionary<string, long>> TableWritesAsync(PlatformDbContext context, CancellationToken ct)
+    private static async Task<Dictionary<string, long>> TableWritesAsync(SamSyncDbContext context, CancellationToken ct)
     {
         var connection = context.Database.GetDbConnection();
         var opened = connection.State != ConnectionState.Open;

@@ -42,7 +42,7 @@ public static class WeeklyDigest
 
     /// <summary>The rule's own settings, with the response limits of the escalation rule.</summary>
     public static async Task<IReadOnlyList<OwnerDigest>> BuildForRuleAsync(
-        PlatformDbContext db, string? conditionsJson, DateTimeOffset now, CancellationToken ct)
+        SamSyncDbContext db, string? conditionsJson, DateTimeOffset now, CancellationToken ct)
     {
         var escalationRule = await db.AutomationRules.AsNoTracking()
             .FirstOrDefaultAsync(r => r.IsBuiltIn && r.JobKey == Escalations.JobKey, ct);
@@ -52,7 +52,7 @@ public static class WeeklyDigest
 
     /// <summary>One digest per active user who has something to report and hasn't opted out.</summary>
     public static async Task<IReadOnlyList<OwnerDigest>> BuildAsync(
-        PlatformDbContext db, DigestSettings settings, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
+        SamSyncDbContext db, DigestSettings settings, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Uk).DateTime);
         var weekEnd = today.AddDays(7);

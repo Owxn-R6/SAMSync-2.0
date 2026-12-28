@@ -20,7 +20,7 @@ public sealed class FlexeraReleaseNotesIngestTests
         var connId = Guid.NewGuid();
         var dsId = Guid.NewGuid();
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.PlatformConnections.Add(new SharedPlatformConnection
         {
             Id = connId,
@@ -102,7 +102,7 @@ public sealed class FlexeraReleaseNotesIngestTests
         Assert.Equal(HttpStatusCode.OK, blocked.StatusCode);
 
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var note = await db.VendorReleaseNotes.SingleAsync();
         Assert.Equal(url, note.Url);
         Assert.Equal("Snow License Manager", note.ProductName);

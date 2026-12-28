@@ -36,8 +36,8 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
         var dbName = $"sow-gen-{Guid.NewGuid():N}";
         await using var isolated = factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
         {
-            services.AddKeyedScoped<PlatformDbContext>(DataModes.LiveDbKey, (_, _) =>
-                new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options));
+            services.AddKeyedScoped<SamSyncDbContext>(DataModes.LiveDbKey, (_, _) =>
+                new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options));
         }));
 
         var client = isolated.CreateClient();
@@ -60,7 +60,7 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
         var sowId = (string)(await sowRes.Content.ReadFromJsonAsync<JsonObject>())!["id"]!;
 
         // Enable policy in shared.app_settings
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             db.AppSettings.Add(new SharedAppSetting
             {
@@ -104,7 +104,7 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/documents/doc-001/generate-pdf", new { status = "Final" })).StatusCode);
 
         // Turn policy off: SOW Final is allowed again
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             var row = await db.AppSettings.FirstAsync(s => s.Key == SowApprovalSettings.Key);
             row.Value = JsonSerializer.Serialize(new SowApprovalSettings { RequireApprovalForFinal = false }, JsonSerializerOptions.Web);
@@ -116,7 +116,7 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
     [Fact]
     public async Task GeneratePdf_postgres_branch_blocks_Final_on_SOW_when_policy_enabled()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"sow-pg-{Guid.NewGuid():N}").Options);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Example Ltd" };
         var doc = new SamDocumentEntity
@@ -163,7 +163,7 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
     [Fact]
     public async Task Designated_sow_approver_enforced_while_keeping_four_eyes_and_non_sow_unchanged()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"sow-review-{Guid.NewGuid():N}").Options);
         var author = new SharedUser { Id = Guid.NewGuid(), FullName = "Author", Email = "author@example.test", AppRole = Roles.Lead };
         var designated = new SharedUser { Id = Guid.NewGuid(), FullName = "Designated Lead", Email = "desig@example.test", AppRole = Roles.Lead };

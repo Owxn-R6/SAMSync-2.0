@@ -37,7 +37,7 @@ public sealed class PollDueRunTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
                 Id = connId,
@@ -84,7 +84,7 @@ public sealed class PollDueRunTests
         {
             await Task.Delay(100);
             using var scope = factory.Services.CreateScope();
-            polledAt = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().ConnectionDatasets.AsNoTracking().SingleAsync(d => d.Id == dsId)).LastPolledAt;
+            polledAt = (await scope.ServiceProvider.GetRequiredService<SamSyncDbContext>().ConnectionDatasets.AsNoTracking().SingleAsync(d => d.Id == dsId)).LastPolledAt;
         }
 
         Assert.NotNull(polledAt);

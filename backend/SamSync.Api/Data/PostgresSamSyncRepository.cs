@@ -11,14 +11,14 @@ using SamSyncOrbit.SharedData.Messaging;
 namespace SamSync.Api.Data;
 
 public sealed partial class PostgresSamSyncRepository(
-    PlatformDbContext db,
+    SamSyncDbContext db,
     IMessageBus bus,
     IOutboundSyncDispatcher? outboundDispatcher = null,
-    [FromKeyedServices(DataModes.LiveDbKey)] PlatformDbContext? liveDb = null,
+    [FromKeyedServices(DataModes.LiveDbKey)] SamSyncDbContext? liveDb = null,
     ActiveDataMode? dataMode = null) : ISamSyncRepository
 {
     // Issue #319: catalog, lookups, page overrides and ServiceNow codes; live even in demo mode.
-    private PlatformDbContext refDb => db.ReferenceDb(liveDb, dataMode);
+    private SamSyncDbContext refDb => db.ReferenceDb(liveDb, dataMode);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -65,7 +65,7 @@ public sealed partial class PostgresSamSyncRepository(
         Guid? entityId,
         object diff,
         DateTimeOffset now,
-        PlatformDbContext? to = null)
+        SamSyncDbContext? to = null)
     {
         (to ?? db).AuditLogs.Add(new SharedAuditLog
         {

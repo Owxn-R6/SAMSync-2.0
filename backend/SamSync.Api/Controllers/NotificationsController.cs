@@ -197,7 +197,7 @@ public sealed class NotificationsController(
         // that didn't happen.
         async Task WriteAuditAsync(string action, string? error)
         {
-            var db = serviceProvider.GetService<PlatformDbContext>();
+            var db = serviceProvider.GetService<SamSyncDbContext>();
             if (db is null) return;
             db.AuditLogs.Add(new SharedAuditLog
             {

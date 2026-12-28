@@ -18,7 +18,7 @@ public sealed class HealthScoreSettingsController(IServiceProvider services) : C
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Ok(new { available = false, settings = new HealthScoreSettings(), defaults = new HealthScoreSettings() });
         var json = await db.AppSettings.AsNoTracking().Where(s => s.Key == HealthScoreSettings.Key).Select(s => s.Value).FirstOrDefaultAsync(ct);
         return Ok(new { available = true, settings = HealthScoreSettings.Parse(json), defaults = new HealthScoreSettings() });
@@ -28,7 +28,7 @@ public sealed class HealthScoreSettingsController(IServiceProvider services) : C
     public async Task<IActionResult> Set([FromBody] HealthScoreSettings payload, CancellationToken ct)
     {
         if (payload.Validate() is { } error) return BadRequest(new { error });
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Conflict(new { error = "Warning sign settings need the PostgreSQL database." });
 
         var actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;

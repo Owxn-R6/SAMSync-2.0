@@ -102,7 +102,7 @@ public sealed class ProblemsTests
 
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
 
-    private static ProblemsController As(PlatformDbContext db, string email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static ProblemsController As(SamSyncDbContext db, string email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -112,7 +112,7 @@ public sealed class ProblemsTests
 
     [Fact]
     public Task Problems_suggestions_and_links_work_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"problems-{Guid.NewGuid():N}").Options));
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"problems-{Guid.NewGuid():N}").Options));
 
     [Fact]
     public async Task Problems_suggestions_and_links_work_on_real_postgres_and_script_096_runs_twice()
@@ -124,7 +124,7 @@ public sealed class ProblemsTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "096_problems.sql"));
             await Execute(connection, script);
@@ -137,7 +137,7 @@ public sealed class ProblemsTests
         }
     }
 
-    private static async Task Scenario(PlatformDbContext db)
+    private static async Task Scenario(SamSyncDbContext db)
     {
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = "cjt@example.test" };
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Olive Owner", Email = "owner@example.test" };

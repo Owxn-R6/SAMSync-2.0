@@ -37,7 +37,7 @@ public sealed class AccountManagersControllerTests
             await Execute(connection, await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "099_account_managers.sql")));
             await Execute(connection, "INSERT INTO shared.accounts (name, account_manager) VALUES ('A', 'Jon Smith'), ('B', 'John Smith'), ('C', 'Sam Lee')");
 
-            var services = new ServiceCollection().AddDbContext<PlatformDbContext>(o => o.UseSharedPostgres(connection)).BuildServiceProvider();
+            var services = new ServiceCollection().AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(connection)).BuildServiceProvider();
             var controller = new AccountManagersController(services)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { RequestServices = services, User = new ClaimsPrincipal(new ClaimsIdentity()) } },

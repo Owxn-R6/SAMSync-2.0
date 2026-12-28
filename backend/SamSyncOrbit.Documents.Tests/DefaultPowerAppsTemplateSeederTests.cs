@@ -77,11 +77,11 @@ public class DefaultPowerAppsTemplateSeederTests
     [Fact]
     public async Task SeedDatabaseAsync_IsIdempotentAcrossRepeatedRuns()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-seeder-{Guid.NewGuid():N}")
             .Options;
 
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         await DefaultPowerAppsTemplateSeeder.SeedDatabaseAsync(db);
         var firstAssetCount = await db.DocumentAssets.CountAsync();

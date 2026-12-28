@@ -32,7 +32,7 @@ public sealed class ServiceNowCodesPostgresTests
                 """);
 
             var services = new ServiceCollection();
-            services.AddDbContext<PlatformDbContext>(o => o.UseSharedPostgres(connection));
+            services.AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(connection));
             await using var provider = services.BuildServiceProvider();
 
             async Task<IActionResult> Save(params (string Field, string Label, string Code)[] rows)
@@ -46,7 +46,7 @@ public sealed class ServiceNowCodesPostgresTests
             // The same key removed and added again in one save
             Assert.IsType<OkObjectResult>(await Save(("state", "New", "10")));
 
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             var saved = Assert.Single(await db.ServiceNowCodeMappings.ToListAsync());
             Assert.Equal(("state", "New", "10"), (saved.Field, saved.Label, saved.Code));
             Assert.Equal(2, await db.AuditLogs.CountAsync(a => a.Action == "ServiceNowCodesChanged"));

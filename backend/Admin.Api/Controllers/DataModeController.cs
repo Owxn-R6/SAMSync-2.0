@@ -10,9 +10,9 @@ using SamSyncOrbit.SharedData.Entities;
 namespace Admin.Api.Controllers;
 
 /// <summary>Opens the separate demo database (ConnectionStrings__Demo). Registered only when it's configured.</summary>
-public sealed class DemoDatabase(Func<PlatformDbContext> open)
+public sealed class DemoDatabase(Func<SamSyncDbContext> open)
 {
-    public PlatformDbContext Open() => open();
+    public SamSyncDbContext Open() => open();
 }
 
 /// <summary>
@@ -29,7 +29,7 @@ public sealed class DataModeController(IServiceProvider services) : ControllerBa
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Ok(new { mode = DataModes.Live, available = false, demoConfigured = false });
         var row = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == DataModes.SettingKey, ct);
         var updatedBy = row?.UpdatedByUserId is { } uid
@@ -51,7 +51,7 @@ public sealed class DataModeController(IServiceProvider services) : ControllerBa
     {
         var mode = payload.Mode?.Trim().ToLowerInvariant();
         if (!DataModes.IsKnown(mode)) return BadRequest(new { error = "Mode must be 'live' or 'demo'." });
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return Conflict(new { error = "The data switch needs the PostgreSQL database." });
 
         if (mode == DataModes.Demo)
