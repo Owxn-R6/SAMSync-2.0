@@ -151,6 +151,9 @@ public static class TechHealth
         // 1. Inventory coverage (40): hitting the customer's target earns 30; below it falls to 0 at HALF the target (35% for a 70% target), above it rises to 40 at 100%
         int? total = Json.Int(snap, "total"), reporting = Json.Int(snap, "reporting"), old90 = Json.Int(snap, "old90");
         int days = Json.Int(snap, "reportingDays") ?? 7; double? pct = null;
+        // Read, and nothing there: say that, never "not read yet" (issue #640). KEEP IN STEP: health-parts.js looks for "no devices"
+        DateTime read; string none = total != 0 ? null : Or(Json.Str(snap, "platform"), "Snow Atlas") + " has no devices for this customer"
+            + (DateTime.TryParse(Json.Str(snap, "checkedAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out read) ? " (read " + Words.Date(read) + ")" : "");
         if (total > 0 && reporting != null)
         {
             double p = 100.0 * reporting.Value / total.Value, got = CoveragePoints(p, target); pct = p;
@@ -159,7 +162,7 @@ public static class TechHealth
             if (f != null) fix(f.Text, f.Points, f.Level, f.Key, f.Title);
             if (old90 > 0) fix(Words.Number(old90.Value) + " devices not seen for 90+ days are still in the estate: archive or delete them.", 0.1, "info", "housekeeping|old90", "Devices unseen for 90+ days still in the estate");
         }
-        else part("coverage", "Inventory coverage", CoverageMax, null, Or(Json.Str(errors, "inventory"), "No devices to measure"));
+        else part("coverage", "Inventory coverage", CoverageMax, null, Or(Json.Str(errors, "inventory"), Or(none, "No devices to measure")));
 
         // 2. Data arriving (5): newest scan within 24 h = 5, within 72 h = 2.5, older = 0
         double? age = HoursSince(Json.Str(snap, "newestScan"), now);
@@ -170,7 +173,7 @@ public static class TechHealth
             string checkTarget = Json.Str(snap, "platform") == "Snow License Manager" ? "Snow Inventory Server and the agents" : "the Extender and the agents";
             fix("No new scans for " + since + ": check " + checkTarget + " are sending inventory.", ArrivingMax - got, got == 0 ? "red" : "amber", "arriving|scans", "No new inventory scans for " + since);
         }
-        else part("arriving", "Data arriving", ArrivingMax, null, "Not known yet");
+        else part("arriving", "Data arriving", ArrivingMax, null, Or(none, "Not known yet"));
 
         // 3. Extenders (20): status 14 (running = full, warning/started = half, error/stopped/silent 24 h = none) + release 6
         string latest = Json.Str(snap, "latestExtender"); var releases = releasesSeen.Concat(Json.List(life, "extenderReleases").Select(x => Json.Str(x, "release"))).ToList();
@@ -282,7 +285,7 @@ public static class TechHealth
             // behind is how many devices, for people to read. older is for the points: a device one version behind loses half, so it counts as half
             if (older >= 1) fix(Words.Number(behind) + devs + " are on an older (still supported) Snow agent: roll out " + next + ".", AgentsMax * older / n, share < 0.6 ? "amber" : "info", "agents|older", "Upgrade " + Words.Number(behind) + devs + " to " + (several ? "a newer Snow agent" : "Snow agent " + next));
         }
-        else part("agents", "Agent versions", AgentsMax, null, Or(Json.Str(errors, "agents"), Or(agentsNote, "Read once a week: not read yet")));
+        else part("agents", "Agent versions", AgentsMax, null, Or(Json.Str(errors, "agents"), Or(none, Or(agentsNote, "Read once a week: not read yet"))));
 
         // The score: points earned out of the points that could be measured, scaled to 100
         double possible = 0, scored = 0;
