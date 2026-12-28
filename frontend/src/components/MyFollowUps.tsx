@@ -41,7 +41,7 @@ export const MyFollowUps: React.FC = () => {
             {mine.map((a) => (
               <Link key={a.id} to={`/accounts/${a.accountId}`} className="triage-item">
                 <div>
-                  <div className="triage-item-title">{accounts.find((x) => x.id === a.accountId)?.name ?? 'Account'}</div>
+                  <div className="triage-item-title">{accounts.find((x) => x.id === a.accountId)?.name ?? 'Customer'}</div>
                   <div className="triage-item-meta">
                     {a.type} on {a.date} &bull; {a.summary}
                   </div>

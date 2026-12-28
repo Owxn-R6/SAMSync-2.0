@@ -40,8 +40,8 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
         <div className="drawer-header">
           <h3>
             {renewals.some((r) => r.id === editingRenewal.id)
-              ? 'Edit Account Renewal'
-              : 'New Account Renewal'}
+              ? 'Edit Customer Renewal'
+              : 'New Customer Renewal'}
           </h3>
           <button className="btn-icon" aria-label="Close" onClick={onClose}>
             <X size={18} />

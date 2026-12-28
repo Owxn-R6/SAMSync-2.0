@@ -268,7 +268,7 @@ export const CalendarPage: React.FC = () => {
         id: `acc-ren:${acc.id}`,
         accountId: acc.id,
         accountName: acc.name,
-        title: `${acc.name} — Account Renewal`,
+        title: `${acc.name} — Customer Renewal`,
         eventType: 'Renewal',
         source: 'Account',
         scheduledDate: acc.renewalDate,
@@ -988,7 +988,7 @@ export const CalendarPage: React.FC = () => {
                 </div>
                 <div>
                   <span className="detail-label">Source</span>
-                  <div className="detail-value">{selectedEvent.source}</div>
+                  <div className="detail-value">{selectedEvent.source === 'Account' ? 'Customer' : selectedEvent.source}</div>
                 </div>
                 <div>
                   <span className="detail-label">Scheduled Date</span>
@@ -1139,7 +1139,7 @@ export const CalendarPage: React.FC = () => {
                 <div className="cal-readonly-hint">
                   {selectedEvent.canReschedule
                     ? 'Your role has read-only access to calendar records.'
-                    : 'This date is derived directly from its Account Renewal, License Expiry, or Consultancy booking. Open the linked record above to modify the source date.'}
+                    : 'This date is derived directly from its Customer Renewal, License Expiry, or Consultancy booking. Open the linked record above to modify the source date.'}
                 </div>
               )}
             </div>

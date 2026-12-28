@@ -40,7 +40,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ history, refreshHistory,
               <tr>
                 <th>Title</th>
                 <th>Source</th>
-                <th>Account</th>
+                <th>Customer</th>
                 <th>Template</th>
                 <th>Version</th>
                 <th>Status</th>
@@ -105,7 +105,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ history, refreshHistory,
               <tr>
                 <th>Source App</th>
                 <th>Artifact Type</th>
-                <th>Account</th>
+                <th>Customer</th>
                 <th>Status</th>
                 <th>Blob URI</th>
                 <th>Requested</th>

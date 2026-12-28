@@ -18,7 +18,7 @@ interface BulkFailure {
 
 interface Props {
   recordType: BulkRecordType;
-  /** Plural, for messages: "accounts". Dropping the "s" gives the singular, which holds for every list that uses this. */
+  /** Plural, for messages: "customers". Dropping the "s" gives the singular, which holds for every list that uses this. */
   noun: string;
   /** The rows the list shows now, for "Select all shown". */
   shownIds: readonly string[];

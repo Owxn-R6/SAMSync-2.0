@@ -102,7 +102,7 @@ export const HotCustomersPage: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <MineToggle id="my-hot-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
+              <MineToggle id="my-hot-accounts" label="My customers" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="hot-customers"
                 current={{ search, mineOnly }}

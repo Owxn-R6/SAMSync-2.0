@@ -142,7 +142,7 @@ export const CasesPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Support Cases</h1>
+          <h1>Cases</h1>
           <p className="page-desc">
             Select any case to inspect details, priority, and assigned support ownership.
           </p>
