@@ -47,13 +47,13 @@ const myTeam = () => (ME.home ? teamOf(ME.home).n : 'No team yet');
 const nav = (v, icon, label, more = '') => `<button class="nav ${S.view === v && !PAINT ? 'on' : ''}" data-view="${v}">${ic(icon)}${label}${more}</button>`;
 function shell() {
   const hot = hotCust().length;
-  return `<div class="shell"><aside class="side">
+  return `<div class="shell"><aside class="side" id="menu">
       ${platSwitch()}
       ${nav('brief', 'home', 'Home')}${nav('customers', 'users', 'Customers', hot ? `<b class="nhot" title="${plural(hot, 'HOT customer')}">${FLAME}${hot}</b>` : '')}${nav('platform', 'spark', 'How ORBIT works')}${nav('scoring', 'gauge', 'How scores work')}
       <div class="grp">Teams</div>${seen().map(teamNav).join('')}
       <div class="foot">${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}
         ${ME.admin && ME.areas.includes('tech') ? `<div class="adm"><small>Admin</small><button data-present="day" title="How the team has done over the last 3 to 12 months, for Asset Intelligence Team Days">${ic('play')}Presentation</button></div>` : ''}${meBox()}</div>
-    </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, sources, people, platform, scoring, team }[S.view]()}</div></div></main></div>`;
+    </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}">${phPages()}<div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, sources, people, platform, scoring, team }[S.view]()}</div></div></main>${phBar()}</div>`;
 }
 // Your name at the bottom. It opens everything that's about you or for admins, so the menu itself only has places to go. A <details>, like the logo's list
 // Next to SAMSync admins only have Sources and Team colours here: people are managed in the admin console both share, and customers come from SAMSync

@@ -75,11 +75,14 @@ function flowRun(flow, ways) {
 function drawFlows() {
   const flow = document.getElementById('flow'); if (!flow) { flowStop(); return; }
   // offsetLeft and the rest, not getBoundingClientRect, so it's right even while the page is still gliding in
-  const svg = document.getElementById('wires'), at = (el) => { const l = el.offsetLeft, h = el.offsetHeight; return { l, r: l + el.offsetWidth, y: el.offsetTop + h / 2 }; };
+  const svg = document.getElementById('wires'), at = (el) => { const l = el.offsetLeft, h = el.offsetHeight; return { l, r: l + el.offsetWidth, x: l + el.offsetWidth / 2, t: el.offsetTop, b: el.offsetTop + h, y: el.offsetTop + h / 2 }; };
   const first = !flow.dataset.wired, core = at(document.getElementById('fcore')), lit = new Set(flowPlan(P_FROM, TEAMS, P_SRC).map((x) => `${x.side}-${x.k}`)), ways = {}; let moved = first;
   // One that's there already is moved, not drawn again. gap: how far apart they are where they meet ORBIT
+  // On a phone the picture runs down the screen: the sources above ORBIT, the teams in two columns under it, and their lines down the middle and out to each side (33-phone.css)
+  const tall = PHONE.matches && innerWidth <= 760, down = (side, b, i, n) => { const x = core.x + (i - (n - 1) / 2) * (side === 'from' ? 44 : 5); if (side === 'from') { const k = (core.t - b.b) * 0.55; return `M${b.x},${b.b} C${b.x},${b.b + k} ${x},${core.t - k} ${x},${core.t}`; }
+    const to = b.x < core.x ? b.r : b.l, turn = Math.min(26, b.y - core.b); return `M${x},${core.b} L${x},${b.y - turn} Q${x},${b.y} ${to},${b.y}`; };
   const lines = (side, gap) => { const l = [...flow.querySelectorAll(`[data-${side}]`)]; l.forEach((el, i) => {
-    const b = at(el), id = `${side}-${el.dataset[side]}`, y = core.y + (i - (l.length - 1) / 2) * gap, [x0, y0, x1, y1] = side === 'from' ? [b.r, b.y, core.l, y] : [core.r, y, b.l, b.y], k = (x1 - x0) * 0.55, d = `M${x0},${y0} C${x0 + k},${y0} ${x1 - k},${y1} ${x1},${y1}`; ways[id] = d;
+    const b = at(el), id = `${side}-${el.dataset[side]}`, y = core.y + (i - (l.length - 1) / 2) * gap, [x0, y0, x1, y1] = side === 'from' ? [b.r, b.y, core.l, y] : [core.r, y, b.l, b.y], k = (x1 - x0) * 0.55, d = tall ? down(side, b, i, l.length) : `M${x0},${y0} C${x0 + k},${y0} ${x1 - k},${y1} ${x1},${y1}`; ways[id] = d;
     let p = svg.querySelector(`[data-w="${id}"]`);
     if (!p) { p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('class', `wire ${lit.has(id) ? '' : 'soon'}`); if (lit.has(id)) p.setAttribute('pathLength', 1); p.style.cssText = `--c:${el.style.getPropertyValue('--tc')};--wait:${(side === 'from' ? 80 : 420) + i * 50}ms`; p.dataset.w = id; svg.append(p); }
     if (p.getAttribute('d') !== d) { p.setAttribute('d', d); moved = true; } }); };
