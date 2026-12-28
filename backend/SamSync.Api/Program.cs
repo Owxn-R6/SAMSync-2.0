@@ -119,7 +119,8 @@ app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
-// Issue #181: a write through this replica clears its list cache for that data mode as soon as it's done
+// Issue #181: a write through this replica clears its list cache for that data mode as soon as it's done.
+// Not for a server monitor's heartbeat: no cached list reads server data, and monitors report every few minutes
 app.Use(async (context, next) =>
 {
     try
@@ -128,7 +129,8 @@ app.Use(async (context, next) =>
     }
     finally
     {
-        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method))
+        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method)
+            && !context.Request.Path.Equals("/api/servers/heartbeat", StringComparison.OrdinalIgnoreCase))
             context.RequestServices.GetRequiredService<ListCache>().Clear(ListCache.ModeOf(context.RequestServices));
     }
 });

@@ -3810,6 +3810,10 @@ table.data-table tbody tr:focus-within {
 }
 
 /* Home panels flow down columns, so a short card doesn't leave a hole beside a tall one */
+.home-mine > .card {
+  margin-bottom: 20px;
+}
+
 .home-panels {
   columns: 380px;
   column-gap: 20px;

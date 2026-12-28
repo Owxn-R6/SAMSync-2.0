@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, X } from 'lucide-react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { useSaveShortcut } from '../hooks/useSaveShortcut';
@@ -30,7 +30,7 @@ import {
   MasterServer,
   SamDocument,
 } from '../types';
-import { mergeDraft, type DocTab } from './documentDetail/shared';
+import { DOC_TABS, mergeDraft, type DocTab } from './documentDetail/shared';
 import { serversForAccount } from '../utils/serverHealth';
 import { useDocumentSnapshots } from './documentDetail/useDocumentSnapshots';
 import { usePublishedTemplates } from './documentDetail/usePublishedTemplates';
@@ -81,7 +81,17 @@ export const DocumentDetailPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [tab, setTab] = useState<DocTab>('details');
+  // ?tab= keeps the tab over a reload or a shared link; replaced, so Back still leaves the document
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<DocTab>(() => DOC_TABS.find((t) => t === searchParams.get('tab')) ?? 'details');
+  useEffect(() => {
+    if ((searchParams.get('tab') ?? 'details') === tab) return;
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'details') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the tab or the document changes
+  }, [tab, id]);
 
   const templates = usePublishedTemplates(role);
   const { snapshots, snapshotsLoading, loadSnapshots } = useDocumentSnapshots(id, role);
@@ -156,6 +166,13 @@ export const DocumentDetailPage: React.FC = () => {
     },
     [draft, role, showToast]
   );
+
+  // A link straight to the preview has no button press to render it
+  const hasDraft = !!draft;
+  useEffect(() => {
+    if (tab === 'preview' && !preview && hasDraft) void Promise.resolve().then(() => loadPreview());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the document is there
+  }, [hasDraft]);
 
   const canWrite = can('documents:write');
   const isFrozen = Boolean(draft?.frozenSnapshotId);

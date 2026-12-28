@@ -287,7 +287,7 @@ export const DocumentsPage: React.FC = () => {
     setFormAccountId(defaultAccount?.id ?? '');
     setFormProjectId(matchingProjects[0]?.id ?? '');
     setFormTemplateId(defaultTemplate?.id ?? '');
-    setFormConsultant(user?.fullName ?? 'Sam Taylor');
+    setFormConsultant(user?.fullName ?? '');
     setFormDate(localDate());
     setFormDocumentName(
       defaultAccount && defaultTemplate ? `${defaultAccount.name} — ${defaultTemplate.name}` : ''
@@ -340,7 +340,7 @@ export const DocumentsPage: React.FC = () => {
         accountName: acc.name,
         projectId: proj?.id ?? '',
         projectName: proj?.projectName ?? '',
-        consultant: formConsultant.trim() || user?.fullName || 'SAM Consultant',
+        consultant: formConsultant.trim() || user?.fullName || '',
         documentDate: formDate || localDate(),
         template: tpl,
       });

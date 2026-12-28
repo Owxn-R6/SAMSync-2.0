@@ -162,7 +162,7 @@ public sealed class ConfiguratorForm : Form
 
         var note = new Label
         {
-            Text = "Tip: Click 'Import Sync Server Config (.json)' above after downloading the server setup file from Sync. API client credentials must have the servers:write scope and are encrypted at rest with Windows DPAPI (LocalMachine).",
+            Text = "Tip: Click 'Import Sync Server Config (.json)' above after downloading the server setup file from Sync. API client credentials need the servers:heartbeat scope and are encrypted at rest with Windows DPAPI (LocalMachine).",
             AutoSize = true,
             MaximumSize = new Size(820, 0),
             ForeColor = Color.DimGray,
