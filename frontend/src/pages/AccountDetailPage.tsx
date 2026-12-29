@@ -35,6 +35,7 @@ import {
   accountProjectColumns,
 } from './account/accountTables';
 import { useAccountCases, useHotHistory, useProductCatalog, useSaveShortcut } from './account/accountHooks';
+import { customerPlatforms } from '../data/productPlatforms';
 import { newRenewal } from './account/renewalEditing';
 import { newContact, newProduct } from './account/newRecords';
 import { AccountSummaryTab } from './account/AccountSummaryTab';
@@ -694,6 +695,8 @@ export const AccountDetailPage: React.FC = () => {
             onChange={setAddingProduct}
             catalog={productCatalog}
             catalogError={catalogError}
+            platforms={customerPlatforms(sourceAccount)}
+            addedNames={myProducts.filter((x) => !x.endedAt).map((x) => x.productName)}
             onSubmit={handleSaveProduct}
             onClose={() => setAddingProduct(null)}
           />
