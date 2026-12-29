@@ -22,6 +22,9 @@ public static class BulkImport
     public const int MaxRows = 5_000;
     private const int MaxColumns = 100;
     private const int MaxTextLength = 2_000;
+    private const string DefaultRetiredReason = "Inactive in Power Platform";
+    // KEEP IN STEP with AccountsController.MaxRetireReasonLength in SamSync.Api
+    private const int MaxRetireReasonLength = 500;
     // numeric(12,2) in samsync.consultancy_projects
     private const decimal MaxMoney = 9_999_999_999.99m;
     public const string MappingsSettingKey = "bulk_import.mappings";
@@ -34,7 +37,8 @@ public static class BulkImport
     /// the cell names instead of the value itself: a Sync user (<see cref="UserLookup"/>), a catalogue product, a project
     /// of the row's customer, a comma list, or else a samsync.lookup_catalog category. Profile fields are in samsync.account_profiles.</summary>
     /// <param name="List">Issue #488: an admin-edited dropdown list (OptionLists); a value not on it is added when the import is applied.</param>
-    public sealed record ImportField(string Key, string Label, string? Property, string[] Aliases, bool Hidden = false, string? Lookup = null, bool Profile = false, string? List = null);
+    /// <param name="Help">Shown on the Import page when a column is mapped to the field.</param>
+    public sealed record ImportField(string Key, string Label, string? Property, string[] Aliases, bool Hidden = false, string? Lookup = null, bool Profile = false, string? List = null, string? Help = null);
 
     public const string UserLookup = "user";
     private const string ProductLookup = "product";
@@ -97,6 +101,15 @@ public static class BulkImport
             P("itxmSpecialist", "ITXM specialist", nameof(SamAccountProfile.ItxmSpecialist), "itxm"),
             P("cjtContact", "CJT contact", nameof(SamAccountProfile.CjtContactUserId), "cjt", "customer journey contact") with { Lookup = UserLookup },
             P("vendors", "Vendors", nameof(SamAccountProfile.IntelVendorsJson), "vendor") with { Lookup = CsvLookup },
+            // No Property: PlanAsync retires as the app's Retire does, through the hidden fields below
+            F("retired", "Retired", null, "inactive", "is retired", "status") with
+                { Help = "Yes or Inactive retires the customer. No, Active or blank leaves retirement as it is: an import never un-retires." },
+            F("retiredReason", "Retired reason", null, "reason") with
+                { Help = $"Used only when the row retires the customer. Blank gives \"{DefaultRetiredReason}\"." },
+            new("retiredAt", "Retired on", nameof(SharedAccount.RetiredAt), [], Hidden: true),
+            new("retiredBy", "Retired by", nameof(SharedAccount.RetiredByUserId), [], Hidden: true),
+            new("retiredReasonSaved", "Saved retired reason", nameof(SharedAccount.RetiredReason), [], Hidden: true),
+            new("isActive", "Active", nameof(SharedAccount.IsActive), [], Hidden: true),
             // Set with the account manager: a hand edit wins over ServiceNow (owner decision, 22 Dec)
             new("accountManagerSetLocallyAt", "Account manager set locally", nameof(SharedAccount.AccountManagerSetLocallyAt), [], Hidden: true),
             // Cleared with each person above: a user replaces a name from the old people lists (issue #486, db/098)
@@ -682,6 +695,27 @@ public static class BulkImport
                     else Set(field, value, display);
                 }
             }
+            if (entity is SharedAccount retiring && cells.TryGetValue("retired", out var retiredText))
+            {
+                var word = retiredText.ToLowerInvariant() switch { "inactive" => "yes", "active" => "no", _ => retiredText };
+                var (value, error) = Convert(typeof(bool), "Retired", word);
+                var reason = cells.GetValueOrDefault("retiredReason")?.Trim();
+                if (string.IsNullOrEmpty(reason)) reason = DefaultRetiredReason;
+                if (error is not null) errors.Add(error);
+                else if (value is true && retiring.RetiredAt is null)
+                {
+                    if (reason.Length > MaxRetireReasonLength)
+                        errors.Add($"Retired reason must be {MaxRetireReasonLength} characters or fewer.");
+                    Set(type.Fields.First(f => f.Key == "retiredAt"), now, Text(now));
+                    Set(type.Fields.First(f => f.Key == "retiredBy"), actorId, actorId?.ToString());
+                    Set(type.Fields.First(f => f.Key == "retiredReasonSaved"), reason, reason);
+                    // ORBIT reads is_active, so a retired customer shows as inactive there too
+                    Set(type.Fields.First(f => f.Key == "isActive"), false, "false");
+                    // The page shows these two; the hidden fields are what the batch keeps and undoes
+                    rowChanges["retired"] = new(existing is null ? null : "No", "Yes");
+                    rowChanges["retiredReason"] = new(null, reason);
+                }
+            }
             if (entity is SharedAccount && existing is not null && rowChanges.ContainsKey("accountManager"))
                 Set(type.Fields.First(f => f.Key == "accountManagerSetLocallyAt"), now, Text(now));
             foreach (var person in new[] { "samSupport", "intelligenceAnalyst", "l3Escalation", "itxmSpecialist" }.Where(rowChanges.ContainsKey))
@@ -702,6 +736,9 @@ public static class BulkImport
             entry.Property("UpdatedAt").CurrentValue = now;
             entry.Property("UpdatedByUserId").CurrentValue = actorId;
             if (existing is null) db.Add(entity);
+            // The same audit entry the app's Retire writes
+            if (entity is SharedAccount retired && rowChanges.ContainsKey("retired"))
+                db.AuditLogs.Add(RetirementAudit("AccountRetired", retired, actorId, now));
             if (profile is not null && type.Fields.Any(f => f.Profile && rowChanges.ContainsKey(f.Key)))
             {
                 profile.UpdatedAt = now;
@@ -850,6 +887,19 @@ public static class BulkImport
             return found.Count > 1 ? (null, key, $"{found.Count} existing records match this row.") : (found.FirstOrDefault(), key, null);
         }
     }
+
+    private static SharedAuditLog RetirementAudit(string action, SharedAccount account, Guid? actorId, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        ActorUserId = actorId,
+        SourceApp = "admin",
+        Action = action,
+        EntitySchema = "shared",
+        EntityTable = "accounts",
+        EntityId = account.Id,
+        DiffJson = JsonSerializer.Serialize(new { data = new { account.Name, Reason = action == "AccountRetired" ? account.RetiredReason : null } }, Json),
+        OccurredAt = now,
+    };
 
     private static int IndexOf(IReadOnlyList<string> headers, string header) => headers.ToList().IndexOf(header);
 
@@ -1011,6 +1061,8 @@ public static class BulkImport
                 var property = Property(change.Id, field)!;
                 property.CurrentValue = FromText(property.Metadata.ClrType, change.Before[field.Key]);
             }
+            if (change.Before.ContainsKey("retiredAt"))
+                db.AuditLogs.Add(RetirementAudit("AccountReinstated", (SharedAccount)byId[change.Id], actorId, now));
             if (profiles.TryGetValue(change.Id, out var profile) && type.Fields.Any(f => f.Profile && change.Before.ContainsKey(f.Key)))
             {
                 profile.UpdatedAt = now;
