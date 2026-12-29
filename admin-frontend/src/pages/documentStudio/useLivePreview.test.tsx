@@ -57,10 +57,14 @@ describe('useLivePreview', () => {
   });
 
   it('does nothing while disabled or with no template', async () => {
-    renderHook(useLivePreview, input({ enabled: false }));
+    const disabled = renderHook(useLivePreview, input({ enabled: false }));
     renderHook(useLivePreview, input({ templateId: '' }));
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(adminApi.post).not.toHaveBeenCalled();
+    // Switched on, the same hook does render, so only the switch was stopping it
+    disabled.rerender(input());
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(adminApi.post).toHaveBeenCalledTimes(1);
   });
 
   it('sends shared templates to the samsync renderer', async () => {

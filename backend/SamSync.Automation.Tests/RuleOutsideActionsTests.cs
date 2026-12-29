@@ -90,6 +90,26 @@ public sealed class RuleOutsideActionsTests
     }
 
     [Fact]
+    public async Task A_webhook_to_ServiceNow_is_refused_and_logged_and_no_request_is_made()
+    {
+        var calls = 0;
+        await using var factory = new AutomationTestHostFactory(_ => { calls++; return new HttpResponseMessage(HttpStatusCode.NoContent); });
+        using var scope = factory.Services.CreateScope();
+        await SeedAsync(scope.ServiceProvider);
+        await scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>().SaveAsync(HookId, null,
+            new ConnectorCredentials(ApiKey: "https://acme.service-now.com/api/x", ClientSecret: Secret), null);
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
+        var rule = Rule($$"""[{"type":"call_webhook","connectionId":"{{HookId}}"}]""");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => ScheduledAutomationWorker.ExecuteCustomActionsAsync(
+            rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), CancellationToken.None, null, scope.ServiceProvider));
+
+        Assert.Contains(ServiceNowHosts.Refused, ex.Message);
+        Assert.Contains(ServiceNowHosts.Refused, (await db.AuditLogs.SingleAsync()).DiffJson);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
     public async Task Email_goes_to_the_notification_engine_only_with_a_switched_on_email_connection()
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());

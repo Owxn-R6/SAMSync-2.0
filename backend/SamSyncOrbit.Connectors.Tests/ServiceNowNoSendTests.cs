@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Connectors.Security;
 using Xunit;
 
@@ -46,6 +47,30 @@ public sealed class ServiceNowNoSendTests
 
         Assert.True(result.SendingDisabled);
         Assert.False(result.Succeeded);
+        Assert.Equal(0, http.Calls);
+    }
+
+    [Theory]
+    [InlineData("OutgoingWebhook")]
+    [InlineData("NotificationWebhook")]
+    public async Task A_webhook_test_call_to_ServiceNow_is_not_made(string platform)
+    {
+        var http = new Recorder();
+        var config = new ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddSingleton<IConnectorHttpClientFactory>(http);
+        services.AddConnectorPlatform(config);
+        using var provider = services.BuildServiceProvider();
+        var adapter = provider.GetServices<IConnectorAdapter>().Single(a => a.PlatformType == platform);
+
+        var result = await adapter.TestConnectionAsync(new ConnectorConnectionContext(Guid.NewGuid(), platform,
+            "https://hooks.example.test", "BasicApiKey", null,
+            new ConnectorCredentials(ApiKey: "https://example.service-now.com/api/x", ClientSecret: "s")));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("never sends to ServiceNow", result.Message);
         Assert.Equal(0, http.Calls);
     }
 }
