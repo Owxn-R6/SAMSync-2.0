@@ -62,7 +62,7 @@ const askCut = (w, done) => (w.a < askBackTo(done) ? `ORBIT only keeps ${done ? 
 /* ---------- calls ---------- */
 const askMeets = () => allCust().flatMap((c) => jnMeets(c).map((m) => ({ c, m }))).sort((a, b) => a.m.d - b.m.d || (a.m.time || '99').localeCompare(b.m.time || '99'));
 const askMine = (x, who) => askTheirs(x.c, who.n) || askSame(x.m.who, who.n) || (who.me && myRoles(x.c).length > 0);
-const askCall = ({ c, m }) => askRow(c, c.n, `${m.kind}, ${jnDay(m.d).replace(/^T(?=o)/, 't')}${m.time ? ` at ${m.time}` : ''}${m.mins ? `, ${m.mins} minutes` : ''}`, m.held ? askPill('Done', 'g') : !m.time && m.d >= 0 ? askPill('No time yet', 'a') : m.d >= 0 ? (() => { const r = jnReady(c); return askPill(JN_READY[r.lv], r.lv); })() : askPill('Not written up', 'a'));
+const askCall = ({ c, m }) => askRow(c, c.n, `${m.kind}, ${jnDay(m.d).replace(/^T(?=o)/, 't')}${m.time ? ` at ${m.time}` : ''}${m.mins ? `, ${m.mins} minutes` : ''}`, m.held ? askPill('Done', 'g') : !m.time && m.d >= 0 ? askPill('No time yet', 'a') : m.d >= 0 ? (() => { const r = jnReady(c); return askPill(JN_READY[r.lv], r.lv); })() : askPill('Not written up', 'a'), !m.held && m.d >= 0 ? { brief: c.n } : undefined);
 const askSpoke = () => allCust().flatMap((c) => jnSpoke(c).map((s) => ({ c, s }))).sort((a, b) => b.s.d - a.s.d || a.c.n.localeCompare(b.c.n));
 const askEnds = () => allCust().flatMap((c) => jnEnds(c).filter((e) => e.end >= 0).map((e) => ({ c, e })));
 const askEnd = ({ c, e }, s) => askRow(c, c.n, s || `${e.svc ? `${e.svc.name}. ` : ''}${e.say}. Ends ${jnYear(e.end)}`, askLeft(e.end));
