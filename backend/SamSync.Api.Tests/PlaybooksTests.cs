@@ -70,7 +70,7 @@ public sealed class PlaybooksTests
         }
     }
 
-    // Issue #656: db/149 adds one playbook and one rule, both valid, the rule off; running it again adds nothing
+    // Issue #656: db/149 adds two playbooks and their rules, all valid, the rules off; running it again adds nothing
     [Fact]
     public async Task Example_alert_playbook_script_runs_twice_and_its_rule_is_off()
     {
@@ -91,12 +91,22 @@ public sealed class PlaybooksTests
             await Execute(connection, script);
             await Execute(connection, script);
 
-            var playbook = Assert.Single(await Playbook.ReadAsync(db, default));
-            var rule = await db.AutomationRules.AsNoTracking().SingleAsync();
-            Assert.False(rule.IsEnabled);
-            Assert.False(rule.IsBuiltIn);
-            Assert.Null(RuleValidation.Validate(rule.Name, rule.ConditionsJson, rule.ActionsJson, null, eventType: rule.TriggerEventType));
-            Assert.Contains(playbook.Id.ToString(), rule.ActionsJson);
+            var playbooks = await Playbook.ReadAsync(db, default);
+            Assert.Equal(["Recovery", "Renewal prep"], playbooks.Select(p => p.Name));
+            var rules = await db.AutomationRules.AsNoTracking().OrderBy(r => r.TriggerEventType).ToListAsync();
+            Assert.Equal(["orbit.health_changed", "renewal.due"], rules.Select(r => r.TriggerEventType));
+            foreach (var (rule, playbook) in rules.Zip(playbooks))
+            {
+                Assert.False(rule.IsEnabled);
+                Assert.False(rule.IsBuiltIn);
+                Assert.Null(RuleValidation.Validate(rule.Name, rule.ConditionsJson, rule.ActionsJson, null, eventType: rule.TriggerEventType));
+                Assert.Contains(playbook.Id.ToString(), rule.ActionsJson);
+            }
+            // Renewal prep starts on the 90-day event only, not the 60-day and later ones
+            var filter = RuleFilter.Read(rules[1].ConditionsJson);
+            bool Matches(double daysLeft) => RuleFilter.Matches(filter, AppEvents.Fields[AppEvents.RenewalDue], new Dictionary<string, object?> { ["daysLeft"] = daysLeft });
+            Assert.True(Matches(90));
+            Assert.False(Matches(60));
         }
         finally
         {
