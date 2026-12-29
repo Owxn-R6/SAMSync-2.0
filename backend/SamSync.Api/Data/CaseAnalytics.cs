@@ -6,6 +6,7 @@ namespace SamSync.Api.Data;
 /// <summary>
 /// Issue #174: the Case analytics report, worked out on the server from the case list (GET /api/reports/case-analytics).
 /// Dates are the UTC calendar dates the case list already gives (OpenedAt, ClosedAt as yyyy-MM-dd).
+/// KEEP IN STEP with frontend/src/utils/caseAnalyticsDrill.ts, which lists the cases behind each figure.
 /// </summary>
 public static class CaseAnalytics
 {

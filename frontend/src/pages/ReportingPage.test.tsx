@@ -101,7 +101,7 @@ describe('ReportingPage', () => {
     expect(details).not.toBeNull();
 
     const kpis = [...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent);
-    expect(kpis).toEqual(['Customers3', 'Active2', 'Due ≤90 days1', 'Expired1']);
+    expect(kpis).toEqual(['Customers3 — show them', 'Active2 — show them', 'Due ≤90 days1 — show it', 'Expired1 — show it']);
     expect(details.querySelector('.table-wrap table.data-table')).not.toBeNull();
   });
 

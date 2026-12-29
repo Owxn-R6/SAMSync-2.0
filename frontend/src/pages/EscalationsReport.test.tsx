@@ -102,10 +102,10 @@ describe('EscalationsReport', () => {
     expect(filters).not.toBeNull();
     expect(details).not.toBeNull();
     expect([...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent)).toEqual([
-      'Escalated cases2',
-      'Needs acknowledgement1',
-      'Acknowledged1',
-      'HOT customers1',
+      'Escalated cases2 — show them',
+      'Needs acknowledgement1 — show it',
+      'Acknowledged1 — show it',
+      'HOT customers1 — show it',
     ]);
 
     // Filter by state
@@ -131,6 +131,18 @@ describe('EscalationsReport', () => {
       rules: { 'color-contrast': { enabled: false } },
     });
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([]);
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('filters the list to exactly what a summary number counted', async () => {
+    const { container, root } = await render();
+    for (const card of container.querySelectorAll<HTMLButtonElement>('button.kpi-card')) {
+      await act(async () => card.click());
+      const listed = container.querySelectorAll('tbody a').length;
+      expect(card.textContent).toMatch(new RegExp(`${listed} — show (it|them)$`));
+      expect(card.querySelector('.kpi-value')!.textContent).toBe(String(listed));
+    }
     act(() => root.unmount());
     container.remove();
   });

@@ -18,6 +18,7 @@ import { useRole } from '../auth/RoleContext';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { CaseAssigneeCell, CaseStateCell } from '../components/CaseInline';
 import { caseSync } from '../data/caseSync';
+import { useDrill } from '../hooks/useDrill';
 
 export const CasesPage: React.FC = () => {
   const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
@@ -70,6 +71,14 @@ export const CasesPage: React.FC = () => {
     table.restore({}, table.sort);
     notMappedTable.restore({}, notMappedTable.sort);
   };
+  // Home's "Open support cases": open, mapped, not vendor
+  useDrill((mine) => {
+    setSearch('');
+    setShowClosed(false);
+    setShowVendor(false, false);
+    setMineOnly(mine);
+    table.restore({}, table.sort);
+  });
   const mappedTotal = cases.filter((c) => !isUnmappedServiceNowCase(c)).length;
   const showClosedRow = (unmapped: boolean) => (
     <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={table.columns.length + (bulk ? 1 : 0)} onShow={() => setShowClosed(true)} />

@@ -15,6 +15,7 @@ import { daysUntil, primaryRenewal } from '../utils/renewals';
 import { CaseAnalyticsReport } from './CaseAnalyticsReport';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { goToList, showSuffix } from '../utils/drill';
 import { RenewalForecastCard } from '../components/RenewalForecast';
 import { SavingsSummaryCard } from '../components/SavingsLedger';
 import { VendorAuditsPortfolioCard } from '../components/VendorAudits';
@@ -66,6 +67,20 @@ interface ReportRow {
   expired: boolean;
 }
 
+type RenewalFilter = 'All' | 'Expired' | 'Active' | 'DueSoon';
+
+// The summary numbers and the table they open use this one rule
+const inRenewalFilter = (r: ReportRow, f: RenewalFilter) =>
+  f === 'All' ||
+  (f === 'Expired' ? r.expired : !r.expired && (f === 'Active' || (r.daysLeft !== null && r.daysLeft <= 90)));
+
+const SUMMARY: [string, RenewalFilter][] = [
+  ['Customers', 'All'],
+  ['Active', 'Active'],
+  ['Due ≤90 days', 'DueSoon'],
+  ['Expired', 'Expired'],
+];
+
 const COLUMNS: TableColumn<ReportRow>[] = [
   { key: 'accountName', label: 'Customer Name', value: (r) => r.accountName },
   { key: 'productNames', label: 'Products', value: (r) => r.productNames },
@@ -107,7 +122,7 @@ export const ReportingPage: React.FC = () => {
     if (linkedTab) setTab(linkedTab);
   });
   const [search, setSearch] = useState('');
-  const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
+  const [expiredFilter, setExpiredFilter] = useState<RenewalFilter>('All');
 
   const rows = useMemo((): ReportRow[] => {
     const today = localDate();
@@ -136,20 +151,6 @@ export const ReportingPage: React.FC = () => {
     });
   }, [accounts, accountProducts, renewals]);
 
-  const renewalSummary = useMemo(() => {
-    let active = 0;
-    let dueSoon = 0;
-    let expired = 0;
-    for (const r of rows) {
-      if (r.expired) expired++;
-      else {
-        active++;
-        if (r.daysLeft !== null && r.daysLeft <= 90) dueSoon++;
-      }
-    }
-    return { total: rows.length, active, dueSoon, expired };
-  }, [rows]);
-
   const hasFilters = search.trim() !== '' || expiredFilter !== 'All';
 
   const filtered = rows
@@ -157,11 +158,7 @@ export const ReportingPage: React.FC = () => {
       const matchesText =
         r.accountName.toLowerCase().includes(search.toLowerCase()) ||
         r.productNames.toLowerCase().includes(search.toLowerCase());
-      const matchesExpired =
-        expiredFilter === 'All' ||
-        (expiredFilter === 'Expired' && r.expired) ||
-        (expiredFilter === 'Active' && !r.expired);
-      return matchesText && matchesExpired;
+      return matchesText && inRenewalFilter(r, expiredFilter);
     });
   const table = useTableControls(filtered, COLUMNS, { key: 'endDate', direction: 'asc' }, 'reporting');
 
@@ -242,22 +239,26 @@ export const ReportingPage: React.FC = () => {
         <>
           <section aria-label="Renewal summary">
             <div className="kpi-grid kpi-compact">
-              <div className="kpi-card">
-                <div className="kpi-label">Customers</div>
-                <div className="kpi-value">{renewalSummary.total}</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Active</div>
-                <div className="kpi-value">{renewalSummary.active}</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Due ≤90 days</div>
-                <div className="kpi-value">{renewalSummary.dueSoon}</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Expired</div>
-                <div className="kpi-value">{renewalSummary.expired}</div>
-              </div>
+              {SUMMARY.map(([label, filter]) => {
+                const n = rows.filter((r) => inRenewalFilter(r, filter)).length;
+                return (
+                  <button
+                    key={filter}
+                    type="button"
+                    className="kpi-card"
+                    onClick={() => {
+                      setSearch('');
+                      setExpiredFilter(filter);
+                      table.restore({}, table.sort);
+                      goToList('renewal-details');
+                    }}
+                  >
+                    <div className="kpi-label">{label}</div>
+                    <div className="kpi-value">{n}</div>
+                    <span className="sr-only">{showSuffix(n)}</span>
+                  </button>
+                );
+              })}
             </div>
             {!hideDefaultVisuals && (
               <DashboardWidgetGrid
@@ -290,10 +291,11 @@ export const ReportingPage: React.FC = () => {
                     className="select"
                     aria-label="Filter by renewal status"
                     value={expiredFilter}
-                    onChange={(e) => setExpiredFilter(e.target.value as 'All' | 'Expired' | 'Active')}
+                    onChange={(e) => setExpiredFilter(e.target.value as RenewalFilter)}
                   >
                     <option value="All">Renewal status: All</option>
                     <option value="Active">Active</option>
+                    <option value="DueSoon">Due ≤90 days</option>
                     <option value="Expired">Expired</option>
                   </Combobox>
                   <FiltersToggle table={table} />
@@ -326,7 +328,7 @@ export const ReportingPage: React.FC = () => {
             </div>
           </section>
 
-          <section className="card" aria-label="Renewal details">
+          <section id="renewal-details" tabIndex={-1} className="card" aria-label="Renewal details">
             <div className="card-header">
               <h2>Renewal details</h2>
               <span className="report-meta">{table.rows.length} shown</span>

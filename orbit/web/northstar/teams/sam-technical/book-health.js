@@ -26,7 +26,7 @@ const deltaChip = (d, when = 'this week') => (d == null ? `<span class="pill">Hi
 function bookHealth() {
   const b = TH && bookSums(), f = S.tf || 'all'; if (!TH || !b.all.length) return '';
   const seg = (k, v) => (v ? `<i class="fill ${k}" style="flex:${v}" title="${v} ${k === 'r' ? 'critical' : k === 'a' ? 'need attention' : 'healthy'}"></i>` : '');
-  const move = (list, up) => (list.length ? `<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${up ? 'up' : 'down'} a band</span>` : '');
+  const move = (list, up) => { const k = up ? 'up' : 'down'; return list.length ? `<button class="${k}" data-tf="${k}" aria-pressed="${f === k}" aria-label="${list.length} moved ${k} a band — show ${list.length === 1 ? 'it' : 'them'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${k} a band</button>` : ''; };
   return `<section class="card hp-book reveal" style="--i:2">
     <button class="bh-num" data-num="book" title="See which customers"><b class="display">${b.avg}</b><span>average</span>${ic('chev')}</button>${deltaChip(b.week)}
     <div class="bh-bar" role="img" aria-label="${b.red} critical, ${b.amber} need attention, ${b.green} healthy">${seg('r', b.red) + seg('a', b.amber) + seg('g', b.green)}</div>

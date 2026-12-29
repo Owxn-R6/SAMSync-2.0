@@ -21,6 +21,7 @@ import { MineToggle } from '../components/MineToggle';
 import { SavedViews } from '../components/SavedViews';
 import { isMyAccount, useMe } from '../data/mine';
 import { useListState } from '../hooks/useListState';
+import { useDrill } from '../hooks/useDrill';
 
 const muted = { fontSize: 12, color: 'var(--muted)' } as const;
 const compactBtn = { padding: '2px 8px', fontSize: 12 } as const;
@@ -59,6 +60,10 @@ export const HotCustomersPage: React.FC = () => {
     setSearch('');
     setMineOnly(false);
   };
+  useDrill((mine) => {
+    setSearch('');
+    setMineOnly(mine);
+  });
   const shown = hot.filter(
     (a) => a.name.toLowerCase().includes(search.trim().toLowerCase()) && (!mineOnly || isMyAccount(me, a))
   );

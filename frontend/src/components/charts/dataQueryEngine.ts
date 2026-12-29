@@ -16,6 +16,7 @@ import type {
   PageLayoutConfig,
   VisualWidgetConfig,
 } from './chartTypes';
+import type { DrillRecord } from '../../utils/drill';
 
 export interface DataBundle {
   accounts: Account[];
@@ -153,9 +154,12 @@ export interface QueryPoint {
   rawCount: number;
   series?: Record<string, number>;
   accountIds?: Set<string>;
+  /** Issue #677: the rows that make up this point. */
+  records?: DrillRecord[];
 }
 
 export interface QueryResult {
+  records?: DrillRecord[];
   totalRows: number;
   scalarValue: number;
   scalarSuffix: string;
@@ -171,6 +175,7 @@ interface NormalizedRow {
   accountManaged?: boolean;
   accountHot?: boolean;
   fields: Record<string, string | number | undefined>;
+  record?: DrillRecord;
 }
 
 function daysBetweenToday(isoDate?: string | null): number | undefined {
@@ -203,6 +208,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
       return (bundle.accounts ?? [])
         .filter((a) => !a.isRetired)
         .map((a) => ({
+          record: { id: a.id, label: a.name, to: `/accounts/${a.id}` },
           accountId: a.id,
           accountPlatform: a.platform,
           accountManaged: a.isManagedService,
@@ -225,6 +231,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
         const state = c.state || 'Open';
         const isClosed = /closed|resolved|cancel/i.test(state);
         return {
+          record: { id: c.id, label: `${c.caseNumber}: ${c.shortDescription}`, to: `/cases/${c.id}` },
           accountId: c.accountId || undefined,
           accountPlatform: acc?.platform,
           accountManaged: acc?.isManagedService,
@@ -245,6 +252,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
       return (bundle.renewals ?? []).map((r) => {
         const acc = accountsById.get(r.accountId);
         return {
+          record: { id: r.id, label: r.accountName || acc?.name || r.id, to: `/accounts/${r.accountId}?tab=renewals` },
           accountId: r.accountId || undefined,
           accountPlatform: acc?.platform,
           accountManaged: acc?.isManagedService,
@@ -265,6 +273,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
       return (bundle.projects ?? []).map((p) => {
         const acc = accountsById.get(p.accountId);
         return {
+          record: { id: p.id, label: p.projectName, to: `/consultancy/${p.id}` },
           accountId: p.accountId || undefined,
           accountPlatform: acc?.platform,
           accountManaged: acc?.isManagedService,
@@ -290,6 +299,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
       return (bundle.tasks ?? []).map((t) => {
         const rec = t as unknown as Record<string, unknown>;
         return {
+          record: { id: t.id, label: t.taskName, to: `/consultancy/${t.projectId}` },
           fields: {
             status: String(t.status || 'Open'),
             priority: String(rec.priority || 'Normal'),
@@ -306,6 +316,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
         const age = formatCheckInAge(s.lastTelemetryAt);
         const isSpe = s.hostingType === 'SPE';
         return {
+          record: { id: s.id, label: s.serverName, to: `/estate-health?server=${encodeURIComponent(s.id)}` },
           accountId: s.accountId || undefined,
           fields: {
             monitorRag: rag,
@@ -327,6 +338,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
       for (const t of bundle.estate?.snowAtlasTenants ?? []) {
         const acc = accountsById.get(t.accountId);
         rows.push({
+          record: { id: `atlas-${t.accountId}-${rows.length}`, label: t.accountName, to: `/accounts/${t.accountId}` },
           accountId: t.accountId,
           accountPlatform: 'Snow Atlas',
           accountManaged: acc?.isManagedService,
@@ -347,6 +359,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
       for (const t of bundle.estate?.snowSlmTenants ?? []) {
         const acc = accountsById.get(t.accountId);
         rows.push({
+          record: { id: `slm-${t.accountId}-${rows.length}`, label: t.accountName, to: `/accounts/${t.accountId}` },
           accountId: t.accountId,
           accountPlatform: t.platform || 'SLM',
           accountManaged: acc?.isManagedService,
@@ -372,6 +385,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
           const isSlm = a.platform.toLowerCase().includes('slm');
           if (!isAtlas && !isSpe && !isSlm) continue;
           rows.push({
+            record: { id: a.id, label: a.name, to: `/accounts/${a.id}` },
             accountId: a.id,
             accountPlatform: a.platform,
             accountManaged: a.isManagedService,
@@ -515,6 +529,7 @@ export function runVisualQuery(
       rawCount: groupRows.length,
       series,
       accountIds: accIds,
+      records: groupRows.flatMap((r) => r.record ?? []),
     });
   }
 
@@ -532,6 +547,7 @@ export function runVisualQuery(
 
   return {
     totalRows: rows.length,
+    records: rows.flatMap((r) => r.record ?? []),
     scalarValue,
     scalarSuffix,
     points: limitedPoints,

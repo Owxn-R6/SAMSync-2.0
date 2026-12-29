@@ -8,6 +8,7 @@ import { Combobox } from '../components/Combobox';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { goToList, showSuffix } from '../utils/drill';
 
 // Issue #150: open ServiceNow cases past their response limit, from GET /api/reports/escalations (rules in Escalations.cs).
 
@@ -51,6 +52,19 @@ const COLUMNS: TableColumn<EscalationRow>[] = [
   { key: 'state', label: 'State', value: (r) => r.state },
 ];
 
+type StateFilter = 'All' | 'Pending' | 'Acknowledged' | 'Hot';
+
+// The summary numbers and the table they open use this one rule
+const inState = (r: EscalationRow, f: StateFilter) =>
+  f === 'All' || (f === 'Hot' ? r.isHot : (r.state === 'Acknowledged') === (f === 'Acknowledged'));
+
+const SUMMARY: [string, StateFilter][] = [
+  ['Escalated cases', 'All'],
+  ['Needs acknowledgement', 'Pending'],
+  ['Acknowledged', 'Acknowledged'],
+  ['HOT customers', 'Hot'],
+];
+
 const AckForm: React.FC<{ row: EscalationRow; onDone: () => void; onCancel: () => void }> = ({ row, onDone, onCancel }) => {
   const { role } = useRole();
   const [note, setNote] = useState('');
@@ -90,7 +104,7 @@ export const EscalationsReport: React.FC = () => {
   const [acking, setAcking] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const [search, setSearch] = useState('');
-  const [stateFilter, setStateFilter] = useState<'All' | 'Pending' | 'Acknowledged'>('All');
+  const [stateFilter, setStateFilter] = useState<StateFilter>('All');
   const reconnects = useReconnectCount();
   useEffect(() => {
     let live = true;
@@ -116,10 +130,7 @@ export const EscalationsReport: React.FC = () => {
         r.accountName.toLowerCase().includes(needle) ||
         r.title.toLowerCase().includes(needle) ||
         r.ownerName.toLowerCase().includes(needle);
-      const isAcked = r.state === 'Acknowledged';
-      const matchesState =
-        stateFilter === 'All' || (stateFilter === 'Acknowledged' && isAcked) || (stateFilter === 'Pending' && !isAcked);
-      return matchesText && matchesState;
+      return matchesText && inState(r, stateFilter);
     });
   }, [items, search, stateFilter]);
   const table = useTableControls(filtered, COLUMNS, { key: 'owner', direction: 'asc' }, 'escalations');
@@ -127,30 +138,31 @@ export const EscalationsReport: React.FC = () => {
   if (failed) return <p role="alert">Escalations can't be read here right now.</p>;
   if (!data) return <p>Loading escalations...</p>;
   const { p1Hours, p2Hours, p3Hours, p4Hours } = data.thresholds;
-  const acknowledgedCount = items.filter((r) => r.state === 'Acknowledged').length;
-  const pendingCount = items.length - acknowledgedCount;
-  const hotCount = items.filter((r) => r.isHot).length;
 
   return (
     <div>
       <section aria-label="Escalations summary">
         <div className="kpi-grid kpi-compact">
-          <div className="kpi-card">
-            <div className="kpi-label">Escalated cases</div>
-            <div className="kpi-value">{items.length}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Needs acknowledgement</div>
-            <div className="kpi-value">{pendingCount}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Acknowledged</div>
-            <div className="kpi-value">{acknowledgedCount}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">HOT customers</div>
-            <div className="kpi-value">{hotCount}</div>
-          </div>
+          {SUMMARY.map(([label, filter]) => {
+            const n = items.filter((r) => inState(r, filter)).length;
+            return (
+              <button
+                key={filter}
+                type="button"
+                className="kpi-card"
+                onClick={() => {
+                  setSearch('');
+                  setStateFilter(filter);
+                  table.restore({}, table.sort);
+                  goToList('escalated-cases');
+                }}
+              >
+                <div className="kpi-label">{label}</div>
+                <div className="kpi-value">{n}</div>
+                <span className="sr-only">{showSuffix(n)}</span>
+              </button>
+            );
+          })}
         </div>
         <p className="report-note">
           Open ServiceNow cases with no comment or work note from our team within their working-hours limit (Mon–Fri, 09:00–17:30, excluding bank holidays): P1 {hours(p1Hours)}, P2 {hours(p2Hours)}, P3 {hours(p3Hours)}, P4 {hours(p4Hours)}. HOT customers get half. Team Leads are notified. Vendor cases are excluded.
@@ -175,11 +187,12 @@ export const EscalationsReport: React.FC = () => {
                 className="select"
                 aria-label="Filter by escalation state"
                 value={stateFilter}
-                onChange={(e) => setStateFilter(e.target.value as 'All' | 'Pending' | 'Acknowledged')}
+                onChange={(e) => setStateFilter(e.target.value as StateFilter)}
               >
                 <option value="All">State: All</option>
                 <option value="Pending">Needs acknowledgement</option>
                 <option value="Acknowledged">Acknowledged</option>
+                <option value="Hot">HOT customers</option>
               </Combobox>
               <FiltersToggle table={table} />
               {hasFilters && (
@@ -202,7 +215,7 @@ export const EscalationsReport: React.FC = () => {
         </div>
       </section>
 
-      <section className="card" aria-label="Escalated cases">
+      <section id="escalated-cases" tabIndex={-1} className="card" aria-label="Escalated cases">
         <div className="card-header">
           <h2>Escalated cases</h2>
           {items.some((r) => !r.journalRead) && (

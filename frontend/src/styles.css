@@ -5194,3 +5194,30 @@ table.data-table th.num, table.data-table td.num { text-align: right; font-varia
   max-width: 160px;
   font-size: 12px;
 }
+
+/* Issue #677: numbers that open their records */
+button.kpi-card {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+button.kpi-card:hover {
+  border-color: var(--accent);
+}
+.count-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+button.badge {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
