@@ -13,6 +13,7 @@ interface AiSummaryState {
   summaries?: number;
   spendLimitGbp?: number;
   spentTodayGbp?: number;
+  problemMatching?: boolean;
 }
 
 const MODES: { value: Mode; label: string; help: string }[] = [
@@ -35,6 +36,7 @@ export const AiSummariesCard: React.FC = () => {
   const [mode, setMode] = useState<Mode>('off');
   const [limit, setLimit] = useState(0);
   const [spend, setSpend] = useState('');
+  const [matching, setMatching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -46,6 +48,7 @@ export const AiSummariesCard: React.FC = () => {
         setMode(s.mode ?? 'off');
         setLimit(s.dailyLimit ?? 0);
         setSpend(String(s.spendLimitGbp ?? ''));
+        setMatching(s.problemMatching ?? false);
       })
       .catch((e: Error) => setError(e.message));
 
@@ -57,7 +60,7 @@ export const AiSummariesCard: React.FC = () => {
     setSaving(true);
     setError('');
     try {
-      await adminApi.put('/api/ai-summaries', { mode, dailyLimit: limit, spendLimitGbp: Number(spend) });
+      await adminApi.put('/api/ai-summaries', { mode, dailyLimit: limit, spendLimitGbp: Number(spend), problemMatching: matching });
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -67,7 +70,7 @@ export const AiSummariesCard: React.FC = () => {
   };
 
   const changed =
-    state?.available && (mode !== state.mode || limit !== state.dailyLimit || spend !== String(state.spendLimitGbp ?? ''));
+    state?.available && (mode !== state.mode || limit !== state.dailyLimit || spend !== String(state.spendLimitGbp ?? '') || matching !== (state.problemMatching ?? false));
   const paused = state?.available && (state.spentTodayGbp ?? 0) >= (state.spendLimitGbp ?? Infinity);
   useUnsavedWarning(!!changed);
   return (
@@ -147,6 +150,11 @@ export const AiSummariesCard: React.FC = () => {
           </label>
           <HelpTip field="aiSpend" />
           </div>
+          <label style={{ display: 'block', marginTop: 8 }}>
+            <input type="checkbox" checked={matching} onChange={(e) => setMatching(e.target.checked)} disabled={!state} />{' '}
+            <strong>AI problem matching</strong>: match cases to problems by meaning. Sends case text, with names, email addresses and phone
+            numbers removed, to Azure OpenAI. Leave off until the legal check is done.
+          </label>
           {paused && <p role="status">AI paused until tomorrow (daily limit reached)</p>}
           <button
             type="button"

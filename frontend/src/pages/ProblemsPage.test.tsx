@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiJson } from '../api/client';
-import { ProblemBadges, ProblemCount } from '../components/ProblemBadges';
+import { ProblemBadges, ProblemCount, ProblemMatchBanner } from '../components/ProblemBadges';
 import { chooseOption, chosenValue } from '../components/chooseOption';
 import { forgetListState } from '../hooks/useListState';
 import { ProblemDetailPage, ProblemsPage } from './ProblemsPage';
@@ -153,6 +153,20 @@ describe('Problems', () => {
     expect(apiJson).toHaveBeenCalledWith('/problems?accountId=a1', 'CJT');
     expect(container.textContent).toContain('Part of problem Agents stopped reporting');
     expect(container.textContent).toContain('Part of 1 open problem');
+    done();
+  });
+
+  it('shows "looks like problem" on a case and links only when a person says so', async () => {
+    const match = { id: 's9', rule: 'Looks like problem', label: 'Agents stopped reporting', problemId: 'p1', alsoSeenAt: 3 };
+    vi.mocked(apiJson).mockImplementation((path: string) =>
+      Promise.resolve(path.startsWith('/problems/suggestions?') ? [match] : { problemId: 'p1' }) as never);
+    const { container, done } = await render(<ProblemMatchBanner caseId="c1" />);
+    expect(apiJson).toHaveBeenCalledWith('/problems/suggestions?caseId=c1', 'CJT');
+    expect(container.textContent).toContain('Looks like problem Agents stopped reporting. Also seen at 3 customers');
+    expect(apiJson).toHaveBeenCalledTimes(1);
+    await act(async () => button(container, 'Link to this problem')!.click());
+    expect(apiJson).toHaveBeenCalledWith('/problems/suggestions/s9/accept', 'CJT', { method: 'POST', body: {} });
+    expect(container.textContent).toBe('');
     done();
   });
 });

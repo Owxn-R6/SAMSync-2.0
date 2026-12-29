@@ -16,7 +16,7 @@ public static class AiSpend
     public const decimal MaxLimitGbp = 1000m;
     public const string PausedMessage = "AI paused until tomorrow (daily limit reached)";
 
-    private static readonly string[] AuditActions = [AiSummaries.AuditAction];
+    private static readonly string[] AuditActions = [AiSummaries.AuditAction, AiMatching.AuditAction];
 
     public static async Task<decimal> LimitAsync(SamSyncDbContext db, CancellationToken ct = default)
     {

@@ -15,7 +15,7 @@ The code is in one place: `backend/SamSyncOrbit.SharedData/Retention.cs`. The ni
 | Survey answers | 1095 days (3 years) | The day answered | Comment and link to the contact go; score, type, day and account stay |
 | Activities and meeting notes | 2190 days | The activity date | Attendees, linked contacts, follow-up owner and summary go; type, date, account and outcome stay |
 | Calendar meetings | 2190 days | The meeting date | Attendees, notes and join link go; title, type, date, status and account stay |
-| Cases and case summaries | 2190 days | When the case closed | AI summary deleted; short description, description, close notes, comments and their attachments become "[removed under retention]"; customer reference and contact go. Number, dates, priority, category, status, account and raised-via stay |
+| Cases and case summaries | 2190 days | When the case closed | AI summary and problem-matching data (embeddings) deleted; short description, description, close notes, comments and their attachments become "[removed under retention]"; customer reference and contact go. Number, dates, priority, category, status, account and raised-via stay |
 | Platform readings | 395 days (13 months) | The reading date | Daily readings thinned to the last one of each month. Licence positions are kept |
 | Staff accounts | 365 days | When the user was deactivated | Anonymised: name becomes "Former staff member", email replaced, sign-in, password links, impersonation links, preferences and sessions removed, their access requests deleted. The user id stays, so history still shows them |
 | Access requests | 90 days | When approved or declined | Deleted |

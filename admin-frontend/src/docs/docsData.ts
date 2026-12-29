@@ -841,6 +841,7 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
       'samsync.problems',
       'samsync.problem_cases',
       'samsync.problem_suggestions',
+      'samsync.case_vectors',
       'samsync.lookup_catalog',
       'samsync.master_servers',
       'samsync.server_accounts',

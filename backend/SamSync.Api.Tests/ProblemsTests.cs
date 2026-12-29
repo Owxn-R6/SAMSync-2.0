@@ -129,6 +129,9 @@ public sealed class ProblemsTests
             var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "096_problems.sql"));
             await Execute(connection, script);
             await Execute(connection, script);
+            var matching = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "153_ai_problem_matching.sql"));
+            await Execute(connection, matching);
+            await Execute(connection, matching);
             await Scenario(db);
         }
         finally
@@ -160,19 +163,19 @@ public sealed class ProblemsTests
 
         // The schedule (or Refresh) finds the two recent cases; the 45-day-old one and the vendor case are left out
         Assert.Equal(1, Body(await api.Refresh(default)).GetProperty("added").GetInt32());
-        var suggestion = Assert.Single(Body(await api.Suggestions(default)).EnumerateArray());
+        var suggestion = Assert.Single(Body(await api.Suggestions(null, default)).EnumerateArray());
         Assert.Equal(2, suggestion.GetProperty("customerCount").GetInt32());
         var suggestionId = suggestion.GetProperty("id").GetGuid();
 
         // Dismissed is remembered: running again adds nothing, until a new case joins the group
         Assert.Equal(204, Status(await api.Dismiss(suggestionId, default)));
         Assert.Equal(0, Body(await api.Refresh(default)).GetProperty("added").GetInt32());
-        Assert.Empty(Body(await api.Suggestions(default)).EnumerateArray());
+        Assert.Empty(Body(await api.Suggestions(null, default)).EnumerateArray());
         var c4 = Case("CS004", contoso, "Agents not reporting inventory today");
         db.Cases.Add(c4);
         await db.SaveChangesAsync();
         Assert.Equal(1, Body(await api.Refresh(default)).GetProperty("added").GetInt32());
-        var again = Assert.Single(Body(await api.Suggestions(default)).EnumerateArray()).GetProperty("id").GetGuid();
+        var again = Assert.Single(Body(await api.Suggestions(null, default)).EnumerateArray()).GetProperty("id").GetGuid();
 
         // Accepting creates the problem with every case linked; its cases are no longer suggested
         var problemId = Body(await api.Accept(again, new(null, "Agents stopped reporting"), default)).GetProperty("problemId").GetGuid();
@@ -201,6 +204,20 @@ public sealed class ProblemsTests
         Assert.Equal(204, Status(await api.Delete(made, default)));
         Assert.Equal(404, Status(await api.Get(made, default)));
         Assert.Equal(200, Status(await api.UnlinkCase(problemId, vendorCase.Id, default)));
+
+        // Issue #682: a later case that looks like the problem is offered for it, and linked only when accepted
+        var c5 = Case("CS005", fabrikam, "Agents not reporting inventory");
+        db.Cases.Add(c5);
+        db.CaseVectors.Add(new SamCaseVector { CaseId = c5.Id, Model = "m", TextHash = "h", Vector = [1, 0] });
+        db.AppSettings.Add(new SharedAppSetting { Key = AiMatching.SwitchKey, Value = "true" });
+        await db.SaveChangesAsync();
+        Assert.Equal(1, Body(await api.Refresh(default)).GetProperty("added").GetInt32());
+        var match = Assert.Single(Body(await api.Suggestions(c5.Id, default)).EnumerateArray());
+        Assert.Equal((problemId, "Agents stopped reporting", 1),
+            (match.GetProperty("problemId").GetGuid(), match.GetProperty("label").GetString(), match.GetProperty("alsoSeenAt").GetInt32()));
+        Assert.False(await db.ProblemCases.AnyAsync(l => l.CaseId == c5.Id));
+        Assert.Equal(problemId, Body(await api.Accept(match.GetProperty("id").GetGuid(), new(null, null), default)).GetProperty("problemId").GetGuid());
+        Assert.Empty(Body(await api.Suggestions(c5.Id, default)).EnumerateArray());
 
         // Every change is audited, by the person who made it; nothing went to ServiceNow and no case changed
         var actions = await db.AuditLogs.AsNoTracking().Where(a => a.EntitySchema == "samsync").Select(a => new { a.Action, a.ActorUserId }).ToListAsync();
