@@ -4,6 +4,7 @@ import { Copy, Download, Flame, Trash2, X } from 'lucide-react';
 import { useRole } from '../../auth/RoleContext';
 import { ApplicationVersionSelect } from '../../components/ApplicationVersionSelect';
 import { Combobox } from '../../components/Combobox';
+import { MonitorSetupButton } from '../../components/MonitorSetupButton';
 import { TypeNameToDeleteDialog } from '../../components/AccountLifecycleDialogs';
 import { useToast } from '../../context/ToastContext';
 import { ServerPanel } from './ServerPanel';
@@ -80,6 +81,7 @@ export const ServerDrawer: React.FC<Props> = ({
             <button type="button" className="btn btn-sm" onClick={() => void copyConfig()}>
               <Copy size={14} aria-hidden="true" /> Copy
             </button>
+            {canEdit && <MonitorSetupButton serverId={editingServer.id} serverName={editingServer.serverName} />}
           </div>
         )}
         <form onSubmit={handleSaveServer} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
