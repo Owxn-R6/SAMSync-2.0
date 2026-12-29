@@ -1149,6 +1149,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new NotificationSummaryDto(unread, total));
     }
 
+    public Task<(int Unread, string? LatestId)> GetNotificationStateAsync(Guid? recipientUserId, CancellationToken ct = default)
+        => Task.FromResult((_notifications.Count(n => !n.IsRead), _notifications.FirstOrDefault()?.Id));
+
     public Task<bool> MarkNotificationReadAsync(
         string id,
         Guid? recipientUserId,
