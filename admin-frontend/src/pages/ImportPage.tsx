@@ -245,6 +245,9 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                           <option key={f.key} value={f.key}>{f.label}</option>
                         ))}
                       </Combobox>
+                      {type.fields.filter((f) => f.key === mapping[header] && f.help).map((f) => (
+                        <p key={f.key} style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>{f.help}</p>
+                      ))}
                     </td>
                   </tr>
                 ))}
