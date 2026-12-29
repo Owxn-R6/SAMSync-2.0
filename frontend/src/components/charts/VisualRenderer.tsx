@@ -23,6 +23,7 @@ import {
   runVisualQuery,
   type TopologyGroupNode,
 } from './dataQueryEngine';
+import { RecordsButton } from '../DrillThrough';
 
 interface VisualRendererProps {
   widget: VisualWidgetConfig;
@@ -521,6 +522,9 @@ export const VisualRenderer: React.FC<VisualRendererProps> = ({
       ? crossFilter.value
       : null;
 
+  // The segment picked in this chart, to list what's in it (#677)
+  const picked = activeValue ? result.points.find((p) => p.label === activeValue) : undefined;
+
   const handleSelectPoint = (label: string, accountIds?: Set<string>) => {
     if (!onCrossFilter || designMode || !widget.groupBy) return;
     if (activeValue === label) {
@@ -560,6 +564,11 @@ export const VisualRenderer: React.FC<VisualRendererProps> = ({
               Clear: {activeValue}
             </button>
           )}
+          {!designMode && picked?.records && picked.records.length > 0 && (
+            <RecordsButton what={`records in ${widget.title}: ${picked.label}`} count={picked.records.length} records={() => picked.records!} className="btn btn-sm">
+              Show {picked.records.length}
+            </RecordsButton>
+          )}
           {designMode && (
             <>
               <div className="visual-span-group" role="group" aria-label="Widget width">
@@ -597,7 +606,13 @@ export const VisualRenderer: React.FC<VisualRendererProps> = ({
           <div className="visual-kpi">
             <div className="visual-kpi-num">{formatMetricValue(result.scalarValue, result.scalarSuffix)}</div>
             <div className="visual-kpi-meta">
-              {result.totalRows.toLocaleString('en-GB')} record{result.totalRows === 1 ? '' : 's'}
+              {!designMode && result.records && result.records.length > 0 ? (
+                <RecordsButton what={`records in ${widget.title}`} count={result.records.length} records={() => result.records!}>
+                  {result.totalRows.toLocaleString('en-GB')} record{result.totalRows === 1 ? '' : 's'}
+                </RecordsButton>
+              ) : (
+                <>{result.totalRows.toLocaleString('en-GB')} record{result.totalRows === 1 ? '' : 's'}</>
+              )}
             </div>
           </div>
         )}

@@ -17,6 +17,7 @@ import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
+import { showThem } from '../utils/drill';
 
 // Issue #485: problems (one issue hitting several customers) and the suggested groupings to accept or dismiss
 // (GET/POST /api/problems...). Problems live in Sync only; nothing here is sent to ServiceNow.
@@ -285,8 +286,20 @@ export const ProblemsPage: React.FC = () => {
                           <td>{p.status}</td>
                           <td>{p.ownerName ?? ''}</td>
                           <td>{p.product ?? ''}</td>
-                          <td>{p.customerCount}</td>
-                          <td>{p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}</td>
+                          <td>
+                            {p.customerCount > 0 ? (
+                              <Link className="table-link" to={`/problems/${p.id}`} aria-label={showThem(p.customerCount, `customers affected by ${p.title}`)}>
+                                {p.customerCount}
+                              </Link>
+                            ) : 0}
+                          </td>
+                          <td>
+                            {p.caseCount + p.vendorCaseCount > 0 ? (
+                              <Link className="table-link" to={`/problems/${p.id}`} aria-label={showThem(p.caseCount + p.vendorCaseCount, `cases linked to ${p.title}`)}>
+                                {p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}
+                              </Link>
+                            ) : 0}
+                          </td>
                           <td className="mono-id">{localDate(new Date(p.updatedAt))}</td>
                         </tr>
                       ))}

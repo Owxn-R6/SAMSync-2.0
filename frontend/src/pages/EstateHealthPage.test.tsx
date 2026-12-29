@@ -238,4 +238,40 @@ describe('EstateHealthPage', () => {
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledTimes(1);
   });
+
+  it('opens from each summary number exactly what it counted', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <EstateHealthPage />
+        </MemoryRouter>
+      )
+    );
+    const press = (name: string) => act(async () => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click());
+    const rows = (view: string) => [...container.querySelectorAll(`#estate-${view} tbody tr`)].map((r) => r.textContent!);
+    const server = (view: string) => rows(view).map((t) => t.match(/SC-(SPE2-SLM01|DED-OK01)/)![0]);
+
+    await press('2 hosted servers — show them');
+    expect(server('servers')).toHaveLength(2);
+    await press('1 healthy servers — show it');
+    expect(server('servers')).toEqual(['SC-DED-OK01']);
+    await press('1 alerting servers — show it');
+    expect(server('servers')).toEqual(['SC-SPE2-SLM01']);
+    await press('1 shared SPE environments — show it');
+    expect(container.querySelectorAll('[data-testid^="spe-card-"]')).toHaveLength(1);
+    await press('1 Snow SLM customers — show it');
+    expect(rows('slm')).toHaveLength(1);
+    await press('1 healthy Snow SLM customers — show it');
+    expect(rows('slm')[0]).toContain('SLM Dedicated Co');
+    await press('1 Snow Atlas tenants — show it');
+    expect(rows('atlas')).toHaveLength(1);
+    await press('1 Snow Atlas tenants needing attention — show it');
+    expect(rows('atlas')[0]).toContain('Atlas Cloud Co');
+    await press('1 customers affected by alerts — show it');
+    expect([...container.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent)).toEqual(['Alpha SPE Co']);
+    act(() => root.unmount());
+  });
 });

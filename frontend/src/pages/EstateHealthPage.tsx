@@ -29,6 +29,8 @@ import {
   worstServerStatus,
 } from '../utils/serverHealth';
 import { ServerDrawer } from './documentDetail/ServerDrawer';
+import { RecordsButton } from '../components/DrillThrough';
+import { goToList, showThem } from '../utils/drill';
 import { useOptionalPageOverride } from '../context/PageContentContext';
 import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
 import { parsePageLayout } from '../components/charts/dataQueryEngine';
@@ -123,7 +125,8 @@ export const EstateHealthPage: React.FC = () => {
   const canWriteServers = can('documents:write');
   const [viewTab, setViewTab] = useState<ViewTab>('all');
   const [hostingFilter, setHostingFilter] = useState<HostingFilter>('all');
-  const [issuesOnly, setIssuesOnly] = useState(false);
+  // 'ok' is only reached from a "healthy" number (#677)
+  const [health, setHealth] = useState<'all' | 'issues' | 'ok'>('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
@@ -184,7 +187,7 @@ export const EstateHealthPage: React.FC = () => {
   const filteredServers = useMemo(() => {
     return data.servers.filter((s) => {
       if (hostingFilter !== 'all' && (s.hostingType ?? 'Dedicated') !== hostingFilter) return false;
-      if (issuesOnly && !isServerAlerting(s)) return false;
+      if (health !== 'all' && isServerAlerting(s) !== (health === 'issues')) return false;
       if (mineOnly) {
         const matchesMine =
           myAccountIds.has(s.accountId) ||
@@ -206,11 +209,11 @@ export const EstateHealthPage: React.FC = () => {
       }
       return true;
     });
-  }, [data.servers, hostingFilter, issuesOnly, mineOnly, myAccountIds, q]);
+  }, [data.servers, hostingFilter, health, mineOnly, myAccountIds, q]);
 
   const filteredTenants = useMemo(() => {
     return data.snowAtlasTenants.filter((t) => {
-      if (issuesOnly && !t.needsAttention) return false;
+      if (health !== 'all' && !!t.needsAttention !== (health === 'issues')) return false;
       if (mineOnly && !myAccountIds.has(t.accountId)) return false;
       if (q) {
         const hay = [
@@ -227,21 +230,22 @@ export const EstateHealthPage: React.FC = () => {
       }
       return true;
     });
-  }, [data.snowAtlasTenants, issuesOnly, mineOnly, myAccountIds, q]);
+  }, [data.snowAtlasTenants, health, mineOnly, myAccountIds, q]);
 
   const serverStats = useMemo(() => {
     const alerting = data.servers.filter((s) => isServerAlerting(s));
     const healthy = data.servers.length - alerting.length;
-    const impactedIds = new Set<string>();
+    const impacted = new Map<string, string>();
     for (const s of alerting) {
-      if (s.accountId) impactedIds.add(s.accountId);
-      for (const imp of s.impactedAccounts ?? []) impactedIds.add(imp.id);
+      if (s.accountId) impacted.set(s.accountId, s.accountName || impacted.get(s.accountId) || s.accountId);
+      for (const imp of s.impactedAccounts ?? []) impacted.set(imp.id, imp.name);
     }
     return {
       total: data.servers.length,
       healthy,
       alerting: alerting.length,
-      impactedCustomers: impactedIds.size,
+      impactedCustomers: impacted.size,
+      impacted: [...impacted].map(([id, label]) => ({ id, label, to: `/accounts/${encodeURIComponent(id)}` })),
     };
   }, [data.servers]);
 
@@ -259,7 +263,7 @@ export const EstateHealthPage: React.FC = () => {
     return slmTenants.filter((t) => {
       const hosting = t.isSpeShared ? 'SPE' : 'Dedicated';
       if (hostingFilter !== 'all' && hosting !== hostingFilter) return false;
-      if (issuesOnly && !t.needsAttention) return false;
+      if (health !== 'all' && !!t.needsAttention !== (health === 'issues')) return false;
       if (mineOnly && !myAccountIds.has(t.accountId)) return false;
       if (q) {
         const hay = [
@@ -277,7 +281,7 @@ export const EstateHealthPage: React.FC = () => {
       }
       return true;
     });
-  }, [slmTenants, hostingFilter, issuesOnly, mineOnly, myAccountIds, q]);
+  }, [slmTenants, hostingFilter, health, mineOnly, myAccountIds, q]);
 
   const slmStats = useMemo(() => {
     const total = slmTenants.length;
@@ -286,6 +290,24 @@ export const EstateHealthPage: React.FC = () => {
     const reportingDevices = slmTenants.reduce((sum, t) => sum + (t.reportingDevices ?? 0), 0);
     return { total, healthy: total - attention, attention, activeDevices, reportingDevices };
   }, [slmTenants]);
+
+  // A number shows just what it counted: its tab, with every other filter cleared
+  const show = (view: ViewTab, only: 'all' | 'issues' | 'ok' = 'all', hosting: HostingFilter = 'all') => {
+    setViewTab(view);
+    setHealth(only);
+    setHostingFilter(hosting);
+    setMineOnly(false);
+    setSearch('');
+    goToList(`estate-${view}`);
+  };
+  const countButton = (n: number, what: string, className: string, text: React.ReactNode, onClick: () => void) =>
+    n === 0 ? (
+      <span className={className}>{text}</span>
+    ) : (
+      <button type="button" className={className} aria-label={showThem(n, what)} onClick={onClick}>
+        {text}
+      </button>
+    );
 
   const closeDrawer = () => {
     setEditingServer(null);
@@ -366,22 +388,28 @@ export const EstateHealthPage: React.FC = () => {
       <div className="kpi-grid" style={{ marginBottom: 16 }}>
         <div className="kpi-card">
           <div className="kpi-label">Hosted Servers</div>
-          <div className="kpi-value">{serverStats.total}</div>
+          <div className="kpi-value">
+            {countButton(serverStats.total, 'hosted servers', 'count-link', serverStats.total, () => show('servers'))}
+          </div>
           <div className="kpi-meta">
-            <span className="badge badge-green">{serverStats.healthy} healthy</span>{' '}
+            {countButton(serverStats.healthy, 'healthy servers', 'badge badge-green', `${serverStats.healthy} healthy`, () => show('servers', 'ok'))}{' '}
             {serverStats.alerting > 0 && (
-              <span className="badge badge-red">{serverStats.alerting} alerting</span>
+              countButton(serverStats.alerting, 'alerting servers', 'badge badge-red', `${serverStats.alerting} alerting`, () => show('servers', 'issues'))
             )}
           </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Customers Affected by Alerts</div>
-          <div className="kpi-value">{serverStats.impactedCustomers}</div>
+          <div className="kpi-value">
+            <RecordsButton what="customers affected by alerts" count={serverStats.impactedCustomers} records={() => serverStats.impacted} />
+          </div>
           <div className="kpi-meta">Across Dedicated and shared SPE environments</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Shared SPE Environments</div>
-          <div className="kpi-value">{data.speEnvironments.length}</div>
+          <div className="kpi-value">
+            {countButton(data.speEnvironments.length, 'shared SPE environments', 'count-link', data.speEnvironments.length, () => show('servers', 'all', 'SPE'))}
+          </div>
           <div className="kpi-meta" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {data.speEnvironments.length === 0 ? (
               <span>None configured</span>
@@ -396,11 +424,13 @@ export const EstateHealthPage: React.FC = () => {
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Snow SLM Customers</div>
-          <div className="kpi-value">{slmStats.total}</div>
+          <div className="kpi-value">
+            {countButton(slmStats.total, 'Snow SLM customers', 'count-link', slmStats.total, () => show('slm'))}
+          </div>
           <div className="kpi-meta">
-            <span className="badge badge-green">{slmStats.healthy} ok</span>{' '}
+            {countButton(slmStats.healthy, 'healthy Snow SLM customers', 'badge badge-green', `${slmStats.healthy} ok`, () => show('slm', 'ok'))}{' '}
             {slmStats.attention > 0 && (
-              <span className="badge badge-amber">{slmStats.attention} attention</span>
+              countButton(slmStats.attention, 'Snow SLM customers needing attention', 'badge badge-amber', `${slmStats.attention} attention`, () => show('slm', 'issues'))
             )}{' '}
             {slmStats.activeDevices > 0 && (
               <span>
@@ -412,11 +442,13 @@ export const EstateHealthPage: React.FC = () => {
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Snow Atlas Cloud Tenants</div>
-          <div className="kpi-value">{atlasStats.total}</div>
+          <div className="kpi-value">
+            {countButton(atlasStats.total, 'Snow Atlas tenants', 'count-link', atlasStats.total, () => show('atlas'))}
+          </div>
           <div className="kpi-meta">
-            <span className="badge badge-green">{atlasStats.healthy} ok</span>{' '}
+            {countButton(atlasStats.healthy, 'healthy Snow Atlas tenants', 'badge badge-green', `${atlasStats.healthy} ok`, () => show('atlas', 'ok'))}{' '}
             {atlasStats.attention > 0 && (
-              <span className="badge badge-amber">{atlasStats.attention} attention</span>
+              countButton(atlasStats.attention, 'Snow Atlas tenants needing attention', 'badge badge-amber', `${atlasStats.attention} attention`, () => show('atlas', 'issues'))
             )}{' '}
             {atlasStats.activeDevices > 0 && (
               <span>
@@ -502,11 +534,16 @@ export const EstateHealthPage: React.FC = () => {
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
               <input
                 type="checkbox"
-                checked={issuesOnly}
-                onChange={(e) => setIssuesOnly(e.target.checked)}
+                checked={health === 'issues'}
+                onChange={(e) => setHealth(e.target.checked ? 'issues' : 'all')}
               />
               Issues only
             </label>
+            {health === 'ok' && (
+              <button type="button" className="btn btn-sm" onClick={() => setHealth('all')}>
+                Healthy only: show all
+              </button>
+            )}
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
               <input
                 type="checkbox"
@@ -565,7 +602,14 @@ export const EstateHealthPage: React.FC = () => {
                         </Link>
                       ))}
                       {env.impactedAccounts.length > 6 && (
-                        <span className="badge badge-gray">+{env.impactedAccounts.length - 6} more</span>
+                        <RecordsButton
+                          what={`customers on SPE ${env.speEnvironment}`}
+                          count={env.impactedAccounts.length}
+                          className="badge badge-gray"
+                          records={() => env.impactedAccounts.map((a) => ({ id: a.id, label: a.name, to: `/accounts/${encodeURIComponent(a.id)}` }))}
+                        >
+                          +{env.impactedAccounts.length - 6} more
+                        </RecordsButton>
                       )}
                     </div>
                   )}
@@ -578,7 +622,7 @@ export const EstateHealthPage: React.FC = () => {
 
       {/* Hosted Servers Table */}
       {(viewTab === 'all' || viewTab === 'servers') && (
-        <div className="card" style={{ marginBottom: 16 }}>
+        <div id="estate-servers" tabIndex={-1} className="card" style={{ marginBottom: 16 }}>
           <div className="card-header">
             <h2>Hosted Servers ({filteredServers.length})</h2>
           </div>
@@ -723,7 +767,7 @@ export const EstateHealthPage: React.FC = () => {
 
       {/* Snow License Manager (SLM) Tenants Table */}
       {(viewTab === 'all' || viewTab === 'slm') && (
-        <div className="card" style={{ marginBottom: 16 }}>
+        <div id="estate-slm" tabIndex={-1} className="card" style={{ marginBottom: 16 }}>
           <div className="card-header">
             <h2>Snow License Manager (SLM) Tenants ({filteredSlmTenants.length})</h2>
           </div>
@@ -824,7 +868,7 @@ export const EstateHealthPage: React.FC = () => {
 
       {/* Snow Atlas Cloud Tenants Table */}
       {(viewTab === 'all' || viewTab === 'atlas') && (
-        <div className="card">
+        <div id="estate-atlas" tabIndex={-1} className="card">
           <div className="card-header">
             <h2>Snow Atlas Cloud Tenants ({filteredTenants.length})</h2>
           </div>

@@ -21,14 +21,16 @@ const jnBtn = (c, [words, what, id = ''], cls = 'btn sm q') => (what === 'open' 
 
 /* ---------- 1. Journey ---------- */
 // The ring shows how many are fine, with how many there are in the middle
-const jnRing = (n, bad) => { const C = 2 * Math.PI * 33, v = n ? Math.max(4, Math.round((100 * (n - bad)) / n)) : 100; return `<span class="ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bg" cx="40" cy="40" r="33"/>${arc(40, 33, healthLvl(v), v, 'fg', `stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - v / 100)}"`)}</svg><b class="display">${n}</b></span>`; };
+const jnRingArt = (n, bad) => { const C = 2 * Math.PI * 33, v = n ? Math.max(4, Math.round((100 * (n - bad)) / n)) : 100; return `<span class="ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bg" cx="40" cy="40" r="33"/>${arc(40, 33, healthLvl(v), v, 'fg', `stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - v / 100)}"`)}</svg><b class="display">${n}</b></span>`; };
 // HOT customers come first in every stage, then whoever needs something soonest
 const jnOrder = (l) => l.map((c) => ({ c, j: jnJob(c), e: jnNext(c) })).sort((a, b) => !!hotOf(b.c) - !!hotOf(a.c) || (a.j ? a.j.by : 99) - (b.j ? b.j.by : 99) || !!(b.j && b.j.lv === 'r') - !!(a.j && a.j.lv === 'r') || (a.e ? a.e.d : 999) - (b.e ? b.e.d : 999) || a.c.n.localeCompare(b.c.n));
 const jnNeeds = (r) => !!r.j && r.j.by <= 7;
 const jnCard = ({ c, j, e }) => `<div class="jn-c ${jnNeeds({ j }) ? j.lv : ''}" data-c="${E(c.n)}" data-open="1">${jnCjAv(c)}<span>${jnName(c)}<small>${e && !e.idea ? `${E(e.kind)} ${jnWhen(e).replace(/^To/, 'to')}` : jnWhen(e)}</small>${jnWho(jnWith(c))}</span></div>`;
+// A number that opens the customers it counted (#677). Nought has nobody to open
+const jnOpen = (n, attrs, words, inner, cls) => (n ? `<button class="${cls}" ${attrs} aria-label="${n} ${words} — show ${n === 1 ? 'it' : 'them'}">${inner}</button>` : `<span class="${cls}">${inner}</span>`);
 function jnStageCol([k, t], rows) {
   const bad = rows.filter(jnNeeds).length;
-  return `<section class="jn-s"><header>${jnRing(rows.length, bad)}<h2>${t}</h2><p class="${bad ? 'r' : 'g'}">${bad ? `${bad} need${bad > 1 ? '' : 's'} you` : 'All fine'}</p></header>${rows.slice(0, 3).map(jnCard).join('') || '<p class="jn-0">Nobody</p>'}${rows.length > 3 ? `<button class="jn-m" data-jnall="${k}">See all ${rows.length}</button>` : ''}</section>`;
+  return `<section class="jn-s"><header>${jnOpen(rows.length, `data-jnall="${k}"`, `at ${t}`, jnRingArt(rows.length, bad), 'jn-num')}<h2>${t}</h2><p class="${bad ? 'r' : 'g'}">${bad ? jnOpen(bad, `data-jnall="${k}" data-jneq="needs"`, `at ${t} who need you`, `${bad} need${bad > 1 ? '' : 's'} you`, 'jn-num') : 'All fine'}</p></header>${rows.slice(0, 3).map(jnCard).join('') || '<p class="jn-0">Nobody</p>'}${rows.length > 3 ? `<button class="jn-m" data-jnall="${k}">See all ${rows.length}</button>` : ''}</section>`;
 }
 // Today's calls, in order, with what to do before each one
 const jnToday = (l) => { const t = l.flatMap((c) => jnMeets(c).filter((m) => m.d === 0).map((m) => ({ c, m }))).sort((a, b) => (a.m.time || '99').localeCompare(b.m.time || '99'));
@@ -50,7 +52,7 @@ function jnJourney() {
   const v = jnV(), l = jnMine(), side = v.all && !v.v ? '<button class="btn sm q" data-jnall="">‹ All four stages</button>' : `<div class="seg" role="group" aria-label="Show">${[['', 'Journey'], ['q', 'QBR dates']].map(([k, t]) => `<button data-jnview="${k}" class="${v.v === k ? 'on' : ''}" aria-pressed="${v.v === k}">${t}</button>`).join('')}</div>`;
   if (v.v === 'q') return [side, `<section class="card jn-box">${jnQbrs(l)}</section>`];
   const at = (k) => jnOrder(l.filter((c) => jnStage(c) === k));
-  if (v.all) { const fit = at(v.all).filter((r) => jnFits(r.c, v.f)), show = v.more.all ? fit : fit.slice(0, 25); return [side, `<section class="card jn-box"><header><h2>${JN_STAGES.find((s) => s[0] === v.all)[1]}</h2>${jnBy(v.f)}</header>${fit.length ? jnAllOf(show) : jnNone('Nobody here matches that.')}${jnMore('all', fit.length - show.length, fit.length)}</section>`]; }
+  if (v.all) { const fit = at(v.all).filter((r) => jnFits(r.c, v.f) && (v.eq !== 'needs' || jnNeeds(r))), show = v.more.all ? fit : fit.slice(0, 25); return [side, `<section class="card jn-box"><header><h2>${JN_STAGES.find((s) => s[0] === v.all)[1]}${v.eq === 'needs' ? ': needs you' : ''}</h2>${jnBy(v.f)}</header>${fit.length ? jnAllOf(show) : jnNone('Nobody here matches that.')}${jnMore('all', fit.length - show.length, fit.length)}</section>`]; }
   return [side, `${jnToday(l)}<div class="jn-b"><i class="jn-ln"><u></u></i>${JN_STAGES.map((s) => jnStageCol(s, at(s[0]))).join('')}</div>`];
 }
 
@@ -79,11 +81,11 @@ function jnRenew() {
 // Lowest score first, then whoever we haven't spoken to for longest. The score only shows once ORBIT can read it (engOf in every-team/engagement.js)
 function jnEngage() {
   const all = jnMine().filter((c) => !inSetup(c)).map((c) => { const g = c.plats.map((p) => engOf(c, p)).find(Boolean), last = jnLast(c); return { c, g, last, quiet: jnQuiet(c) }; });
-  const l = all.sort((a, b) => (a.g ? a.g.score : 101) - (b.g ? b.g.score : 101) || (a.last ? a.last.d : 1) - (b.last ? b.last.d : 1) || a.c.n.localeCompare(b.c.n)), got = l.filter((x) => x.g), quiet = l.filter((x) => x.quiet).length, never = l.filter((x) => !x.last).length, show = jnV().more.eng ? l : l.slice(0, 7);
-  const n = (v, t) => `<div><b class="display">${v}</b><small>${t}</small></div>`, avg1 = got.length ? Math.round(avg(got.map((x) => x.g.score))) : null;
-  const top = `<section class="card jn-e">${avg1 == null ? '<div><span><b>No engagement readings yet</b><small>Until there are, this shows who we haven\'t spoken to</small></span></div>' : `<div>${miniRing(avg1, healthLvl(avg1))}<span><b>Average engagement</b><small>How well they use what they pay for</small></span></div>`}${n(quiet, 'waiting too long for a call')}${n(never, 'with no call written up yet')}</section>`;
+  const l = all.sort((a, b) => (a.g ? a.g.score : 101) - (b.g ? b.g.score : 101) || (a.last ? a.last.d : 1) - (b.last ? b.last.d : 1) || a.c.n.localeCompare(b.c.n)), got = l.filter((x) => x.g), quiet = l.filter((x) => x.quiet).length, never = l.filter((x) => !x.last).length, eq = jnV().eq, pick = eq === 'quiet' ? l.filter((x) => x.quiet) : eq === 'never' ? l.filter((x) => !x.last) : l, show = jnV().more.eng || pick !== l ? pick : l.slice(0, 7);
+  const n = (v, t, k) => `<div>${jnOpen(v, `data-jneq="${eq === k ? '' : k}" aria-pressed="${eq === k}"`, t, `<b class="display">${v}</b><small>${t}</small>`, 'jn-num')}</div>`, avg1 = got.length ? Math.round(avg(got.map((x) => x.g.score))) : null;
+  const top = `<section class="card jn-e">${avg1 == null ? '<div><span><b>No engagement readings yet</b><small>Until there are, this shows who we haven\'t spoken to</small></span></div>' : `<div>${miniRing(avg1, healthLvl(avg1))}<span><b>Average engagement</b><small>How well they use what they pay for</small></span></div>`}${n(quiet, 'waiting too long for a call', 'quiet')}${n(never, 'with no call written up yet', 'never')}</section>`;
   const row = ({ c, g, last, quiet: q }) => { const s = jnShops(c)[0]; return jnRow(c, [`<span class="jn-g">${g ? `<b>${g.score}</b><span class="hbar"><i class="fill ${healthLvl(g.score)}" style="width:${g.score}%"></i></span>` : '<small>No reading yet</small>'}</span>`, `<span class="${q || !last ? 'a' : 'g'}"><b class="jn-st">${last ? jnBack(-last.d).replace(/^\w/, (w) => w.toUpperCase()) : 'Not written up yet'}</b><small>${last ? E(last.kind) : ''}</small></span>`, `<span class="jn-j"><b>${s ? s.t : 'Give them a ring'}</b><small>${s ? E(askList(s.plats)) : 'Find out what they need'}</small></span>`, `<span class="jn-x">${jnBtn(c, ['Book it', 'book'])}</span>`]); };
-  return ['', `${l.length ? top : ''}<section class="card jn-box"><h2>${got.length ? 'Help these first' : 'Speak to these first'}</h2>${l.length ? `<div class="jn-l e">${jnHead(['Customer', 'Engagement', 'Last spoke', 'Worth offering', ''])}${show.map(row).join('')}</div>` : jnNone('Nobody here.')}${jnMore('eng', l.length - show.length, l.length)}</section>`];
+  return ['', `${l.length ? top : ''}<section class="card jn-box"><h2>${got.length ? 'Help these first' : 'Speak to these first'}</h2>${l.length ? `<div class="jn-l e">${jnHead(['Customer', 'Engagement', 'Last spoke', 'Worth offering', ''])}${show.map(row).join('')}</div>` : jnNone('Nobody here.')}${pick === l ? jnMore('eng', l.length - show.length, l.length) : '<button class="jn-m" data-jneq="">Show everybody</button>'}</section>`];
 }
 
 /* ---------- the page round them ---------- */
@@ -100,7 +102,8 @@ document.addEventListener('input', (e) => { if (e.target.id === 'jq') { jnV().q 
 document.addEventListener('change', (e) => { const k = e.target.dataset.jnby; if (k) { jnV().f = { ...jnV().f, [k]: e.target.value }; jnRedraw(`[data-jnby="${k}"]`); } });
 document.addEventListener('keydown', (e) => { if (e.target.id !== 'jq') return; if (e.key === 'Escape' && e.target.value) { e.stopPropagation(); e.target.value = jnV().q = ''; jnRedraw(); } else if (e.key === 'Enter' && e.target.value.trim()) { const c = document.querySelector('#jnbody [data-open]'); if (c) go(() => { S.cust = c.dataset.c; }); } });
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-jnwho], [data-jnview], [data-jnall], [data-jnmon], [data-jnmore]'); if (!b) return; const d = b.dataset, v = jnV(), k = Object.keys(d)[0], val = d[k];
-  if (d.jnwho != null) v.who = val; else if (d.jnview != null) { v.v = val; v.all = ''; } else if (d.jnall != null) { v.all = val; v.f = {}; v.more = {}; } else if (d.jnmon) v.mon = v.mon === val ? '' : val; else v.more = { ...v.more, [val]: 1 };
+  const b = e.target.closest('[data-jnwho], [data-jnview], [data-jnall], [data-jnmon], [data-jnmore], [data-jneq]'); if (!b) return; const d = b.dataset, v = jnV(), k = Object.keys(d)[0], val = d[k];
+  if (d.jnmore == null) v.eq = d.jneq || '';
+  if (d.jnwho != null) v.who = val; else if (d.jnview != null) { v.v = val; v.all = ''; } else if (d.jnall != null) { v.all = val; v.f = {}; v.more = {}; } else if (d.jnmon) v.mon = v.mon === val ? '' : val; else if (d.jnmore != null) v.more = { ...v.more, [val]: 1 };
   jnRedraw(`[data-${k}="${CSS.escape(val)}"]`);
 });

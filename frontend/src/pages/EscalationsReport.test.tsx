@@ -134,4 +134,16 @@ describe('EscalationsReport', () => {
     act(() => root.unmount());
     container.remove();
   });
+
+  it('filters the list to exactly what a summary number counted', async () => {
+    const { container, root } = await render();
+    for (const card of container.querySelectorAll<HTMLButtonElement>('button.kpi-card')) {
+      await act(async () => card.click());
+      const listed = container.querySelectorAll('tbody a').length;
+      expect(card.getAttribute('aria-label')).toMatch(new RegExp(`^${listed} .+ — show (it|them)$`));
+      expect(card.querySelector('.kpi-value')!.textContent).toBe(String(listed));
+    }
+    act(() => root.unmount());
+    container.remove();
+  });
 });

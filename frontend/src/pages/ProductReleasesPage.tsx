@@ -10,6 +10,7 @@ import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useListState } from '../hooks/useListState';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { showThem } from '../utils/drill';
 import { localDate } from '../utils/localDate';
 
 // Product Releases: every vendor product synced from docs.flexera.com release notes (GET /api/vendor-releases/latest),
@@ -136,7 +137,11 @@ export const ProductReleasesPage: React.FC = () => {
                           <td>{p.vendor}</td>
                           <td className="mono-id">{p.version}</td>
                           <td className="mono-id">{p.releaseDate}</td>
-                          <td>{p.versions?.length ?? 1}</td>
+                          <td>
+                            <Link className="table-link" to={`/releases/${encodeURIComponent(p.productSlug)}`} aria-label={showThem(p.versions?.length ?? 1, `versions of ${p.productName}`)}>
+                              {p.versions?.length ?? 1}
+                            </Link>
+                          </td>
                           <td className="mono-id">{localDate(new Date(p.checkedAt))}</td>
                         </tr>
                       ))}

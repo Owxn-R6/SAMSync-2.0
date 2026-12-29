@@ -38,7 +38,7 @@ const TCARDS = 12;
 function techList() {
   const f = S.tf || 'all', q = (S.tq || '').trim().toLowerCase();
   const here = (c) => onTp(c) && (!q || c.n.toLowerCase().includes(q));
-  const hit = TH.customers.filter((x) => here(find(x.name)) && (f === 'all' || x.band === f || (HP_PARTS.some((p) => p[0] === f) && hpNeeds(hpParts(x)[f]))));
+  const hit = TH.customers.filter((x) => here(find(x.name)) && (f === 'all' || x.band === f || (f === 'up' && bandMove(x) === 1) || (f === 'down' && bandMove(x) === -1) || (HP_PARTS.some((p) => p[0] === f) && hpNeeds(hpParts(x)[f]))));
   // Everybody else on Flexera. A filter is about a score or a problem, so they're left out of those
   const none = f === 'all' ? flexCust().filter((c) => !c.th && here(c)).sort((a, b) => a.n.localeCompare(b.n)) : [];
   if (!hit.length && !none.length) return `<section class="card tcard"><p class="tnone">${f === 'all' ? 'No customers match. Clear the search, or pick another platform.' : q ? 'No customers match. Clear the search.' : 'Nobody here needs help with this.'}</p>${f === 'all' ? '' : '<button class="cl-more" data-tf="all">Show everyone</button>'}</section>`;

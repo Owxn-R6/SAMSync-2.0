@@ -24,6 +24,8 @@ import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
 import { parsePageLayout } from '../components/charts/dataQueryEngine';
 import type { VisualWidgetConfig } from '../components/charts/chartTypes';
 import { confirmDialog } from '../components/confirmDialog';
+import { RecordsButton } from '../components/DrillThrough';
+import { showThem } from '../utils/drill';
 
 const HOME_DEFAULT_VISUALS: VisualWidgetConfig[] = [
   {
@@ -212,11 +214,13 @@ export const HomePage: React.FC = () => {
     showToast('Workspace reset to initial sample data', 'info');
   };
 
+  // Each link sets the list's filters to what was counted here (useDrill)
+  const drill = `?drill=1&mine=${mine ? 1 : 0}`;
   const kpis = [
-    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, total: accounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} customers`, alert: 'dot-red' },
-    { section: 'renewals', to: '/reporting', label: 'Renewals to watch', value: flaggedRenewals.length, sub: 'Expired or notice served', alert: 'dot-amber' },
-    { section: 'cases', to: '/cases', label: 'Open support cases', value: openCases.length, sub: `${pendingMappings.length} ServiceNow mappings pending`, alert: 'dot-amber' },
-    { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, total: projects.length, sub: `${projects.length} projects in total`, alert: null },
+    { section: 'escalations', to: `/hot${drill}`, label: 'HOT escalations', value: hotAccounts.length, total: accounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} customers`, alert: 'dot-red' },
+    { section: 'renewals', to: null, label: 'Renewals to watch', value: flaggedRenewals.length, sub: 'Expired or notice served', alert: 'dot-amber' },
+    { section: 'cases', to: `/cases${drill}`, label: 'Open support cases', value: openCases.length, sub: `${pendingMappings.length} ServiceNow mappings pending`, alert: 'dot-amber' },
+    { section: 'projects', to: `/consultancy${drill}`, label: 'Active projects', value: activeProjects.length, total: projects.length, sub: `${projects.length} projects in total`, alert: null },
   ].filter((k) => shows(k.section as Section));
 
   const pageOverride = useOptionalPageOverride('/');
@@ -277,17 +281,42 @@ export const HomePage: React.FC = () => {
       </div>
 
       <div className="kpi-grid">
-        {kpis.map((k) => (
-          <Link key={k.label} to={k.to} className="kpi-card">
-            <div className="kpi-label">
-              <span>{k.label}</span>
-              {k.alert && <span className={`status-dot ${k.value > 0 ? k.alert : 'dot-green'}`} aria-hidden="true" />}
-            </div>
-            <div className="kpi-value">{k.value}</div>
-            {k.total !== undefined && <LitBar value={k.value} total={k.total} />}
-            <div className="kpi-sub">{k.sub}</div>
-          </Link>
-        ))}
+        {kpis.map((k) => {
+          const tile = (
+            <>
+              <div className="kpi-label">
+                <span>{k.label}</span>
+                {k.alert && <span className={`status-dot ${k.value > 0 ? k.alert : 'dot-green'}`} aria-hidden="true" />}
+              </div>
+              <div className="kpi-value">{k.value}</div>
+              {k.total !== undefined && <LitBar value={k.value} total={k.total} />}
+              <div className="kpi-sub">{k.sub}</div>
+            </>
+          );
+          const what = k.label.startsWith('HOT') ? k.label : k.label.toLowerCase();
+          // No list page holds renewals one by one, so they're listed here
+          return k.to === null ? (
+            <RecordsButton
+              key={k.label}
+              className="kpi-card"
+              what={what}
+              count={k.value}
+              records={() =>
+                flaggedRenewals.map((r) => ({
+                  id: r.id,
+                  label: `${r.accountName}: ${r.expired ? 'Expired' : 'Notice served'}`,
+                  to: `/accounts/${r.accountId}?tab=renewals`,
+                }))
+              }
+            >
+              {tile}
+            </RecordsButton>
+          ) : (
+            <Link key={k.label} to={k.to} className="kpi-card" aria-label={showThem(k.value, what)}>
+              {tile}
+            </Link>
+          );
+        })}
       </div>
 
       {showVisuals && accounts.length > 0 && (
@@ -342,7 +371,7 @@ export const HomePage: React.FC = () => {
               </Link>
             ))}
             {openCases.length > shownCases.length && (
-              <Link key="all" to="/cases" className="table-link" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px' }}>
+              <Link key="all" to={`/cases${drill}`} className="table-link" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px' }}>
                 <span>Open all {openCases.length} cases</span>
                 <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
               </Link>
@@ -378,7 +407,7 @@ export const HomePage: React.FC = () => {
               </Link>
             ))}
             {activeProjects.length > HOME_PROJECT_LIMIT && (
-              <Link key="all" to="/consultancy" className="table-link" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px' }}>
+              <Link key="all" to={`/consultancy${drill}`} className="table-link" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px' }}>
                 <span>Open all {activeProjects.length} projects</span>
                 <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
               </Link>

@@ -70,6 +70,15 @@ describe('Problems', () => {
     done();
   });
 
+  it('opens the problem from its customer and case counts', async () => {
+    const { container, done } = await render(<ProblemsPage />);
+    const link = (name: string) => container.querySelector(`a[aria-label="${name}"]`)!.getAttribute('href');
+    // The problem page lists both: 2 customers, and 3 customer cases with 1 vendor case
+    expect(link('2 customers affected by Agents stopped reporting — show them')).toBe('/problems/p1');
+    expect(link('4 cases linked to Agents stopped reporting — show them')).toBe('/problems/p1');
+    done();
+  });
+
   it('narrows to my problems, remembers that, and restores a saved view', async () => {
     const mine = { ...summary, id: 'p2', title: 'Beacon offline', ownerName: 'Kim Test' };
     vi.mocked(apiJson).mockImplementation((path: string) =>

@@ -32,7 +32,7 @@ function redrawRank() {
 document.addEventListener('input', (e) => { if (e.target.id === 'lq') { S.lq = e.target.value; redrawRank(); } });
 document.addEventListener('click', (e) => {
   const lf = e.target.closest('[data-lf]');
-  if (lf) { S.lf = S.lf === lf.dataset.lf ? 'all' : lf.dataset.lf; redrawRank(); }
+  if (lf) { if (lf.closest('.bh')) { S.lq = ''; const q = document.getElementById('lq'); if (q) q.value = ''; } S.lf = S.lf === lf.dataset.lf ? 'all' : lf.dataset.lf; redrawRank(); }
   if (e.target.closest('[data-lfold]')) { S.lok = !S.lok; redrawRank(); }
 });
 
