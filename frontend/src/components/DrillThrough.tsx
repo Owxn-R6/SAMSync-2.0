@@ -25,7 +25,7 @@ interface RecordsButtonProps {
   /** What the number counts, in words: "customers affected by alerts". */
   what: string;
   count: number | string;
-  /** The accessible name, where the button shows words: it has to start with them (axe: label-content-name-mismatch). */
+  /** With children, the name is this, else what they say. It has to hold the words shown (axe: label-content-name-mismatch). */
   label?: string;
   records: () => DrillRecord[];
   className?: string;
@@ -43,7 +43,7 @@ export const RecordsButton: React.FC<RecordsButtonProps> = ({ what, count, label
       <button
         type="button"
         className={className}
-        aria-label={label ?? showThem(count, what)}
+        aria-label={children ? label : showThem(count, what)}
         onClick={() => {
           onOpen?.();
           setOpen(true);

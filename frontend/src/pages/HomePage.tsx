@@ -291,17 +291,16 @@ export const HomePage: React.FC = () => {
               <div className="kpi-value">{k.value}</div>
               {k.total !== undefined && <LitBar value={k.value} total={k.total} />}
               <div className="kpi-sub">{k.sub}</div>
+              {k.value > 0 && <span className="sr-only">{showSuffix(k.value)}</span>}
             </>
           );
           const what = k.label.toLowerCase();
-          const name = `${k.label} ${k.value} ${k.sub}${showSuffix(k.value)}`;
           // No list page holds renewals one by one, so they're listed here
           return k.to === null ? (
             <RecordsButton
               key={k.label}
               className="kpi-card"
               what={what}
-              label={name}
               count={k.value}
               records={() =>
                 flaggedRenewals.map((r) => ({
@@ -314,7 +313,7 @@ export const HomePage: React.FC = () => {
               {tile}
             </RecordsButton>
           ) : (
-            <Link key={k.label} to={k.to} className="kpi-card" aria-label={name}>
+            <Link key={k.label} to={k.to} className="kpi-card">
               {tile}
             </Link>
           );

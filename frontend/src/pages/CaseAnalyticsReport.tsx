@@ -9,6 +9,7 @@ import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
 import { Combobox } from '../components/Combobox';
 import { RecordsButton } from '../components/DrillThrough';
+import { showThem } from '../utils/drill';
 import { AnalyticsCase, analyticsCases, caseCategoryName, caseOwner } from '../utils/caseAnalyticsDrill';
 
 // Issue #174: figures from GET /api/reports/case-analytics (worked out on the server, see CaseAnalytics.cs).
@@ -245,6 +246,7 @@ export const CaseAnalyticsReport: React.FC = () => {
     <RecordsButton
       what={what}
       count={n}
+      label={showThem(n, what)}
       // Closed cases aren't loaded until somebody asks for them
       onOpen={() => void loadClosedCases().catch(() => {})}
       note={allCasesLoaded ? undefined : <p className="page-desc">Closed cases are still loading.</p>}

@@ -150,7 +150,6 @@ export const EscalationsReport: React.FC = () => {
                 key={filter}
                 type="button"
                 className="kpi-card"
-                aria-label={`${label} ${n}${showSuffix(n)}`}
                 onClick={() => {
                   setSearch('');
                   setStateFilter(filter);
@@ -160,6 +159,7 @@ export const EscalationsReport: React.FC = () => {
               >
                 <div className="kpi-label">{label}</div>
                 <div className="kpi-value">{n}</div>
+                <span className="sr-only">{showSuffix(n)}</span>
               </button>
             );
           })}
