@@ -42,6 +42,10 @@ public static class AccountHealthRules
         }).ToList();
     }
 
+    /// <summary>The one spike rule (the card's warning sign and Case analytics' drivers): this month's cases against the average month of the 90 days before it.</summary>
+    public static bool IsSpike(int thisMonth, double average, HealthScoreSettings s)
+        => thisMonth >= s.SpikeMinCases && thisMonth * 100.0 >= average * s.SpikePercent;
+
     private static List<MasterServer> MatchServers(IReadOnlyList<MasterServer> servers, Account account) =>
         servers.Where(srv =>
             srv.AccountId == account.Id
@@ -70,7 +74,7 @@ public static class AccountHealthRules
         var thisMonth = cases.Count(c => Date(c.OpenedAt) is { } d && d >= monthStart && d <= today);
         var prior = cases.Count(c => Date(c.OpenedAt) is { } d && d < monthStart && d >= monthStart.AddDays(-90));
         var average = prior / 3.0;
-        var spike = thisMonth >= s.SpikeMinCases && thisMonth * 100.0 >= average * s.SpikePercent;
+        var spike = IsSpike(thisMonth, average, s);
 
         var nextRenewal = renewals
             .Where(r => !r.Expired && Date(r.EndDate) is { } d && d >= today)

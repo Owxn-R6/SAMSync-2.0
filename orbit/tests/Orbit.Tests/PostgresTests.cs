@@ -424,6 +424,12 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             var sowRows = read(SamSyncCustomers.Sow);
             Check("ORBIT reads what they agreed to and who agreed it, without what was taken back, once Sync has it", noSow && sowRows.Count == 2 && sowRows.All(x => x.StartsWith(fab + "|77777777-7777-7777-7777-777777777777|Setting up|SOW-1|") && x.EndsWith("|2026-01-12|Not There")) && sowRows.Any(x => x.Contains("|Agreed|Devices||1200|")));
             Check("and can't add to it", cannot("INSERT INTO samsync.sow_lines (project_id, kind, happened_on, recorded_by_user_id) SELECT project_id, 'Signed off', happened_on, recorded_by_user_id FROM samsync.sow_lines LIMIT 1", "42501"));
+            // Case drivers (issue #682): its queries run on the real tables, with db/096's problems
+            Do(owner, "ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS category text, ADD COLUMN IF NOT EXISTS short_description text, ADD COLUMN IF NOT EXISTS opened_at timestamptz NOT NULL DEFAULT now(); CREATE TABLE IF NOT EXISTS shared.app_settings (key text PRIMARY KEY, value text NOT NULL)");
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "096_problems.sql")));
+            Do(owner, "INSERT INTO shared.cases (case_number, account_id, category) VALUES ('DRV1', '" + fab + "', 'Licensing'); INSERT INTO samsync.problems (title, product) VALUES ('p', 'Snow Atlas'); INSERT INTO samsync.problem_cases (problem_id, case_id) SELECT p.id, c.id FROM samsync.problems p, shared.cases c WHERE p.title = 'p' AND c.case_number = 'DRV1'");
+            Check("ORBIT reads the cases, products and spike settings behind Case drivers", (long)One(owner, "SELECT count(*) FROM (" + SamSyncCustomers.DriverCases + ") x WHERE x.case_number = 'DRV1' AND x.category = 'Licensing'") == 1
+                && (long)One(owner, "SELECT count(*) FROM (" + SamSyncCustomers.CaseProducts + ") x WHERE x.product = 'Snow Atlas'") == 1 && One(owner, "SELECT count(*) FROM (" + SamSyncCustomers.SpikeSettings + ") x") is long);
             Do(owner, "UPDATE samsync.consultancy_projects SET status_code = 'Completed' WHERE project_name = 'Setting up'");
             Check("finishing one dates it today, whichever app did it", (bool)One(owner, "SELECT completed_at > now() - interval '1 hour' FROM samsync.consultancy_projects WHERE project_name = 'Setting up'"));
 

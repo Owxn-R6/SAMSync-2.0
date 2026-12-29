@@ -1,6 +1,7 @@
 import { HelpTip } from '../../components/HelpTip';
 import { AccountManagerInput } from '../../components/AccountManagerInput';
 import { ActivitiesCard } from '../../components/ActivitiesCard';
+import { CaseDriversCard } from '../../components/CaseDrivers';
 import { AccountContactsCard } from '../../components/AccountContactsCard';
 import { SurveysCard } from '../../components/SurveysCard';
 import { CommentThread } from '../../components/CommentThread';
@@ -232,6 +233,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
       {/* Column 2: Activities, then Timeline & Attachments */}
       <div>
       <ActivitiesCard key={`${account.id}-${activityVersion}`} accountId={account.id} canWrite={canWrite} />
+      <CaseDriversCard key={`drivers-${account.id}`} accountId={account.id} />
       <div className="card">
         <div className="card-header">
           <h3>Notes ({myNotes.length})</h3>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
 
 namespace SamSync.Api.Data;
 
@@ -32,14 +33,27 @@ public static class CaseAnalytics
         IReadOnlyList<AgeingRow> AgeingByOwner,
         IReadOnlyList<VendorRow> Vendor,
         IReadOnlyList<TrendRow> CategoryTrend,
-        IReadOnlyList<TrendRow> CustomerMonthly);
+        IReadOnlyList<TrendRow> CustomerMonthly,
+        IReadOnlyList<TrendRow> ProductTrend,
+        IReadOnlyDictionary<string, string> CaseProducts,
+        DriverSummary Drivers);
+
+    public sealed record CaseRef(string Id, string CaseNumber, string AccountName, string ShortDescription);
+    /// <summary>One category, product or customer this month against its average month of the 90 days before, with this month's cases.</summary>
+    public sealed record DriverRow(string Kind, string Id, string Name, int ThisMonth, double Average, bool Spike, IReadOnlyList<CaseRef> Cases);
+    public sealed record DriverSummary(string Month, int ThisMonth, double Average, bool Spike, int SpikePercent, int SpikeMinCases, IReadOnlyList<DriverRow> Rows);
+
+    public const int DriversPerKind = 5;
 
     public const string Uncategorised = "Uncategorised";
     public const string Unassigned = "Unassigned";
     private const int TopCustomerCount = 10;
 
-    public static Result Compute(IEnumerable<SupportCase> all, Filters f, DateOnly today)
+    public static Result Compute(IEnumerable<SupportCase> all, Filters f, DateOnly today,
+        HealthScoreSettings? spikes = null, IReadOnlyDictionary<string, string>? products = null)
     {
+        // A case has no product of its own: it's known only through a problem it's linked to (samsync.problems.product)
+        string? ProductOf(SupportCase c) => products?.GetValueOrDefault(c.Id);
         var cases = all
             .Where(c => Matches(c.AccountId, f.AccountId) && Matches(c.AssignedUser, f.Owner) && Matches(c.CaseSource, f.Source)
                 && Matches(c.Category ?? Uncategorised, f.Category))
@@ -128,7 +142,42 @@ public static class CaseAnalytics
                 .OrderByDescending(r => r.Total).ToList(),
             vendor,
             Trend(opened, c => c.Category ?? Uncategorised, c => c.Category ?? Uncategorised),
-            Trend(opened.Where(x => !string.IsNullOrWhiteSpace(x.Case.AccountId)), c => c.AccountId, c => c.AccountName));
+            Trend(opened.Where(x => !string.IsNullOrWhiteSpace(x.Case.AccountId)), c => c.AccountId, c => c.AccountName),
+            Trend(opened.Where(x => ProductOf(x.Case) is not null), c => ProductOf(c)!, c => ProductOf(c)!),
+            cases.Where(x => ProductOf(x.Case) is not null).ToDictionary(x => x.Case.Id, x => ProductOf(x.Case)!),
+            Drivers(cases.Select(x => (x.Case, x.Opened!.Value)).ToList(), today, spikes ?? new(), ProductOf));
+    }
+
+    /// <summary>This calendar month so far against the average month of the 90 days before it, whatever the date range: the spike rule of AccountHealthRules.</summary>
+    private static DriverSummary Drivers(IReadOnlyList<(SupportCase Case, DateOnly Opened)> cases, DateOnly today, HealthScoreSettings s, Func<SupportCase, string?> productOf)
+    {
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var recent = cases.Where(x => x.Opened >= monthStart.AddDays(-90) && x.Opened <= today).ToList();
+        bool ThisMonth((SupportCase Case, DateOnly Opened) x) => x.Opened >= monthStart;
+
+        IEnumerable<DriverRow> By(string kind, Func<SupportCase, string?> id, Func<SupportCase, string> name) => recent
+            .Where(x => !string.IsNullOrWhiteSpace(id(x.Case)))
+            .GroupBy(x => id(x.Case)!, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var now = g.Where(ThisMonth).Select(x => x.Case).ToList();
+                var average = (g.Count() - now.Count) / 3.0;
+                return new DriverRow(kind, g.Key, g.Select(x => name(x.Case)).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? g.Key,
+                    now.Count, average, AccountHealthRules.IsSpike(now.Count, average, s),
+                    now.Select(c => new CaseRef(c.Id, c.CaseNumber, c.AccountName, c.ShortDescription)).ToList());
+            })
+            .Where(r => r.Spike || r.ThisMonth != r.Average)
+            // Every spike, then the biggest changes either way
+            .OrderByDescending(r => r.Spike).ThenByDescending(r => Math.Abs(r.ThisMonth - r.Average)).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Where((r, i) => r.Spike || i < DriversPerKind);
+
+        var count = recent.Count(ThisMonth);
+        var usual = (recent.Count - count) / 3.0;
+        return new DriverSummary(monthStart.ToString("yyyy-MM", CultureInfo.InvariantCulture), count, usual, AccountHealthRules.IsSpike(count, usual, s),
+            s.SpikePercent, s.SpikeMinCases,
+            [.. By("Category", c => c.Category ?? Uncategorised, c => c.Category ?? Uncategorised),
+             .. By("Product", productOf, c => productOf(c)!),
+             .. By("Customer", c => c.AccountId, c => c.AccountName)]);
     }
 
     /// <summary>0: 0–7 days, 1: 8–30, 2: 31–90, 3: over 90.</summary>

@@ -9,6 +9,7 @@ import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
 import { Combobox } from '../components/Combobox';
 import { RecordsButton } from '../components/DrillThrough';
+import { CaseDriversTable, CaseDriverSummary } from '../components/CaseDrivers';
 import { showThem } from '../utils/drill';
 import { AnalyticsCase, analyticsCases, caseCategoryName, caseOwner } from '../utils/caseAnalyticsDrill';
 
@@ -28,6 +29,10 @@ export interface CaseAnalyticsData {
   vendor: { source: string; closed: number; medianDays: number; open: number; medianOpenDays: number }[];
   categoryTrend: TrendRow[];
   customerMonthly: TrendRow[];
+  productTrend: TrendRow[];
+  /** Case id to product, for cases linked to a problem that names one. */
+  caseProducts: Record<string, string>;
+  drivers: CaseDriverSummary;
   closeByPriority: CloseTimeRow[];
   closeByCategory: CloseTimeRow[];
   topCustomers: { accountId: string; accountName: string; current: number; previous: number }[];
@@ -351,6 +356,22 @@ export const CaseAnalyticsReport: React.FC = () => {
       {data && (
         <div role="region" aria-label="Case analytics details">
           <Section
+            title="Case drivers"
+            note="This month against the usual month, whatever the date range. The customer, owner, source and category filters apply."
+            canExport={canExport}
+            empty={data.drivers.thisMonth === 0 && data.drivers.rows.length === 0}
+            onExport={() =>
+              downloadCsv(
+                file('drivers'),
+                ['Kind', 'Name', 'This month', 'Usual month', 'Spike'],
+                data.drivers.rows.map((r) => [r.kind, r.name, r.thisMonth, Math.round(r.average * 10) / 10, r.spike ? 'Yes' : 'No'])
+              )
+            }
+          >
+            <CaseDriversTable drivers={data.drivers} />
+          </Section>
+
+          <Section
             title="Cases opened and closed per month"
             canExport={canExport}
             empty={data.months.every((m) => m.opened === 0 && m.closed === 0)}
@@ -442,6 +463,16 @@ export const CaseAnalyticsReport: React.FC = () => {
             onExport={() => downloadCsv(file('category-trend'), ['Category', ...months, 'Total'], trendCsv(data.categoryTrend))}
           >
             <MonthTable label="Category" months={months} rows={data.categoryTrend} idOf={(x) => caseCategoryName(x.c)} {...months12} />
+          </Section>
+
+          <Section
+            title="Cases opened by product per month"
+            note="Only cases linked to a problem that names a product."
+            canExport={canExport}
+            empty={data.productTrend.length === 0}
+            onExport={() => downloadCsv(file('product-trend'), ['Product', ...months, 'Total'], trendCsv(data.productTrend))}
+          >
+            <MonthTable label="Product" months={months} rows={data.productTrend} idOf={(x) => data.caseProducts[x.c.id] ?? ''} {...months12} />
           </Section>
 
           <Section
