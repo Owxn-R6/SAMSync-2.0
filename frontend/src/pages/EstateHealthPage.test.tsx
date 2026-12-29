@@ -200,8 +200,9 @@ describe('EstateHealthPage', () => {
     expect(container.textContent).toContain('68 · Amber');
     expect(container.textContent).toContain('EXT-01');
     // Query param ?server=srv-spe2 opens the drawer with Active Alerts
-    expect(container.textContent).toContain('Active Alerts & Live Telemetry');
-    expect(container.textContent).toContain('Service SnowLicenseManagerWeb: Stopped');
+    const alertsRegion = container.querySelector('[aria-labelledby="srv-alerts"]')!;
+    expect(alertsRegion.textContent).toContain('Windows service is Stopped');
+    expect(alertsRegion.textContent).toContain('SnowLicenseManagerWeb');
 
     // Toggle "Issues only" hides the healthy server and healthy SLM tenant
     const issuesCheckbox = [...container.querySelectorAll('label')]
@@ -307,6 +308,45 @@ describe('EstateHealthPage', () => {
     expect(button('Delete server')).toBeUndefined();
     await act(async () => button('Save Server')!.click());
     expect(updateServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'srv-none' }));
+    estateFixture.servers.pop();
+    act(() => root.unmount());
+  });
+
+  it('keeps agent config outside the scrolling body, lists problems first and folds healthy rows away', async () => {
+    const base = estateFixture.servers[0];
+    estateFixture.servers.push({
+      ...base,
+      id: 'srv-mixed',
+      serverName: 'SC-MIX01',
+      activeIssues: [],
+      services: [
+        { serviceName: 'AlphaService', status: 'Running' },
+        { serviceName: 'BetaService', status: 'StartPending' },
+        { serviceName: 'GammaService', status: 'Stopped' },
+        { serviceName: 'DeltaService', status: 'Running' },
+      ],
+      drives: [{ driveName: 'D:', totalGb: 100, freeGb: 12 }],
+    });
+    const { container, root } = await openServer('srv-mixed');
+    const region = (id: string) => container.querySelector(`[aria-labelledby="${id}"]`)!;
+
+    const download = [...container.querySelectorAll('.drawer button')].find((b) => b.textContent?.includes('Download Agent Config'))!;
+    expect(download.closest('.drawer-body, form')).toBeNull();
+    expect(container.querySelector('[aria-label="Agent config"]')!.textContent).toContain('Copy');
+
+    const alerts = [...region('srv-alerts').querySelectorAll('li')].map((li) => li.textContent!);
+    expect(alerts[0]).toContain('CriticalWindows service is Stopped');
+    expect(alerts.slice(1).every((t) => t.startsWith('Warning'))).toBe(true);
+    expect(region('srv-summary').textContent).toContain('1 critical, 2 warning');
+
+    const services = region('srv-services');
+    const rows = [...services.querySelectorAll('li')].map((li) => li.querySelector('.srv-name')!.textContent);
+    expect(rows).toEqual(['GammaService', 'BetaService', 'AlphaService', 'DeltaService']);
+    const fold = services.querySelector('details')!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('summary')!.textContent).toBe('2 services running');
+    expect(fold.textContent).not.toContain('GammaService');
+
     estateFixture.servers.pop();
     act(() => root.unmount());
   });
