@@ -1,3 +1,4 @@
+import { HelpTip } from '../components/HelpTip';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { appLabel } from '../utils/appLabel';
@@ -944,6 +945,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                     Circuit: {selectedConnection.circuitState}
                   </span>
                 )}
+                <span className="label-row">Circuit breaker<HelpTip field="circuit" /></span>
+                <span className="label-row">Data sets<HelpTip field="dataSets" /></span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {allCustomers ? (
@@ -1426,7 +1429,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                   />
                 </div>
                 <div className="field">
-                  <label>Polling Interval (Minutes, 1–43200)</label>
+                  <div className="label-row"><label>Polling Interval (Minutes, 1–43200)</label><HelpTip field="pollInterval" /></div>
                   <input aria-label="Polling Interval (Minutes, 1–43200)"
                     type="number"
                     min={1}

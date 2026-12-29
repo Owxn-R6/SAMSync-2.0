@@ -1,3 +1,4 @@
+import { HelpTip } from '../components/HelpTip';
 import React, { useEffect, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -198,6 +199,7 @@ export const CaseDetailPage: React.FC = () => {
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
           <ProblemBadges caseId={source.id} />
           <span className="badge badge-gray" title="Where this case was raised">Raised via {caseRaisedVia(draft)}</span>
+          <HelpTip field="raisedVia" />
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {changedElsewhere && (
             <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
@@ -281,6 +283,7 @@ export const CaseDetailPage: React.FC = () => {
                 />
                 Is Vendor Case
               </label>
+              <HelpTip field="vendorCase" />
             </div>
             {/* ServiceNow ID hidden for now (ServiceNow test). The sync still saves it. */}
             <div className="form-group">
@@ -319,7 +322,7 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label htmlFor="case-assigned-user">Assigned User</label>
+              <div className="label-row"><label htmlFor="case-assigned-user">Assigned User</label><HelpTip field="snowAssignee" /></div>
               <PersonPicker id="case-assigned-user"
                 disabled={!canWrite || synced.assignee}
                 userId={(synced.assignee ? source : draft).assignedUserId}
@@ -329,7 +332,7 @@ export const CaseDetailPage: React.FC = () => {
               {synced.assignee && <small style={{ color: 'var(--muted)' }}>{syncHint}</small>}
             </div>
             <div className="form-group">
-              <label htmlFor="case-priority">Priority</label>
+              <div className="label-row"><label htmlFor="case-priority">Priority</label><HelpTip field="priority" /></div>
               <Combobox id="case-priority"
                 className="select"
                 disabled={!canWrite}
@@ -346,7 +349,7 @@ export const CaseDetailPage: React.FC = () => {
               </Combobox>
             </div>
             <div className="form-group">
-              <label htmlFor="case-state">State</label>
+              <div className="label-row"><label htmlFor="case-state">State</label><HelpTip field="snowState" /></div>
               <Combobox id="case-state"
                 className="select"
                 disabled={!canWrite || synced.state}

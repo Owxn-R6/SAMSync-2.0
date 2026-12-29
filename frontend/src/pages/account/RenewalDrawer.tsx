@@ -1,3 +1,4 @@
+import { HelpTip } from '../../components/HelpTip';
 import React, { useEffect, useState } from 'react';
 import { Save, X } from 'lucide-react';
 import { fetchWithFallback } from '../../api/client';
@@ -96,7 +97,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="acc-end-date">End Date</label>
+                <div className="label-row"><label htmlFor="acc-end-date">End Date</label><HelpTip field="contractEnd" /></div>
                 <input id="acc-end-date"
                   className="input"
                   type="date"
@@ -124,7 +125,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
               </div>
               {can('consultancy:finance') && (
                 <div className="form-group">
-                  <label htmlFor="ren-value">Renewal Value (£)</label>
+                  <div className="label-row"><label htmlFor="ren-value">Renewal Value (£)</label><HelpTip field="renewalValue" /></div>
                   <input
                     id="ren-value"
                     className="input"

@@ -1,3 +1,4 @@
+import { HelpTip } from '../../components/HelpTip';
 import { useEffect, useState } from 'react';
 import { CommentThread } from '../../components/CommentThread';
 import { PersonPicker } from '../../components/PersonPicker';
@@ -47,7 +48,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
         <div className="card-body">
           <div className="form-grid">
             <div className="form-group">
-              <label htmlFor="acc-analyst">Analyst Aligned</label>
+              <div className="label-row"><label htmlFor="acc-analyst">Analyst Aligned</label><HelpTip field="analyst" /></div>
               <PersonPicker id="acc-analyst"
                 disabled={!canWrite}
                 userId={draft.intelligenceAnalystUserId}
@@ -56,7 +57,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-sam-support">SAM Support</label>
+              <div className="label-row"><label htmlFor="acc-sam-support">SAM Support</label><HelpTip field="samSupport" /></div>
               <PersonPicker id="acc-sam-support"
                 disabled={!canWrite}
                 userId={draft.samSupportOwnerUserId}
@@ -65,7 +66,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-l3">L3 Escalation</label>
+              <div className="label-row"><label htmlFor="acc-l3">L3 Escalation</label><HelpTip field="l3" /></div>
               <PersonPicker id="acc-l3"
                 disabled={!canWrite}
                 userId={draft.l3EscalationUserId}
@@ -74,7 +75,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-managed-service-type">Managed Service Type</label>
+              <div className="label-row"><label htmlFor="acc-managed-service-type">Managed Service Type</label><HelpTip field="managedServiceType" /></div>
               <Combobox
                 id="acc-managed-service-type"
                 className="select"
@@ -91,7 +92,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
               </Combobox>
             </div>
             <div className="form-group">
-              <label htmlFor="acc-sla-policy">SLA Policy</label>
+              <div className="label-row"><label htmlFor="acc-sla-policy">SLA Policy</label><HelpTip field="slaPolicy" /></div>
               <Combobox
                 id="acc-sla-policy"
                 className="select"

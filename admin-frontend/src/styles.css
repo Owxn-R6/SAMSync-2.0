@@ -2070,3 +2070,11 @@ tr.group-row th {
 .overview-status a, .overview-links a { color: var(--info-fg); }
 .overview-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
 .overview-part { padding-left: 14px; font-size: 13px; }
+
+/* Issue #678: "what is this" help beside a field's name (components/HelpTip.tsx) */
+.label-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.help-tip { position: relative; display: inline-flex; vertical-align: middle; }
+.help-tip-btn { width: 24px; height: 24px; flex: none; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-alt); color: var(--text); font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; }
+.help-tip-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.help-tip-text { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: max-content; max-width: min(280px, 80vw); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); color: var(--text); font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; }
+.help-tip-text[hidden] { display: none; }

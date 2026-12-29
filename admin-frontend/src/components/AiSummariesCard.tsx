@@ -1,3 +1,4 @@
+import { HelpTip } from './HelpTip';
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
@@ -125,6 +126,7 @@ export const AiSummariesCard: React.FC = () => {
               </span>
             )}
           </label>
+          <div className="label-row" style={{ marginTop: 8 }}>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
             Daily AI spend limit, all AI features (£)
             <input
@@ -143,6 +145,8 @@ export const AiSummariesCard: React.FC = () => {
               </span>
             )}
           </label>
+          <HelpTip field="aiSpend" />
+          </div>
           {paused && <p role="status">AI paused until tomorrow (daily limit reached)</p>}
           <button
             type="button"
