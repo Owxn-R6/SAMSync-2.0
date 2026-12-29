@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using SamSyncOrbit.Connectors.Abstractions;
@@ -26,7 +27,7 @@ public sealed class DemoFeedBandsTests
     {
         var ids = Accounts().ToList();
         Assert.Equal(ids.Count, ids.Select(DemoFeed.Seed).Distinct().Count());   // the root cause: alike first bytes gave alike customers
-        var day = DateOnly.FromDateTime(DateTime.UtcNow);
+        var day = LondonClock.Today();
         var adapter = new SnowAtlasHealthAdapter(new OutboundUrlValidator(new Dns(), new ConfigurationBuilder().Build()), new SnowAtlasHealthOptions { SpacingMs = 0 }, DemoFeed.MadeUp(ids, day));
         var readings = new Dictionary<string, Dictionary<string, object>>();
         foreach (var id in ids)

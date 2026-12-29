@@ -348,6 +348,8 @@ public sealed class SharedCase
     /// <summary>The assignee's name in ServiceNow.</summary>
     public string? ServicenowAssignedToName { get; set; }
     public Guid? ParentCaseId { get; set; }
+    /// <summary>Issue #654: the consultancy project the case came from (db/150).</summary>
+    public Guid? ConsultancyProjectId { get; set; }
     public string CaseSource { get; set; } = "ServiceNow";
     public bool IsHotCase { get; set; }
     public string? CaseNumber { get; set; }
@@ -430,6 +432,9 @@ public sealed class SamAccountActivity
     public Guid AccountId { get; set; }
     public string ActivityType { get; set; } = "Call";
     public DateOnly ActivityDate { get; set; }
+    /// <summary>Issue #663: the case or project it was logged from (db/150).</summary>
+    public Guid? CaseId { get; set; }
+    public Guid? ConsultancyProjectId { get; set; }
     public string Attendees { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
     public string Outcome { get; set; } = string.Empty;
@@ -646,7 +651,7 @@ public sealed class SamDocumentEntity
     public Guid? ConsultantUserId { get; set; }
     public Guid? GeneratedFileId { get; set; }
     public string DocumentName { get; set; } = string.Empty;
-    public DateOnly DocumentDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public DateOnly DocumentDate { get; set; } = LondonClock.Today();
     public string Status { get; set; } = "Draft";
     public string DocumentFormat { get; set; } = "Classic Snow Healthcheck";
     public decimal InHoursDays { get; set; }

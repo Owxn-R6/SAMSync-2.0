@@ -337,7 +337,7 @@ public sealed partial class ScheduledAutomationWorker(
     /// </summary>
     private static async Task<(object Summary, bool PublishedNotification)> RunAccountPlanRemindersAsync(SamSyncDbContext db, IMessageBus bus, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var dueBy = today.AddDays(AccountPlans.ReminderDays);
         var due = await AccountPlans.QbrsDueByAsync(db, dueBy, today, null, ct);
         due.AddRange(await AccountPlans.ReviewsDueByAsync(db, dueBy, null, ct));
@@ -407,10 +407,10 @@ public sealed partial class ScheduledAutomationWorker(
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
             StakeholderAlerts.JobKey => await RunStakeholderAlertsAsync(db, bus, ct),
             AccountPlans.JobKey => await RunAccountPlanRemindersAsync(db, bus, ct),
-            RenewalDecisions.JobKey => await RenewalDecisions.RunAsync(conditionsJson, db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
-            QbrPacks.JobKey => await QbrPacks.RunAsync(conditionsJson, db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
-            ContractHoursAlerts.JobKey => await ContractHoursAlerts.RunAsync(conditionsJson, db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
-            VendorAuditReminders.JobKey => await VendorAuditReminders.RunAsync(db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
+            RenewalDecisions.JobKey => await RenewalDecisions.RunAsync(conditionsJson, db, bus, LondonClock.Today(), ct),
+            QbrPacks.JobKey => await QbrPacks.RunAsync(conditionsJson, db, bus, LondonClock.Today(), ct),
+            ContractHoursAlerts.JobKey => await ContractHoursAlerts.RunAsync(conditionsJson, db, bus, LondonClock.Today(), ct),
+            VendorAuditReminders.JobKey => await VendorAuditReminders.RunAsync(db, bus, LondonClock.Today(), ct),
             Retention.JobKey => await RetentionJob.RunAsync(db, configuration.GetConnectionString("Demo"), DateTimeOffset.UtcNow, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
@@ -422,7 +422,7 @@ public sealed partial class ScheduledAutomationWorker(
         IMessageBus bus,
         CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var now = DateTimeOffset.UtcNow;
 
         var due = await RuleRecords.DueRenewalsAsync(db, conditionsJson, ct);

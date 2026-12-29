@@ -69,6 +69,8 @@ public sealed partial class PostgresSamSyncRepository
             Priority = c.Priority ?? "P3",
             State = c.State,
             ShortDescription = c.ShortDescription ?? string.Empty,
+            Description = c.CaseSource == CaseRules.Internal ? c.Description ?? string.Empty : null,
+            ConsultancyProjectId = c.ConsultancyProjectId?.ToString(),
             OpenedAt = c.OpenedAt.ToString("yyyy-MM-dd"),
             IsVendorCase = c.IsVendorCase,
             CaseSource = c.CaseSource,
@@ -164,11 +166,15 @@ public sealed partial class PostgresSamSyncRepository
                 .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == supportCase.AccountName, ct);
             accountId = acc?.Id;
         }
+        // A project's case is for the project's customer, by id: names needn't be unique
+        Guid? projectId = Guid.TryParse(supportCase.ConsultancyProjectId, out var pid) ? pid : null;
+        if (projectId is not null)
+            accountId = await db.ConsultancyProjects.Where(x => x.Id == projectId).Select(x => (Guid?)x.AccountId).FirstOrDefaultAsync(ct);
 
         var assignedUserId = UserIdOf(supportCase.AssignedUserId);
 
         var caseNumber = string.IsNullOrWhiteSpace(supportCase.CaseNumber)
-            ? $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
+            ? $"CS-{LondonClock.Today():yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
             : supportCase.CaseNumber.Trim();
         var state = string.IsNullOrWhiteSpace(supportCase.State) ? "Open" : supportCase.State.Trim();
 
@@ -176,6 +182,7 @@ public sealed partial class PostgresSamSyncRepository
         {
             Id = id,
             AccountId = accountId,
+            ConsultancyProjectId = projectId,
             AssignedUserId = assignedUserId,
             // A case raised in SAMSync. Its ServiceNow ID comes back from the ServiceNow sync, never from the request (CaseRules).
             CaseSource = CaseRules.Internal,
@@ -187,6 +194,7 @@ public sealed partial class PostgresSamSyncRepository
             Priority = string.IsNullOrWhiteSpace(supportCase.Priority) ? "P3" : supportCase.Priority.Trim(),
             State = state,
             ShortDescription = supportCase.ShortDescription,
+            Description = supportCase.Description,
             OpenedAt = DateTimeOffset.TryParse(supportCase.OpenedAt, out var oa) ? oa.ToUniversalTime() : now,
             ResolvedAt = string.Equals(state, "Resolved", StringComparison.OrdinalIgnoreCase) ? now : null,
             ClosedAt = string.Equals(state, "Closed", StringComparison.OrdinalIgnoreCase) ? now : null,
@@ -251,6 +259,7 @@ public sealed partial class PostgresSamSyncRepository
         entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();
         entity.IsActive = SharedCase.ActiveFor(entity.State, updated.IsActive);
         entity.ShortDescription = updated.ShortDescription;
+        if (entity.CaseSource == CaseRules.Internal && updated.Description is not null) entity.Description = updated.Description;
         // A user's category sticks: the AI never overwrites it. Clearing it hands the case back to the AI.
         if (updated.Category is not null && (updated.Category != (entity.Category ?? "") || (updated.Subcategory ?? "") != (entity.Subcategory ?? "")))
         {
@@ -278,6 +287,8 @@ public sealed partial class PostgresSamSyncRepository
 
         updated.Id = id;
         updated.AccountId = entity.AccountId?.ToString() ?? string.Empty;
+        updated.ConsultancyProjectId = entity.ConsultancyProjectId?.ToString();
+        updated.Description = entity.CaseSource == CaseRules.Internal ? entity.Description ?? string.Empty : null;
         updated.AssignedUser = entity.AssignedUserId is null ? entity.ServicenowAssignedToName ?? string.Empty : await UserNameAsync(entity.AssignedUserId, ct);
         updated.CustomerReference = entity.CustomerReference ?? string.Empty;
         updated.IsActive = entity.IsActive;

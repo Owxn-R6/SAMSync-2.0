@@ -680,8 +680,9 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const addCase = async (supportCase: SupportCase): Promise<SupportCase> => {
+    const projectId = supportCase.consultancyProjectId;
     const res = await postWithFallback<SupportCase, SupportCase>(
-      '/cases',
+      projectId ? `/consultancy/${encodeURIComponent(projectId)}/cases` : '/cases',
       role,
       supportCase,
       () => supportCase

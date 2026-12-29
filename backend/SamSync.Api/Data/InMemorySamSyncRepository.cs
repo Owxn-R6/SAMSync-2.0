@@ -828,7 +828,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
     {
         // Demo data has no closed date, so the last update (or the opened date) stands in for it. Both are ISO, so they sort as text.
-        var cutoff = closedSinceDays is { } days ? DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd") : null;
+        var cutoff = closedSinceDays is { } days ? LondonClock.Today().AddDays(-days).ToString("yyyy-MM-dd") : null;
         return Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases
             .Where(c => string.IsNullOrEmpty(accountId) || c.AccountId == accountId)
             .Where(c => cutoff is null || c.IsActive
@@ -850,11 +850,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         supportCase.Id = string.IsNullOrWhiteSpace(supportCase.Id) ? $"cas-{Guid.NewGuid():N}"[..12] : supportCase.Id;
         if (string.IsNullOrWhiteSpace(supportCase.CaseNumber))
         {
-            supportCase.CaseNumber = $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+            supportCase.CaseNumber = $"CS-{LondonClock.Today():yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
         }
         if (string.IsNullOrWhiteSpace(supportCase.OpenedAt))
         {
-            supportCase.OpenedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
+            supportCase.OpenedAt = LondonClock.Today().ToString("yyyy-MM-dd");
         }
         // ServiceNow details only come from the ServiceNow sync (CaseRules).
         supportCase.CaseSource = CaseRules.Internal;
@@ -882,10 +882,12 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
         updated.CustomerReference = existing.CustomerReference;
+        updated.ConsultancyProjectId = existing.ConsultancyProjectId;
+        updated.Description ??= existing.Description;
         (updated.AssignedUserId, updated.AssignedUser) = Person(updated.AssignedUserId, null, null, null);
         updated.AssignedUserId = NullIfEmpty(updated.AssignedUserId);
         updated.ClosedAt = updated.State is "Closed" or "Resolved"
-            ? (string.IsNullOrEmpty(existing.ClosedAt) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : existing.ClosedAt)
+            ? (string.IsNullOrEmpty(existing.ClosedAt) ? LondonClock.Today().ToString("yyyy-MM-dd") : existing.ClosedAt)
             : existing.ClosedAt;
         updated.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         if (CaseRules.VendorTickLocked(existing.CaseSource, existing.ServiceNowId))
@@ -905,7 +907,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default)
     {
         mapping.Id = string.IsNullOrWhiteSpace(mapping.Id) ? $"map-{Guid.NewGuid():N}"[..12] : mapping.Id;
-        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var today = LondonClock.Today().ToString("yyyy-MM-dd");
         if (string.IsNullOrWhiteSpace(mapping.FirstSeen)) mapping.FirstSeen = today;
         if (string.IsNullOrWhiteSpace(mapping.LastSeen)) mapping.LastSeen = today;
         store.Mappings.Insert(0, mapping);
@@ -1112,6 +1114,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         activity.AccountId = current.AccountId;
         activity.AuthorEmail = current.AuthorEmail;
         activity.AuthorName = current.AuthorName;
+        activity.CaseId = current.CaseId;
+        activity.ConsultancyProjectId = current.ConsultancyProjectId;
         (activity.FollowUpOwnerUserId, activity.FollowUpOwner) = Person(activity.FollowUpOwnerUserId, activity.FollowUpOwner, current.FollowUpOwnerUserId, current.FollowUpOwner);
         activity.FollowUpOwnerUserId = NullIfEmpty(activity.FollowUpOwnerUserId);
         activity.FollowUpOwner = NullIfEmpty(activity.FollowUpOwner);

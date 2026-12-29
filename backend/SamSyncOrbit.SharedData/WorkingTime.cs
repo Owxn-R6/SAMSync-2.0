@@ -10,7 +10,7 @@ public static class WorkingTime
 {
     public const double HoursPerDay = 8.5;
     private static readonly TimeOnly DayStart = new(9, 0), DayEnd = new(17, 30);
-    private static readonly TimeZoneInfo Uk = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
+    private static readonly TimeZoneInfo Uk = LondonClock.Zone;
     private static readonly ConcurrentDictionary<int, HashSet<DateOnly>> Holidays = new();
 
     public static bool IsWorkingDay(DateOnly day)

@@ -907,7 +907,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 ["connectors"] = reading["connectors"] is JsonArray cons ? cons.Count : null,
                 ["errors"] = counts["errors"]?.DeepClone(),
             };
-            await UpsertDailyMetricAsync(orbit, accountId.Value, connection.Id, DateOnly.FromDateTime(now.UtcDateTime), "SnowAtlas",
+            await UpsertDailyMetricAsync(orbit, accountId.Value, connection.Id, LondonClock.Date(now), "SnowAtlas",
                 totalDevices: total,
                 activeDevices: Math.Min(Count(reading, "reporting") ?? 0, total),
                 staleDevices: Count(reading, "old90") ?? 0,
@@ -1161,7 +1161,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 orbit,
                 accountId.Value,
                 connection.Id,
-                DateOnly.FromDateTime(now.UtcDateTime),
+                LondonClock.Date(now),
                 "SnowSLM",
                 totalDevices: total,
                 activeDevices: Math.Min(Count(reading, "reporting") ?? 0, total),
@@ -1234,7 +1234,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         };
         orbit.PlatformChecks.Add(check);
 
-        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+        var metricDate = LondonClock.Date(sourceUpdatedAt ?? now);
         await UpsertDailyMetricAsync(
             orbit,
             resolvedAccountId.Value,
@@ -1295,7 +1295,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         };
         orbit.PlatformChecks.Add(check);
 
-        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+        var metricDate = LondonClock.Date(sourceUpdatedAt ?? now);
         await UpsertDailyMetricAsync(
             orbit,
             resolvedAccountId.Value,
@@ -1352,7 +1352,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var deviceCount = GetInt(root, "deviceCount", "totalDevices") ?? 0;
         var activeCount = GetInt(root, "activeCount", "activeDevices") ?? 0;
         var breakdown = GetRawJsonOrDefault(root, "summary", rawPayloadJson);
-        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+        var metricDate = LondonClock.Date(sourceUpdatedAt ?? now);
 
         var metric = await UpsertDailyMetricAsync(
             orbit,

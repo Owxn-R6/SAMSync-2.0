@@ -54,7 +54,7 @@ public static class SnowAtlasAccountFill
     {
         var effectiveSet = string.IsNullOrWhiteSpace(catalogueSet) ? CatalogueSet : catalogueSet;
         var effectiveNotePrefix = string.IsNullOrWhiteSpace(notePrefix) ? "From Snow Atlas licence " : notePrefix;
-        var today = DateOnly.FromDateTime(readAt.UtcDateTime);
+        var today = LondonClock.Date(readAt);
         var read = licences.OfType<JsonObject>()
             .Select(l => (Ref: Text(l, "ref", 200), Product: Text(l, "product", 200) ?? DefaultProductName, Quantity: Count(l, "quantity"), Start: Date(l, "start"), End: Date(l, "end")))
             .Where(l => l.Ref is not null)
@@ -141,7 +141,7 @@ public static class SnowAtlasAccountFill
     /// </summary>
     public static async Task FillLicencePositionsAsync(SamSyncDbContext db, Guid accountId, Guid connectionId, JsonArray licences, JsonArray? compliance, DateTimeOffset readAt, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(readAt.UtcDateTime);
+        var today = LondonClock.Date(readAt);
         var existing = await db.LicencePositions.Where(p => p.AccountId == accountId && p.Source == Source && p.SnapshotDate == today).ToListAsync(ct);
         foreach (var (publisher, owned, required, shortfall) in Positions(licences, compliance, today))
         {

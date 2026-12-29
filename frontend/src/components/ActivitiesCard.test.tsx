@@ -115,4 +115,20 @@ describe('ActivitiesCard', () => {
     expect((post![2] as { body: { contactIds: string[] } }).body.contactIds).toEqual(['c1']);
     act(() => root.unmount());
   });
+
+  // Issue #663: the same form on its own, for the dialog opened from a case, a project or Ctrl K
+  it('shows only the form in a dialog, saves what it was logged from, then closes', async () => {
+    vi.mocked(apiJson).mockClear();
+    const onDone = vi.fn();
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<ActivitiesCard accountId="a1" canWrite link={{ caseId: 'c9' }} onDone={onDone} />));
+    expect(container.textContent).not.toContain('Quarterly review');
+    expect(apiJson).not.toHaveBeenCalled();
+    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(apiJson).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(apiJson).mock.calls[0][2]).toMatchObject({ method: 'POST', body: { accountId: 'a1', caseId: 'c9' } });
+    expect(onDone).toHaveBeenCalled();
+    act(() => root.unmount());
+  });
 });

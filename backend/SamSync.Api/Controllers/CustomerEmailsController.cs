@@ -442,7 +442,7 @@ public sealed class CustomerEmailsController(
 
         var platformByAccount = await LoadPlatformsAsync(db, deliverableAccountIds, ct);
 
-        var todayDate = DateOnly.FromDateTime(now.UtcDateTime);
+        var todayDate = LondonClock.Date(now);
         var todayText = todayDate.ToString("yyyy-MM-dd");
 
         var sentAccountCount = 0;

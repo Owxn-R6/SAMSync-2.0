@@ -274,7 +274,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         if (months is < 1 or > 36) return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { ["months"] = ["months must be between 1 and 36."] }));
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
         return Ok(RenewalForecast.Compute(await repo.GetRenewalsAsync(accountId, ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings,
-            DateOnly.FromDateTime(DateTime.UtcNow), months));
+            LondonClock.Today(), months));
     }
 
     /// <summary>The services a renewal can be for. An admin sets them up in ORBIT.</summary>
@@ -356,6 +356,31 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         => Ok((await lists.GetAsync("consultancy", () => repo.GetProjectsAsync(ct), ct)).Select(Shown).ToList());
 
     /// <summary>Issue #547: the task lists Admins keep for each offering; the page adds a picked one's tasks to a new project. Empty without a database.</summary>
+    /// <summary>
+    /// Issue #654: a case from a project or one of its tasks, for Consultants too (they can't otherwise raise cases).
+    /// The customer comes from the project. A Sync case only: nothing is sent to ServiceNow.
+    /// </summary>
+    [HttpPost("{id}/cases")]
+    [Authorize(Policy = AuthorizationPolicies.ProjectCasesCreate)]
+    public async Task<ActionResult<SupportCase>> CreateCase(string id, [FromBody] SupportCase request, CancellationToken ct)
+    {
+        var project = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
+        if (project is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(request.ShortDescription)) return BadRequest(new { error = "Give the case a short description." });
+        var created = await repo.CreateCaseAsync(new SupportCase
+        {
+            ConsultancyProjectId = project.Id,
+            AccountId = project.AccountId,
+            AccountName = project.AccountName,
+            ShortDescription = request.ShortDescription.Trim(),
+            Description = request.Description?.Trim(),
+            Priority = request.Priority is "P1" or "P2" or "P4" ? request.Priority : "P3",
+            State = "Open",
+            IsActive = true,
+        }, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
+    }
+
     [HttpGet("templates")]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
     public async Task<ActionResult<IEnumerable<ProjectTemplate>>> GetTemplates(CancellationToken ct)
@@ -766,6 +791,8 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<SupportCase>> Create([FromBody] SupportCase supportCase, CancellationToken ct)
     {
         if (AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), supportCase.AssignedUserId, null, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        // The project link is only set by POST /api/consultancy/{id}/cases, which has its own roles
+        supportCase.ConsultancyProjectId = null;
         var created = await repo.CreateCaseAsync(supportCase, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
@@ -923,7 +950,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? accountId,
         [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         // Default: the last 12 calendar months, this one included
         var end = today;
         var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-11);

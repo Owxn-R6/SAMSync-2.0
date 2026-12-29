@@ -15,6 +15,8 @@ const updateProject = vi.fn(async () => {});
 const data = {
   users: [], accounts: [], projects: [project], tasks: [] as unknown[], documents: [], notes: [],
   updateProject, upsertTask: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
+  cases: [] as unknown[], allCasesLoaded: true, loadClosedCases: async () => {},
+  addCase: vi.fn(async (c: Record<string, unknown>) => ({ ...c, id: 'c9', caseNumber: 'CS9' })),
 };
 const role = { canWrite: true };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
@@ -226,5 +228,71 @@ describe('ConsultancyDetailPage: what Customer Journey reads in ORBIT', () => {
     expect(container.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
       'PDF renderer is currently unavailable.'
     );
+  });
+});
+
+describe('ConsultancyDetailPage: cases from a project (issue #654)', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const button = (name: string) =>
+    [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name);
+  const value = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!.value;
+  const show = (url: string) =>
+    act(async () =>
+      root.render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes>
+              <Route path="/consultancy/:id" element={<ConsultancyDetailPage />} />
+              <Route path="/cases/:id" element={<p>case page</p>} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      )
+    );
+
+  beforeEach(() => {
+    role.canWrite = true;
+    data.tasks = [{ id: 't1', projectId: 'p1', taskName: 'Healthcheck', status: 'Completed', bookedDate: '', estimatedHours: 4, assignedTo: '' }];
+    data.cases = [{ id: 'c1', consultancyProjectId: 'p1', caseNumber: 'CS1', shortDescription: 'Old one', priority: 'P3', state: 'Open' }];
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    data.tasks = [];
+    data.cases = [];
+  });
+
+  it("lists the project's cases, and prefills a new one from the project", async () => {
+    await show('/consultancy/p1');
+    expect(container.querySelector('a[href="/cases/c1"]')?.textContent).toBe('CS1');
+    await act(async () => button('Create case')!.click());
+    expect(value('new-case-title')).toBe('Install');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Contoso');
+    await act(async () => button('Cancel')!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('prefills from a task and creates the case, linked to the project', async () => {
+    await show('/consultancy/p1?tab=tasks');
+    await act(async () => button('Create case from Healthcheck')!.click());
+    expect(value('new-case-title')).toBe('Install: Healthcheck');
+    expect(value('new-case-description')).toContain('Task "Healthcheck" (Completed) on project "Install".');
+    await act(async () => document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit());
+    expect(data.addCase).toHaveBeenCalledWith(
+      expect.objectContaining({ consultancyProjectId: 'p1', accountId: 'a1', accountName: 'Contoso', shortDescription: 'Install: Healthcheck' })
+    );
+    expect(container.textContent).toContain('case page');
+  });
+
+  it('offers no Create case to a role without it', async () => {
+    role.canWrite = false;
+    await show('/consultancy/p1?tab=tasks');
+    expect(button('Create case')).toBeUndefined();
+    expect(button('Create case from Healthcheck')).toBeUndefined();
   });
 });

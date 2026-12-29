@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -342,7 +343,7 @@ public static partial class TechnicalPrerequisitesTemplate
         var customer = string.IsNullOrWhiteSpace(input.CustomerName) ? "Customer" : input.CustomerName.Trim();
         var project = string.IsNullOrWhiteSpace(input.ProjectName) ? "Consultancy Project" : input.ProjectName.Trim();
         var reference = string.IsNullOrWhiteSpace(input.Reference) ? "N/A" : input.Reference.Trim();
-        var prepared = (input.PreparedOn ?? DateOnly.FromDateTime(DateTime.UtcNow)).ToString("d MMMM yyyy", Uk);
+        var prepared = (input.PreparedOn ?? LondonClock.Today()).ToString("d MMMM yyyy", Uk);
 
         var sb = new StringBuilder("<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\">")
             .Append("<title>Technical Prerequisites — ").Append(E(project)).Append("</title><style>")

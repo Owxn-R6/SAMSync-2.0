@@ -59,7 +59,7 @@ public static class AccountHealthRules
         HealthScoreSettings s, DateTimeOffset now, string? lastTouch,
         IReadOnlyList<MasterServer>? accountServers = null)
     {
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var today = LondonClock.Date(now);
         var open = cases.Where(c => c.IsActive).ToList();
 
         var highPriority = open.Count(c => c.Priority is "P1" or "P2");
@@ -164,6 +164,6 @@ public static class AccountHealthRules
 
     private static DateOnly? Date(string? value)
         => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)
-            ? DateOnly.FromDateTime(d.UtcDateTime)
+            ? LondonClock.Date(d)
             : null;
 }

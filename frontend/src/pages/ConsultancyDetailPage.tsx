@@ -1,15 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useSaveShortcut } from '../hooks/useSaveShortcut';
 import { TaskStatusPicker } from '../components/TaskStatusPicker';
-import { ArrowLeft, CheckSquare, FileDown, FileText, Plus, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, CheckSquare, FileDown, FileText, PhoneCall, Plus, RotateCcw, Save, Ticket } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
 import { SowCard } from '../components/SowCard';
 import { TechnicalPrerequisitesModal } from '../components/TechnicalPrerequisitesModal';
 import { useRecordDraft } from '../components/useRecordDraft';
+import { NewCaseDialog } from '../components/NewCaseDialog';
+import { LogActivityDialog } from '../components/LogActivityDialog';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ConsultancyProject, ConsultancyTask, SamDocument } from '../types';
@@ -49,6 +51,9 @@ export const ConsultancyDetailPage: React.FC = () => {
     upsertTask,
     addNote,
     deleteNote,
+    cases,
+    loadClosedCases,
+    allCasesLoaded,
   } = useSamSyncData();
 
   const source = projects.find((p) => p.id === id);
@@ -66,6 +71,13 @@ export const ConsultancyDetailPage: React.FC = () => {
     }, { replace: true });
   const [newTaskName, setNewTaskName] = useState('');
   const [prereqOpen, setPrereqOpen] = useState(false);
+  const [caseFor, setCaseFor] = useState<{ task?: ConsultancyTask }>();
+  const [logging, setLogging] = useState(false);
+  // The project's cases include old closed ones, which the regular load leaves out
+  useEffect(() => {
+    if (!allCasesLoaded) void loadClosedCases().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per project
+  }, [id]);
 
 
   const activeDraft = draft && source && draft.id === source.id ? draft : source;
@@ -112,6 +124,9 @@ export const ConsultancyDetailPage: React.FC = () => {
   const showFinance = can('consultancy:finance');
   const projectAccount = accounts.find((a) => a.id === activeDraft.accountId);
   const myNotes = notes.filter((n) => n.entityType === 'Project' && n.entityId === source.id);
+
+  const canRaise = can('cases:fromProject');
+  const myCases = cases.filter((c) => c.consultancyProjectId === source.id);
 
   const patch = (fields: Partial<ConsultancyProject>) => {
     setDraft((prev) => {
@@ -193,6 +208,16 @@ export const ConsultancyDetailPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
+          {canRaise && (
+            <button type="button" className="btn" disabled={dirty} title={dirty ? 'Save the project first.' : undefined} onClick={() => setCaseFor({})}>
+              <Ticket size={14} /> Create case
+            </button>
+          )}
+          {can('accounts:write') && (
+            <button type="button" className="btn" onClick={() => setLogging(true)}>
+              <PhoneCall size={14} /> Log activity
+            </button>
+          )}
           <button type="button" className="btn" onClick={() => setPrereqOpen(true)}>
             <FileDown size={14} /> Technical prerequisites (PDF)
           </button>
@@ -318,6 +343,23 @@ export const ConsultancyDetailPage: React.FC = () => {
                     </label>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h3>Cases ({myCases.length})</h3>
+              </div>
+              <div className="card-body">
+                {myCases.length === 0 && <span style={{ color: 'var(--muted)' }}>No cases from this project yet.</span>}
+                {myCases.map((c) => (
+                  <div key={c.id}>
+                    <Link to={`/cases/${c.id}`} className="table-link">
+                      {c.caseNumber}
+                    </Link>{' '}
+                    <span style={{ color: 'var(--muted)' }}>{[c.shortDescription, c.priority, c.state].join(' · ')}</span>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -511,7 +553,7 @@ export const ConsultancyDetailPage: React.FC = () => {
             ) : (
               <div className="table-wrap">
                 <table className="data-table">
-                  <SortFilterHead table={taskTable} />
+                  <SortFilterHead table={taskTable} trailingCells={canRaise ? 1 : 0} />
                   <tbody>
                     {taskTable.rows.map((t) => (
                       <tr key={t.id}>
@@ -554,6 +596,14 @@ export const ConsultancyDetailPage: React.FC = () => {
                             onChange={(assignedUserId, assignedTo) => void saveTask({ ...t, assignedUserId, assignedTo })}
                           />
                         </td>
+                        {canRaise && (
+                          <td>
+                            <button type="button" className="btn" disabled={dirty} title={dirty ? 'Save the project first.' : undefined}
+                              aria-label={`Create case from ${t.taskName}`} onClick={() => setCaseFor({ task: t })}>
+                              Create case
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -608,6 +658,8 @@ export const ConsultancyDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+      {caseFor && <NewCaseDialog project={source} task={caseFor.task} onClose={() => setCaseFor(undefined)} />}
+      {logging && <LogActivityDialog accountId={source.accountId} link={{ consultancyProjectId: source.id }} onClose={() => setLogging(false)} />}
       {prereqOpen && (
         <TechnicalPrerequisitesModal
           projectId={source.id}

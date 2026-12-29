@@ -25,7 +25,7 @@ public sealed class AiSummariesController(IServiceProvider services) : Controlle
         var settings = await db.AppSettings.AsNoTracking()
             .Where(s => s.Key == AiSummaries.ModeKey || s.Key == AiSummaries.DailyLimitKey)
             .ToDictionaryAsync(s => s.Key, s => s.Value, ct);
-        var today = DateTimeOffset.UtcNow.UtcDateTime.Date;
+        var today = LondonClock.StartOfDay(DateTimeOffset.UtcNow);
         return Ok(new
         {
             available = true,

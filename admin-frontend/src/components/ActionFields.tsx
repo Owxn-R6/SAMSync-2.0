@@ -159,7 +159,7 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
             <option value="">{playbookList.length ? 'Pick a playbook...' : 'Add a playbook under Lists & templates first'}</option>
             {playbookList.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.tasks.length} tasks)</option>)}
           </Combobox>
-          <p style={{ color: 'var(--muted)', margin: '4px 0 0' }}>Skipped while the same playbook is still open on the customer.</p>
+          <p style={{ color: 'var(--muted)', margin: '4px 0 0' }}>Skipped while the same playbook is still open on the customer. If there is no SAM Support owner to take a task, the Leads are told.</p>
         </div>
       );
     case 'add_note':
