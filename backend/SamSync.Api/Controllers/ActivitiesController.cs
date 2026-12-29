@@ -50,7 +50,7 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
             && !(await repo.GetProjectsAsync(ct)).Any(p => p.Id == activity.ConsultancyProjectId && p.AccountId == activity.AccountId))
             return BadRequest(new { error = "That project isn't this customer's." });
         var created = await repo.CreateActivityAsync(activity, ActorEmail, ct);
-        if (created is null) return BadRequest(new { error = "Account not found." });
+        if (created is null) return BadRequest(new { error = "Customer not found." });
         created.CanEdit = CanEdit(created);
         return Ok(created);
     }

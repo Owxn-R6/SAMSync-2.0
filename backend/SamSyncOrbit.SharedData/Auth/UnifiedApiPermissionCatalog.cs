@@ -35,8 +35,8 @@ public static class UnifiedApiPermissionCatalog
     [
         // SAMSync domain resources
         new("accounts", "Accounts", "Customer CRM profiles & managed service details", "samsync"),
-        new("accounts_retire", "Retire Accounts", "Retire an account when the customer leaves, or reinstate it", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:retire"),
-        new("accounts_lists", "Account People Lists", "Add or remove names on the account people lists", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:lists"),
+        new("accounts_retire", "Retire Customers", "Retire a customer when the customer leaves, or reinstate it", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:retire"),
+        new("accounts_lists", "Customer People Lists", "Add or remove names on the customer people lists", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:lists"),
         new("renewals", "Renewals", "Contract renewals & license schedules", "samsync"),
         new("consultancy", "Consultancy", "Consultancy projects, PO/SOW refs, and delivery status", "samsync"),
         new("consultancy_finance", "Consultancy Finance", "See revenue and gross profit on consultancy projects", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "consultancy:finance"),

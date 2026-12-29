@@ -244,7 +244,7 @@ public sealed class CustomerEmailsController(
 
         if (req.AccountId.HasValue && !await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == req.AccountId.Value && a.ArchivedAt == null, ct))
         {
-            return BadRequest(new { error = "Account not found." });
+            return BadRequest(new { error = "Customer not found." });
         }
 
         var allContactIds = toContactIds.Concat(ccContactIds).Distinct().ToList();
@@ -258,7 +258,7 @@ public sealed class CustomerEmailsController(
 
         if (req.AccountId.HasValue && contactRows.Any(x => x.Contact.AccountId != req.AccountId.Value))
         {
-            return BadRequest(new { error = "Selected contacts must belong to the target account." });
+            return BadRequest(new { error = "Selected contacts must belong to the target customer." });
         }
 
         var staffUsers = ccUserIds.Count == 0
@@ -398,7 +398,7 @@ public sealed class CustomerEmailsController(
 
             if (ccContactIds.Count > 0 || rawAdditional.Count > 0)
             {
-                return BadRequest(new { error = "Cross-account CC contacts and additional recipient emails are not allowed in multi-account sends." });
+                return BadRequest(new { error = "CC contacts from other customers and additional recipient emails are not allowed when sending to several customers." });
             }
         }
 

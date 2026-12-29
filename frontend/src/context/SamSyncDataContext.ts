@@ -35,6 +35,8 @@ export interface SamSyncDataContextValue extends DataState {
   addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
   updateProject: (project: ConsultancyProject) => Promise<void>;
   upsertTask: (task: ConsultancyTask) => Promise<void>;
+  /** Issue #664: the same change on many tasks, all or nothing. */
+  bulkUpdateTasks: (ids: string[], changes: Partial<Pick<ConsultancyTask, 'status' | 'assignedUserId' | 'bookedDate'>>) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   addDocument: (doc: SamDocument) => Promise<SamDocument>;
   updateDocument: (doc: SamDocument) => Promise<SamDocument>;

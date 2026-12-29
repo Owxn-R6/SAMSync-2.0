@@ -58,7 +58,7 @@ public sealed class PostgresCalendarService(
 
         var account = await db.Accounts.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct)
-            ?? throw new ArgumentException($"Account '{accountId}' was not found.");
+            ?? throw new ArgumentException($"Customer '{accountId}' was not found.");
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
         var now = DateTimeOffset.UtcNow;

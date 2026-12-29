@@ -128,7 +128,7 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
                     total = mine.Count,
                     tasks = mine.Select(t =>
                     {
-                        var due = t.BookedAt is { } b ? DateOnly.FromDateTime(b.UtcDateTime) : (DateOnly?)null;
+                        var due = t.BookedAt is { } b ? LondonClock.BookedDate(b) : (DateOnly?)null;
                         var done = t.StatusCode == Playbooks.Done;
                         return new
                         {

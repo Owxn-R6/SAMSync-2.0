@@ -78,7 +78,7 @@ public static class AccountFieldOptions
         IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null)
     {
         var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
+        if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Customer name is required."];
 
         if (assignable is not null)
         {
@@ -92,7 +92,7 @@ public static class AccountFieldOptions
         // Issue #425: a type only means something on a managed account. Only a new value is refused, so older data still saves.
         if (!account.IsManagedService && !string.IsNullOrEmpty(account.ManagedServiceType) && account.ManagedServiceType != existing?.ManagedServiceType)
         {
-            errors[nameof(Account.ManagedServiceType)] = ["Only a managed service account can have a managed service type. Tick Is Managed Service first."];
+            errors[nameof(Account.ManagedServiceType)] = ["Only a managed service customer can have a managed service type. Tick Is Managed Service first."];
         }
         Check(errors, nameof(Account.HotEscalationLevel), account.HotEscalationLevel, existing?.HotEscalationLevel, HotLevels);
         if (account.IsHotCustomer && existing?.IsHotCustomer != true && string.IsNullOrWhiteSpace(account.HotReason))
@@ -184,10 +184,14 @@ public static class AccountFieldOptions
         return errors;
     }
 
+    /// <summary>KEEP IN STEP with ConsultancyTask in frontend/src/types.ts.</summary>
+    public static readonly IReadOnlyList<string> TaskStatuses = ["New", "In Progress", "Completed"];
+
     /// <summary>Only changed values are checked, so an older task still saves. An empty booked date clears it.</summary>
     public static Dictionary<string, string[]> ValidateTask(ConsultancyTask task, ConsultancyTask existing)
     {
         var errors = new Dictionary<string, string[]>();
+        Check(errors, nameof(ConsultancyTask.Status), task.Status, existing.Status, TaskStatuses);
         if (task.EstimatedHours != existing.EstimatedHours && task.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours)
             errors[nameof(ConsultancyTask.EstimatedHours)] = [$"Hours must be from 0 to {ProjectTemplateTask.MaxHours}."];
         if (!string.IsNullOrEmpty(task.BookedDate) && task.BookedDate != existing.BookedDate
@@ -198,8 +202,8 @@ public static class AccountFieldOptions
 
     private static void CheckAccount(Dictionary<string, string[]> errors, string field, string? accountId, IReadOnlyCollection<string>? accountIds)
     {
-        if (string.IsNullOrWhiteSpace(accountId)) errors[field] = ["Pick an account."];
-        else if (accountIds is not null && !accountIds.Contains(accountId)) errors[field] = ["That account doesn't exist."];
+        if (string.IsNullOrWhiteSpace(accountId)) errors[field] = ["Pick a customer."];
+        else if (accountIds is not null && !accountIds.Contains(accountId)) errors[field] = ["That customer doesn't exist."];
     }
 
     public static IReadOnlyList<string> Offered(IReadOnlyDictionary<string, IReadOnlyList<string>>? lists, string category) =>
@@ -213,5 +217,5 @@ public static class AccountFieldOptions
         errors[field] = [$"{field} must be one of: {string.Join(", ", allowed)}."];
     }
 
-    private static string Describe(string? platform) => string.IsNullOrEmpty(platform) ? "An account with no platform" : platform;
+    private static string Describe(string? platform) => string.IsNullOrEmpty(platform) ? "A customer with no platform" : platform;
 }

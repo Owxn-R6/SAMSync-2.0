@@ -48,7 +48,7 @@ describe('ImportPage', () => {
       counts: { create: 1, update: 0, skip: 0, error: 1 },
       rows: [
         { row: 2, action: 'create', key: '<b>bold</b>', errors: [], changes: { name: { from: null, to: '<b>bold</b>' } } },
-        { row: 3, action: 'error', key: '', errors: ['Account name is required.'], changes: {} },
+        { row: 3, action: 'error', key: '', errors: ['Customer name is required.'], changes: {} },
       ],
       newListValues: ['Managed service type: Gold'],
     } as never);
@@ -64,7 +64,7 @@ describe('ImportPage', () => {
 
     expect(el.querySelector('b')).toBeNull();
     expect(el.textContent).toContain('<b>bold</b>');
-    expect(el.textContent).toContain('Account name is required.');
+    expect(el.textContent).toContain('Customer name is required.');
     expect(button('Import').disabled).toBe(true);
     expect(el.textContent).toContain('Every column is imported.');
     expect(el.textContent).toContain('New dropdown list values, added when you import: Managed service type: Gold');   // issue #488

@@ -40,7 +40,7 @@ export const OverviewTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) =>
           />
         </div>
         <div className="form-group">
-          <label htmlFor="doc-support-cases-last-12-months">Support Cases (Last 12 Months)</label>
+          <label htmlFor="doc-support-cases-last-12-months">Cases (last 12 months)</label>
           <input id="doc-support-cases-last-12-months"
             className="input"
             type="number"
