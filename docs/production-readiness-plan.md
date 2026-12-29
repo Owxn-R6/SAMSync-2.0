@@ -115,7 +115,7 @@ Overlap rule to settle first: for each entity, is the source of truth Power Plat
 
 ## 5. Connections onboarding (#283)
 
-Per-platform checklist: [connections-onboarding.md](connections-onboarding.md).
+Per-platform checklist: [runbooks/connection-onboarding.md](runbooks/connection-onboarding.md).
 
 For every platform: business owner, service account (not a person's), least-privilege scope, vendor terms checked, credentials entered in the Admin console only, read-only test on a narrow filter, mapping and counts checked, then enable polling. Write-back is a separate approval.
 
