@@ -59,7 +59,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), drivers: new DriverRows { Cases = Maybe(db, DriverCases), Products = Maybe(db, CaseProducts), Spikes = Maybe(db, SpikeSettings) }, journey:
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), alerts: Maybe(db, Alerts), drivers: new DriverRows { Cases = Maybe(db, DriverCases), Products = Maybe(db, CaseProducts), Spikes = Maybe(db, SpikeSettings) }, journey:
                         new JourneyRows { Steps = Maybe(db, Steps), Notes = Maybe(db, Notes), Services = Maybe(db, Services), Promises = Maybe(db, Promises), Meetings = Maybe(db, Meetings), Deals = Maybe(db, Deals), Spoken = Maybe(db, Spoken), Kept = Maybe(db, KeptOnes), Tickets = Maybe(db, Tickets) });
             }
             catch (Exception e)
@@ -142,6 +142,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // Connecting a customer in the admin console puts them on that platform everywhere in ORBIT, whether or not SAMSync has the product (Rob, 23 Dec 2026). One that's
     // switched off still counts, because they're still on the platform; a removed one doesn't. A connection several customers share (SLM / SPE) names nobody, so it adds nobody
     public const string Connected = "SELECT DISTINCT account_id::text, platform_type FROM shared.platform_connections WHERE account_id IS NOT NULL AND archived_at IS NULL";
+    // Issue #682: unusual device and shortfall changes nobody has acknowledged or snoozed (db/156). Counts only
+    public const string Alerts = "SELECT account_id::text, id::text, metric, source, value, usual, to_char(reading_date, 'YYYY-MM-DD') FROM shared.usage_anomalies"
+        + " WHERE ended_at IS NULL AND acknowledged_at IS NULL AND (snoozed_until IS NULL OR snoozed_until <= (now() AT TIME ZONE 'Europe/London')::date) ORDER BY detected_on DESC, metric";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
     // Three people are Sync users (issue #486). A name from the old people lists (lookup_catalog, db/016) that db/098 couldn't match to anyone still shows.
     // ITXM is a typed name (db/108, issue #535), read through to_jsonb so this still works before 108 has run; until then the old user or list name shows
@@ -253,7 +256,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
         List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null,
-        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null, DriverRows drivers = null)
+        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null, DriverRows drivers = null, List<object[]> alerts = null)
     {
         var J = journey ?? new JourneyRows();
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
@@ -371,6 +374,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
                     v["for"] = sn.Where(k => vendorsBy[(string)k["id"]].Any(r => s(r[1]) == (string)v["id"])).Select(k => new Dictionary<string, object> { { "id", k["id"] }, { "number", k["number"] }, { "url", k["url"] } }).ToList();
                 c["cases"] = sn; c["vcases"] = vendor;
             }
+            var changes = (alerts ?? new List<object[]>()).Where(r => s(r[0]) == key).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "metric", s(r[2]) }, { "source", s(r[3]) }, { "value", r[4] }, { "usual", r[5] }, { "day", s(r[6]) } }).ToList();
+            if (changes.Count > 0) c["alerts"] = changes;
             if (drivers != null && drivers.Cases != null) c["drivers"] = Drivers(drivers.Cases.Where(r => s(r[0]) == key), productOf, spikes, today, caseSites);
             if (asked != null) c["asked"] = askedBy[key].Where(r => s(r[1]) != "").Select(r => new Dictionary<string, object> { { "issue", s(r[1]) }, { "at", when(r[2]) }, { "auto", yes(r[3]) } }).ToList();
             list.Add(c);

@@ -57,6 +57,7 @@ static class JourneyTests
     {
         Section("Who may book, write up and answer");
         Check("Customer Journey, Intelligence and admins can book, and nobody else", Why("book", "cjt", false, Book()) == "" && Why("book", "intel", false, Book()) == "" && Why("book", "tech", true, Book()) == "" && Why("book", "tech", false, Book()) == "denied");
+        Check("any team can acknowledge or snooze an unusual change, for a sensible number of days", Why("alertack", "tech", false, "account", cust, "id", row) == "" && Why("alertsnooze", "dex", false, "account", cust, "id", row, "days", 30) == "" && Why("alertsnooze", "tech", false, "account", cust, "id", row, "days", 400) == "bad");
         Check("only an admin can change what our services give", Why("services", "cjt", false) == "denied");
         var wrote = new object[] { "account", cust, "kind", "Call", "day", "2026-12-20", "summary", "Spoke about the move" };
         Check("any team can write up a call, because every team speaks to customers", Why("wrote", "tech", false, wrote) == "" && Why("wrote", "dex", false, wrote) == "");

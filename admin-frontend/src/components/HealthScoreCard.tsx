@@ -21,6 +21,12 @@ const FIELDS: { key: string; label: string }[] = [
   { key: "repeatHotCount", label: "HOT spells in 12 months" },
   { key: "noContactDays", label: "No contact logged for (days)" },
   { key: "scoreDropPoints", label: "ORBIT score down on last week (points)" },
+  // Issue #682: the "Licence and Device Anomaly Alerts" rule
+  { key: "anomalyHistoryDays", label: "Unusual change: compare with the last (days)" },
+  { key: "anomalyMinReadings", label: "Unusual change: fewest earlier readings" },
+  { key: "anomalyChangePercent", label: "Unusual change: at least this far from usual (%)" },
+  { key: "anomalyMinChange", label: "Unusual change: at least this many devices or licences" },
+  { key: "anomalyFreshDays", label: "Unusual change: ignore readings older than (days)" },
   // Issue #549: how much of a renewal's value the forecast counts, by ORBIT's band for the customer
   { key: "renewalWeightGreen", label: "Renewal forecast: ORBIT Green customers (%)" },
   { key: "renewalWeightAmber", label: "Renewal forecast: ORBIT Amber customers (%)" },

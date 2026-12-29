@@ -325,6 +325,29 @@ public static class AutomationBootstrap
             new PlatformAutomationRule
             {
                 Id = Guid.NewGuid(),
+                Name = "Licence and Device Anomaly Alerts",
+                Description = "Compares each customer's newest device and licence shortfall counts with their own recent readings and, when a change is unusual, tells the account's owner (the Leads when it has none) in the app what changed and by how much. Once per change; stale or failed reads are ignored. Off until an admin turns it on.",
+                TargetApp = "samsync",
+                JobKey = UsageAnomalies.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 08:00 UK, after the morning's readings
+                ScheduleCron = "0 8 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Tell the account's owner, else the Leads", deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                // Issue #682: every new feature of this kind is off until an admin turns it on
+                IsEnabled = false,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
                 Name = "Data Retention",
                 Description = "Anonymises or deletes personal data older than the retention schedule, for each data set switched on in the Admin console's Retention settings (all off to start with), on the live and demo databases. Accounts under legal hold are left alone. One audit entry per run, with counts only.",
                 TargetApp = "samsync",

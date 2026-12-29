@@ -26,6 +26,8 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
             else if (what == "follow") { save.Need("UPDATE samsync.account_activities SET follow_up_done = @done, updated_at = now(), updated_by_user_id = @who WHERE id = @id::uuid AND account_id = @account::uuid AND archived_at IS NULL", ask); save.Log("JourneyFollowUpChanged", "samsync", "account_activities", Text(ask, "id"), ask); }
             else if (what == "renewal") Renewal(save, ask);
             else if (what == "kept") Kept(save, ask);
+            else if (what == "alertack") Alert(save, ask, "acknowledged_at = now(), acknowledged_by = @who", "UsageAlertAcknowledged");
+            else if (what == "alertsnooze") Alert(save, ask, "snoozed_until = (now() AT TIME ZONE 'Europe/London')::date + @days", "UsageAlertSnoozed");
             else if (what == "services") Service(save, ask);
             else throw new JourneyRefused("bad", "That request wasn't understood.");
             both.Commit();
@@ -74,6 +76,13 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
         if ((bool)ask["done"]) save.Run("INSERT INTO samsync.promise_log (account_id, promise_id, done_on, created_by_user_id) VALUES (@account::uuid, @promise::uuid, @day::date, @who) ON CONFLICT (account_id, promise_id, done_on) DO NOTHING", ask);
         else save.Run("DELETE FROM samsync.promise_log WHERE account_id = @account::uuid AND promise_id = @promise::uuid AND done_on = @day::date", ask);
         save.Log("JourneyPromiseChanged", "samsync", "promise_log", Text(ask, "promise"), ask);
+    }
+
+    // Issue #682. set and action are fixed text from Do, never from the page
+    static void Alert(Save save, Dictionary<string, object> ask, string set, string action)
+    {
+        save.Need("UPDATE shared.usage_anomalies SET " + set + ", updated_at = now() WHERE id = @id::uuid AND account_id = @account::uuid AND ended_at IS NULL AND acknowledged_at IS NULL", ask);
+        save.Log(action, "shared", "usage_anomalies", Text(ask, "id"), ask);
     }
 
     static void Service(Save save, Dictionary<string, object> ask)
@@ -174,7 +183,7 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
         public void Log(string action, string schema, string table, string id, Dictionary<string, object> values)
         {
             using var c = new NpgsqlCommand("INSERT INTO shared.audit_log (actor_user_id, source_app, action, entity_schema, entity_table, entity_id, diff_json) VALUES (@who, 'orbit', @action, @schema, @table, @id, @more)", db, both);
-            var more = values.Where(v => v.Key is "account" or "kind" or "day" or "time" or "answer" or "told" or "service" or "done" or "next").ToDictionary(v => v.Key, v => v.Value);
+            var more = values.Where(v => v.Key is "account" or "kind" or "day" or "time" or "answer" or "told" or "service" or "done" or "next" or "days").ToDictionary(v => v.Key, v => v.Value);
             c.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who); c.Parameters.AddWithValue("action", action); c.Parameters.AddWithValue("schema", schema); c.Parameters.AddWithValue("table", table);
             c.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, Guid.TryParse(id, out var g) ? g : DBNull.Value); c.Parameters.AddWithValue("more", NpgsqlDbType.Jsonb, Json.Write(more));
             c.ExecuteNonQuery();

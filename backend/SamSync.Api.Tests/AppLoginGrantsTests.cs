@@ -49,7 +49,7 @@ public sealed class AppLoginGrantsTests
         ("samsync.account_playbooks", "SI U(closed_at)"), ("samsync.contract_hours", "S U(alerted_period)"), ("samsync.time_entries", "S U(note,updated_at)"),
         ("samsync.vendor_audits", "S"), ("samsync.vendor_audit_milestones", "S U(reminded_for)"),
         ("orbit.platform_checks", "SIU"), ("orbit.signals", "SIU"), ("orbit.account_metrics_daily", "SIUD"),
-        ("platform.record_servicenow_case_request", "X"), ("shared.licence_positions", "SIU"),
+        ("platform.record_servicenow_case_request", "X"), ("shared.licence_positions", "SIU"), ("shared.usage_anomalies", "SIU"),
         // Issue #580: the nightly retention job (db/140)
         ("shared.contact_survey_responses", "S U(account_id,contact_id,comment,updated_at)"), ("samsync.activity_contacts", "SD"),
         ("samsync.calendar_events", "S U(attendees,notes,join_url,updated_at)"), ("shared.contact_suppressions", "SID"),
@@ -123,7 +123,7 @@ public sealed class AppLoginGrantsTests
         ["app_orbit_api"] =
         [
             ("orbit.configurations", "SIUD"), ("orbit.account_settings", "SIU"), ("orbit.intel_service", "SIUD"),
-            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"), ("samsync.account_savings_totals", "S"),
+            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"), ("shared.usage_anomalies", "S U(acknowledged_at,acknowledged_by,snoozed_until,updated_at)"), ("samsync.account_savings_totals", "S"),
             ("shared.account_survey_summary", "S"), ("samsync.vendor_audit_open_counts", "S"),
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
