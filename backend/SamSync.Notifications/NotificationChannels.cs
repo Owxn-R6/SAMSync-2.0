@@ -10,6 +10,7 @@ using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Connectors.Security;
+using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Notifications;
@@ -511,17 +512,8 @@ public sealed class SmtpNotificationChannel(
 /// <summary>Owner rule: Sync never sends anything to ServiceNow, so no notification goes to one of its hosts or addresses.</summary>
 public static class NotificationTargets
 {
-    public const string ServiceNowRefused = "Refused: Sync never sends to ServiceNow";
+    public const string ServiceNowRefused = ServiceNowHosts.Refused;
 
     /// <summary>True for a ServiceNow host, URL or email address.</summary>
-    public static bool IsServiceNow(string? hostUrlOrEmail)
-    {
-        var value = hostUrlOrEmail?.Trim() ?? string.Empty;
-        var host = Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host) ? uri.Host
-            : value[(value.LastIndexOf('@') + 1)..];
-        host = host.TrimEnd('.').ToLowerInvariant();
-        return host.EndsWith("service-now.com", StringComparison.Ordinal) ||
-               host.EndsWith("servicenow.com", StringComparison.Ordinal) ||
-               host.EndsWith("servicenowservices.com", StringComparison.Ordinal);
-    }
+    public static bool IsServiceNow(string? hostUrlOrEmail) => ServiceNowHosts.IsServiceNow(hostUrlOrEmail);
 }

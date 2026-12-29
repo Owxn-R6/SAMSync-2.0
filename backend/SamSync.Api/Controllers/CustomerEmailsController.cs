@@ -770,15 +770,7 @@ public sealed class CustomerEmailsController(
         return true;
     }
 
-    // KEEP IN STEP with NotificationTargets.IsServiceNow in SamSync.Notifications/NotificationChannels.cs
-    private static bool IsServiceNow(string? email)
-    {
-        var value = email?.Trim() ?? string.Empty;
-        var host = value[(value.LastIndexOf('@') + 1)..].TrimEnd('.').ToLowerInvariant();
-        return host.EndsWith("service-now.com", StringComparison.Ordinal) ||
-               host.EndsWith("servicenow.com", StringComparison.Ordinal) ||
-               host.EndsWith("servicenowservices.com", StringComparison.Ordinal);
-    }
+    private static bool IsServiceNow(string? email) => ServiceNowHosts.IsServiceNow(email);
 
     private sealed record ContactWithAccount(SharedContact Contact, SharedAccount Account);
 }
