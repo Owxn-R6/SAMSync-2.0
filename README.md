@@ -32,7 +32,7 @@ Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for 
 
 ## Running locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Node.js 22.19 or later.
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and Node.js 22.19 or later.
 
 ```powershell
 # Sync API on http://localhost:5000

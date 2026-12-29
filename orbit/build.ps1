@@ -1,12 +1,12 @@
 # Builds ORBIT (new): checks the page, runs every test, then makes the desktop app in .\app and the Azure version in .\app-azure. If anything fails, the last working ones are left alone.
-# Needs Microsoft's .NET 10 developer kit (SDK).
+# Needs Microsoft's .NET 11 developer kit (SDK).
 # Run:  powershell -ExecutionPolicy Bypass -File build.ps1            (add -NoDemo to leave out the made-up Snow Atlas, or -AzureOnly to leave the desktop app alone)
 param([switch]$NoDemo, [switch]$AzureOnly)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot; $out = Join-Path $root 'app'; $new = Join-Path $root 'obj\publish'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; $env:DOTNET_NOLOGO = '1'
 $dotnet = @("$env:ProgramFiles\dotnet\dotnet.exe", (Get-Command dotnet -ErrorAction SilentlyContinue).Source) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $dotnet) { throw "Not built: the .NET 10 developer kit isn't installed on this PC." }
+if (-not $dotnet) { throw "Not built: the .NET 11 developer kit isn't installed on this PC." }
 if (-not $AzureOnly -and (Get-Process Orbit -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$out\Orbit.exe" })) { throw 'Not built: ORBIT (new) is open. Close it first.' }
 
 # 1. Every page file has to be listed in index.html, and every file listed there has to exist

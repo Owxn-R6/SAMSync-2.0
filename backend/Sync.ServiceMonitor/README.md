@@ -6,13 +6,13 @@ Includes a companion **Sync Service Monitor Configurator** desktop app (`Sync.Se
 
 ## Build the Windows Installer (`.msi`)
 
-On Windows with the .NET 10 SDK (or automatically via `.github/workflows/service-monitor-msi.yml`):
+On Windows with the .NET 11 SDK (or automatically via `.github/workflows/service-monitor-msi.yml`):
 
 ```powershell
 ./backend/Sync.ServiceMonitor.Installer/build-msi.ps1 -Configuration Release -Version 2.0.0
 ```
 
-Output: `backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi` (self-contained `win-x64` — target servers do **not** need .NET 10 pre-installed).
+Output: `backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi` (self-contained `win-x64` — target servers do **not** need .NET 11 pre-installed).
 
 ## Interactive Install
 

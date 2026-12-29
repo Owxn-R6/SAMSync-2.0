@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 // Signs the sign-in cookies for this run only
 const signingKey = randomBytes(32).toString('base64');
 const api = (project, dll, port) => ({
-  command: `dotnet bin/Release/net10.0/${dll}.dll --urls http://localhost:${port}`,
+  command: `dotnet bin/Release/net11.0/${dll}.dll --urls http://localhost:${port}`,
   cwd: `${root}/backend/${project}`,
   url: `http://localhost:${port}/api/health`,
   // So a server error shows in the test output
