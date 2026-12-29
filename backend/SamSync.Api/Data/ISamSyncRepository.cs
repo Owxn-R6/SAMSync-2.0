@@ -1,5 +1,6 @@
 using SamSyncOrbit.SharedData;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
 
@@ -149,6 +150,8 @@ public interface ISamSyncRepository
     Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
     /// <summary>False when there is no such server. Its check-ins and customer links go with it.</summary>
     Task<bool> DeleteServerAsync(string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>Saves a server monitor's new sign-in and removes the server's old one.</summary>
+    Task ReplaceMonitorClientAsync(SharedApiClient client, string actorEmail, CancellationToken ct = default);
     /// <summary>Notes why a heartbeat was refused on the server it names, if there is one.</summary>
     Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default);
     Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default);

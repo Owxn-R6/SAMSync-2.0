@@ -1054,6 +1054,8 @@ public sealed class PlatformAutomationRule
 public sealed class SharedApiClient
 {
     public Guid Id { get; set; }
+    /// <summary>A server monitor's sign-in (db/158): the one server it may report for. Null for every other client.</summary>
+    public string? ServerId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string ClientId { get; set; } = string.Empty;

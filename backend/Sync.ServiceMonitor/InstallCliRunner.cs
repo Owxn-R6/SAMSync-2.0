@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Sync.ServiceMonitor;
 
 public static class InstallCliRunner
@@ -13,10 +15,15 @@ public static class InstallCliRunner
             ? MonitorConfigStore.Load(configPath, protector)
             : new MonitorOptions();
 
-        if (kv.TryGetValue("import-file", out var importFile) && !string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile.Trim()))
+        if (HasValue(kv, "import-file"))
         {
-            var json = File.ReadAllText(importFile.Trim());
+            var importFile = kv["import-file"]!.Trim().Trim('"');
+            // Fail the install rather than finish with no sign-in because of a mistyped path
+            if (!File.Exists(importFile)) throw new FileNotFoundException($"Setup file not found: {importFile}");
+            var json = File.ReadAllText(importFile);
             options = MonitorConfigStore.ImportSetupBundle(json, options);
+            // The installer always passes its own defaults (URL, name, type, interval); what the setup file says wins over them
+            foreach (var key in SuppliedByFile(json)) kv.Remove(key);
         }
 
         if (HasValue(kv, "sync-url")) options.SyncBaseUrl = kv["sync-url"]!.Trim();
@@ -90,6 +97,21 @@ public static class InstallCliRunner
         return 0;
     }
 
+    private static IEnumerable<string> SuppliedByFile(string json)
+    {
+        var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["syncBaseUrl"] = "sync-url", ["clientId"] = "client-id", ["clientSecret"] = "client-secret", ["serverId"] = "server-id",
+            ["accountId"] = "account-id", ["serverName"] = "server-name", ["purpose"] = "purpose", ["intervalSeconds"] = "interval",
+        };
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        var monitor = doc.RootElement.EnumerateObject().First(p => p.Name.Equals("monitor", StringComparison.OrdinalIgnoreCase)).Value;
+        return monitor.EnumerateObject()
+            .Where(p => keys.ContainsKey(p.Name) && p.Value.ValueKind != JsonValueKind.Null && !string.IsNullOrWhiteSpace(p.Value.ToString()))
+            .Select(p => keys[p.Name])
+            .ToList();
+    }
+
     private static Dictionary<string, string?> ParseArgs(string[] args)
     {
         var map = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -110,6 +132,11 @@ public static class InstallCliRunner
             if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
             {
                 map[key] = args[++i];
+                // A path pasted with its quotes into the installer splits at its spaces; put it back together
+                while (key.Equals("import-file", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                {
+                    map[key] += " " + args[++i];
+                }
             }
             else
             {
