@@ -21,6 +21,11 @@ public sealed partial class PostgresSamSyncRepository
             .Where(p => accountIds.Contains(p.AccountId))
             .ToDictionaryAsync(p => p.AccountId, ct);
 
+        var others = (await db.AccountPlatforms.AsNoTracking().Where(x => accountIds.Contains(x.AccountId) && !x.IsMain)
+                .OrderBy(x => x.Platform).ThenBy(x => x.Location)
+                .ToListAsync(ct))
+            .ToLookup(x => x.AccountId, x => new AccountPlatform(x.Platform, x.Location ?? "", false));
+
         var lookupIds = profiles.Values
             .SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId, p.SamSupportLookupId, p.IntelAnalystLookupId, p.L3EscalationLookupId })
             .OfType<Guid>().Distinct().ToList();
@@ -48,7 +53,7 @@ public sealed partial class PostgresSamSyncRepository
         return accounts.Select(a =>
         {
             profiles.TryGetValue(a.Id, out var p);
-            return new Account
+            var account = new Account
             {
                 Id = a.Id.ToString(),
                 Name = a.Name,
@@ -83,8 +88,11 @@ public sealed partial class PostgresSamSyncRepository
                 IsRetired = a.RetiredAt is not null,
                 RetiredAt = a.RetiredAt?.ToString("o"),
                 RetiredBy = a.RetiredByUserId is Guid rb && users.TryGetValue(rb, out var rbName) ? rbName : null,
-                RetiredReason = a.RetiredReason
+                RetiredReason = a.RetiredReason,
+                Platforms = [.. others[a.Id]]
             };
+            account.Platforms = account.AllPlatforms();
+            return account;
         }).ToList();
     }
 
@@ -167,6 +175,12 @@ public sealed partial class PostgresSamSyncRepository
             deepLinkUrl = $"/accounts/{id}"
         }, ct: ct);
         await db.SaveChangesAsync(ct);
+        if (account.Platforms is not null)
+        {
+            await SaveOtherPlatformsAsync(id, account, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+        account.Platforms = await SavedPlatformsAsync(id, account, ct);
 
         account.Id = id.ToString();
         account.AccountManager = await SavedAccountManagerAsync(id, ct);
@@ -182,6 +196,13 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default)
     {
         if (!Guid.TryParse(id, out var accountId)) return null;
+        // The profile and the other platforms are two statements (db/161), so they need one transaction
+        if (db.Database.IsRelational() && db.Database.CurrentTransaction is null)
+        {
+            Account? saved = null;
+            await InTransactionAsync(async () => (saved = await UpdateAccountAsync(id, updated, actorEmail, ct)) is not null, ct);
+            return saved;
+        }
         var entity = await db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
         if (entity is null) return null;
 
@@ -213,6 +234,10 @@ public sealed partial class PostgresSamSyncRepository
             db.AccountProfiles.Add(profile);
         }
         profile.CustomerType = string.IsNullOrWhiteSpace(updated.CustomerType) ? profile.CustomerType : updated.CustomerType;
+        var platformsBefore = await SavedPlatformsAsync(accountId, new Account
+        {
+            Platform = await LookupNameAsync(profile.PlatformLookupId, ct), PlatformLocation = await LookupNameAsync(profile.PlatformLocationLookupId, ct)
+        }, ct);
         profile.PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, updated.Platform, now, ct);
         profile.PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, updated.PlatformLocation, now, ct);
         if (SetsPerson(updated.SamSupportOwnerUserId, updated.SamSupportOwner, out var sam)) (profile.SamSupportUserId, profile.SamSupportLookupId) = (sam, null);
@@ -242,6 +267,14 @@ public sealed partial class PostgresSamSyncRepository
         profile.UpdatedByUserId = actor?.Id;
 
         await db.SaveChangesAsync(ct);
+        if (updated.Platforms is not null) await SaveOtherPlatformsAsync(accountId, updated, now, ct);
+        await db.SaveChangesAsync(ct);
+        updated.Platforms = await SavedPlatformsAsync(accountId, updated, ct);
+        if (!updated.Platforms.SameAs(platformsBefore))
+        {
+            AddAuditLog(actor?.Id, actorEmail, "AccountPlatformsChanged", "shared", "accounts", accountId, new { from = platformsBefore, to = updated.Platforms }, now);
+            await db.SaveChangesAsync(ct);
+        }
         updated.Id = id;
         updated.ParentAccountId = entity.ParentAccountId?.ToString() ?? string.Empty;
         updated.AccountManager = await SavedAccountManagerAsync(accountId, ct);
@@ -530,6 +563,24 @@ public sealed partial class PostgresSamSyncRepository
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default)
         => OptionLists.OfferedAsync(refDb, ct);
+
+    private Task SaveOtherPlatformsAsync(Guid accountId, Account account, DateTimeOffset now, CancellationToken ct) =>
+        AccountPlatformRows.SetExtrasAsync(db, accountId, account.AllPlatforms().Where(p => !p.IsMain).Select(p => (p.Platform, p.Location ?? "")).ToList(), now, ct);
+
+    /// <summary>The main platform from <paramref name="main"/>'s two fields, then the saved others.</summary>
+    private async Task<List<AccountPlatform>> SavedPlatformsAsync(Guid accountId, Account main, CancellationToken ct)
+    {
+        var others = await db.AccountPlatforms.AsNoTracking().Where(x => x.AccountId == accountId && !x.IsMain)
+            .OrderBy(x => x.Platform).ThenBy(x => x.Location).ToListAsync(ct);
+        return new Account
+        {
+            Platform = main.Platform, PlatformLocation = main.PlatformLocation,
+            Platforms = others.Select(x => new AccountPlatform(x.Platform, x.Location ?? "", false)).ToList()
+        }.AllPlatforms();
+    }
+
+    private async Task<string> LookupNameAsync(Guid? id, CancellationToken ct) =>
+        id is null ? "" : await refDb.LookupCatalog.AsNoTracking().Where(l => l.Id == id).Select(l => l.DisplayName).FirstOrDefaultAsync(ct) ?? "";
 
     private const string PlatformCategory = "Platform";
     private const string PlatformLocationCategory = "PlatformLocation";

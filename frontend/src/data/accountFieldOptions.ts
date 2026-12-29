@@ -1,6 +1,8 @@
 // The fixed choices for the account screen's dropdowns.
 // KEEP IN STEP with backend/SamSync.Api/Models/AccountFieldOptions.cs, which rejects anything else.
 
+import type { AccountPlatform } from '../types';
+
 export const PLATFORMS = ['Snow Atlas', 'SPE', 'SLM', 'Flexera One', 'Xensam', 'Dex', 'Zluri'] as const;
 
 /** Only these platforms have a location. For every other platform the box is disabled and left empty. */
@@ -76,4 +78,25 @@ export function groupCatalogBySet(catalog: readonly CatalogProduct[]): [string, 
     groups.set(p.productSet, list);
   }
   return [...groups.entries()];
+}
+
+type OnPlatforms = { platform: string; platformLocation?: string; platforms?: AccountPlatform[] };
+
+/** Every platform a customer has, the main one (platform and platformLocation) first. Same rule as AllPlatforms in Entities.cs. */
+export function allPlatforms(a: OnPlatforms): AccountPlatform[] {
+  const location = a.platformLocation ?? '';
+  const others = (a.platforms ?? [])
+    .filter((p) => !p.isMain && !(p.platform === a.platform && p.location === location))
+    .map((p) => ({ ...p, isMain: false }));
+  return a.platform ? [{ platform: a.platform, location, isMain: true }, ...others] : others;
+}
+
+export function isOnSpe(a: OnPlatforms, environment: string): boolean {
+  return allPlatforms(a).some((p) => p.platform.toUpperCase() === 'SPE' && p.location === environment);
+}
+
+/** "Snow Atlas +2": the main platform and how many more. */
+export function platformSummary(a: OnPlatforms): string {
+  const [first, ...rest] = allPlatforms(a);
+  return first ? `${first.platform}${rest.length ? ` +${rest.length}` : ''}` : '';
 }

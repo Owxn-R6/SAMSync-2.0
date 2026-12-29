@@ -678,6 +678,8 @@ export const ReportDesigner: React.FC = () => {
             <option value="SPE">SPE</option>
             <option value="Flexera One">Flexera One</option>
             <option value="Xensam">Xensam</option>
+            <option value="Dex">Dex</option>
+            <option value="Zluri">Zluri</option>
           </Combobox>
           <Combobox
             className="select report-slicer-select"

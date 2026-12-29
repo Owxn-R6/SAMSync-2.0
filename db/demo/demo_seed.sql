@@ -50,6 +50,11 @@ SELECT d.id,
 FROM demo_accounts d
 ON CONFLICT (account_id) DO NOTHING;
 
+-- A second platform for a few of them (db/161); the main one is copied from the profile by the database
+INSERT INTO samsync.account_platforms (account_id, platform)
+SELECT d.id, 'Dex' FROM demo_accounts d WHERE d.n % 5 = 0
+ON CONFLICT DO NOTHING;
+
 -- HOT history for the HOT customers, plus one past spell
 INSERT INTO samsync.hot_customer_periods (id, account_id, started_at, ended_at, level_at_start, started_by_user_id, ended_by_user_id, reason, resolution)
 SELECT md5('demo-hot-' || d.n)::uuid, d.id, now() - (d.n || ' days')::interval, NULL::timestamptz,

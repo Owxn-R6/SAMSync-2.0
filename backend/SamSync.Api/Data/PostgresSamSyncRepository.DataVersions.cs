@@ -11,7 +11,7 @@ public sealed partial class PostgresSamSyncRepository
     // KEEP IN STEP with the Get*Async methods behind each list and the keys in SamSyncDataProvider.tsx.
     public static readonly IReadOnlyDictionary<string, string[]> ListTables = new Dictionary<string, string[]>
     {
-        ["accounts"] = ["shared.accounts", "samsync.account_profiles", "samsync.lookup_catalog", "samsync.hot_customer_periods", "shared.users"],
+        ["accounts"] = ["shared.accounts", "samsync.account_profiles", "samsync.account_platforms", "samsync.lookup_catalog", "samsync.hot_customer_periods", "shared.users"],
         ["renewals"] = ["shared.account_renewals", "shared.renewal_products", "shared.accounts", "shared.users"],
         ["contacts"] = ["shared.contacts", "shared.connector_records", "samsync.activity_contacts", "samsync.account_activities"],
         ["account-products"] = ["shared.account_products", "shared.products", "shared.renewal_products", "shared.accounts"],

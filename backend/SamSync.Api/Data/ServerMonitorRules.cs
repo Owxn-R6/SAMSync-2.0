@@ -382,8 +382,9 @@ public static partial class ServerMonitorRules
             .Where(s => s.HostingType == "SPE" && !string.IsNullOrWhiteSpace(s.SpeEnvironment))
             .Select(s => s.SpeEnvironment!)
             .Concat(accounts
-                .Where(a => !a.IsRetired && a.Platform == "SPE" && ServerValidation.SpeEnvironments.Contains(a.PlatformLocation))
-                .Select(a => a.PlatformLocation))
+                .Where(a => !a.IsRetired)
+                .SelectMany(a => a.SpeEnvironmentsOf())
+                .Where(ServerValidation.SpeEnvironments.Contains))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(e => e, StringComparer.Ordinal)
             .ToList();
@@ -397,7 +398,7 @@ public static partial class ServerMonitorRules
                 .ToList();
 
             var impactedMap = new Dictionary<string, ServerImpactedAccount>(StringComparer.Ordinal);
-            foreach (var a in accounts.Where(a => !a.IsRetired && a.Platform == "SPE" && a.PlatformLocation == env))
+            foreach (var a in accounts.Where(a => !a.IsRetired && a.IsOnSpe(env)))
             {
                 impactedMap[a.Id] = new ServerImpactedAccount { Id = a.Id, Name = a.Name, IsHotCustomer = a.IsHotCustomer };
             }
@@ -500,7 +501,7 @@ public static partial class ServerMonitorRules
         {
             AccountId = account.Id,
             AccountName = account.Name,
-            PlatformLocation = account.PlatformLocation,
+            PlatformLocation = account.AllPlatforms().FirstOrDefault(p => p.Platform == "Snow Atlas")?.Location ?? account.PlatformLocation,
             IsHotCustomer = account.IsHotCustomer,
             SamSupportOwner = account.SamSupportOwner,
             SamSupportOwnerUserId = account.SamSupportOwnerUserId,
@@ -585,19 +586,20 @@ public static partial class ServerMonitorRules
             reasons.Add($"ORBIT health: {orbitRag}");
         }
 
-        var isSpe = isSpeShared ?? string.Equals(account.Platform, "SPE", StringComparison.OrdinalIgnoreCase);
+        var ownSpe = account.SpeEnvironmentsOf().FirstOrDefault(ServerValidation.SpeEnvironments.Contains);
+        var isSpe = isSpeShared ?? account.AllPlatforms().Any(p => string.Equals(p.Platform, "SPE", StringComparison.OrdinalIgnoreCase));
+        // The SLM tile shows the SLM or SPE platform, which needn't be the main one
+        var slm = account.AllPlatforms().FirstOrDefault(p => IsSlmPlatform(p.Platform));
         var resolvedEnv = !string.IsNullOrWhiteSpace(speEnvironment)
             ? speEnvironment.Trim()
-            : isSpe && ServerValidation.SpeEnvironments.Contains(account.PlatformLocation?.Trim())
-                ? account.PlatformLocation!.Trim()
-                : null;
+            : isSpe ? ownSpe : null;
 
         return new EstateSnowSlmTenant
         {
             AccountId = account.Id,
             AccountName = account.Name,
-            Platform = account.Platform,
-            PlatformLocation = account.PlatformLocation ?? string.Empty,
+            Platform = slm?.Platform ?? account.Platform,
+            PlatformLocation = slm?.Location ?? account.PlatformLocation ?? string.Empty,
             IsHotCustomer = account.IsHotCustomer,
             SamSupportOwner = account.SamSupportOwner,
             SamSupportOwnerUserId = account.SamSupportOwnerUserId,

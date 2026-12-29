@@ -4,6 +4,44 @@ using System.Text.Json.Serialization;
 
 namespace SamSync.Api.Models;
 
+/// <summary>One of a customer's platforms. <see cref="Location"/> is "" for none.</summary>
+public sealed record AccountPlatform(string Platform, string? Location, bool IsMain);
+
+public static class AccountPlatforms
+{
+    /// <summary>Every platform a customer has, the main one (the Platform and PlatformLocation fields) first.</summary>
+    public static List<AccountPlatform> AllPlatforms(this Account a)
+    {
+        var location = a.PlatformLocation ?? "";
+        var others = (a.Platforms ?? []).Where(p => !p.IsMain && !(p.Platform == a.Platform && (p.Location ?? "") == location))
+            .Select(p => p with { Location = p.Location ?? "" });
+        return string.IsNullOrEmpty(a.Platform) ? [.. others] : [new(a.Platform, location, true), .. others];
+    }
+
+    public static bool IsOnSpe(this Account a, string? environment) =>
+        a.AllPlatforms().Any(p => string.Equals(p.Platform, "SPE", StringComparison.OrdinalIgnoreCase) && p.Location == environment);
+
+    public static IEnumerable<string> SpeEnvironmentsOf(this Account a) =>
+        a.AllPlatforms().Where(p => string.Equals(p.Platform, "SPE", StringComparison.OrdinalIgnoreCase) && p.Location!.Length > 0).Select(p => p.Location!);
+
+    public static bool SameAs(this IEnumerable<AccountPlatform> a, IEnumerable<AccountPlatform> b) =>
+        a.Select(p => (p.Platform, p.Location ?? "", p.IsMain)).Order().SequenceEqual(b.Select(p => (p.Platform, p.Location ?? "", p.IsMain)).Order());
+
+    /// <summary>
+    /// A save that changes the list takes Platform and PlatformLocation from its main row. A list sent back as it was (or not
+    /// sent) leaves those two fields to say what the main platform is, so callers that only know them still work.
+    /// </summary>
+    public static void ApplyMain(this Account account, Account? existing)
+    {
+        if (account.Platforms is null) return;
+        account.Platforms = account.Platforms.Select(p => new AccountPlatform(p.Platform?.Trim() ?? "", p.Location?.Trim() ?? "", p.IsMain)).ToList();
+        if (existing is null ? account.Platforms.Count == 0 : account.Platforms.SameAs(existing.AllPlatforms())) return;
+        var main = account.Platforms.FirstOrDefault(p => p.IsMain);
+        account.Platform = main?.Platform ?? "";
+        account.PlatformLocation = main?.Location ?? "";
+    }
+}
+
 public sealed class Account
 {
     public string Id { get; set; } = string.Empty;
@@ -11,6 +49,8 @@ public sealed class Account
     public string CustomerType { get; set; } = "Platform";
     public string Platform { get; set; } = string.Empty;
     public string PlatformLocation { get; set; } = string.Empty;
+    /// <summary>Every platform, the main one first. Null on a save leaves the others as they are.</summary>
+    public List<AccountPlatform>? Platforms { get; set; }
     public bool IsManagedService { get; set; }
     public string? ManagedServiceType { get; set; }
     /// <summary>Issue #547: the id of the managed service's SLA policy (GET /api/accounts/sla-policies), empty for the escalation rule's limits.</summary>

@@ -575,6 +575,18 @@ public sealed class SamHotCustomerPeriod
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>One of a customer's platforms (db/161). See <see cref="AccountPlatformRows"/>.</summary>
+public sealed class SamAccountPlatform
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string Platform { get; set; } = string.Empty;
+    public string? Location { get; set; }
+    public bool IsMain { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class SamAccountProfile
 {
     public Guid AccountId { get; set; }
