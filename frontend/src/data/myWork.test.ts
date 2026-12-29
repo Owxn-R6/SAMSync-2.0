@@ -52,17 +52,17 @@ describe('myWork', () => {
     expect(keys(g).today).toEqual(['action-chase']);
   });
 
-  it('lists today\'s meetings I\'m in or for my customers, and plan reviews in Soon', () => {
+  it('lists today\'s meetings I\'m in or for my customers, and overdue plan reviews in Now', () => {
     const event = (id: string, more = {}) => ({ id, accountId: 'a2', accountName: 'Fabrikam', title: id, source: 'Manual', status: 'Planned', scheduledDate: '2026-12-10', ...more });
     const g = work({
       accounts,
       events: [
         event('mine', { ownerName: 'Kim Example' }), event('invited', { attendees: 'Kim Example, A N Other' }), event('customer', { accountId: 'a1' }),
-        event('theirs'), event('task', { accountId: 'a1', source: 'ConsultancyTask' }), event('cancelled', { accountId: 'a1', status: 'Cancelled' }),
+        event('theirs'), event('namesake', { attendees: 'Kim Examples' }), event('task', { accountId: 'a1', source: 'ConsultancyTask' }), event('cancelled', { accountId: 'a1', status: 'Cancelled' }),
       ],
       planReviews: [{ accountId: 'a1', accountName: 'Contoso', kind: 'QBR', title: '', dueDate: '2026-12-01' }],
     });
     expect(keys(g).today.sort()).toEqual(['meeting-customer', 'meeting-invited', 'meeting-mine']);
-    expect(keys(g).soon).toEqual(['plan-a1-qbr']);
+    expect(keys(g).now).toContain('plan-a1-qbr');
   });
 });

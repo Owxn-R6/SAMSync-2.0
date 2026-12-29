@@ -217,6 +217,7 @@ public sealed class OutboxNotificationWorker(
                             continue;
                         }
 
+                        if (holdEmail && channel.ChannelName == "smtp") notification.DigestPending = true;
                         var log = holdEmail && channel.ChannelName == "smtp"
                             ? new ChannelDeliveryLog(channel.ChannelName, "Skipped", now, "Held for the daily digest")
                             : await channel.SendAsync(dispatchCtx, ct);

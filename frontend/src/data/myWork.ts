@@ -127,7 +127,7 @@ export function myWork(me: Me, data: WorkInput, now = new Date()): Record<WorkGr
   }
 
   for (const p of data.planReviews) {
-    groups.soon.push({
+    groups.now.push({
       key: `plan-${p.accountId}-${p.itemId ?? 'qbr'}`,
       what: p.kind === 'QBR' ? 'QBR' : `Plan review: ${p.title}`,
       customer: p.accountName,
@@ -143,7 +143,7 @@ export function myWork(me: Me, data: WorkInput, now = new Date()): Record<WorkGr
   for (const e of data.events) {
     if (e.scheduledDate !== today || (e.source !== 'Manual' && e.source !== 'Preplanned')) continue;
     if (e.status === 'Cancelled' || e.status === 'Completed') continue;
-    const invited = e.ownerName?.trim().toLowerCase() === myName || (!!myName && !!e.attendees?.toLowerCase().includes(myName));
+    const invited = e.ownerName?.trim().toLowerCase() === myName || (!!myName && !!e.attendees?.toLowerCase().split(/[,;\n]/).some((a) => a.trim() === myName));
     if (!invited && !mine.has(e.accountId)) continue;
     groups.today.push({
       key: `meeting-${e.id}`,

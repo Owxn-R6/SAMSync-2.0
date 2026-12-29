@@ -24,7 +24,9 @@ public sealed class NotificationTypeTests
         }
     }
 
-    private static async Task<(int Bell, int Emails, int Webhooks)> RunAsync(
+    private int _held;
+
+    private async Task<(int Bell, int Emails, int Webhooks)> RunAsync(
         string eventType, string payloadExtra = "", string muted = "[]", bool inApp = true, bool morning = true, bool digestRule = true)
     {
         var services = new ServiceCollection();
@@ -60,6 +62,7 @@ public sealed class NotificationTypeTests
 
         using var read = provider.CreateScope();
         var bell = await read.ServiceProvider.GetRequiredService<PlatformDbContext>().Notifications.CountAsync();
+        _held = await read.ServiceProvider.GetRequiredService<PlatformDbContext>().Notifications.CountAsync(n => n.DigestPending);
         return (bell, email.Sent, webhook.Sent);
     }
 
@@ -85,6 +88,24 @@ public sealed class NotificationTypeTests
         Assert.Equal((1, 1, 1), await RunAsync("PasswordResetRequested"));
         // No bell entry means the digest couldn't list it, so it goes now
         Assert.Equal((0, 1, 1), await RunAsync("samsync.renewal.expired", inApp: false));
+    }
+
+    [Fact]
+    public async Task Only_a_held_email_is_marked_for_the_digest()
+    {
+        await RunAsync("samsync.renewal.expired");
+        Assert.Equal(1, _held);
+        await RunAsync("samsync.renewal.expired", digestRule: false);
+        Assert.Equal(0, _held);
+    }
+
+    [Theory]
+    [InlineData("AccessRequestSubmitted")]
+    [InlineData("automation.connector.circuit_opened")]
+    public async Task Access_requests_and_stopped_connections_are_urgent(string type)
+    {
+        Assert.Equal((1, 1, 1), await RunAsync(type, muted: $"[\"{type}\"]"));
+        Assert.Equal(0, _held);
     }
 
     [Fact]

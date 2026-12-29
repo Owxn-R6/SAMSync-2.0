@@ -98,6 +98,8 @@ public sealed partial class PostgresSamSyncRepository
         Summary = s.SummaryJson is null ? null : JsonDocument.Parse(s.SummaryJson).RootElement.Clone(),
     };
 
+    public Task<bool> IsAiPausedAsync(CancellationToken ct = default) => AiSpend.IsPausedAsync(db, DateTimeOffset.UtcNow, ct);
+
     public async Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
     {
         if (!Guid.TryParse(id, out var caseId)) return new(404);

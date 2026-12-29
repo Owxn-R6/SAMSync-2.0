@@ -155,7 +155,7 @@ public static class AutomationBootstrap
             {
                 Id = Guid.NewGuid(),
                 Name = "Daily Digest",
-                Description = "Emails each person the non-urgent notifications they haven't read since yesterday morning, with what My work has for them today.",
+                Description = "Emails each person, on weekday mornings, the notification emails held since the last digest, with what My work has for them today. Off until an admin turns it on.",
                 TargetApp = "samsync",
                 JobKey = NotificationTypes.DailyDigestJob,
                 TriggerType = "Schedule",
@@ -167,7 +167,8 @@ public static class AutomationBootstrap
                 {
                     new { type = "notify", label = "Email each person their digest", deepLinkUrl = "/" }
                 }, JsonOptions),
-                IsEnabled = true,
+                // Issue #703: no new email until an admin turns it on
+                IsEnabled = false,
                 IsBuiltIn = true,
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,

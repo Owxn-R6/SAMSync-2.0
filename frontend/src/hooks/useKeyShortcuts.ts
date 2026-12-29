@@ -22,7 +22,7 @@ export const goKeys = (can: (action: PermissionAction) => boolean) => GO_KEYS.fi
 
 const SEQUENCE_MS = 1500;
 // Where a letter means something else: typing, or a control that searches as you type
-const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"]';
+const TYPING = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"]';
 const DIALOG = '[role="dialog"], [aria-modal="true"], .modal, .drawer, .cmdk-modal';
 
 export function useKeyShortcuts(

@@ -38,6 +38,26 @@ public sealed class SyncOwnedCaseFieldsTests(WebApplicationFactory<Program> fact
     }
 
     [Fact]
+    public void A_stale_value_the_user_did_not_change_keeps_the_stored_one()
+    {
+        var existing = Case("ServiceNow");
+        (existing.State, existing.IsActive, existing.AssignedUserId) = ("Resolved", false, "usr-002");
+        // The page loaded Open / usr-001, before the sync moved both on
+        var updated = Case("ServiceNow");
+        updated.Loaded = new("Open", true, "usr-001");
+
+        Assert.Null(CaseRules.SyncOwnedChange(existing, updated));
+        Assert.Equal(("Resolved", false, "usr-002"), (updated.State, updated.IsActive, updated.AssignedUserId));
+
+        var changed = Case("ServiceNow");
+        changed.Loaded = new("Open", true, "usr-001");
+        changed.State = "Closed";
+        Assert.NotNull(CaseRules.SyncOwnedChange(existing, changed));
+        (changed.State, changed.AssignedUserId) = ("Open", "usr-003");
+        Assert.NotNull(CaseRules.SyncOwnedChange(existing, changed));
+    }
+
+    [Fact]
     public async Task Over_http_a_direct_save_or_bulk_update_gets_400_and_nothing_changes()
     {
         await using var app = factory.WithWebHostBuilder(_ => { });
@@ -61,7 +81,9 @@ public sealed class SyncOwnedCaseFieldsTests(WebApplicationFactory<Program> fact
         var after = await Read();
         Assert.Equal((before.State, before.AssignedUserId, before.Priority), (after.State, after.AssignedUserId, after.Priority));
 
-        // Its other fields still save.
+        // Its other fields still save, also from a page that loaded an older state.
+        after.State = "Waiting";
+        after.Loaded = new("Waiting", after.IsActive, after.AssignedUserId);
         after.Priority = "P4";
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/cases/cas-001", after)).StatusCode);
     }

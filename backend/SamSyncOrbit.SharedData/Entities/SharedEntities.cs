@@ -954,6 +954,8 @@ public sealed class PlatformNotification
     public bool IsRead { get; set; }
     public DateTimeOffset? ReadAt { get; set; }
     public string DeliveryLogsJson { get; set; } = "[]";
+    /// <summary>Issue #703: its email was held for the daily digest and hasn't gone in one yet.</summary>
+    public bool DigestPending { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

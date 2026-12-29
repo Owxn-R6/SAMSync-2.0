@@ -31,8 +31,8 @@ public static class NotificationTypes
         new("samsync.automation.rule_triggered", "Automation rule notifications"),
         new("samsync.automation.playbook_unowned", "Playbook tasks that need an owner"),
         new("samsync.automation.email", "Automation rule emails"),
-        new("automation.connector.circuit_opened", "Connections switched off after failures"),
-        new("AccessRequestSubmitted", "Access requests"),
+        new("automation.connector.circuit_opened", "Connections switched off after failures", Locked: true),
+        new("AccessRequestSubmitted", "Access requests", Locked: true),
         new("samsync.admin.announcement", "Announcements from admins"),
         new("samsync.admin.direct", "Messages from admins"),
     ];

@@ -285,15 +285,16 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     /// <summary>Issue #665: one email per person each morning. Nothing is added to the bell.</summary>
-    private async Task<(object Summary, bool PublishedNotification)> RunDailyDigestAsync(SamSyncDbContext db, IMessageBus bus, CancellationToken ct)
+    private async Task<(object Summary, bool PublishedNotification)> RunDailyDigestAsync(SamSyncDbContext db, CancellationToken ct)
     {
-        var digests = await DailyDigest.BuildAsync(db, DateTimeOffset.UtcNow, ct);
+        var dealtWith = new List<PlatformNotification>();
+        var digests = await DailyDigest.BuildAsync(db, DateTimeOffset.UtcNow, ct, dealtWith);
 
         var siteUrl = configuration["SAMSYNC_SITE_URL"];
         foreach (var digest in digests)
         {
             var (text, html) = WeeklyDigest.Render(digest, siteUrl);
-            await bus.PublishAsync("samsync", "samsync.digest.daily", new
+            db.OutboxEvents.Add(PostgresOutboxMessageBus.NewEvent("samsync", "samsync.digest.daily", new
             {
                 recipientUserId = digest.UserId,
                 title = "Your daily digest",
@@ -301,9 +302,11 @@ public sealed partial class ScheduledAutomationWorker(
                 emailOnly = true,
                 emailText = text,
                 emailHtml = html
-            }, ct: ct);
+            }));
         }
 
+        // One save, so one transaction: the emails are queued and their items marked as sent, or neither
+        foreach (var n in dealtWith) n.DigestPending = false;
         await db.SaveChangesAsync(ct);
         return (new { digests = digests.Count }, digests.Count > 0);
     }
@@ -428,7 +431,7 @@ public sealed partial class ScheduledAutomationWorker(
             "consultancy.project_closer" => await RunConsultancyCloserAsync(conditionsJson, db, ct),
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
-            NotificationTypes.DailyDigestJob => await RunDailyDigestAsync(db, bus, ct),
+            NotificationTypes.DailyDigestJob => await RunDailyDigestAsync(db, ct),
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
             StakeholderAlerts.JobKey => await RunStakeholderAlertsAsync(db, bus, ct),
             AccountPlans.JobKey => await RunAccountPlanRemindersAsync(db, bus, ct),

@@ -355,7 +355,6 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         // Cached before Shown, which hides finance per caller
         => Ok((await lists.GetAsync("consultancy", () => repo.GetProjectsAsync(ct), ct)).Select(Shown).ToList());
 
-    /// <summary>Issue #547: the task lists Admins keep for each offering; the page adds a picked one's tasks to a new project. Empty without a database.</summary>
     /// <summary>
     /// Issue #654: a case from a project or one of its tasks, for Consultants too (they can't otherwise raise cases).
     /// The customer comes from the project. A Sync case only: nothing is sent to ServiceNow.
@@ -381,6 +380,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
 
+    /// <summary>Issue #547: the task lists Admins keep for each offering; the page adds a picked one's tasks to a new project. Empty without a database.</summary>
     [HttpGet("templates")]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
     public async Task<ActionResult<IEnumerable<ProjectTemplate>>> GetTemplates(CancellationToken ct)
@@ -882,6 +882,12 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         return res.Preview is { } preview ? Ok(preview)
             : res.StatusCode == 404 ? NotFound() : StatusCode(res.StatusCode, new { error = res.Error });
     }
+
+    /// <summary>Issue #703: the paused message while the daily AI spend limit is reached, else null.</summary>
+    [HttpGet("summary/paused")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> SummaryPaused(CancellationToken ct)
+        => Ok(new { message = await repo.IsAiPausedAsync(ct) ? AiSpend.PausedMessage : null });
 
     /// <summary>Issue #141: queue a new AI summary. Anyone who can see the case may ask; demo data is never summarised.</summary>
     [HttpPost("{id}/summary/refresh")]
