@@ -155,7 +155,7 @@ public static class AutomationBootstrap
             {
                 Id = Guid.NewGuid(),
                 Name = "Daily Digest",
-                Description = "Emails each person the non-urgent notifications they haven't read since yesterday morning, with their tasks and follow-ups due today.",
+                Description = "Emails each person the non-urgent notifications they haven't read since yesterday morning, with what My work has for them today.",
                 TargetApp = "samsync",
                 JobKey = NotificationTypes.DailyDigestJob,
                 TriggerType = "Schedule",

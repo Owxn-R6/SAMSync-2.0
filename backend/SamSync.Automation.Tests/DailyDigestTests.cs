@@ -65,12 +65,20 @@ public sealed class DailyDigestTests
             Id = Guid.NewGuid(), AccountId = account.Id, ActivityDate = today.AddDays(-9), ActivityType = "Call",
             FollowUpDate = today, FollowUpOwnerUserId = user.Id
         });
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = account.Id, SamSupportUserId = user.Id });
+        db.AccountRenewals.AddRange(
+            new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = account.Id, EndDate = today.AddDays(30), NextAction = "Send quote", NextActionDue = today },
+            new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = account.Id, EndDate = today.AddDays(30), NextAction = "Done with", NextActionDue = today, Outcome = "Lost" });
+        db.CalendarEvents.AddRange(
+            new SamCalendarEvent { Id = Guid.NewGuid(), AccountId = account.Id, Title = "Review", ScheduledDate = today, StartsAt = now.AddHours(3) },
+            new SamCalendarEvent { Id = Guid.NewGuid(), AccountId = account.Id, Title = "Called off", ScheduledDate = today, Status = "Cancelled" });
         await db.SaveChangesAsync();
 
         var digest = Assert.Single(await DailyDigest.BuildAsync(db, now, CancellationToken.None));
         Assert.Equal(user.Id, digest.UserId);
         var lines = digest.Sections.ToDictionary(s => s.Title, s => s.Lines.Select(l => l.Text).ToList());
         Assert.Equal(["wanted: m"], lines["Unread notifications"]);
-        Assert.Equal(["Task: Upgrade", "Contoso: Call follow-up"], lines["Due today"]);
+        Assert.Equal(["Task: Upgrade", "Contoso: Call follow-up", "Contoso: renewal follow-up: Send quote", "Contoso: Review at 10:00"],
+            lines["Due today"]);
     }
 }
