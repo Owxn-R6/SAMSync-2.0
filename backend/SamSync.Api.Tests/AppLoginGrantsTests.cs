@@ -128,7 +128,7 @@ public sealed class AppLoginGrantsTests
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
             ("shared.document_snapshots", "SI"), ("shared.platform_connections", "SIU"), ("shared.account_products", "SIU"),
-            ("shared.products", "S"), ("shared.contacts", "S"), ("shared.cases", "S"), ("shared.vendor_case_links", "S"), ("shared.connector_records", "S"),
+            ("shared.products", "S"), ("shared.contacts", "S"), ("shared.cases", "S"), ("shared.vendor_case_links", "S"), ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("shared.connector_records", "S"),
             ("shared.connection_datasets", "S"), ("shared.app_settings", "S"),
             ("samsync.account_profiles", "S I(account_id,created_by_user_id,updated_by_user_id) U(is_managed_service,intel_analyst_lookup_id,intel_analyst_user_id,cjt_contact_user_id,updated_at,updated_by_user_id)"),
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
