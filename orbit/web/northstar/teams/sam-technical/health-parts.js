@@ -164,9 +164,9 @@ function hpNow(c) {
 // The section of their page behind each check: [which of the four, what the link says]
 const WHY_AT = { coverage: ['dev', 'See their devices'], arriving: ['dev', 'See their devices'], extenders: ['ext', 'See their Extenders'], connectors: ['con', 'See their connectors'], agents: ['ag', 'See their agents'] };
 // From the same day as the arrow under the ring: the last score saved before this Monday (past.week in OrbitStore.cs)
-function whyWeek(c) {
-  const v = custView(); if (!v.hist) return v.miss || 'Reading their saved scores…';
-  const l = trailDays(c), today = dayNo(ukDate.format(new Date())), monday = dayOn(today - ((new Date(dayOn(today)).getUTCDay() + 6) % 7));
+function whyWeek(c, v = custView()) {
+  if (!v.hist) return v.miss || 'Reading their saved scores…';
+  const l = trailDays(c, v.hist), today = dayNo(ukDate.format(new Date())), monday = dayOn(today - ((new Date(dayOn(today)).getUTCDay() + 6) % 7));
   let a = l.length - 1, b = a; while (a >= 0 && l[a].d >= monday) a--; while (b > a && !l[b].p) b--;
   if (a < 0) return 'Nothing saved from before this week to compare with.';
   const by = l[l.length - 1].s - l[a].s, why = b > a ? trailWhy(l, a, b, c.th.parts) : '', moved = by ? `${by > 0 ? 'Up' : 'Down'} ${Math.abs(by)} since last week` : 'Same score as last week';

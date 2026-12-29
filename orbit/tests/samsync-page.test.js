@@ -15,7 +15,7 @@ function open(signin) {
   };
   vm.createContext(page);
   vm.runInContext('let TH = null;', page);   // technical-health.js
-  for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'shared/platforms.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'shared/samsync.js', 'start.js'])
+  for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'shared/platforms.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/customer-journey/journey.js', 'pages/customer/meeting-brief.js', 'shared/samsync.js', 'start.js'])
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
   return { page, run: (code, more) => { Object.assign(page, more); return vm.runInContext(code, page); } };
 }
