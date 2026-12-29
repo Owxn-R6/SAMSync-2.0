@@ -28,9 +28,9 @@ public sealed class NotificationAuditTests(WebApplicationFactory<Program> factor
             builder.UseSetting("NOTIFY_ENGINE_URL", "http://notify-engine.test");
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-                services.RemoveAll<PlatformDbContext>();
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+                services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+                services.RemoveAll<SamSyncDbContext>();
+                services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
                 services.AddHttpClient(NotifyEngineClient.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new FixedStatusHandler(engineStatus));
             });
@@ -55,7 +55,7 @@ public sealed class NotificationAuditTests(WebApplicationFactory<Program> factor
     private static List<string> AuditActions(WebApplicationFactory<Program> app)
     {
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         return db.AuditLogs.Select(a => a.Action).ToList();
     }
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useListState } from '../hooks/useListState';
 import { Link } from 'react-router-dom';
 import { CheckSquare } from 'lucide-react';
@@ -10,9 +10,13 @@ import { ConsultancyTask } from '../types';
 import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyTask, useMe } from '../data/mine';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { isTaskOverdue } from '../data/isTaskOverdue';
 import { Combobox } from '../components/Combobox';
+import { TaskAssigneePicker, TaskBookedDate, TaskStatusPicker } from '../components/TaskStatusPicker';
+import { TaskBulkBar, TaskSelectAll } from '../components/TaskBulk';
+import { BulkCheckboxCell } from '../components/BulkEditBar';
+import { useRole } from '../auth/RoleContext';
 
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -33,6 +37,8 @@ export const TasksPage: React.FC = () => {
 
   const [mineOnly, setMineOnly] = useListState('tasks.mineOnly', false);
   const me = useMe();
+  const canWrite = useRole().can('tasks:write');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const filtered = tasks.filter(
     (t) =>
@@ -110,21 +116,23 @@ export const TasksPage: React.FC = () => {
               )}
             </div>
           ) : (
+            <>
+            {canWrite && <TaskSelectAll shownIds={table.rows.map((t) => t.id)} selected={selected} onSelect={setSelected} />}
             <div className="table-wrap">
               <table className="data-table">
-                <SortFilterHead table={table} />
+                <SortFilterHead table={table} trailingCells={canWrite ? 1 : 0} />
                 <tbody>
                   {table.rows.map((t) => (
                     <tr key={t.id}>
                       <td style={{ fontWeight: 600 }}>{t.taskName}</td>
                       <td>
-                        <Link to={`/consultancy/${t.projectId}`} className="table-link">
+                        <Link to={`/consultancy/${t.projectId}?tab=tasks`} className="table-link">
                           {t.projectName}
                         </Link>
                       </td>
-                      <td>{t.assignedTo}</td>
+                      <td>{canWrite ? <TaskAssigneePicker task={t} /> : t.assignedTo}</td>
                       <td>
-                        {t.bookedDate}
+                        {canWrite ? <TaskBookedDate task={t} /> : formatDate(t.bookedDate)}
                         {isTaskOverdue(t, today) && (
                           <span className="badge badge-red" style={{ marginLeft: 6 }}>
                             Overdue
@@ -133,23 +141,16 @@ export const TasksPage: React.FC = () => {
                       </td>
                       <td>{t.estimatedHours}h</td>
                       <td>
-                        <span
-                          className={`badge ${
-                            t.status === 'Completed'
-                              ? 'badge-green'
-                              : t.status === 'In Progress'
-                              ? 'badge-blue'
-                              : 'badge-amber'
-                          }`}
-                        >
-                          {t.status}
-                        </span>
+                        <TaskStatusPicker task={t} />
                       </td>
+                      {canWrite && <BulkCheckboxCell id={t.id} label={t.taskName} selected={selected} onSelect={setSelected} />}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {canWrite && <TaskBulkBar shownIds={table.rows.map((t) => t.id)} selected={selected} onSelect={setSelected} />}
+            </>
           )}
         </div>
       </div>

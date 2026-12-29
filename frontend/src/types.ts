@@ -487,6 +487,10 @@ export interface DocumentPreviewResponse {
   renderedHtml: string;
   tocEntries: DocumentTocEntry[];
   missingFields: string[];
+  /** SOW only: what still stops it being issued. */
+  issueBlockers?: string[];
+  /** Shown to the author only; the rendered document never says this. */
+  legalReview?: { id: string; section: string; text: string }[];
   templateId: string;
   templateName: string;
 }
@@ -580,6 +584,11 @@ export interface MasterServer {
   monitorRag?: HealthStatus | null;
   folders?: ServerFolderStatus[] | null;
   database?: ServerDatabaseStatus | null;
+  createdAt?: string | null;
+  /** Null when the server's monitor registered it. */
+  createdByName?: string | null;
+  lastRejectedAt?: string | null;
+  lastRejectedReason?: string | null;
 }
 
 export interface EstateSpeEnvironmentSummary {
@@ -713,7 +722,10 @@ export interface SupportCase {
   /** Who set the category: the AI summary or a user (whose choice the AI never changes). */
   categorySetBy?: 'AI' | 'User' | null;
   shortDescription: string;
+  /** Kept for cases raised in Sync only. */
   description: string;
+  /** Issue #654: the consultancy project it was raised from. Read-only. */
+  consultancyProjectId?: string | null;
   closeNotes: string;
   openedBySnId: string;
   openedAt: string;
@@ -760,6 +772,8 @@ export interface AppUser {
   isActive: boolean;
   /** Issue #486: whether work can be given to them (admin console). */
   canBeAssigned?: boolean;
+  /** The kinds of work their team does (the API's TeamWork map). Missing means all of them. */
+  workKinds?: string[];
 }
 
 export interface NoteAttachment {
@@ -785,6 +799,9 @@ export interface AccountActivity {
   followUpDone: boolean;
   /** The account's contacts it was with. */
   contactIds: string[];
+  /** Issue #663: the case or project it was logged from. */
+  caseId?: string | null;
+  consultancyProjectId?: string | null;
   authorName: string;
   canEdit: boolean;
   /** 'orbit' for the summary ORBIT writes when it makes a document for the customer (issue #533). */
@@ -859,6 +876,9 @@ export interface NotificationPreferences {
   email: boolean;
   teams: boolean;
   morningSummaryEnabled: boolean;
+  mutedTypes?: string[];
+  /** The types that can be listed in settings; locked ones are urgent and always on */
+  types?: { key: string; label: string; locked: boolean }[];
 }
 
 export type NotificationAudience = 'all' | 'users' | 'roles';

@@ -530,7 +530,8 @@ public sealed class MasterServer
     public string Purpose { get; set; } = "SLM";
     public string HostingType { get; set; } = "Dedicated";
     public string? SpeEnvironment { get; set; }
-    public List<string> LinkedAccountIds { get; set; } = [];
+    /// <summary>Null on an update leaves the links as they are; an empty list clears them.</summary>
+    public List<string>? LinkedAccountIds { get; set; }
     public List<ServerImpactedAccount> ImpactedAccounts { get; set; } = [];
     public List<string> ActiveIssues { get; set; } = [];
     public string ApplicationVersion { get; set; } = string.Empty;
@@ -554,6 +555,12 @@ public sealed class MasterServer
     public string? MonitorRag { get; set; }
     public List<ServerFolderStatus>? Folders { get; set; }
     public ServerDatabaseStatus? Database { get; set; }
+    // Set by Sync, ignored on save
+    public string? CreatedAt { get; set; }
+    /// <summary>Null when the server's monitor registered it.</summary>
+    public string? CreatedByName { get; set; }
+    public string? LastRejectedAt { get; set; }
+    public string? LastRejectedReason { get; set; }
 }
 
 public sealed class SyncMonitorSetupFolder
@@ -575,9 +582,12 @@ public sealed class SyncMonitorSetupMonitor
     public List<string> Services { get; set; } = [];
     public List<SyncMonitorSetupFolder> Folders { get; set; } = [];
     public object? Database { get; set; }
+    // Only in the monitor-setup file, never in agent-config
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ClientId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ClientSecret { get; set; }
 }
 
-/// <summary>Secret-free setup file exported from Sync for one-click import into the Service Monitor Configurator.</summary>
+/// <summary>Setup file exported from Sync for one-click import into the Service Monitor. Secret-free, except from monitor-setup.</summary>
 public sealed class SyncMonitorSetupBundle
 {
     public int SchemaVersion { get; set; } = 1;
@@ -702,6 +712,10 @@ public sealed class SupportCase
     public string Priority { get; set; } = "P3";
     public string State { get; set; } = "Open";
     public string ShortDescription { get; set; } = string.Empty;
+    /// <summary>Kept for cases raised in Sync only. Null on a save means unchanged.</summary>
+    public string? Description { get; set; }
+    /// <summary>Issue #654: the consultancy project the case came from. Read-only: set by POST /api/consultancy/{id}/cases.</summary>
+    public string? ConsultancyProjectId { get; set; }
     public string OpenedAt { get; set; } = string.Empty;
     /// <summary>A case raised with a vendor (e.g. Flexera): no ServiceNow ID, never pushed to ServiceNow.</summary>
     public bool IsVendorCase { get; set; }
@@ -730,7 +744,12 @@ public sealed class SupportCase
     /// Links from the Vendor Reference are worked out by the page. Read-only: changed through /api/cases/{id}/links.
     /// </summary>
     public List<string> LinkedCaseIds { get; set; } = [];
+    /// <summary>Issue #703: on a save only, what the page held before the edit, to tell a stale value from a change.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LoadedCaseFields? Loaded { get; set; }
 }
+
+public sealed record LoadedCaseFields(string? State, bool IsActive, string? AssignedUserId);
 
 /// <summary>Issue #21: what would go to ServiceNow. It is stored, not sent. Missing: fields SAMSync had no value for. GroupNote: where a defaulted assignment_group came from, or that none is configured.</summary>
 public sealed record ServiceNowPreview(string Status, string Operation, IReadOnlyDictionary<string, string> Payload, IReadOnlyList<string> Missing, IReadOnlyList<string> Unmapped, string? GroupNote = null);
@@ -793,6 +812,8 @@ public sealed class AppUser
     public bool IsActive { get; set; } = true;
     /// <summary>Issue #486: whether work can be given to them. Pickers offer active users who can.</summary>
     public bool CanBeAssigned { get; set; } = true;
+    /// <summary>The kinds of work their team does: each picker offers only people with its kind.</summary>
+    public IReadOnlyList<string> WorkKinds => SamSyncOrbit.SharedData.TeamWork.KindsFor(TeamName);
 }
 
 public sealed record ImpersonationLogEntry(
@@ -895,6 +916,9 @@ public sealed class AccountActivity
     public bool FollowUpDone { get; set; }
     /// <summary>The account's contacts it was with (issue #180). Others are dropped when it's saved.</summary>
     public List<string> ContactIds { get; set; } = [];
+    /// <summary>Issue #663: the case or project it was logged from, of the same account. Set when logged, then kept.</summary>
+    public string? CaseId { get; set; }
+    public string? ConsultancyProjectId { get; set; }
     /// <summary>Read-only: who logged it.</summary>
     public string AuthorName { get; set; } = string.Empty;
     /// <summary>Read-only: whether the caller may edit or delete it.</summary>

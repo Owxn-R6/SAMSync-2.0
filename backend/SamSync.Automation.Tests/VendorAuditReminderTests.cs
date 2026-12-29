@@ -15,13 +15,13 @@ public sealed class VendorAuditReminderTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
         var rule = await db.AutomationRules.SingleAsync(r => r.JobKey == VendorAuditReminders.JobKey);
         Assert.False(rule.IsEnabled);
         Assert.Equal("0 7 * * *", rule.ScheduleCron);
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
 
         var support = new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Support", Email = "sam@example.test", AppRole = "Support", IsActive = true };
         var (contoso, fabrikam, retired) = (new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" }, new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" },

@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
@@ -78,7 +79,7 @@ public sealed partial class PostgresSamSyncRepository
         {
             var matchedAccount = await db.Accounts.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == doc.AccountName, ct);
-            accountId = matchedAccount?.Id ?? throw new InvalidOperationException("No account matches the document."); // issue #410
+            accountId = matchedAccount?.Id ?? throw new InvalidOperationException("No customer matches the document."); // issue #410
         }
 
         Guid? projectId = Guid.TryParse(doc.ProjectId, out var parsedProjId) ? parsedProjId : null;
@@ -101,7 +102,7 @@ public sealed partial class PostgresSamSyncRepository
             ProjectId = projectId,
             ConsultantUserId = consultantId,
             DocumentName = doc.DocumentName,
-            DocumentDate = DateOnly.TryParse(doc.DocumentDate, out var dd) ? dd : DateOnly.FromDateTime(DateTime.UtcNow),
+            DocumentDate = DateOnly.TryParse(doc.DocumentDate, out var dd) ? dd : LondonClock.Today(),
             Status = string.IsNullOrWhiteSpace(doc.Status) ? "Draft" : doc.Status,
             DocumentFormat = string.IsNullOrWhiteSpace(doc.Format) ? "Classic Snow Healthcheck" : doc.Format,
             InHoursDays = doc.DaysInBusinessHours,

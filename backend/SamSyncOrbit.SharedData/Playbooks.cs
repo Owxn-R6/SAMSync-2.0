@@ -23,7 +23,7 @@ public sealed record Playbook(Guid Id, string Name, IReadOnlyList<PlaybookTask> 
 
     public static IReadOnlyList<Playbook> Parse(string? json) => SettingList.Parse<Playbook>(json, Validate);
 
-    public static async Task<IReadOnlyList<Playbook>> ReadAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<IReadOnlyList<Playbook>> ReadAsync(SamSyncDbContext db, CancellationToken ct)
         => Parse(await SettingList.ReadAsync(db, Key, ct));
 
     public static string? Validate(IReadOnlyList<Playbook> playbooks)
@@ -52,7 +52,7 @@ public static class Playbooks
     /// index on open runs (db/131) settles two starts at once. Saves; with dryRun, only says what it would do.
     /// </summary>
     /// <returns>The summary, and whether it started (false: refused or dry run).</returns>
-    public static async Task<(string Summary, bool Started)> StartAsync(PlatformDbContext db, SharedAccount account, Playbook playbook,
+    public static async Task<(string Summary, bool Started)> StartAsync(SamSyncDbContext db, SharedAccount account, Playbook playbook,
         Guid? actorUserId, Guid? ruleId, string sourceApp, bool dryRun, CancellationToken ct)
     {
         var open = await db.AccountPlaybooks.FirstOrDefaultAsync(r => r.AccountId == account.Id && r.PlaybookId == playbook.Id && r.ClosedAt == null, ct);
@@ -63,7 +63,7 @@ public static class Playbooks
             return ($"Would start the playbook \"{playbook.Name}\" for {account.Name}: {string.Join("; ", playbook.Tasks.Select(t => t.Name.Trim()))}.", false);
 
         var now = DateTimeOffset.UtcNow;
-        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        var today = new DateTimeOffset(LondonClock.Date(now).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);   // booked dates are saved as midnight UTC
         if (open is not null) open.ClosedAt = now;
         var run = new SamAccountPlaybook
         {
@@ -107,18 +107,20 @@ public static class Playbooks
     }
 
     /// <summary>Every task done or deleted.</summary>
-    public static async Task<bool> IsFinishedAsync(PlatformDbContext db, Guid runId, CancellationToken ct)
+    public static async Task<bool> IsFinishedAsync(SamSyncDbContext db, Guid runId, CancellationToken ct)
         => !await db.ConsultancyTasks.AnyAsync(t => t.PlaybookRunId == runId && t.ArchivedAt == null && t.StatusCode != Done, ct);
 
     /// <summary>The account's people by <see cref="Playbook.Roles"/>, only those who are active and can be assigned work (#486).</summary>
-    public static async Task<Dictionary<string, Guid?>> AssigneesAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    public static async Task<Dictionary<string, Guid?>> AssigneesAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
         var p = await db.AccountProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.AccountId == accountId, ct);
         if (p is null) return [];
-        var users = await db.Users.AsNoTracking().Where(u => u.IsActive && u.ArchivedAt == null && u.CanBeAssigned).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var users = await db.Users.AsNoTracking().Where(u => u.IsActive && u.ArchivedAt == null && u.CanBeAssigned).Select(u => new { u.Id, u.FullName, u.TeamName }).ToListAsync(ct);
         var lookups = await db.LookupCatalog.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
+        var names = users.ToDictionary(u => u.Id, u => u.FullName);
+        var takesTasks = users.Where(u => TeamWork.Allows(u.TeamName, TeamWork.Tasks)).Select(u => u.Id).ToHashSet();
         Guid? Pick(Guid? lookupId, Guid? userId)
-            => Escalations.PersonOf(lookupId, userId, lookups, users).Id is { } id && users.ContainsKey(id) ? id : null;
+            => Escalations.PersonOf(lookupId, userId, lookups, names).Id is { } id && takesTasks.Contains(id) ? id : null;
         return new()
         {
             ["SamSupport"] = Pick(p.SamSupportLookupId, p.SamSupportUserId),

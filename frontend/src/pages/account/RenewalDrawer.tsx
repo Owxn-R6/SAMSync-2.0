@@ -1,3 +1,4 @@
+import { HelpTip } from '../../components/HelpTip';
 import React, { useEffect, useState } from 'react';
 import { Save, X } from 'lucide-react';
 import { fetchWithFallback } from '../../api/client';
@@ -40,8 +41,8 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
         <div className="drawer-header">
           <h3>
             {renewals.some((r) => r.id === editingRenewal.id)
-              ? 'Edit Account Renewal'
-              : 'New Account Renewal'}
+              ? 'Edit Customer Renewal'
+              : 'New Customer Renewal'}
           </h3>
           <button className="btn-icon" aria-label="Close" onClick={onClose}>
             <X size={18} />
@@ -96,7 +97,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="acc-end-date">End Date</label>
+                <div className="label-row"><label htmlFor="acc-end-date">End Date</label><HelpTip field="contractEnd" /></div>
                 <input id="acc-end-date"
                   className="input"
                   type="date"
@@ -124,7 +125,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
               </div>
               {can('consultancy:finance') && (
                 <div className="form-group">
-                  <label htmlFor="ren-value">Renewal Value (£)</label>
+                  <div className="label-row"><label htmlFor="ren-value">Renewal Value (£)</label><HelpTip field="renewalValue" /></div>
                   <input
                     id="ren-value"
                     className="input"
@@ -177,7 +178,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
               </div>
               <div className="form-group">
                 <label htmlFor="renewal-owner">Owner</label>
-                <PersonPicker
+                <PersonPicker kind="renewals"
                   id="renewal-owner"
                   emptyLabel="No owner"
                   userId={editingRenewal.ownerUserId}

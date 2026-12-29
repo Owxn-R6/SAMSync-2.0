@@ -1,3 +1,4 @@
+import { HelpTip } from './HelpTip';
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
@@ -299,7 +300,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
               </div>
             )}
             <div className="field" style={{ marginTop: 10 }}>
-              <label htmlFor="rb-max-runs">Most runs in an hour</label>
+              <div className="label-row"><label htmlFor="rb-max-runs">Most runs in an hour</label><HelpTip field="maxRuns" /></div>
               <input id="rb-max-runs" type="number" required min={1} max={1000} value={form.maxRunsPerHour} aria-describedby="rb-max-runs-hint" onChange={(e) => change({ maxRunsPerHour: Number(e.target.value) })} />
               <small id="rb-max-runs-hint" style={{ color: 'var(--muted)' }}>Runs over this are skipped, and the first skip each hour shows in the rule's history. Run now is not limited.</small>
             </div>
@@ -409,7 +410,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 <div className="form-grid" style={{ marginTop: 10 }}>
                   {has('mark_expired_renewals') && (
                     <label>
-                      <input type="checkbox" checked={form.options.includeAccountRollup !== false} onChange={(e) => option('includeAccountRollup', e.target.checked)} /> Also update account next renewal dates
+                      <input type="checkbox" checked={form.options.includeAccountRollup !== false} onChange={(e) => option('includeAccountRollup', e.target.checked)} /> Also update customer next renewal dates
                     </label>
                   )}
                   {has('project_chaser') && (

@@ -14,7 +14,7 @@ public static class RulePreview
     private const int Shown = 20;
 
     /// <param name="record">Issue #30: for an event rule, the record to try it on.</param>
-    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct,
+    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(SamSyncDbContext db, PlatformAutomationRule rule, CancellationToken ct,
         RuleSubject? subject = null, RuleRecord? record = null)
     {
         subject ??= record?.Subject;
@@ -39,6 +39,15 @@ public static class RulePreview
             var digests = await WeeklyDigest.BuildForRuleAsync(db, rule.ConditionsJson, DateTimeOffset.UtcNow, ct);
             var people = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
             Add("digest", $"Would send a digest to {digests.Count} owner(s).",
+                digests.Select(d => $"{people[d.UserId]}: {WeeklyDigest.Summary(d)}").Order());
+            return steps;
+        }
+
+        if (rule.IsBuiltIn && rule.JobKey == NotificationTypes.DailyDigestJob)
+        {
+            var digests = await DailyDigest.BuildAsync(db, DateTimeOffset.UtcNow, ct);
+            var people = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+            Add("digest", $"{digests.Count} person(s) have something for today's digest.",
                 digests.Select(d => $"{people[d.UserId]}: {WeeklyDigest.Summary(d)}").Order());
             return steps;
         }

@@ -57,7 +57,6 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
         server["applicationVersion"] = "10.2.0";
         server["hardwareSpecStatus"] = "Amber";
         server["hardwareSpecComment"] = "RAM below the 64 GB recommendation.";
-        server["accountId"] = "acc-somewhere-else";
         server["cpuUsagePercent"] = 99;
 
         var put = await client.PutAsJsonAsync($"/api/servers/{(string)server["id"]!}", server);
@@ -68,9 +67,68 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
         Assert.Equal("10.2.0", (string?)saved["applicationVersion"]);
         Assert.Equal("Amber", (string?)saved["hardwareSpecStatus"]);
         Assert.Equal("RAM below the 64 GB recommendation.", (string?)saved["hardwareSpecComment"]);
-        // The account link and telemetry can't be changed from the tab.
+        // Telemetry can't be changed.
         Assert.Equal("acc-001", (string?)saved["accountId"]);
         Assert.Equal(0, (int?)saved["cpuUsagePercent"]);
+    }
+
+    [Fact]
+    public async Task A_servers_customer_can_be_set_and_changed_and_a_monitor_with_the_old_one_still_reports()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated, "Consultant");
+        var created = await client.PostAsJsonAsync("/api/servers", NewServer("SC-NOCUSTOMER", accountId: ""));
+        var server = (await created.Content.ReadFromJsonAsync<JsonObject>())!;
+        var url = $"/api/servers/{(string)server["id"]!}";
+
+        foreach (var accountId in new[] { "acc-001", "acc-002" })
+        {
+            server["accountId"] = accountId;
+            var put = await client.PutAsJsonAsync(url, server);
+            Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+            server = (await put.Content.ReadFromJsonAsync<JsonObject>())!;
+            Assert.Equal(accountId, (string?)server["accountId"]);
+            Assert.Equal(accountId, (string?)Assert.Single(server["linkedAccountIds"]!.AsArray()));
+        }
+
+        server["accountId"] = "acc-missing";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, server)).StatusCode);
+
+        var beat = await client.PostAsJsonAsync("/api/servers/heartbeat", new { serverName = "SC-NOCUSTOMER", accountId = "acc-001" });
+        Assert.Equal(HttpStatusCode.OK, beat.StatusCode);
+        Assert.Equal("acc-002", (string?)(await beat.Content.ReadFromJsonAsync<JsonObject>())!["accountId"]);
+    }
+
+    [Fact]
+    public async Task A_refused_heartbeat_is_noted_on_the_server_it_names()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated, "Consultant");
+        await client.PostAsJsonAsync("/api/servers", NewServer("SC-REFUSED"));
+
+        var beat = await client.PostAsJsonAsync("/api/servers/heartbeat", new { serverName = "sc-refused", cpuUsagePercent = 500 });
+        Assert.Equal(HttpStatusCode.BadRequest, beat.StatusCode);
+
+        var saved = (await client.GetFromJsonAsync<JsonArray>("/api/servers"))!.Single(s => (string?)s!["serverName"] == "SC-REFUSED")!;
+        Assert.Equal("CpuUsagePercent must be between 0 and 100.", (string?)saved["lastRejectedReason"]);
+        Assert.NotNull((string?)saved["lastRejectedAt"]);
+    }
+
+    [Theory]
+    [InlineData("Lead")]
+    [InlineData("Consultant")]
+    [InlineData("CJT")]
+    [InlineData("Support")]
+    [InlineData("ReadOnly")]
+    public async Task Only_an_admin_can_delete_a_server(string role)
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client(isolated, role).DeleteAsync("/api/servers/srv-001")).StatusCode);
+
+        var admin = Client(isolated, "Admin");
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/servers/srv-001")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync("/api/servers/srv-001")).StatusCode);
+        Assert.DoesNotContain((await admin.GetFromJsonAsync<JsonArray>("/api/servers"))!, s => (string?)s!["id"] == "srv-001");
     }
 
     [Theory]
@@ -124,10 +182,10 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     [Fact]
     public async Task Postgres_repository_creates_and_updates_master_servers()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"servers-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Pharma" });
         await db.SaveChangesAsync();

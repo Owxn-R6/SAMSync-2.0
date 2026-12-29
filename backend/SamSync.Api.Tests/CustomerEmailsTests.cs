@@ -54,12 +54,12 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         bool isDemo = false)
         => factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-            services.RemoveAll<PlatformDbContext>();
-            services.AddDbContext<PlatformDbContext>(o =>
+            services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+            services.RemoveAll<SamSyncDbContext>();
+            services.AddDbContext<SamSyncDbContext>(o =>
                 o.UseInMemoryDatabase(isDemo ? (demoDbName ?? $"{dbName}-demo") : dbName));
             services.AddKeyedScoped(DataModes.LiveDbKey, (_, _) =>
-                new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options));
+                new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options));
             services.AddScoped(_ =>
             {
                 var mode = new ActiveDataMode();
@@ -101,7 +101,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         var suppressedHashId = Guid.NewGuid();
         var badEmailId = Guid.NewGuid();
 
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso" });
             db.Contacts.AddRange(
@@ -150,7 +150,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         var templateId = Guid.NewGuid();
         var platformLookupId = Guid.NewGuid();
 
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             db.LookupCatalog.Add(new SamLookupItem { Id = platformLookupId, Category = "Platform", Code = "snow_atlas", DisplayName = "Snow Atlas" });
             db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso" });
@@ -195,7 +195,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         Assert.Equal("Action for Contoso (Snow Atlas)", dispatched.GetProperty("subject").GetString());
         Assert.Contains("Hi Alice Lead,", dispatched.GetProperty("text").GetString());
 
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             var activity = await db.AccountActivities.SingleAsync(a => a.Id == activityId);
             Assert.Equal("Email", activity.ActivityType);
@@ -226,7 +226,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         var ccCross = Guid.NewGuid();
         var adminId = Guid.NewGuid();
 
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             db.Accounts.AddRange(
                 new SharedAccount { Id = accA, Name = "Acme Ltd" },
@@ -287,7 +287,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         Assert.DoesNotContain("alice@acme.test", engine.Sent[1].ToString());
         Assert.Contains("https://sync.example.test/unsubscribe#t=", engine.Sent[1].GetProperty("text").GetString());
 
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             Assert.Equal(2, await db.AccountActivities.CountAsync(a => a.ActivityType == "Email"));
             Assert.Equal(2, await db.AuditLogs.CountAsync(l => l.Action == MailingListController.ExportedAction));
@@ -305,7 +305,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         var snowId = Guid.NewGuid();
         var actorId = Guid.NewGuid();
 
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             db.Accounts.Add(new SharedAccount { Id = accId, Name = "Contoso" });
             db.Contacts.AddRange(
@@ -320,7 +320,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         // 1. Demo mode runs the full simulated workflow against the demo database without contacting SMTP/engine or touching live DB
         var engine = new FakeCustomerEmailEngine();
         var demoDbName = $"{dbName}-demo";
-        await using (var demoDb = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(demoDbName).Options))
+        await using (var demoDb = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(demoDbName).Options))
         {
             demoDb.Accounts.Add(new SharedAccount { Id = accId, Name = "Demo Contoso" });
             demoDb.Contacts.AddRange(
@@ -366,7 +366,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
             Assert.Empty(engine.Sent);
         }
 
-        await using (var verifyDemoDb = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(demoDbName).Options))
+        await using (var verifyDemoDb = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(demoDbName).Options))
         {
             var act = await verifyDemoDb.AccountActivities.SingleAsync();
             Assert.Equal("Email", act.ActivityType);
@@ -376,7 +376,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
             Assert.Contains("\"simulated\":true", audit.DiffJson);
         }
 
-        await using (var verifyLiveDb = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var verifyLiveDb = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             Assert.Empty(await verifyLiveDb.AccountActivities.ToListAsync());
         }
@@ -422,7 +422,7 @@ public sealed class CustomerEmailsTests(WebApplicationFactory<Program> factory) 
         Assert.Equal(["active@contoso.test"], Assert.Single(engine.Sent).GetProperty("to").EnumerateArray().Select(e => e.GetString()!).ToArray());
 
         // 4. Rate limit enforced at 30 sends/hour -> 429
-        await using (var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(dbName).Options))
+        await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
             for (var i = 0; i < CustomerEmailsController.SendsPerHour - 1; i++)
             {

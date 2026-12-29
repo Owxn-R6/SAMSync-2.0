@@ -353,7 +353,7 @@ internal static class SowTemplate
     }
 
     // No forced page breaks: short sections share pages, and the print CSS keeps headings with what follows them.
-    private static DocumentSectionInstance Section(string key, string title, int level, ShowWhenRule? rule, params DocumentBlock[] blocks) => new()
+    internal static DocumentSectionInstance Section(string key, string title, int level, ShowWhenRule? rule, params DocumentBlock[] blocks) => new()
     {
         Id = key,
         SectionKey = key,

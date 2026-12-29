@@ -21,16 +21,16 @@ public sealed class DocumentStudioSeederHostedService(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        await SeedAsync("live", () => scope.ServiceProvider.GetService<PlatformDbContext>(), cancellationToken);
+        await SeedAsync("live", () => scope.ServiceProvider.GetService<SamSyncDbContext>(), cancellationToken);
         if (demoDatabase is not null)
         {
             await SeedAsync("demo", demoDatabase.Open, cancellationToken, dispose: true);
         }
     }
 
-    private async Task SeedAsync(string database, Func<PlatformDbContext?> open, CancellationToken ct, bool dispose = false)
+    private async Task SeedAsync(string database, Func<SamSyncDbContext?> open, CancellationToken ct, bool dispose = false)
     {
-        PlatformDbContext? db = null;
+        SamSyncDbContext? db = null;
         try
         {
             db = open();

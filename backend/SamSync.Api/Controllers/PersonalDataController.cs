@@ -25,9 +25,9 @@ public sealed class PersonalDataController(IServiceProvider services) : Controll
     public sealed record LegalHoldInput(bool OnHold, string? Reason);
 
     private const string NoDatabase = "This needs the database.";
-    private const string OnHold = "This account is under legal hold. Take the hold off first.";
+    private const string OnHold = "This customer is under legal hold. Take the hold off first.";
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
 
     [HttpPost("contacts/{id:guid}/export")]
     public async Task<IActionResult> ExportContact(Guid id, [FromBody] ReasonInput input, CancellationToken ct)
@@ -65,7 +65,7 @@ public sealed class PersonalDataController(IServiceProvider services) : Controll
     {
         if (Db is not { } db) return Conflict(new { error = NoDatabase });
         var account = await db.Accounts.AsNoTracking().Where(a => a.Id == id).Select(a => new { a.LegalHold }).FirstOrDefaultAsync(ct);
-        return account is null ? NotFound(new { error = "Account not found." }) : Ok(new { legalHold = account.LegalHold });
+        return account is null ? NotFound(new { error = "Customer not found." }) : Ok(new { legalHold = account.LegalHold });
     }
 
     [HttpPut("accounts/{id:guid}/legal-hold")]
@@ -74,7 +74,7 @@ public sealed class PersonalDataController(IServiceProvider services) : Controll
         if (Reason(input.Reason) is not { } reason) return BadRequest(new { error = "Give a reason (up to 500 characters)." });
         if (Db is not { } db) return Conflict(new { error = NoDatabase });
         var account = await db.Accounts.FirstOrDefaultAsync(a => a.Id == id, ct);
-        if (account is null) return NotFound(new { error = "Account not found." });
+        if (account is null) return NotFound(new { error = "Customer not found." });
         if (account.LegalHold != input.OnHold)
         {
             account.LegalHold = input.OnHold;
@@ -89,7 +89,7 @@ public sealed class PersonalDataController(IServiceProvider services) : Controll
     {
         if (Reason(input.Reason) is not { } reason) return BadRequest(new { error = "Give a reason (up to 500 characters)." });
         if (Db is not { } db) return Conflict(new { error = NoDatabase });
-        if (!await db.Accounts.AnyAsync(a => a.Id == id, ct)) return NotFound(new { error = "Account not found." });
+        if (!await db.Accounts.AnyAsync(a => a.Id == id, ct)) return NotFound(new { error = "Customer not found." });
         if (await Retention.OnLegalHoldAsync(db, id, ct)) return Conflict(new { error = OnHold });
 
         Dictionary<string, int> counts;
@@ -105,7 +105,7 @@ public sealed class PersonalDataController(IServiceProvider services) : Controll
 
     private static string? Reason(string? reason) => reason?.Trim() is { Length: > 0 and <= 500 } r ? r : null;
 
-    private async Task<SharedAuditLog> AuditAsync(PlatformDbContext db, string action, string table, Guid entityId, object diff, CancellationToken ct)
+    private async Task<SharedAuditLog> AuditAsync(SamSyncDbContext db, string action, string table, Guid entityId, object diff, CancellationToken ct)
     {
         var email = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var actorId = email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);

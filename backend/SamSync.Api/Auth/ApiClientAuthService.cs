@@ -22,6 +22,7 @@ public sealed class ApiClientAuthService(
     public const string AuthTypeUserSession = "user_session";
     public const string ClientIdClaim = "client_id";
     public const string ScopeClaim = "api_scope";
+    public const string ServerIdClaim = "monitor_server_id";
     public const int AccessTokenLifetimeSeconds = 3600;
 
     // Only reachable in Development: Program.cs refuses to start anywhere else without AUTH_SIGNING_KEY.
@@ -147,7 +148,7 @@ public sealed class ApiClientAuthService(
         var now = DateTimeOffset.UtcNow;
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetLivePlatformDb();
+        var db = scope.ServiceProvider.GetLiveSamSyncDb();
         if (db is null)
         {
             var store = scope.ServiceProvider.GetService<InMemoryStore>();
@@ -258,7 +259,7 @@ public sealed class ApiClientAuthService(
         }
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetLivePlatformDb();
+        var db = scope.ServiceProvider.GetLiveSamSyncDb();
         if (db is null)
         {
             var store = scope.ServiceProvider.GetService<InMemoryStore>();
@@ -382,6 +383,8 @@ public sealed class ApiClientAuthService(
             new(ClaimTypes.Email, $"api-client:{client.ClientId}"),
             new(ClientIdClaim, client.ClientId),
         };
+
+        if (client.ServerId is { } serverId) claims.Add(new(ServerIdClaim, serverId));
 
         foreach (var scope in scopes)
         {

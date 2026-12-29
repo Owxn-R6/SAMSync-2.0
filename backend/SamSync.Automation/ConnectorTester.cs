@@ -54,7 +54,7 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
         }
 
         using var scope = support.ScopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetService<SamSyncDbContext>();
         var secretStore = scope.ServiceProvider.GetService<IConnectorSecretStore>();
 
         ConnectorCredentials? creds = request.Credentials;
@@ -172,7 +172,7 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
         List<Guid> connectionIds;
         using (var scope = support.ScopeFactory.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var query = db.PlatformConnections.AsNoTracking()
                 .Where(c => c.ArchivedAt == null);
 
@@ -238,7 +238,7 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
         string? triggeredBy,
         CancellationToken ct)
     {
-        var db = scopedServices.GetRequiredService<PlatformDbContext>();
+        var db = scopedServices.GetRequiredService<SamSyncDbContext>();
         var secretStore = scopedServices.GetRequiredService<IConnectorSecretStore>();
         var bus = scopedServices.GetService<IMessageBus>();
 
@@ -351,7 +351,7 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
     }
 
     private async Task<ConnectorTestResponse> FinalizeTestFailureAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         IMessageBus? bus,
         SharedPlatformConnection conn,
         string testMode,
@@ -414,7 +414,7 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
         CancellationToken ct = default)
     {
         using var scope = support.ScopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetService<SamSyncDbContext>();
         var secretStore = scope.ServiceProvider.GetService<IConnectorSecretStore>();
         if (db is null || secretStore is null)
         {

@@ -8,23 +8,13 @@ const csp = /Content-Security-Policy "([^"]+)"/.exec(readFileSync(new URL('./sec
 export default defineConfig({
   plugins: [react()],
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (
-            id.includes('node_modules/react/') ||
-            id.includes('node_modules/react-dom/') ||
-            id.includes('node_modules/scheduler/')
-          ) {
-            return 'vendor-react';
-          }
-          if (
-            id.includes('node_modules/react-router/') ||
-            id.includes('node_modules/react-router-dom/')
-          ) {
-            return 'vendor-router';
-          }
-          return undefined;
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'vendor-router', test: /node_modules[\\/](react-router|react-router-dom)[\\/]/ },
+          ],
         },
       },
     },

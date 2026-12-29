@@ -27,7 +27,7 @@ public sealed class OptionListsController(IServiceProvider services) : Controlle
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db) return NoDatabase();
+        if (services.GetService<SamSyncDbContext>() is not { } db) return NoDatabase();
         var categories = OptionLists.All.Select(l => l.Category).ToList();
         var rows = await db.LookupCatalog.AsNoTracking().Where(l => categories.Contains(l.Category))
             .OrderBy(l => l.SortOrder).ThenBy(l => l.DisplayName).ToListAsync(ct);
@@ -42,7 +42,7 @@ public sealed class OptionListsController(IServiceProvider services) : Controlle
     [HttpPost("{category}")]
     public async Task<IActionResult> Add(string category, [FromBody] ValuePayload payload, CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db) return NoDatabase();
+        if (services.GetService<SamSyncDbContext>() is not { } db) return NoDatabase();
         if (!OptionLists.IsList(category)) return NotFound();
         if (Clean(payload.Name) is not { } name) return BadRequest(new { error = $"Give a value of up to {MaxLength} characters." });
         var rows = await db.LookupCatalog.Where(l => l.Category == category).ToListAsync(ct);
@@ -71,7 +71,7 @@ public sealed class OptionListsController(IServiceProvider services) : Controlle
     [HttpPut("{category}/{id:guid}")]
     public async Task<IActionResult> Change(string category, Guid id, [FromBody] ValuePayload payload, CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db) return NoDatabase();
+        if (services.GetService<SamSyncDbContext>() is not { } db) return NoDatabase();
         if (!OptionLists.IsList(category)) return NotFound();
         var item = await db.LookupCatalog.FirstOrDefaultAsync(l => l.Id == id && l.Category == category, ct);
         if (item is null) return NotFound();
@@ -110,7 +110,7 @@ public sealed class OptionListsController(IServiceProvider services) : Controlle
     [HttpPut("{category}/order")]
     public async Task<IActionResult> Order(string category, [FromBody] OrderPayload payload, CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db) return NoDatabase();
+        if (services.GetService<SamSyncDbContext>() is not { } db) return NoDatabase();
         if (!OptionLists.IsList(category)) return NotFound();
         var rows = await db.LookupCatalog.Where(l => l.Category == category).ToListAsync(ct);
         var ids = payload.Ids ?? [];
@@ -134,7 +134,7 @@ public sealed class OptionListsController(IServiceProvider services) : Controlle
     private static SamLookupItem? Same(IEnumerable<SamLookupItem> rows, string name, Guid? except) =>
         rows.FirstOrDefault(r => r.Id != except && string.Equals(OptionLists.Tidy(r.DisplayName), name, StringComparison.OrdinalIgnoreCase));
 
-    private void Audit(PlatformDbContext db, string action, Guid? id, object diff) => db.AuditLogs.Add(new SharedAuditLog
+    private void Audit(SamSyncDbContext db, string action, Guid? id, object diff) => db.AuditLogs.Add(new SharedAuditLog
     {
         Id = Guid.NewGuid(),
         ActorUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) ? actor : null,
@@ -148,7 +148,7 @@ public sealed class OptionListsController(IServiceProvider services) : Controlle
     });
 
     // Demo mode reads lists from live already; the copy keeps demo rows that point at a value valid on their own.
-    private async Task MirrorAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task MirrorAsync(SamSyncDbContext db, CancellationToken ct)
     {
         if (services.GetService<DemoDatabase>() is not { } demoDb) return;
         await using var demo = demoDb.Open();

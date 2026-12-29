@@ -13,10 +13,10 @@ internal static class DocumentModelLoader
     /// and the request allows it.
     /// </summary>
     public static async Task<DocumentModelInput> LoadAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         DocumentResolveRequest request,
         CancellationToken ct,
-        PlatformDbContext? referenceDb = null)
+        SamSyncDbContext? referenceDb = null)
     {
         // Issue #319: lookups, products and assets are shared reference data, read from live in demo mode.
         var shared = referenceDb ?? db;
@@ -218,7 +218,7 @@ internal static class DocumentModelLoader
             DocumentId = doc?.Id ?? request.DocumentId,
             AccountId = accountId,
             DocumentTitle = doc?.DocumentName ?? (account is not null ? $"{account.Name} — {(request.SourceApp == "orbit" ? "ORBIT QBR Pack" : "Technical Report")}" : "Untitled Document"),
-            DocumentDate = (doc?.DocumentDate ?? DateOnly.FromDateTime(DateTime.UtcNow)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            DocumentDate = (doc?.DocumentDate ?? LondonClock.Today()).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             DocumentStatus = doc?.Status ?? "Draft",
             DocumentFormat = doc?.DocumentFormat ?? (request.SourceApp == "orbit" ? "ORBIT QBR Pack" : "Classic Snow Healthcheck"),
             Sensitivity = "External",
@@ -228,7 +228,7 @@ internal static class DocumentModelLoader
             DeviceCount = profile?.DeviceCount ?? 0,
             RenewalDate = profile?.NextRenewalDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
             ConsultantName = consultant?.FullName ?? "SAM Consultant",
-            ConsultantDate = (doc?.DocumentDate ?? DateOnly.FromDateTime(DateTime.UtcNow)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ConsultantDate = (doc?.DocumentDate ?? LondonClock.Today()).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ConsultantSignature = consultant?.SignatureBlobUri ?? consultant?.FullName ?? string.Empty,
             ProjectOrderRef = project?.OrderRef ?? string.Empty,
             InHoursDays = doc?.InHoursDays ?? 0,

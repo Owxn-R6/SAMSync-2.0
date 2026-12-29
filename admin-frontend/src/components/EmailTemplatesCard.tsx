@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
+import { confirmDialog } from '../utils/confirmDialog';
 
 export type EmailTemplateCategory = 'Vulnerability' | 'Maintenance' | 'ServiceUpdate' | 'Incident';
 
@@ -117,12 +118,14 @@ export const EmailTemplatesCard: React.FC = () => {
       return `${t.isActive ? 'Deactivated' : 'Activated'} "${t.name}".`;
     });
 
-  const remove = (t: EmailTemplate) =>
-    void run(async () => {
+  const remove = async (t: EmailTemplate) => {
+    if (!(await confirmDialog({ title: `Remove template "${t.name}"?`, message: 'It is no longer offered in Sync.', confirmLabel: 'Remove' }))) return;
+    await run(async () => {
       await adminApi.del(`/api/email-templates/${t.id}`);
       if (draft?.id === t.id) setDraft(null);
       return `Removed "${t.name}".`;
     });
+  };
 
   return (
     <div className="card" style={{ marginBottom: 16 }}>
@@ -182,7 +185,7 @@ export const EmailTemplatesCard: React.FC = () => {
                     <button type="button" className="btn btn-sm" disabled={busy} onClick={() => toggleActive(t)}>
                       {t.isActive ? 'Deactivate' : 'Activate'}
                     </button>
-                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => remove(t)}>
+                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void remove(t)}>
                       Remove
                     </button>
                   </span>

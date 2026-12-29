@@ -405,7 +405,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
                   checked={slmSettings.readLicences}
                   onChange={(e) => setMetadataJson(mergeSlmMeta(metadataJson, { readLicences: e.target.checked }))}
                 />
-                Read licences into account products
+                Read licences into customer products
               </label>
             </>
           )}

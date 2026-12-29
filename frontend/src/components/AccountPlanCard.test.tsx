@@ -54,7 +54,7 @@ describe('AccountPlanCard', () => {
   it('shows the QBR due date and overdue reviews, with delete only for roles that may delete', async () => {
     const { container, root } = await render();
     expect(apiJson).toHaveBeenCalledWith('/account-plans/a1', 'Consultant');
-    expect(container.textContent).toContain('2026-08-01');
+    expect(container.textContent).toContain('1 Aug 2026');
     expect(container.textContent).toContain('Budget cut');
     expect(container.querySelectorAll('.badge-red')).toHaveLength(2);
     expect(container.querySelector('[aria-label="Delete Budget cut"]')).not.toBeNull();

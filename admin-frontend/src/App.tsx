@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { adminApi, ApiError } from './api/adminApi';
@@ -6,23 +6,24 @@ import { useReconnectCount } from './api/connection';
 import { draftKeeper } from './utils/draftKeeper';
 import { ConnectionSignInReturn } from './components/ConnectionSignInReturn';
 import { Layout } from './components/Layout';
-import { ApiClientsPage } from './pages/ApiClientsPage';
-import { AuditLogPage } from './pages/AuditLogPage';
-import { AutomationPage } from './pages/AutomationPage';
 import { ChangeTemporaryPasswordPage } from './pages/ChangeTemporaryPasswordPage';
-import { ConnectionsPage } from './pages/ConnectionsPage';
-import { DatabaseExplorerPage } from './pages/DatabaseExplorerPage';
-import { DocsPage } from './pages/DocsPage';
-import { DocumentStudioPage } from './pages/DocumentStudioPage';
-import { ImportPage } from './pages/ImportPage';
-import { ListsPage } from './pages/ListsPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
-import { PageStudioPage } from './pages/PageStudioPage';
-import { ScheduledJobsPage } from './pages/ScheduledJobsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { UsersPage } from './pages/UsersPage';
 import { AuthMeResponse, HealthResponse } from './types';
+
+const ApiClientsPage = lazy(() => import('./pages/ApiClientsPage').then((m) => ({ default: m.ApiClientsPage })));
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
+const AutomationPage = lazy(() => import('./pages/AutomationPage').then((m) => ({ default: m.AutomationPage })));
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage').then((m) => ({ default: m.ConnectionsPage })));
+const DatabaseExplorerPage = lazy(() => import('./pages/DatabaseExplorerPage').then((m) => ({ default: m.DatabaseExplorerPage })));
+const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })));
+const DocumentStudioPage = lazy(() => import('./pages/DocumentStudioPage').then((m) => ({ default: m.DocumentStudioPage })));
+const ImportPage = lazy(() => import('./pages/ImportPage').then((m) => ({ default: m.ImportPage })));
+const ListsPage = lazy(() => import('./pages/ListsPage').then((m) => ({ default: m.ListsPage })));
+const PageStudioPage = lazy(() => import('./pages/PageStudioPage').then((m) => ({ default: m.PageStudioPage })));
+const ScheduledJobsPage = lazy(() => import('./pages/ScheduledJobsPage').then((m) => ({ default: m.ScheduledJobsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 
 interface ToastItem {
   id: number;
@@ -142,7 +143,7 @@ export const App: React.FC = () => {
   if (!authChecked) {
     return (
       <div className="login-shell">
-        <div style={{ color: 'var(--muted)' }}>Loading Platform Admin Console...</div>
+        <div style={{ color: 'var(--muted)' }}>Loading Admin console...</div>
       </div>
     );
   }
@@ -156,7 +157,7 @@ export const App: React.FC = () => {
           </div>
           <div className="login-card-body">
             <div className="banner banner-error" style={{ marginBottom: 0 }}>
-              Your account does not hold the <code>Admin</code> role required for the Platform Admin Console.
+              Your account does not hold the <code>Admin</code> role required for the Admin console.
             </div>
             <button type="button" className="btn" onClick={() => void handleLogout().then(() => setAccessDenied(false))}>
               Sign out and switch account
@@ -172,7 +173,7 @@ export const App: React.FC = () => {
       <div className="login-shell">
         <div className="login-card" role="alert">
           <div className="login-card-header">
-            <strong>Can't reach the Admin Console</strong>
+            <strong>Can't reach the Admin console</strong>
           </div>
           <div className="login-card-body">
             <p>Check your connection. This page carries on by itself when the service is back.</p>

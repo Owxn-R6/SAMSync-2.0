@@ -19,7 +19,7 @@ namespace SamSync.Automation;
 /// Only ever writes to the demo database: it refuses any database whose name lacks "demo" or that is the live one.
 /// </summary>
 public sealed class DemoFeed(
-    Func<PlatformDbContext> openDemo,
+    Func<SamSyncDbContext> openDemo,
     string liveConnection,
     ConnectorUpsertPipeline pipeline,
     OutboundUrlValidator urlValidator,
@@ -43,7 +43,7 @@ public sealed class DemoFeed(
 
         var accounts = await db.Accounts.AsNoTracking().Where(a => a.ArchivedAt == null).Select(a => a.Id).ToListAsync(ct);
         var feeds = await db.PlatformConnections
-            .Where(c => c.PlatformType == "SnowAtlas" && c.ConnectionName == ConnectionName && c.AccountId != null)
+            .Where(c => c.PlatformType == "SnowAtlas" && c.ConnectionName == ConnectionName && c.AccountId != null && c.ArchivedAt == null)
             .ToDictionaryAsync(c => c.AccountId!.Value, ct);
         var feedIds = feeds.Values.Select(c => c.Id).ToList();
         var lastRead = await db.ConnectorRecords.AsNoTracking().Where(r => feedIds.Contains(r.ConnectionId))
@@ -69,7 +69,7 @@ public sealed class DemoFeed(
         }
         await db.SaveChangesAsync(ct);
 
-        var day = DateOnly.FromDateTime(now.UtcDateTime);
+        var day = LondonClock.Date(now);
         var adapter = new SnowAtlasHealthAdapter(urlValidator, new SnowAtlasHealthOptions { SpacingMs = 0 }, MadeUp(due, day));
         var read = 0;
         foreach (var id in due)
@@ -94,7 +94,7 @@ public sealed class DemoFeed(
     }
 
     /// <summary>Fails closed unless the target is a demo database (the db scripts' and apply-db.ps1's rule) and not the live one.</summary>
-    public static async Task EnsureDemoAsync(PlatformDbContext db, string liveConnection, CancellationToken ct)
+    public static async Task EnsureDemoAsync(SamSyncDbContext db, string liveConnection, CancellationToken ct)
     {
         var name = await db.Database.SqlQueryRaw<string>("SELECT current_database() AS \"Value\"").SingleAsync(ct);
         if (!IsDemoTarget(name, db.Database.GetConnectionString() ?? "", liveConnection))

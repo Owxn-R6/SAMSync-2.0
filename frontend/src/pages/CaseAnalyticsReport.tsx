@@ -8,6 +8,10 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
 import { Combobox } from '../components/Combobox';
+import { RecordsButton } from '../components/DrillThrough';
+import { CaseDriversTable, CaseDriverSummary } from '../components/CaseDrivers';
+import { showThem } from '../utils/drill';
+import { AnalyticsCase, analyticsCases, caseCategoryName, caseOwner } from '../utils/caseAnalyticsDrill';
 
 // Issue #174: figures from GET /api/reports/case-analytics (worked out on the server, see CaseAnalytics.cs).
 
@@ -25,6 +29,10 @@ export interface CaseAnalyticsData {
   vendor: { source: string; closed: number; medianDays: number; open: number; medianOpenDays: number }[];
   categoryTrend: TrendRow[];
   customerMonthly: TrendRow[];
+  productTrend: TrendRow[];
+  /** Case id to product, for cases linked to a problem that names one. */
+  caseProducts: Record<string, string>;
+  drivers: CaseDriverSummary;
   closeByPriority: CloseTimeRow[];
   closeByCategory: CloseTimeRow[];
   topCustomers: { accountId: string; accountName: string; current: number; previous: number }[];
@@ -67,7 +75,10 @@ function downloadCsv(file: string, header: string[], rows: (string | number)[][]
 
 const CUSTOMER_ROWS = 20;
 
-const AgeingTable: React.FC<{ label: string; rows: AgeingRow[] }> = ({ label, rows }) => (
+/** A figure that opens its cases: `what` in words, `pick` the rule it was counted by. */
+type Figure = (n: number, what: string, pick: (x: AnalyticsCase) => boolean) => React.ReactNode;
+
+const AgeingTable: React.FC<{ label: string; rows: AgeingRow[]; figure: Figure; nameOf: (x: AnalyticsCase) => string }> = ({ label, rows, figure, nameOf }) => (
   <div className="table-wrap">
     <table className="data-table">
       <thead>
@@ -81,8 +92,12 @@ const AgeingTable: React.FC<{ label: string; rows: AgeingRow[] }> = ({ label, ro
         {rows.map((a) => (
           <tr key={a.name}>
             <td className="cell-name">{a.name}</td>
-            {BANDS.map((b) => <td className="num" key={b.key}>{a[b.key]}</td>)}
-            <td className="num">{a.total}</td>
+            {BANDS.map((b, i) => (
+              <td className="num" key={b.key}>
+                {figure(a[b.key], `open cases for ${a.name}, ${b.label}`, (x) => x.c.isActive && x.band === i && nameOf(x).toLowerCase() === a.name.toLowerCase())}
+              </td>
+            ))}
+            <td className="num">{figure(a.total, `open cases for ${a.name}`, (x) => x.c.isActive && nameOf(x).toLowerCase() === a.name.toLowerCase())}</td>
           </tr>
         ))}
       </tbody>
@@ -91,7 +106,7 @@ const AgeingTable: React.FC<{ label: string; rows: AgeingRow[] }> = ({ label, ro
 );
 
 /** Rows against months, each cell tinted by its count (one hue, darker is more); the number is always shown. */
-const MonthTable: React.FC<{ label: string; months: string[]; rows: TrendRow[]; link?: (id: string) => string }> = ({ label, months, rows, link }) => {
+const MonthTable: React.FC<{ label: string; months: string[]; rows: TrendRow[]; link?: (id: string) => string; figure: Figure; idOf: (x: AnalyticsCase) => string; inRange: (day: string) => boolean }> = ({ label, months, rows, link, figure, idOf, inRange }) => {
   const max = Math.max(1, ...rows.flatMap((r) => r.counts));
   return (
     <div className="table-wrap">
@@ -109,10 +124,10 @@ const MonthTable: React.FC<{ label: string; months: string[]; rows: TrendRow[]; 
               <td className="cell-name">{link ? <Link to={link(r.id)} className="table-link">{r.name}</Link> : r.name}</td>
               {r.counts.map((n, i) => (
                 <td className="num" key={months[i]} style={n ? { background: `color-mix(in srgb, var(--accent) ${Math.round((n / max) * 40)}%, transparent)` } : undefined}>
-                  {n}
+                  {figure(n, `cases opened for ${r.name} in ${months[i]}`, (x) => idOf(x).toLowerCase() === r.id.toLowerCase() && inRange(x.opened) && x.opened.startsWith(months[i]))}
                 </td>
               ))}
-              <td className="num">{r.total}</td>
+              <td className="num">{figure(r.total, `cases opened for ${r.name}`, (x) => idOf(x).toLowerCase() === r.id.toLowerCase() && inRange(x.opened))}</td>
             </tr>
           ))}
         </tbody>
@@ -182,7 +197,7 @@ const Section: React.FC<{ title: string; note?: string; canExport: boolean; onEx
 
 export const CaseAnalyticsReport: React.FC = () => {
   const { can, role } = useRole();
-  const { accounts, cases } = useSamSyncData();
+  const { accounts, cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [data, setData] = useState<CaseAnalyticsData | null>(null);
   const [error, setError] = useState('');
@@ -231,6 +246,24 @@ export const CaseAnalyticsReport: React.FC = () => {
       }
     : null;
 
+  const inRange = (day: string) => !!data && day >= data.from && day <= data.to;
+  const figure: Figure = (n, what, pick) => (
+    <RecordsButton
+      what={what}
+      count={n}
+      label={showThem(n, what)}
+      // Closed cases aren't loaded until somebody asks for them
+      onOpen={() => void loadClosedCases().catch(() => {})}
+      note={allCasesLoaded ? undefined : <p className="page-desc">Closed cases are still loading.</p>}
+      records={() =>
+        analyticsCases(cases, filters, pick).map(({ c }) => ({ id: c.id, label: `${c.caseNumber}, ${c.accountName}: ${c.shortDescription}`, to: `/cases/${c.id}` }))
+      }
+    >
+      {n.toLocaleString('en-GB')}
+    </RecordsButton>
+  );
+  const months12 = { figure, inRange };
+
   return (
     <div>
       {summary && (
@@ -238,19 +271,19 @@ export const CaseAnalyticsReport: React.FC = () => {
           <div className="kpi-grid kpi-compact">
             <div className="kpi-card">
               <div className="kpi-label">Opened in period</div>
-              <div className="kpi-value">{summary.opened.toLocaleString('en-GB')}</div>
+              <div className="kpi-value">{figure(summary.opened, 'cases opened in the period', (x) => inRange(x.opened))}</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">Closed in period</div>
-              <div className="kpi-value">{summary.closed.toLocaleString('en-GB')}</div>
+              <div className="kpi-value">{figure(summary.closed, 'cases closed in the period', (x) => inRange(x.closed))}</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">Open now</div>
-              <div className="kpi-value">{summary.openNow.toLocaleString('en-GB')}</div>
+              <div className="kpi-value">{figure(summary.openNow, 'open cases', (x) => x.c.isActive)}</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">Open &gt; 90 days</div>
-              <div className="kpi-value">{summary.over90.toLocaleString('en-GB')}</div>
+              <div className="kpi-value">{figure(summary.over90, 'cases open over 90 days', (x) => x.c.isActive && x.band === 3)}</div>
             </div>
           </div>
         </div>
@@ -323,6 +356,22 @@ export const CaseAnalyticsReport: React.FC = () => {
       {data && (
         <div role="region" aria-label="Case analytics details">
           <Section
+            title="Case drivers"
+            note="This month against the usual month, whatever the date range. The customer, owner, source and category filters apply."
+            canExport={canExport}
+            empty={data.drivers.thisMonth === 0 && data.drivers.rows.length === 0}
+            onExport={() =>
+              downloadCsv(
+                file('drivers'),
+                ['Kind', 'Name', 'This month', 'Usual month', 'Spike'],
+                data.drivers.rows.map((r) => [r.kind, r.name, r.thisMonth, Math.round(r.average * 10) / 10, r.spike ? 'Yes' : 'No'])
+              )
+            }
+          >
+            <CaseDriversTable drivers={data.drivers} />
+          </Section>
+
+          <Section
             title="Cases opened and closed per month"
             canExport={canExport}
             empty={data.months.every((m) => m.opened === 0 && m.closed === 0)}
@@ -336,7 +385,11 @@ export const CaseAnalyticsReport: React.FC = () => {
                 </thead>
                 <tbody>
                   {data.months.map((m) => (
-                    <tr key={m.month}><td>{m.month}</td><td className="num">{m.opened}</td><td className="num">{m.closed}</td></tr>
+                    <tr key={m.month}>
+                      <td>{m.month}</td>
+                      <td className="num">{figure(m.opened, `cases opened in ${m.month}`, (x) => inRange(x.opened) && x.opened.startsWith(m.month))}</td>
+                      <td className="num">{figure(m.closed, `cases closed in ${m.month}`, (x) => inRange(x.closed) && x.closed.startsWith(m.month))}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -357,7 +410,7 @@ export const CaseAnalyticsReport: React.FC = () => {
             }
           >
             <Bars series={['Open cases']} rows={ageingTotals} />
-            <AgeingTable label="Priority" rows={data.ageing} />
+            <AgeingTable label="Priority" rows={data.ageing} figure={figure} nameOf={(x) => x.c.priority} />
           </Section>
 
           <Section
@@ -367,7 +420,7 @@ export const CaseAnalyticsReport: React.FC = () => {
             empty={data.ageingByOwner.length === 0}
             onExport={() => downloadCsv(file('ageing-by-owner'), ['Owner', ...BANDS.map((b) => b.label), 'Total'], ageingCsv(data.ageingByOwner))}
           >
-            <AgeingTable label="Owner" rows={data.ageingByOwner} />
+            <AgeingTable label="Owner" rows={data.ageingByOwner} figure={figure} nameOf={(x) => caseOwner(x.c)} />
           </Section>
 
           <Section
@@ -392,9 +445,9 @@ export const CaseAnalyticsReport: React.FC = () => {
                   {data.vendor.map((v) => (
                     <tr key={v.source}>
                       <td>{v.source}</td>
-                      <td className="num">{v.closed}</td>
+                      <td className="num">{figure(v.closed, `vendor cases from ${v.source} closed`, (x) => x.c.isVendorCase && x.c.caseSource?.toLowerCase() === v.source.toLowerCase() && inRange(x.closed))}</td>
                       <td className="num">{v.closed ? days(v.medianDays) : '—'}</td>
-                      <td className="num">{v.open}</td>
+                      <td className="num">{figure(v.open, `open vendor cases from ${v.source}`, (x) => x.c.isVendorCase && x.c.caseSource?.toLowerCase() === v.source.toLowerCase() && x.c.isActive)}</td>
                       <td className="num">{v.open ? days(v.medianOpenDays) : '—'}</td>
                     </tr>
                   ))}
@@ -409,7 +462,17 @@ export const CaseAnalyticsReport: React.FC = () => {
             empty={data.categoryTrend.length === 0}
             onExport={() => downloadCsv(file('category-trend'), ['Category', ...months, 'Total'], trendCsv(data.categoryTrend))}
           >
-            <MonthTable label="Category" months={months} rows={data.categoryTrend} />
+            <MonthTable label="Category" months={months} rows={data.categoryTrend} idOf={(x) => caseCategoryName(x.c)} {...months12} />
+          </Section>
+
+          <Section
+            title="Cases opened by product per month"
+            note="Only cases linked to a problem that names a product."
+            canExport={canExport}
+            empty={data.productTrend.length === 0}
+            onExport={() => downloadCsv(file('product-trend'), ['Product', ...months, 'Total'], trendCsv(data.productTrend))}
+          >
+            <MonthTable label="Product" months={months} rows={data.productTrend} idOf={(x) => data.caseProducts[x.c.id] ?? ''} {...months12} />
           </Section>
 
           <Section
@@ -434,7 +497,7 @@ export const CaseAnalyticsReport: React.FC = () => {
                 Showing {Math.min(matches.length, CUSTOMER_ROWS)} of {matches.length} customers.
               </span>
             </div>
-            <MonthTable label="Customer" months={months} rows={matches.slice(0, CUSTOMER_ROWS)} link={(id) => `/accounts/${id}`} />
+            <MonthTable label="Customer" months={months} rows={matches.slice(0, CUSTOMER_ROWS)} link={(id) => `/accounts/${id}`} idOf={(x) => x.c.accountId} {...months12} />
           </Section>
 
           {(
@@ -459,7 +522,11 @@ export const CaseAnalyticsReport: React.FC = () => {
                   </thead>
                   <tbody>
                     {rows.map((r) => (
-                      <tr key={r.name}><td>{r.name}</td><td className="num">{r.closed}</td><td className="num">{days(r.medianDays)}</td></tr>
+                      <tr key={r.name}>
+                        <td>{r.name}</td>
+                        <td className="num">{figure(r.closed, `cases closed for ${r.name}`, (x) => inRange(x.closed) && (key === 'priority' ? x.c.priority : caseCategoryName(x.c)) === r.name)}</td>
+                        <td className="num">{days(r.medianDays)}</td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
@@ -495,8 +562,8 @@ export const CaseAnalyticsReport: React.FC = () => {
                       <td className="cell-name">
                         <Link to={`/accounts/${c.accountId}`} className="table-link">{c.accountName}</Link>
                       </td>
-                      <td className="num">{c.current}</td>
-                      <td className="num">{c.previous}</td>
+                      <td className="num">{figure(c.current, `cases opened for ${c.accountName} this period`, (x) => x.c.accountId === c.accountId && inRange(x.opened))}</td>
+                      <td className="num">{figure(c.previous, `cases opened for ${c.accountName} in the previous period`, (x) => x.c.accountId === c.accountId && x.opened >= data.previousFrom && x.opened <= data.previousTo)}</td>
                       <td className="num">{c.current - c.previous > 0 ? `+${c.current - c.previous}` : c.current - c.previous}</td>
                     </tr>
                   ))}

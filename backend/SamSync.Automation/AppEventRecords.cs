@@ -12,7 +12,7 @@ public static class AppEventRecords
 {
     private static readonly int[] RenewalMilestones = [7, 14, 30, 60, 90];
 
-    public static async Task<RuleRecord> FromEventAsync(PlatformDbContext db, PlatformAppEvent evt, CancellationToken ct)
+    public static async Task<RuleRecord> FromEventAsync(SamSyncDbContext db, PlatformAppEvent evt, CancellationToken ct)
     {
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         using (var doc = JsonDocument.Parse(evt.PayloadJson))
@@ -44,9 +44,9 @@ public static class AppEventRecords
 
     /// <summary>The record as it is now, as if the event had just happened: for "run now for one record". Null when there is no such record.
     /// A case can be given by its number.</summary>
-    public static async Task<RuleRecord?> ForRecordAsync(PlatformDbContext db, string eventType, string reference, CancellationToken ct)
+    public static async Task<RuleRecord?> ForRecordAsync(SamSyncDbContext db, string eventType, string reference, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var hasId = Guid.TryParse(reference.Trim(), out var id);
         (Guid Id, Dictionary<string, object?> Values)? found = eventType switch
         {
@@ -74,12 +74,12 @@ public static class AppEventRecords
         return await FromEventAsync(db, AppEventCapture.New(eventType, f.Id, f.Values), ct);
     }
 
-    private static async Task<Guid?> ProjectAccountAsync(PlatformDbContext db, Guid? projectId, CancellationToken ct)
+    private static async Task<Guid?> ProjectAccountAsync(SamSyncDbContext db, Guid? projectId, CancellationToken ct)
         => projectId is null ? null : await db.ConsultancyProjects.AsNoTracking().Where(p => p.Id == projectId).Select(p => (Guid?)p.AccountId).FirstOrDefaultAsync(ct);
 
     /// <summary>Issue #545: each account's latest ORBIT reading (on or after <paramref name="since"/>) against the one before it.</summary>
     private static async Task<List<(Guid AccountId, DateOnly Date, Dictionary<string, object?> Values)>> OrbitChangesAsync(
-        PlatformDbContext db, DateOnly since, Guid? account, CancellationToken ct)
+        SamSyncDbContext db, DateOnly since, Guid? account, CancellationToken ct)
     {
         await using var orbit = OrbitDbContext.On(db);
         var readings = orbit.AccountMetricsDaily.AsNoTracking()
@@ -100,7 +100,7 @@ public static class AppEventRecords
     /// each once, and ORBIT health changed (#545) once per new ORBIT reading of yesterday or today whose band changed or score fell,
     /// for the event types an enabled rule listens to. Windows keep a first scan from raising years of old records.
     /// </summary>
-    public static async Task<int> RaiseTimeEventsAsync(PlatformDbContext db, IReadOnlySet<string> listened, DateOnly today, CancellationToken ct)
+    public static async Task<int> RaiseTimeEventsAsync(SamSyncDbContext db, IReadOnlySet<string> listened, DateOnly today, CancellationToken ct)
     {
         var raised = new List<PlatformAppEvent>();
         if (listened.Contains(AppEvents.RenewalDue) || listened.Contains(AppEvents.RenewalExpired))
@@ -134,7 +134,7 @@ public static class AppEventRecords
             {
                 Guid? account = t.ProjectId is { } pid && accounts.TryGetValue(pid, out var acc) ? acc : null;
                 raised.Add(AppEventCapture.New(AppEvents.TaskOverdue, t.Id, AppEvents.Snapshot(t, account, today),
-                    dedupeKey: $"{DateOnly.FromDateTime(t.BookedAt!.Value.UtcDateTime):yyyy-MM-dd}"));
+                    dedupeKey: $"{LondonClock.BookedDate(t.BookedAt!.Value):yyyy-MM-dd}"));
             }
         }
 

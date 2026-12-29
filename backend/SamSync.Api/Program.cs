@@ -36,8 +36,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(new ListCache(TimeProvider.System));
 builder.Services.AddScoped<CachedLists>();
 builder.Services.AddSingleton<ImpersonationAuditInterceptor>();
-// Applies to PlatformDbContext however it is registered (pooled Postgres here, or a test's own registration).
-builder.Services.ConfigureDbContext<PlatformDbContext>((sp, options) =>
+// Applies to SamSyncDbContext however it is registered (pooled Postgres here, or a test's own registration).
+builder.Services.ConfigureDbContext<SamSyncDbContext>((sp, options) =>
     options.AddInterceptors(sp.GetRequiredService<ImpersonationAuditInterceptor>()));
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
@@ -76,6 +76,7 @@ if (usePostgres)
 }
 else
 {
+    builder.Services.ForwardPlatformDbContext(); // tests give this app a context without a connection string
     builder.Services.AddScoped<IOutboundSyncDispatcher, NoOpOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, InMemorySamSyncRepository>();
     builder.Services.AddScoped<IVendorReleaseStore, InMemoryVendorReleaseStore>();
@@ -118,7 +119,8 @@ app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
-// Issue #181: a write through this replica clears its list cache for that data mode as soon as it's done
+// Issue #181: a write through this replica clears its list cache for that data mode as soon as it's done.
+// Not for a server monitor's heartbeat: no cached list reads server data, and monitors report every few minutes
 app.Use(async (context, next) =>
 {
     try
@@ -127,7 +129,8 @@ app.Use(async (context, next) =>
     }
     finally
     {
-        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method))
+        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method)
+            && !context.Request.Path.Equals("/api/servers/heartbeat", StringComparison.OrdinalIgnoreCase))
             context.RequestServices.GetRequiredService<ListCache>().Clear(ListCache.ModeOf(context.RequestServices));
     }
 });

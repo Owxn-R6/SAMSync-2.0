@@ -424,6 +424,12 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             var sowRows = read(SamSyncCustomers.Sow);
             Check("ORBIT reads what they agreed to and who agreed it, without what was taken back, once Sync has it", noSow && sowRows.Count == 2 && sowRows.All(x => x.StartsWith(fab + "|77777777-7777-7777-7777-777777777777|Setting up|SOW-1|") && x.EndsWith("|2026-01-12|Not There")) && sowRows.Any(x => x.Contains("|Agreed|Devices||1200|")));
             Check("and can't add to it", cannot("INSERT INTO samsync.sow_lines (project_id, kind, happened_on, recorded_by_user_id) SELECT project_id, 'Signed off', happened_on, recorded_by_user_id FROM samsync.sow_lines LIMIT 1", "42501"));
+            // Case drivers (issue #682): its queries run on the real tables, with db/096's problems
+            Do(owner, "ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS category text, ADD COLUMN IF NOT EXISTS short_description text, ADD COLUMN IF NOT EXISTS opened_at timestamptz NOT NULL DEFAULT now(); CREATE TABLE IF NOT EXISTS shared.app_settings (key text PRIMARY KEY, value text NOT NULL)");
+            foreach (string problems in new[] { "096_problems.sql", "154_orbit_reads_problem_products.sql" }) Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", problems)));
+            Do(owner, "INSERT INTO shared.cases (case_number, account_id, category) VALUES ('DRV1', '" + fab + "', 'Licensing'); INSERT INTO samsync.problems (title, product) VALUES ('p', 'Snow Atlas'); INSERT INTO samsync.problem_cases (problem_id, case_id) SELECT p.id, c.id FROM samsync.problems p, shared.cases c WHERE p.title = 'p' AND c.case_number = 'DRV1'");
+            Check("ORBIT reads the cases, products and spike settings behind Case drivers", (long)One(owner, "SELECT count(*) FROM (" + SamSyncCustomers.DriverCases + ") x WHERE x.case_number = 'DRV1' AND x.category = 'Licensing'") == 1
+                && read(SamSyncCustomers.CaseProducts).Single().EndsWith("|Snow Atlas") && One(owner, "SELECT count(*) FROM (" + SamSyncCustomers.SpikeSettings + ") x") is long);
             Do(owner, "UPDATE samsync.consultancy_projects SET status_code = 'Completed' WHERE project_name = 'Setting up'");
             Check("finishing one dates it today, whichever app did it", (bool)One(owner, "SELECT completed_at > now() - interval '1 hour' FROM samsync.consultancy_projects WHERE project_name = 'Setting up'"));
 
@@ -443,6 +449,15 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             var here = read(SamSyncCustomers.Meetings).Select(m => m.Split('|')).First(m => m[4] == "Confirmed");
             Check("a cancelled one goes from the pages", save("cancel", new object[] { "account", fab, "id", here[1], "at", here[12] }) == "" && !read(SamSyncCustomers.Meetings).Any(m => m.Contains(here[1])));
 
+            // Renewal risk signals (issue #682): the reads run on the real tables, and a factor marked as known is saved and logged
+            Do(owner, "ALTER TABLE shared.contacts ADD COLUMN IF NOT EXISTS stakeholder_role text, ADD COLUMN IF NOT EXISTS application_last_active_at timestamptz; UPDATE shared.contacts SET stakeholder_role = 'Champion', application_last_active_at = '2026-01-05T10:00:00Z' WHERE full_name = 'Not There'");
+            var mark = new object[] { "account", fab, "factor", "noActivity", "facts", "never", "reason", "On their summer break" };
+            Check("before db/155 nothing is marked, and the page is told why", save("known", mark) == "notyet");
+            string risk = File.ReadAllText(Path.Combine(folder.FullName, "db", "155_renewal_risk_factors.sql")); Do(owner, risk); Do(owner, risk);
+            Check("ORBIT reads when anything was last logged and when a champion was last active, never who", read(SamSyncCustomers.LastTouch).Any(x => x.StartsWith(fab + "|")) && read(SamSyncCustomers.ChampionSeen).Single() == fab + "|2026-01-05");
+            Check("a factor marked as known is kept with why, and marking it again replaces it", save("known", mark) == "" && save("known", mark) == "" && read(SamSyncCustomers.KnownFactors).Single() == fab + "|noActivity|never");
+            Check("and it's in the audit log with the reason", (string)One(owner, "SELECT diff_json ->> 'reason' FROM shared.audit_log WHERE action = 'RenewalRiskFactorKnown' LIMIT 1") == "On their summer break");
+
             var promises = new[] { With("what", "A review every three months", "team", "cjt", "every", 3, "counts", "QBR"), With("what", "A kick-off", "team", "cjt", "every", 0, "counts", "") };
             Check("an admin types in a service with what it promises", save("services", new object[] { "name", "Everyday service", "plat", "", "silent", "Stops", "amount", 12, "unit", "working days", "reviews", 3, "calls", 30, "promises", promises }) == "" && read(SamSyncCustomers.Services).Count == 1 && read(SamSyncCustomers.Promises).Count == 2);
             string svc = read(SamSyncCustomers.Services)[0].Split('|')[0], promise = read(SamSyncCustomers.Promises)[0].Split('|')[1];
@@ -461,6 +476,14 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             Check("a report's numbers add up: open at the start, plus opened, less closed, is open at the end", Json.Int(now, "openStart") == 1 && Json.Int(now, "opened") == 2 && Json.Int(now, "closed") == 2 && Json.Int(now, "openEnd") == 1 && Json.Int(now, "byOrbit") == 1 && Json.Int(now, "byTeam") == 1);
             Check("the average and the middle time to fix, how long the open one has been open, and the same number of days before to compare", (double)now["mean"] == 8 && (double)now["median"] == 8 && (double)now["age"] == 14 && Json.Int(was, "opened") == 1 && Json.Int(was, "openStart") == 0);
             Check("how busy their tickets are, in days that count back from now", read(SamSyncCustomers.Tickets).All(x => x.Split('|').Length == 3));
+            // Issue #682: unusual changes (db/156, the real script): acknowledge and snooze are saved with a log line, and nothing else can be changed
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "156_usage_anomalies.sql")));
+            const string one = "aaaaaaaa-0000-4000-a000-000000000001", two = "aaaaaaaa-0000-4000-a000-000000000002";
+            Do(owner, "INSERT INTO shared.usage_anomalies (id, account_id, source, metric, value, usual, low, high, reading_date, detected_on) SELECT x.id::uuid, '" + fab + "', 'SnowAtlas', x.metric, 80, 190, 180, 200, current_date, current_date FROM (VALUES ('" + one + "', 'devices_reporting'), ('" + two + "', 'devices_total')) x(id, metric)");
+            Check("ORBIT reads the unusual changes nobody has dealt with", read(SamSyncCustomers.Alerts).Count == 2);
+            Check("acknowledging and snoozing put them away, once", save("alertack", new object[] { "account", fab, "id", one }) == "" && save("alertsnooze", new object[] { "account", fab, "id", two, "days", 7 }) == "" && read(SamSyncCustomers.Alerts).Count == 0 && save("alertack", new object[] { "account", fab, "id", one }) == "again");
+            Check("with who did it in the log", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action IN ('UsageAlertAcknowledged', 'UsageAlertSnoozed') AND actor_user_id IS NOT NULL") == 2);
+            Check("and ORBIT can't rewrite what was found", cannot("UPDATE shared.usage_anomalies SET value = 0", "42501"));
             Check("every change is in the log with who did it, and never what was said", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action LIKE 'Journey%' AND actor_user_id IS NOT NULL") >= 7 && (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE diff_json::text LIKE '%about the move%'") == 0);
         }
     }

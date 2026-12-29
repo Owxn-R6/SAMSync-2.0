@@ -25,7 +25,7 @@ public sealed class SowApprovalSettingsTests(WebApplicationFactory<Program> fact
     private static string _role = Roles.Admin;
     private readonly string _liveName = $"sow-approval-{Guid.NewGuid():N}";
 
-    private PlatformDbContext Db() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(_liveName).Options);
+    private SamSyncDbContext Db() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(_liveName).Options);
 
     private HttpClient Client(string role = Roles.Admin)
     {
@@ -37,11 +37,11 @@ public sealed class SowApprovalSettingsTests(WebApplicationFactory<Program> fact
             builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
             builder.ConfigureTestServices(services =>
             {
-                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
                              || d.ServiceType == typeof(DemoDatabase)
-                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
+                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
                     services.Remove(d);
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(liveName));
+                services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(liveName));
                 services.AddTransient<RoleAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(o =>
                 {

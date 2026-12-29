@@ -6,9 +6,10 @@ import { SamSyncLogo } from './SamSyncLogo';
 interface HelpDrawerProps {
   open: boolean;
   onClose: () => void;
+  onShortcuts?: () => void;
 }
 
-export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
+export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose, onShortcuts }) => {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -55,7 +56,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
             <div className="card-body">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>Quick jump (Accounts, Projects, Cases, Pages)</span>
+                  <span>Quick jump (Customers, Projects, Cases, Pages)</span>
                   <span className="kbd">Ctrl + K</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -70,6 +71,11 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
                   <span>Close modals, drawers, and quick jump</span>
                   <span className="kbd">Esc</span>
                 </div>
+                {onShortcuts && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={onShortcuts}>
+                    All shortcuts, and turn single-key ones on or off
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -83,7 +89,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
                 <div>
                   <dt style={{ fontWeight: 700 }}>HOT Customer</dt>
                   <dd style={{ margin: '2px 0 0', color: 'var(--muted)', fontSize: 13 }}>
-                    High-priority operational escalation flag that surfaces an escalation tab and pins the account to the Home triage queue.
+                    High-priority operational escalation flag that surfaces an escalation tab and pins the customer to the Home triage queue.
                   </dd>
                 </div>
                 <div>

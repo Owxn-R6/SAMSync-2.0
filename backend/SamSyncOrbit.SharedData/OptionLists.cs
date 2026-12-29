@@ -33,7 +33,7 @@ public static class OptionLists
     private static string Key(string value) => Tidy(value).ToLowerInvariant();
 
     /// <summary>The values offered now, in the admins' order, for every list.</summary>
-    public static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> OfferedAsync(PlatformDbContext db, CancellationToken ct = default)
+    public static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> OfferedAsync(SamSyncDbContext db, CancellationToken ct = default)
     {
         var categories = All.Select(l => l.Category).ToList();
         var rows = await db.LookupCatalog.AsNoTracking()
@@ -51,7 +51,7 @@ public static class OptionLists
     /// A rename corrects the value, so the records holding the old spelling take the new one. Saves; returns how many
     /// records changed. Run against each database (live and demo), since records are customer data.
     /// </summary>
-    public static async Task<int> RenameOnRecordsAsync(PlatformDbContext db, string category, string from, string to, CancellationToken ct = default)
+    public static async Task<int> RenameOnRecordsAsync(SamSyncDbContext db, string category, string from, string to, CancellationToken ct = default)
     {
         var changed = 0;
         switch (category)
@@ -76,7 +76,7 @@ public static class OptionLists
     /// isn't there. A retired value is matched, not brought back. Saves straight away; returns null for a blank value.
     /// The caller copies reference data to the demo database afterwards when it writes to the live one.
     /// </summary>
-    public static async Task<(string Value, bool Added)?> EnsureValueAsync(PlatformDbContext db, string category, string? value, CancellationToken ct = default)
+    public static async Task<(string Value, bool Added)?> EnsureValueAsync(SamSyncDbContext db, string category, string? value, CancellationToken ct = default)
     {
         if (!IsList(category)) throw new ArgumentException($"{category} is not an editable list.", nameof(category));
         if (string.IsNullOrWhiteSpace(value)) return null;

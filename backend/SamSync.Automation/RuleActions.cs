@@ -22,7 +22,7 @@ public static class RuleActions
 
     /// <returns>What was done, or with dryRun what would be done.</returns>
     public static async Task<(string Summary, bool Notified)> RunAsync(
-        PlatformDbContext db, IMessageBus bus, PlatformAutomationRule rule, JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
+        SamSyncDbContext db, IMessageBus bus, PlatformAutomationRule rule, JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
     {
         var type = Text(action, "type")?.ToLowerInvariant() ?? "";
         if (subject is null)
@@ -47,6 +47,8 @@ public static class RuleActions
                 var who = Text(action, "assignTo") ?? "owner";
                 var assignee = who == "owner" ? await OwnerAsync(db, target, ct)
                     : Guid.TryParse(who, out var id) ? await ActiveUserAsync(db, id, ct) : null;
+                // Somebody who has moved to a team that doesn't take tasks isn't given one
+                if (assignee is not null && !TeamWork.Allows(assignee.TeamName, TeamWork.Tasks)) assignee = null;
                 var name = Cut($"{Text(action, "title") ?? rule.Name}: {target.Label}", 300);
                 var summary = $"{(dryRun ? "Would create" : "Created")} the task '{name}' for {assignee?.FullName ?? "nobody"}.";
                 if (dryRun) return (summary, false);
@@ -66,7 +68,20 @@ public static class RuleActions
                     ? (await Playbook.ReadAsync(db, ct)).FirstOrDefault(p => p.Id == playbookId) : null;
                 if (playbook is null) return ("Skipped: that playbook no longer exists.", false);
                 var (summary, started) = await Playbooks.StartAsync(db, target.Account, playbook, null, rule.Id, Source, dryRun, ct);
-                return (started || dryRun ? summary : $"Nothing to do: {summary}", false);
+                if (!started) return (dryRun ? summary : $"Nothing to do: {summary}", false);
+                // Owner decision (#656): a task goes to the SAM Support owner; with nobody to give it to, the Leads are told
+                var runs = db.AccountPlaybooks.Where(r => r.AccountId == target.Account.Id && r.PlaybookId == playbook.Id && r.ClosedAt == null).Select(r => (Guid?)r.Id);
+                var unowned = await db.ConsultancyTasks.CountAsync(t => t.AssignedUserId == null && runs.Contains(t.PlaybookRunId), ct);
+                if (unowned == 0) return (summary, false);
+                await bus.PublishAsync(rule.TargetApp, "samsync.automation.playbook_unowned", new
+                {
+                    recipientRoles = new[] { "Lead" },
+                    title = $"Playbook tasks need an owner: {target.Account.Name}",
+                    message = $"The rule '{rule.Name}' started \"{playbook.Name}\". {unowned} of its tasks have no owner because nobody in the role each task is for can take them.",
+                    deepLinkUrl = $"/accounts/{target.Account.Id}",
+                    causedByRuleId = rule.Id
+                }, ct: ct);
+                return ($"{summary} Told the Leads that {unowned} have no owner.", true);
             }
             case "set_field":
             {
@@ -78,8 +93,9 @@ public static class RuleActions
                     || (allowed is not null && !allowed.Contains(value)))
                     return ($"Skipped: '{field}' = '{value}' is not allowed.", false);
                 Guid userId = default;
-                if (field == "assignedUserId" && (!Guid.TryParse(value, out userId) || await ActiveUserAsync(db, userId, ct) is null))
-                    return ("Skipped: that person is not an active user.", false);
+                if (field == "assignedUserId" && (!Guid.TryParse(value, out userId) || await ActiveUserAsync(db, userId, ct) is not { } person
+                    || (c.AssignedUserId != userId && !TeamWork.Allows(person.TeamName, TeamWork.Cases))))
+                    return ("Skipped: that person is not an active user who takes cases.", false);
                 var from = field switch { "assignedUserId" => c.AssignedUserId?.ToString(), "priority" => c.Priority, _ => c.State };
                 if (from == value) return ($"Nothing to do: {target.Label} already has {field} {value}.", false);
                 if (dryRun) return ($"Would set {field} on {target.Label} from '{from}' to '{value}'.", false);
@@ -199,10 +215,10 @@ public static class RuleActions
     }
 
     /// <summary>Who owns the record: the case's assignee, else the customer's SAM Support owner. Null when nobody active does.</summary>
-    public static async Task<SharedUser?> OwnerOfAsync(PlatformDbContext db, RuleSubject subject, CancellationToken ct)
+    public static async Task<SharedUser?> OwnerOfAsync(SamSyncDbContext db, RuleSubject subject, CancellationToken ct)
         => await LoadAsync(db, subject, ct) is { } target ? await OwnerAsync(db, target, ct) : null;
 
-    private static async Task<SharedUser?> OwnerAsync(PlatformDbContext db, Target target, CancellationToken ct)
+    private static async Task<SharedUser?> OwnerAsync(SamSyncDbContext db, Target target, CancellationToken ct)
     {
         if (target.Case?.AssignedUserId is { } assigned && await ActiveUserAsync(db, assigned, ct) is { } user) return user;
         var profile = await db.AccountProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.AccountId == target.Account.Id, ct);
@@ -212,10 +228,10 @@ public static class RuleActions
         return Escalations.OwnerOf(profile, lookups, users).Id is { } owner ? await ActiveUserAsync(db, owner, ct) : null;
     }
 
-    private static Task<SharedUser?> ActiveUserAsync(PlatformDbContext db, Guid id, CancellationToken ct)
+    private static Task<SharedUser?> ActiveUserAsync(SamSyncDbContext db, Guid id, CancellationToken ct)
         => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.IsActive && u.ArchivedAt == null, ct);
 
-    private static async Task<Target?> LoadAsync(PlatformDbContext db, RuleSubject subject, CancellationToken ct)
+    private static async Task<Target?> LoadAsync(SamSyncDbContext db, RuleSubject subject, CancellationToken ct)
     {
         SharedCase? found = null;
         var accountId = subject.AccountId;

@@ -23,7 +23,7 @@ public sealed class EmailTemplatesController(IServiceProvider services) : Contro
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is { } db)
+        if (services.GetService<SamSyncDbContext>() is { } db)
         {
             var rows = await db.EmailTemplates.AsNoTracking()
                 .OrderBy(t => t.Category).ThenBy(t => t.Name)
@@ -60,7 +60,7 @@ public sealed class EmailTemplatesController(IServiceProvider services) : Contro
         };
         var audit = Audit("EmailTemplateCreated", item.Id, actorId, now, new { item.Name, item.Category, item.IsActive });
 
-        if (services.GetService<PlatformDbContext>() is { } db)
+        if (services.GetService<SamSyncDbContext>() is { } db)
         {
             db.EmailTemplates.Add(item);
             db.AuditLogs.Add(audit);
@@ -86,7 +86,7 @@ public sealed class EmailTemplatesController(IServiceProvider services) : Contro
         var now = DateTimeOffset.UtcNow;
         var actorId = ActorId();
 
-        if (services.GetService<PlatformDbContext>() is { } db)
+        if (services.GetService<SamSyncDbContext>() is { } db)
         {
             var item = await db.EmailTemplates.FirstOrDefaultAsync(t => t.Id == id, ct);
             if (item is null) return NotFound();
@@ -115,7 +115,7 @@ public sealed class EmailTemplatesController(IServiceProvider services) : Contro
         var now = DateTimeOffset.UtcNow;
         var actorId = ActorId();
 
-        if (services.GetService<PlatformDbContext>() is { } db)
+        if (services.GetService<SamSyncDbContext>() is { } db)
         {
             var item = await db.EmailTemplates.FirstOrDefaultAsync(t => t.Id == id, ct);
             if (item is null) return NotFound();

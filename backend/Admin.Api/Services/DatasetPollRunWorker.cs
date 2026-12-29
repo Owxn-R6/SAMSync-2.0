@@ -26,7 +26,7 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+                var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
                 if (!db.Database.IsRelational()) return; // tests that swap in the in-memory provider
                 runId = await ClaimAsync(db, stoppingToken);
                 if (runId is not null)
@@ -53,7 +53,7 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
     }
 
     /// <summary>Takes the oldest queued run, or a running one whose worker went quiet. Null when there is none to take.</summary>
-    public static async Task<Guid?> ClaimAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<Guid?> ClaimAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var conn = db.Database.GetDbConnection();
         var opened = conn.State != System.Data.ConnectionState.Open;
@@ -88,7 +88,7 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
     /// Polls a claimed run's unfinished data sets one at a time through the engine's own per-dataset poll, so its rate limit
     /// and circuit breaker apply to each; a connection that hits either is left alone for the rest of the run.
     /// </summary>
-    public static async Task ProcessAsync(PlatformDbContext db, AdminAutoEngineClient autoClient, Guid runId, CancellationToken ct)
+    public static async Task ProcessAsync(SamSyncDbContext db, AdminAutoEngineClient autoClient, Guid runId, CancellationToken ct)
     {
         var run = await db.DatasetPollRuns.FirstAsync(r => r.Id == runId, ct);
         var items = await db.DatasetPollRunItems.Where(i => i.RunId == runId).OrderBy(i => i.Position).ToListAsync(ct);
@@ -190,7 +190,7 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var run = await db.DatasetPollRuns.FirstAsync(r => r.Id == runId);
             var items = await db.DatasetPollRunItems.Where(i => i.RunId == runId).ToListAsync();
             Close(run, items, "failed", "The run stopped unexpectedly; see the Admin API logs.");
@@ -208,7 +208,7 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             await db.DatasetPollRuns.Where(r => r.Id == runId && r.Status == "running")
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "queued"));
         }

@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, X } from 'lucide-react';
+import { PageSkeleton } from '../components/PageSkeleton';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { useSaveShortcut } from '../hooks/useSaveShortcut';
 import { DocumentReviewPanel } from '../components/DocumentReviewPanel';
@@ -38,22 +39,23 @@ import { DocumentCommandBar } from './documentDetail/DocumentCommandBar';
 import { FrozenBanner } from './documentDetail/FrozenBanner';
 import { DocumentTabBar } from './documentDetail/DocumentTabBar';
 import { DetailsTab } from './documentDetail/DetailsTab';
-import { PreviewTab } from './documentDetail/PreviewTab';
-import { HistoryTab } from './documentDetail/HistoryTab';
-import { SignOffTab } from './documentDetail/SignOffTab';
-import { OverviewTab } from './documentDetail/OverviewTab';
-import { AdviceTab } from './documentDetail/AdviceTab';
-import { ServersTab } from './documentDetail/ServersTab';
-import { SmaccTab } from './documentDetail/SmaccTab';
-import { AtlasTab } from './documentDetail/AtlasTab';
-import { CurrencyTab } from './documentDetail/CurrencyTab';
-import { ConnectorsTab } from './documentDetail/ConnectorsTab';
-import { UsersTab } from './documentDetail/UsersTab';
-import { AgentsTab } from './documentDetail/AgentsTab';
-import { RecommendationDrawer } from './documentDetail/RecommendationDrawer';
-import { CurrencyDrawer } from './documentDetail/CurrencyDrawer';
-import { ServerDrawer } from './documentDetail/ServerDrawer';
-import { AgentDrawer } from './documentDetail/AgentDrawer';
+
+const PreviewTab = lazy(() => import('./documentDetail/PreviewTab').then((m) => ({ default: m.PreviewTab })));
+const HistoryTab = lazy(() => import('./documentDetail/HistoryTab').then((m) => ({ default: m.HistoryTab })));
+const SignOffTab = lazy(() => import('./documentDetail/SignOffTab').then((m) => ({ default: m.SignOffTab })));
+const OverviewTab = lazy(() => import('./documentDetail/OverviewTab').then((m) => ({ default: m.OverviewTab })));
+const AdviceTab = lazy(() => import('./documentDetail/AdviceTab').then((m) => ({ default: m.AdviceTab })));
+const ServersTab = lazy(() => import('./documentDetail/ServersTab').then((m) => ({ default: m.ServersTab })));
+const SmaccTab = lazy(() => import('./documentDetail/SmaccTab').then((m) => ({ default: m.SmaccTab })));
+const AtlasTab = lazy(() => import('./documentDetail/AtlasTab').then((m) => ({ default: m.AtlasTab })));
+const CurrencyTab = lazy(() => import('./documentDetail/CurrencyTab').then((m) => ({ default: m.CurrencyTab })));
+const ConnectorsTab = lazy(() => import('./documentDetail/ConnectorsTab').then((m) => ({ default: m.ConnectorsTab })));
+const UsersTab = lazy(() => import('./documentDetail/UsersTab').then((m) => ({ default: m.UsersTab })));
+const AgentsTab = lazy(() => import('./documentDetail/AgentsTab').then((m) => ({ default: m.AgentsTab })));
+const RecommendationDrawer = lazy(() => import('./documentDetail/RecommendationDrawer').then((m) => ({ default: m.RecommendationDrawer })));
+const CurrencyDrawer = lazy(() => import('./documentDetail/CurrencyDrawer').then((m) => ({ default: m.CurrencyDrawer })));
+const ServerDrawer = lazy(() => import('./documentDetail/ServerDrawer').then((m) => ({ default: m.ServerDrawer })));
+const AgentDrawer = lazy(() => import('./documentDetail/AgentDrawer').then((m) => ({ default: m.AgentDrawer })));
 
 export const DocumentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -448,80 +450,84 @@ export const DocumentDetailPage: React.FC = () => {
         loadSnapshots={loadSnapshots}
       />
 
-      {tab === 'details' && <DetailsTab {...tabProps} templates={templates} sowApprovalRequired={sowApprovalRequired} />}
-      {tab === 'preview' && (
-        <PreviewTab
-          {...tabProps}
-          templates={templates}
-          preview={preview}
-          previewLoading={previewLoading}
-          loadPreview={loadPreview}
-          generatingPdf={generatingPdf}
-          sowApprovalRequired={sowApprovalRequired}
-          handleGeneratePdf={handleGeneratePdf}
-        />
-      )}
-      {tab === 'history' && (
-        <HistoryTab
-          draft={draft}
-          role={role}
-          snapshots={snapshots}
-          snapshotsLoading={snapshotsLoading}
-          loadSnapshots={loadSnapshots}
-        />
-      )}
-      {tab === 'signoff' && (
-        <SignOffTab {...tabProps} newTaskName={newTaskName} setNewTaskName={setNewTaskName} />
-      )}
-      {tab === 'overview' && <OverviewTab {...tabProps} />}
-      {tab === 'advice' && <AdviceTab draft={draft} canEdit={canEdit} dirty={dirty} setEditingRec={setEditingRec} />}
-      {tab === 'servers' && (
-        <ServersTab
-          draft={draft}
-          canEdit={canEdit}
-          linkedServers={linkedServers}
-          setEditingServer={setEditingServer}
-        />
-      )}
-      {tab === 'smacc' && <SmaccTab {...tabProps} />}
-      {tab === 'atlas' && <AtlasTab {...tabProps} />}
-      {tab === 'currency' && (
-        <CurrencyTab draft={draft} canEdit={canEdit} setEditingCurrency={setEditingCurrency} />
-      )}
-      {tab === 'connectors' && <ConnectorsTab linkedProducts={linkedProducts} />}
-      {tab === 'users' && <UsersTab draft={draft} linkedContacts={linkedContacts} />}
-      {tab === 'agents' && <AgentsTab draft={draft} canEdit={canEdit} setAddingAgent={setAddingAgent} />}
+      <Suspense fallback={<PageSkeleton />}>
+        {tab === 'details' && <DetailsTab {...tabProps} templates={templates} isSow={isSow} />}
+        {tab === 'preview' && (
+          <PreviewTab
+            {...tabProps}
+            templates={templates}
+            preview={preview}
+            previewLoading={previewLoading}
+            loadPreview={loadPreview}
+            generatingPdf={generatingPdf}
+            sowApprovalRequired={sowApprovalRequired}
+            handleGeneratePdf={handleGeneratePdf}
+          />
+        )}
+        {tab === 'history' && (
+          <HistoryTab
+            draft={draft}
+            role={role}
+            snapshots={snapshots}
+            snapshotsLoading={snapshotsLoading}
+            loadSnapshots={loadSnapshots}
+          />
+        )}
+        {tab === 'signoff' && (
+          <SignOffTab {...tabProps} newTaskName={newTaskName} setNewTaskName={setNewTaskName} />
+        )}
+        {tab === 'overview' && <OverviewTab {...tabProps} />}
+        {tab === 'advice' && <AdviceTab draft={draft} canEdit={canEdit} dirty={dirty} setEditingRec={setEditingRec} />}
+        {tab === 'servers' && (
+          <ServersTab
+            draft={draft}
+            canEdit={canEdit}
+            linkedServers={linkedServers}
+            setEditingServer={setEditingServer}
+          />
+        )}
+        {tab === 'smacc' && <SmaccTab {...tabProps} />}
+        {tab === 'atlas' && <AtlasTab {...tabProps} />}
+        {tab === 'currency' && (
+          <CurrencyTab draft={draft} canEdit={canEdit} setEditingCurrency={setEditingCurrency} />
+        )}
+        {tab === 'connectors' && <ConnectorsTab linkedProducts={linkedProducts} />}
+        {tab === 'users' && <UsersTab draft={draft} linkedContacts={linkedContacts} />}
+        {tab === 'agents' && <AgentsTab draft={draft} canEdit={canEdit} setAddingAgent={setAddingAgent} />}
 
-      {/* Template fields with no other home (saved in templateFields under the tag name) */}
-      {tab === 'signoff' && renderTemplateFields(SIGNOFF_EXTRA_GROUP)}
-      {tab === 'smacc' && renderTemplateFields(SMACC_DATACENTRE_GROUP)}
-      {tab === 'atlas' && renderTemplateFields(ATLAS_EXTRA_GROUP)}
-      {tab === 'connectors' && renderTemplateFields(SIM_CONFIG_GROUP)}
-      {tab === 'agents' && renderTemplateFields(INVENTORY_OVERVIEW_GROUP)}
-      {tab === 'utilisation' && (
-        <>
-          {renderTemplateFields(PRODUCT_UTILISATION_GROUP)}
-          {renderTemplateFields(APPLICATIONS_LICENSES_GROUP)}
-        </>
-      )}
-      {tab === 'modules' && renderTemplateFields(SUS_CONFIG_GROUP)}
+        {/* Template fields with no other home (saved in templateFields under the tag name) */}
+        {tab === 'signoff' && renderTemplateFields(SIGNOFF_EXTRA_GROUP)}
+        {tab === 'smacc' && renderTemplateFields(SMACC_DATACENTRE_GROUP)}
+        {tab === 'atlas' && renderTemplateFields(ATLAS_EXTRA_GROUP)}
+        {tab === 'connectors' && renderTemplateFields(SIM_CONFIG_GROUP)}
+        {tab === 'agents' && renderTemplateFields(INVENTORY_OVERVIEW_GROUP)}
+        {tab === 'utilisation' && (
+          <>
+            {renderTemplateFields(PRODUCT_UTILISATION_GROUP)}
+            {renderTemplateFields(APPLICATIONS_LICENSES_GROUP)}
+          </>
+        )}
+        {tab === 'modules' && renderTemplateFields(SUS_CONFIG_GROUP)}
+      </Suspense>
 
-      {editingRec && (
-        <RecommendationDrawer {...tabProps} editingRec={editingRec} setEditingRec={setEditingRec} />
-      )}
-      {editingCurrency && (
-        <CurrencyDrawer {...tabProps} editingCurrency={editingCurrency} setEditingCurrency={setEditingCurrency} />
-      )}
-      {editingServer && (
-        <ServerDrawer
-          canEdit={canEdit}
-          editingServer={editingServer}
-          setEditingServer={setEditingServer}
-          savingServer={savingServer}
-          handleSaveServer={handleSaveServer}
-        />
-      )}
-      {addingAgent && <AgentDrawer {...tabProps} addingAgent={addingAgent} setAddingAgent={setAddingAgent} />}
+      <Suspense fallback={null}>
+        {editingRec && (
+          <RecommendationDrawer {...tabProps} editingRec={editingRec} setEditingRec={setEditingRec} />
+        )}
+        {editingCurrency && (
+          <CurrencyDrawer {...tabProps} editingCurrency={editingCurrency} setEditingCurrency={setEditingCurrency} />
+        )}
+        {editingServer && (
+          <ServerDrawer
+            canEdit={canEdit}
+            editingServer={editingServer}
+            setEditingServer={setEditingServer}
+            savingServer={savingServer}
+            handleSaveServer={handleSaveServer}
+          />
+        )}
+        {addingAgent && <AgentDrawer {...tabProps} addingAgent={addingAgent} setAddingAgent={setAddingAgent} />}
+      </Suspense>
     </div>
   );
 };

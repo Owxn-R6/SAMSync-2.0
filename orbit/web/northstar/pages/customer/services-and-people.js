@@ -1,8 +1,8 @@
 // Who looks after a customer: managed services, aligned consultant and account manager
 /* Which Softcat services a customer has, and who their contact is. Saved per customer. */
 // [key, name, the question, words over the contact box, the team it belongs to]. The key is that team's k, so it always has that team's colour. TO ADD A SERVICE: add a line here, and who can be picked for it in teamPpl
-const SVC = [['intel', 'SAM Intelligence managed service', 'Does this customer have the Intelligence managed service?', 'Intelligence contact', 'SAM Intelligence'],
-  ['cjt', 'Customer Journey (CJT)', 'Does this customer have a Customer Journey contact?', 'CJT contact', 'Customer Journey']];
+const SVC = [['intel', 'SAM Intelligence managed service', 'Does this customer have the Intelligence managed service?', 'Intelligence contact', 'SAM Intelligence', 'Turn on if they take the service. It marks them as managed, so SAM Intelligence reports on them.'],
+  ['cjt', 'Customer Journey (CJT)', 'Does this customer have a Customer Journey contact?', 'CJT contact', 'Customer Journey', 'Turn on if someone in Customer Journey looks after them, and name that person.']];
 // Who can be picked for each service, from Sync's feed: its people who can be assigned work, and its active people with Customer Journey's first. Away from SAMSync, nobody: a name can still be typed
 const teamPpl = (k) => (k === 'intel' ? (SAMFEED && SAMFEED.analysts) || [] : ((SAMFEED && SAMFEED.people) || []).slice().sort((a, b) => /journey/i.test(b[1]) - /journey/i.test(a[1]) || a[0].localeCompare(b[0])).map((x) => x[0]));
 // CSET: each customer's answers. intel: true means they have it, and intelName is their contact there
@@ -10,8 +10,8 @@ const CSET = Object.assign({ 'Contoso Ltd': { intel: true, intelName: 'Marcus Le
 const CSET0 = JSON.parse(JSON.stringify(CSET));   // the sample answers, before anything saved is laid over them
 function svcBlock(c) {
   const v = (c && CSET[c.n]) || {};
-  return `<div class="svc">${SVC.map(([k, label, q, fl]) => `<div class="svcrow ${v[k] ? 'open' : ''}" data-svcrow="${k}" style="--c:${teamOf(k).c}">
-    <label class="tog"><input type="checkbox" data-svc="${k}" ${v[k] ? 'checked' : ''}><span class="sw"></span><span class="tl"><b>${label}</b><small>${q}</small></span></label>
+  return `<div class="svc">${SVC.map(([k, label, q, fl, , help]) => `<div class="svcrow ${v[k] ? 'open' : ''}" data-svcrow="${k}" style="--c:${teamOf(k).c}">
+    <label class="tog"><input type="checkbox" data-svc="${k}" ${v[k] ? 'checked' : ''}><span class="sw"></span><span class="tl"><b>${label}</b><small>${q}</small></span></label>${helpTip(label, help)}
     <div class="svcf"><div>${`<label class="fld"><span>${fl}</span><input id="svc-${k}" list="ppl-${k}" value="${E(v[k + 'Name'] || '')}" placeholder="Name of their ${fl.replace(' contact', '')} contact"></label>`}
       <datalist id="ppl-${k}">${teamPpl(k).map((p) => `<option value="${E(p)}">`).join('')}</datalist></div></div></div>`).join('')}</div>`;
 }
@@ -46,7 +46,7 @@ function saveAlign() {
   if (name && name !== fromProject(c)) ALIGN[c.n] = name; else delete ALIGN[c.n];
   keep('align', c.n, ALIGN[c.n] || null); applyAlign();
 }
-const alignField = (c) => (!canAlign() || !hasJob(c) ? '' : fld('Aligned consultant', `<input id="aligned" list="ppl-cons" autocomplete="off" value="${E(alignedTo(c))}" placeholder="Name of their SAM Technical consultant">`, projOf(c) ? 'Their project and its jobs in Team actions move to this person too.' : '')
+const alignField = (c) => (!canAlign() || !hasJob(c) ? '' : '<div class="fld-help">' + fld('Aligned consultant', `<input id="aligned" list="ppl-cons" autocomplete="off" value="${E(alignedTo(c))}" placeholder="Name of their SAM Technical consultant">`, projOf(c) ? 'Their project and its jobs in Team actions move to this person too.' : '') + helpTip('Aligned consultant', 'The SAM Technical consultant who looks after this customer. Changing it also moves their open project to that person.') + '</div>'
   + `<datalist id="ppl-cons">${[...new Set(consultants().concat(Object.values(ALIGN)))].map((p) => `<option value="${E(p)}">`).join('')}</datalist>`);
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (!b) return;
   go(() => { S.set = b.dataset.align; S.mode = null; S.tgt = null; S.logo = undefined; }); setTimeout(() => { const i = document.getElementById(b.dataset.field || 'aligned'); if (i) { i.focus(); i.select(); } }, 450); });
@@ -59,7 +59,7 @@ function softcatTeam(c, alone) {
 // The customer's own people, under "At <customer>". From SAMSync they come as [name, job, main contact?, from ServiceNow?, backup?]: the main contact
 // (ServiceNow's primary contact for the account, or SAMSync's lead), then the backup to try if they can't be reached, then everyone else
 function custPeople(c) {
-  if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in Sync yet. Add them on the account there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
+  if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in Sync yet. Add them on their customer page there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
   // Main and backup sit together: a numbered card each, joined by a line. Everyone else waits behind the Others button (18 Dec 2026).
   // With no main contact there's nobody to lead with, so the first three show and the rest wait
   const ini = (n) => E(n).split(' ').map((w) => w[0]).join('').slice(0, 2);
@@ -88,4 +88,4 @@ function saveAm() {
   if (am === (c.am || NOAM)) return;
   c.am = am; keep('am', c.n, am === NOAM && fromSamSync(c) ? null : am);   // SAMSync is told nobody, never the words "Not set"
 }
-const amField = (c) => fld('Account manager', `<input id="acctmgr" list="ppl-am" autocomplete="off" value="${E(c.am === NOAM ? '' : c.am)}" placeholder="Who owns the account at Softcat">`) + `<datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist>`;
+const amField = (c) => '<div class="fld-help">' + fld('Account manager', `<input id="acctmgr" list="ppl-am" autocomplete="off" value="${E(c.am === NOAM ? '' : c.am)}" placeholder="Who owns this customer at Softcat">`) + helpTip('Account manager', 'The Softcat account manager. Once someone sets it by hand, ServiceNow no longer changes it.') + `</div><datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist>`;

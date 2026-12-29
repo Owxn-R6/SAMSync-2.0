@@ -27,7 +27,7 @@ public sealed class InboundHooksTests
             b.UseSetting("AUTO_ENGINE_URL", "http://engine.test");
             b.ConfigureServices(s =>
             {
-                s.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+                s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
                 s.AddHttpClient(AdminAutoEngineClient.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new Engine(() => forwarded++));
             });
@@ -51,7 +51,7 @@ public sealed class InboundHooksTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var audit = await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().AuditLogs.ToListAsync();
+            var audit = await scope.ServiceProvider.GetRequiredService<SamSyncDbContext>().AuditLogs.ToListAsync();
             // Three rejected calls from one address for one rule in a minute: one audit row, the rest only logged
             Assert.Single(audit, a => a.Action == "AutomationInboundRejected");
             Assert.Single(audit, a => a.Action == "AutomationInboundAccepted");

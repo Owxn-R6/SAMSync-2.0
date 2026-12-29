@@ -24,7 +24,8 @@ function story() {
   return `${emberTop(c)}<div class="cl-page hp hp-one"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}${linkBtn(c)}</div>${signedNote(c)}
     <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1>${scored(c) ? hpFacts(c) : `<p class="cl-lead">${leadOf(c)}</p>`}
       <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
-      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${ssOpen(c)}${packHealth(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
+      ${usageNote(c)}
+      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${scored(c) ? '' : riskBtn(c)}${ssOpen(c)}${briefBtn(c)}${packHealth(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div></div>
     <div class="cl-tabs reveal" style="--i:1" role="tablist" aria-label="${E(c.n)}">${tabs.map(([k, l]) => `<button role="tab" id="ct-${k}" data-ctab="${k}" aria-selected="${k === at[0]}" aria-controls="cpanel" tabindex="${k === at[0] ? 0 : -1}">${l}</button>`).join('')}</div>
     <div id="cpanel" class="reveal" style="--i:2" role="tabpanel" aria-labelledby="ct-${at[0]}">${at[2](c)}</div></div>`;
 }
@@ -66,7 +67,8 @@ const fold = (k, title, side, body) => (body ? `<details class="card cl-fold" da
 /* ---------- What to fix ---------- */
 function fixTab(c) {
   const x = c.th, v = custView(), n = casesOpen(c), d = dujOf(c);
-  const cases = fold('cases', 'Open cases', n == null ? 'not shared yet' : n || 'None', casesCard(c, 0)), duj = d ? fold('duj', 'Data Update Job (DUJ)', `<span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span>`, dujCard(c)) : '';
+  const dr = driversOf(c), drivers = dr ? fold('drivers', 'Case drivers', dr.spike || dr.rows.some((r) => r.spike) ? SPIKE : `${dr.now} this month`, driversCard(c)) : '';
+  const cases = fold('cases', 'Open cases', n == null ? 'not shared yet' : n || 'None', casesCard(c, 0)) + drivers, duj = d ? fold('duj', 'Data Update Job (DUJ)', `<span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span>`, dujCard(c)) : '';
   if (!x) return `<section class="card unread cl-panel">${ic('plug')}<h3>No technical health yet</h3><p>ORBIT isn't reading this customer's check-ins, connectors, Extenders or agents. ${ME.admin && adminPages() ? `${c.plats.includes('Snow Atlas') ? 'Add their Snow Atlas details' : 'Add their connections'} in Sources and their score appears here.` : 'Their score appears here once it does.'}</p>${ME.admin && adminPages() ? `<button class="btn" data-act="conn" data-c="${E(c.n)}">Open in Sources</button>` : ''}</section>${duj}${cases}`;
   const jobs = toFix(x), know = toKnow(x), can = scored(c);
   const todo = `<section class="card hp-do"><header><h2>What to fix</h2><span>${jobs.length ? plural(jobs.length, 'job') : ''}${can && jobs.length > 1 ? `<button data-fixall="1">${ticked(c).length === jobs.length ? 'Untick all' : 'Tick all'}</button>` : ''}</span></header>${jobs.length ? `${jobs.map((f, i) => fixRow(c, f, i, can)).join('')}<p class="cl-told" role="status">${toldOf(c)}</p>` : '<p class="cl-none">Everything is healthy. Nothing to fix.</p>'}

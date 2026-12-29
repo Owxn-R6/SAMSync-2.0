@@ -78,7 +78,7 @@ public sealed class OptionListsTests
                 """);
 
             // KEEP IN STEP: the seed is the starting values the code falls back to
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             var offered = await OptionLists.OfferedAsync(db);
             foreach (var (category, _, seed) in OptionLists.All)
                 Assert.Equal(category == OptionLists.ActivityType ? seed.Skip(1) : seed, offered[category]);

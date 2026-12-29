@@ -5,7 +5,7 @@ import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { pounds } from '../utils/renewals';
 import { Combobox } from './Combobox';
 import { PersonPicker } from './PersonPicker';
@@ -263,7 +263,7 @@ export const SavingsLedgerCard: React.FC<{ accountId: string }> = ({ accountId }
               </div>
               <div className="form-group">
                 <label htmlFor="saving-owner">Owner</label>
-                <PersonPicker id="saving-owner" emptyLabel="Nobody" userId={draft.ownerUserId} name={draft.ownerName}
+                <PersonPicker kind="accountPlans" id="saving-owner" emptyLabel="Nobody" userId={draft.ownerUserId} name={draft.ownerName}
                   onChange={(ownerUserId, ownerName) => patch({ ownerUserId, ownerName })} />
               </div>
               <div className="form-group full">
@@ -310,7 +310,7 @@ export const SavingsLedgerCard: React.FC<{ accountId: string }> = ({ accountId }
                     </td>
                     <td>{SAVING_STATUSES[s.status]}</td>
                     <td>{s.potentialValue == null ? '—' : pounds(s.potentialValue)}</td>
-                    <td>{s.realisedValue == null ? '—' : `${pounds(s.realisedValue)} on ${s.realisedOn}`}</td>
+                    <td>{s.realisedValue == null ? '—' : `${pounds(s.realisedValue)} on ${formatDate(s.realisedOn)}`}</td>
                     <td>{s.ownerName ?? 'Nobody'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {canWrite && (

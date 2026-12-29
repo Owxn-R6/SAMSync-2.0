@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useOpenFromLink } from '../hooks/useOpenFromLink';
+import { PageSkeleton } from '../components/PageSkeleton';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, Mail, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
@@ -7,7 +8,6 @@ import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { EmailDraftModal } from '../components/EmailDraftModal';
 import { AccountPersonalData } from './account/PersonalData';
-import { AccountTimeline } from '../components/AccountTimeline';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -15,7 +15,7 @@ import { hotLevelBadgeClass } from '../data/accountFieldOptions';
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
-import { AccountHealthBadge } from '../components/AccountHealthBadge';
+import { CustomerSummaryStrip } from '../components/CustomerSummaryStrip';
 import { useAccountHealth } from '../components/accountHealth';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
@@ -35,25 +35,28 @@ import {
   accountProjectColumns,
 } from './account/accountTables';
 import { useAccountCases, useHotHistory, useProductCatalog, useSaveShortcut } from './account/accountHooks';
+import { customerPlatforms } from '../data/productPlatforms';
 import { newRenewal } from './account/renewalEditing';
 import { newContact, newProduct } from './account/newRecords';
 import { AccountSummaryTab } from './account/AccountSummaryTab';
-import { AccountPlanCard } from '../components/AccountPlanCard';
-import { SavingsLedgerCard } from '../components/SavingsLedger';
-import { VendorAuditsCard } from '../components/VendorAudits';
-import { AccountPlaybooksCard } from '../components/AccountPlaybooksCard';
-import { AccountRenewalsTab } from './account/AccountRenewalsTab';
-import { AccountProductsTab } from './account/AccountProductsTab';
-import { AccountConsultancyTab } from './account/AccountConsultancyTab';
-import { ContractHoursCard } from '../components/ContractHoursCard';
-import { AccountIntelligenceTab } from './account/AccountIntelligenceTab';
-import { AccountDocumentsTab } from './account/AccountDocumentsTab';
-import { AccountCasesTab } from './account/AccountCasesTab';
-import { AccountHotTab } from './account/AccountHotTab';
-import { RenewalDrawer } from './account/RenewalDrawer';
-import { ContactDrawer } from './account/ContactDrawer';
-import { ProductDrawer } from './account/ProductDrawer';
 import { MoreMenu, type MoreMenuItem } from './account/MoreMenu';
+
+const AccountTimeline = lazy(() => import('../components/AccountTimeline').then((m) => ({ default: m.AccountTimeline })));
+const AccountPlanCard = lazy(() => import('../components/AccountPlanCard').then((m) => ({ default: m.AccountPlanCard })));
+const SavingsLedgerCard = lazy(() => import('../components/SavingsLedger').then((m) => ({ default: m.SavingsLedgerCard })));
+const VendorAuditsCard = lazy(() => import('../components/VendorAudits').then((m) => ({ default: m.VendorAuditsCard })));
+const AccountPlaybooksCard = lazy(() => import('../components/AccountPlaybooksCard').then((m) => ({ default: m.AccountPlaybooksCard })));
+const AccountRenewalsTab = lazy(() => import('./account/AccountRenewalsTab').then((m) => ({ default: m.AccountRenewalsTab })));
+const AccountProductsTab = lazy(() => import('./account/AccountProductsTab').then((m) => ({ default: m.AccountProductsTab })));
+const AccountConsultancyTab = lazy(() => import('./account/AccountConsultancyTab').then((m) => ({ default: m.AccountConsultancyTab })));
+const ContractHoursCard = lazy(() => import('../components/ContractHoursCard').then((m) => ({ default: m.ContractHoursCard })));
+const AccountIntelligenceTab = lazy(() => import('./account/AccountIntelligenceTab').then((m) => ({ default: m.AccountIntelligenceTab })));
+const AccountDocumentsTab = lazy(() => import('./account/AccountDocumentsTab').then((m) => ({ default: m.AccountDocumentsTab })));
+const AccountCasesTab = lazy(() => import('./account/AccountCasesTab').then((m) => ({ default: m.AccountCasesTab })));
+const AccountHotTab = lazy(() => import('./account/AccountHotTab').then((m) => ({ default: m.AccountHotTab })));
+const RenewalDrawer = lazy(() => import('./account/RenewalDrawer').then((m) => ({ default: m.RenewalDrawer })));
+const ContactDrawer = lazy(() => import('./account/ContactDrawer').then((m) => ({ default: m.ContactDrawer })));
+const ProductDrawer = lazy(() => import('./account/ProductDrawer').then((m) => ({ default: m.ProductDrawer })));
 
 export const AccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -149,12 +152,12 @@ export const AccountDetailPage: React.FC = () => {
     try {
       await updateAccount(draft);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save account.', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to save customer.', 'error');
       return;
     }
     markSaved(draft);
     setSavedNotice(true);
-    showToast(`Saved account "${draft.name}"`);
+    showToast(`Saved customer "${draft.name}"`);
   };
   useSaveShortcut(dirty && canWrite, () => void handleSave());
 
@@ -197,9 +200,9 @@ export const AccountDetailPage: React.FC = () => {
     return (
       <div className="card">
         <div className="card-body">
-          <h3>Account not found</h3>
+          <h3>Customer not found</h3>
           <Link className="btn" to="/accounts">
-            <ArrowLeft size={14} /> Back to Accounts
+            <ArrowLeft size={14} /> Back to Customers
           </Link>
         </div>
       </div>
@@ -225,7 +228,7 @@ export const AccountDetailPage: React.FC = () => {
     setDraft({ ...sourceAccount });
     setDirty(false);
     setSavedNotice(false);
-    showToast('Discarded unsaved account changes', 'info');
+    showToast('Discarded unsaved customer changes', 'info');
   };
 
   const handleSaveRenewal = async (e: React.FormEvent) => {
@@ -258,7 +261,7 @@ export const AccountDetailPage: React.FC = () => {
 
   const handleRemoveContact = async () => {
     if (!editingContact) return;
-    const reason = window.prompt(`Remove ${editingContact.fullName} from this account? Add a reason if you like.`, '');
+    const reason = window.prompt(`Remove ${editingContact.fullName} from this customer? Add a reason if you like.`, '');
     if (reason === null) return;
     try {
       await removeContact(editingContact.id, reason);
@@ -286,22 +289,22 @@ export const AccountDetailPage: React.FC = () => {
   const handleRetire = async (reason: string) => {
     await setAccountRetired(sourceAccount.id, true, reason);
     setLifecycleDialog(null);
-    showToast(`Retired account "${sourceAccount.name}". Its data is kept for reporting.`);
+    showToast(`Retired customer "${sourceAccount.name}". Its data is kept for reporting.`);
   };
 
   const handleReinstate = async () => {
     try {
       await setAccountRetired(sourceAccount.id, false);
-      showToast(`Reinstated account "${sourceAccount.name}"`);
+      showToast(`Reinstated customer "${sourceAccount.name}"`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to reinstate the account.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to reinstate the customer.', 'error');
     }
   };
 
   const handleDelete = async () => {
     await deleteAccount(sourceAccount.id);
     setLifecycleDialog(null);
-    showToast(`Deleted account "${sourceAccount.name}"`);
+    showToast(`Deleted customer "${sourceAccount.name}"`);
     navigate('/accounts');
   };
 
@@ -325,7 +328,7 @@ export const AccountDetailPage: React.FC = () => {
             disabled: dirty,
             title: dirty
               ? 'Save or discard your changes first'
-              : "The customer has left the service. Keeps the account's data for reporting.",
+              : "The customer has left the service. Keeps the customer's data for reporting.",
           }
     );
   }
@@ -344,7 +347,7 @@ export const AccountDetailPage: React.FC = () => {
       icon: <Trash2 size={14} aria-hidden="true" />,
       onClick: () => setLifecycleDialog('delete'),
       danger: true,
-      title: 'Delete this account. Admins only.',
+      title: 'Delete this customer. Admins only.',
     });
   }
 
@@ -354,7 +357,7 @@ export const AccountDetailPage: React.FC = () => {
       <div className="record-command-bar">
         <div className="breadcrumb-row">
           <Link className="breadcrumb-link" to="/accounts">
-            <ArrowLeft size={15} /> Accounts
+            <ArrowLeft size={15} /> Customers
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
           <h1 className="record-title">{draft.name}</h1>
@@ -367,7 +370,6 @@ export const AccountDetailPage: React.FC = () => {
               <Flame size={12} /> HOT
             </span>
           )}
-          {id && <AccountHealthBadge health={health[id]} />}
           {sourceAccount.isRetired && (
             <span className="badge badge-gray" title={retiredSummary(sourceAccount)}>
               <Archive size={12} /> Retired
@@ -402,9 +404,19 @@ export const AccountDetailPage: React.FC = () => {
         </div>
       </div>
 
+      <CustomerSummaryStrip
+        account={sourceAccount}
+        renewals={myRenewals}
+        cases={myCases}
+        projects={myProjects}
+        health={health[sourceAccount.id]}
+        showValue={can('consultancy:finance')}
+        onOpen={setTab}
+      />
+
       {sourceAccount.isRetired && (
         <div className="alert-info" role="status" style={{ marginBottom: 12 }}>
-          <strong>{retiredSummary(sourceAccount)}.</strong> This customer has left the service. The account's data is
+          <strong>{retiredSummary(sourceAccount)}.</strong> This customer has left the service. The customer's data is
           kept for reporting.
           {sourceAccount.retiredReason && <> Reason: {sourceAccount.retiredReason}</>}
         </div>
@@ -559,144 +571,151 @@ export const AccountDetailPage: React.FC = () => {
         </button>
       </div>
 
-      {tab === 'timeline' && (
-        <AccountTimeline key={`${sourceAccount.id}-${activityVersion}`} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
-      )}
+      <Suspense fallback={<PageSkeleton />}>
+        {tab === 'timeline' && (
+          <AccountTimeline key={`${sourceAccount.id}-${activityVersion}`} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
+        )}
 
-      {tab === 'plan' && (
-        <div style={{ display: 'grid', gap: 16 }}>
-          <AccountPlanCard key={sourceAccount.id} accountId={sourceAccount.id} accountName={sourceAccount.name} />
-          <SavingsLedgerCard key={`savings-${sourceAccount.id}`} accountId={sourceAccount.id} />
-          <AccountPlaybooksCard key={`playbooks-${sourceAccount.id}`} accountId={sourceAccount.id} />
-          <VendorAuditsCard key={`audits-${sourceAccount.id}`} accountId={sourceAccount.id} />
-        </div>
-      )}
+        {tab === 'plan' && (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <AccountPlanCard key={sourceAccount.id} accountId={sourceAccount.id} accountName={sourceAccount.name} />
+            <SavingsLedgerCard key={`savings-${sourceAccount.id}`} accountId={sourceAccount.id} />
+            <AccountPlaybooksCard key={`playbooks-${sourceAccount.id}`} accountId={sourceAccount.id} />
+            <VendorAuditsCard key={`audits-${sourceAccount.id}`} accountId={sourceAccount.id} />
+          </div>
+        )}
 
-      {tab === 'summary' && (
-        <AccountSummaryTab
-          account={sourceAccount}
-          draft={draft}
-          patch={patch}
-          canWrite={canWrite}
-          canBulkEdit={can('bulk:data')}
-          contactTable={contactTable}
-          activityVersion={activityVersion}
-          onHotChange={setHotDialog}
-          onAddContact={startNewContact}
-          onEditContact={(c) => setEditingContact({ ...c })}
-        />
-      )}
-
-      {tab === 'renewals' && (
-        <AccountRenewalsTab
-          accountId={sourceAccount.id}
-          renewals={myRenewals}
-          products={myProducts}
-          canWrite={canWrite}
-          onNew={() => setEditingRenewal(newRenewal(sourceAccount, draft))}
-          onEdit={setEditingRenewal}
-        />
-      )}
-
-      {tab === 'products' && (
-        <AccountProductsTab table={productTable} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} />
-      )}
-
-      {tab === 'consultancy' && (
-        <div style={{ display: 'grid', gap: 16 }}>
-          <ContractHoursCard key={`hours-${sourceAccount.id}`} accountId={sourceAccount.id} />
-          <AccountConsultancyTab
-            table={projectTable}
-            newHref={can('consultancy:write') ? `/consultancy?new=1&account=${encodeURIComponent(sourceAccount.id)}` : undefined}
+        {tab === 'summary' && (
+          <AccountSummaryTab
+            account={sourceAccount}
+            draft={draft}
+            patch={patch}
+            canWrite={canWrite}
+            canBulkEdit={can('bulk:data')}
+            contactTable={contactTable}
+            activityVersion={activityVersion}
+            onHotChange={setHotDialog}
+            onAddContact={startNewContact}
+            onEditContact={(c) => setEditingContact({ ...c })}
           />
-        </div>
-      )}
+        )}
 
-      {tab === 'intelligence' && (
-        <AccountIntelligenceTab
-          accountId={sourceAccount.id}
-          draft={draft}
-          patch={patch}
-          canWrite={canWrite}
-        />
-      )}
+        {tab === 'renewals' && (
+          <AccountRenewalsTab
+            accountId={sourceAccount.id}
+            renewals={myRenewals}
+            products={myProducts}
+            canWrite={canWrite}
+            onNew={() => setEditingRenewal(newRenewal(sourceAccount, draft))}
+            onEdit={setEditingRenewal}
+            onOpenTab={setTab}
+          />
+        )}
 
-      {/* Snow Atlas: the latest reading the automation engine stored */}
-      {tab === 'snowatlas' && <SnowAtlasCard data={snowAtlas} />}
+        {tab === 'products' && (
+          <AccountProductsTab table={productTable} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} />
+        )}
 
-      {/* Snow License Manager (SLM / SPE): the latest reading the automation engine stored */}
-      {tab === 'snowslm' && <SnowSlmCard data={snowSlm} />}
+        {tab === 'consultancy' && (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <ContractHoursCard key={`hours-${sourceAccount.id}`} accountId={sourceAccount.id} />
+            <AccountConsultancyTab
+              table={projectTable}
+              newHref={can('consultancy:write') ? `/consultancy?new=1&account=${encodeURIComponent(sourceAccount.id)}` : undefined}
+            />
+          </div>
+        )}
 
-      {tab === 'documents' && (
-        <AccountDocumentsTab
-          table={docTable}
-          newHref={can('documents:write') ? `/documents?new=1&account=${encodeURIComponent(sourceAccount.id)}` : undefined}
-        />
-      )}
+        {tab === 'intelligence' && (
+          <AccountIntelligenceTab
+            accountId={sourceAccount.id}
+            draft={draft}
+            patch={patch}
+            canWrite={canWrite}
+          />
+        )}
 
-      {tab === 'cases' && <AccountCasesTab cases={accountCases} accountId={sourceAccount.id} />}
+        {/* Snow Atlas: the latest reading the automation engine stored */}
+        {tab === 'snowatlas' && <SnowAtlasCard data={snowAtlas} />}
 
-      {tab === 'hot' && (draft.isHotCustomer || hotHistory.length > 0) && (
-        <AccountHotTab account={sourceAccount} draft={draft} patch={patch} canWrite={canWrite} hotHistory={hotHistory} />
-      )}
+        {/* Snow License Manager (SLM / SPE): the latest reading the automation engine stored */}
+        {tab === 'snowslm' && <SnowSlmCard data={snowSlm} />}
 
-      {hotDialog && (
-        <HotChangeDialog
-          accountName={draft.name}
-          mode={hotDialog}
-          onClose={() => setHotDialog(null)}
-          onConfirm={(text) => {
-            patch(hotDialog === 'on' ? { isHotCustomer: true, hotReason: text } : { isHotCustomer: false, hotResolution: text });
-            setHotDialog(null);
-          }}
-        />
-      )}
+        {tab === 'documents' && (
+          <AccountDocumentsTab
+            table={docTable}
+            newHref={can('documents:write') ? `/documents?new=1&account=${encodeURIComponent(sourceAccount.id)}` : undefined}
+          />
+        )}
 
-      {editingRenewal && (
-        <RenewalDrawer
-          renewal={editingRenewal}
-          onChange={setEditingRenewal}
-          products={myProducts}
-          onSubmit={handleSaveRenewal}
-          onClose={() => setEditingRenewal(null)}
-        />
-      )}
+        {tab === 'cases' && <AccountCasesTab cases={accountCases} accountId={sourceAccount.id} />}
 
-      {editingContact && (
-        <ContactDrawer
-          contact={editingContact}
-          onChange={setEditingContact}
-          canWrite={canWrite}
-          onSubmit={handleSaveContact}
-          onRemove={() => void handleRemoveContact()}
-          onClose={() => setEditingContact(null)}
-        />
-      )}
+        {tab === 'hot' && (draft.isHotCustomer || hotHistory.length > 0) && (
+          <AccountHotTab account={sourceAccount} draft={draft} patch={patch} canWrite={canWrite} hotHistory={hotHistory} />
+        )}
+      </Suspense>
 
-      {addingProduct && (
-        <ProductDrawer
-          product={addingProduct}
-          onChange={setAddingProduct}
-          catalog={productCatalog}
-          catalogError={catalogError}
-          onSubmit={handleSaveProduct}
-          onClose={() => setAddingProduct(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {hotDialog && (
+          <HotChangeDialog
+            accountName={draft.name}
+            mode={hotDialog}
+            onClose={() => setHotDialog(null)}
+            onConfirm={(text) => {
+              patch(hotDialog === 'on' ? { isHotCustomer: true, hotReason: text } : { isHotCustomer: false, hotResolution: text });
+              setHotDialog(null);
+            }}
+          />
+        )}
 
-      {draftModalOpen && (
-        <EmailDraftModal
-          accountId={sourceAccount.id}
-          context={{
-            customerName: draft.name,
-            platform: draft.platform,
-            contactName: draftContact?.fullName,
-            date: localDate(),
-          }}
-          onSent={() => setActivityVersion((v) => v + 1)}
-          onClose={() => setDraftModalOpen(false)}
-        />
-      )}
+        {editingRenewal && (
+          <RenewalDrawer
+            renewal={editingRenewal}
+            onChange={setEditingRenewal}
+            products={myProducts}
+            onSubmit={handleSaveRenewal}
+            onClose={() => setEditingRenewal(null)}
+          />
+        )}
+
+        {editingContact && (
+          <ContactDrawer
+            contact={editingContact}
+            onChange={setEditingContact}
+            canWrite={canWrite}
+            onSubmit={handleSaveContact}
+            onRemove={() => void handleRemoveContact()}
+            onClose={() => setEditingContact(null)}
+          />
+        )}
+
+        {addingProduct && (
+          <ProductDrawer
+            product={addingProduct}
+            onChange={setAddingProduct}
+            catalog={productCatalog}
+            catalogError={catalogError}
+            platforms={customerPlatforms(sourceAccount)}
+            addedNames={myProducts.filter((x) => !x.endedAt).map((x) => x.productName)}
+            onSubmit={handleSaveProduct}
+            onClose={() => setAddingProduct(null)}
+          />
+        )}
+
+        {draftModalOpen && (
+          <EmailDraftModal
+            accountId={sourceAccount.id}
+            context={{
+              customerName: draft.name,
+              platform: draft.platform,
+              contactName: draftContact?.fullName,
+              date: localDate(),
+            }}
+            onSent={() => setActivityVersion((v) => v + 1)}
+            onClose={() => setDraftModalOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

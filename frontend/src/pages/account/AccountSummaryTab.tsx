@@ -1,5 +1,7 @@
+import { HelpTip } from '../../components/HelpTip';
 import { AccountManagerInput } from '../../components/AccountManagerInput';
 import { ActivitiesCard } from '../../components/ActivitiesCard';
+import { CaseDriversCard } from '../../components/CaseDrivers';
 import { AccountContactsCard } from '../../components/AccountContactsCard';
 import { SurveysCard } from '../../components/SurveysCard';
 import { CommentThread } from '../../components/CommentThread';
@@ -11,6 +13,7 @@ import { Combobox } from '../../components/Combobox';
 import { AccountGroupCard } from '../../components/AccountGroupCard';
 import { ContactOrgTree } from '../../components/ContactOrgTree';
 import { parentChoices } from '../../data/accountHierarchy';
+import { formatDate, formatDateTime } from '../../utils/localDate';
 
 interface Props {
   account: Account;
@@ -31,16 +34,16 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
     <div className="summary-3col">
-      {/* Column 1: Account Information, then its group (issue #556) */}
+      {/* Column 1: Customer Information, then its group (issue #556) */}
       <div>
       <div className="card">
         <div className="card-header">
-          <h3>Account Information</h3>
+          <h3>Customer Information</h3>
         </div>
         <div className="card-body">
           <div className="form-grid">
             <div className="form-group full">
-              <label htmlFor="acc-account-name">Account Name *</label>
+              <label htmlFor="acc-account-name">Customer Name *</label>
               <input id="acc-account-name"
                 className="input"
                 disabled={!canWrite}
@@ -105,15 +108,18 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
               </Combobox>
             </div>
             <div className="form-group">
+              <div className="label-row">
               <label htmlFor="acc-account-manager">
                 Account Manager
                 {account.accountManagerSetLocallyAt && (
                   <span style={{ fontSize: 12, color: 'var(--muted)', marginLeft: 6 }}
-                    title={`Set ${new Date(account.accountManagerSetLocallyAt).toLocaleString()}. ServiceNow no longer changes it.`}>
+                    title={`Set ${formatDateTime(account.accountManagerSetLocallyAt)}. ServiceNow no longer changes it.`}>
                     (set by hand)
                   </span>
                 )}
               </label>
+              <HelpTip field="accountManager" />
+              </div>
               <AccountManagerInput id="acc-account-manager"
                 disabled={!canWrite}
                 value={draft.accountManager}
@@ -121,7 +127,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-parent">Parent Account</label>
+              <label htmlFor="acc-parent">Parent Customer</label>
               <Combobox id="acc-parent"
                 className="select"
                 disabled={!canWrite}
@@ -138,12 +144,12 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             </div>
             {account.cjtContact && (
               <div className="form-group">
-                <label htmlFor="acc-cjt-contact">CJT Contact</label>
+                <div className="label-row"><label htmlFor="acc-cjt-contact">CJT Contact</label><HelpTip field="cjtContact" /></div>
                 <input id="acc-cjt-contact" className="input" disabled value={account.cjtContact} title="Set in ORBIT" />
               </div>
             )}
             <div className="form-group">
-              <label htmlFor="acc-itxm">ITXM Specialist</label>
+              <div className="label-row"><label htmlFor="acc-itxm">ITXM Specialist</label><HelpTip field="itxm" /></div>
               <AccountManagerInput id="acc-itxm"
                 namesUrl="/accounts/itxm-specialists"
                 disabled={!canWrite}
@@ -152,7 +158,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-renewal-date">Renewal Date</label>
+              <div className="label-row"><label htmlFor="acc-renewal-date">Renewal Date</label><HelpTip field="renewalDate" /></div>
               <input id="acc-renewal-date"
                 className="input"
                 type="date"
@@ -169,7 +175,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                     title={account.deviceCountSource === 'SnowAtlas'
                       ? 'Active devices in the latest Snow Atlas reading. Type a number to set it by hand; Snow Atlas then leaves it alone.'
                       : 'Typed by hand. Snow Atlas no longer changes it.'}>
-                    ({account.deviceCountSource === 'SnowAtlas' ? 'from Snow Atlas' : 'set by hand'}, {new Date(account.deviceCountSetAt).toLocaleDateString()})
+                    ({account.deviceCountSource === 'SnowAtlas' ? 'from Snow Atlas' : 'set by hand'}, {formatDate(account.deviceCountSetAt)})
                   </span>
                 )}
               </label>
@@ -227,6 +233,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
       {/* Column 2: Activities, then Timeline & Attachments */}
       <div>
       <ActivitiesCard key={`${account.id}-${activityVersion}`} accountId={account.id} canWrite={canWrite} />
+      <CaseDriversCard key={`drivers-${account.id}`} accountId={account.id} />
       <div className="card">
         <div className="card-header">
           <h3>Notes ({myNotes.length})</h3>

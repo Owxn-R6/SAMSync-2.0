@@ -23,13 +23,13 @@ public sealed class QbrPackTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
         var rule = await db.AutomationRules.SingleAsync(r => r.JobKey == QbrPacks.JobKey);
         Assert.False(rule.IsEnabled);
         Assert.Equal("{\"daysBefore\":14}", rule.ConditionsJson);
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
 
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Olive Owner", Email = "olive@example.test", AppRole = "Consultant", IsActive = true };
         SharedAccount Account(string name) => new() { Id = Guid.NewGuid(), Name = name };

@@ -78,7 +78,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
@@ -108,7 +108,7 @@ public sealed class ConnectorEndpointsTests
         Assert.Equal(0, (int?)body["consecutiveFailures"]);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var conn = await verifyDb.PlatformConnections.FirstAsync(c => c.Id == connId);
         Assert.Equal("Closed", conn.CircuitState);
         Assert.Equal(0, conn.ConsecutiveFailures);
@@ -164,7 +164,7 @@ public sealed class ConnectorEndpointsTests
         Assert.Equal("Draft", (string?)okBody["testMode"]);
 
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         Assert.Empty(db.PlatformConnections);
         Assert.Empty(db.ConnectionSecrets);
     }
@@ -192,7 +192,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
 
             for (var i = 0; i < 6; i++)
@@ -236,7 +236,7 @@ public sealed class ConnectorEndpointsTests
         Assert.Equal(6, calls);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var logs = await verifyDb.ConnectorTestLogs.ToListAsync();
         Assert.Equal(6, logs.Count);
         Assert.All(logs, l => Assert.Equal("ForceAll", l.TestMode));
@@ -261,7 +261,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
@@ -295,7 +295,7 @@ public sealed class ConnectorEndpointsTests
         Assert.DoesNotContain(secretVal, (string?)fifthBody["message"] ?? string.Empty);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
 
         var conn = await verifyDb.PlatformConnections.FirstAsync(c => c.Id == connId);
         Assert.Equal("Open", conn.CircuitState);
@@ -326,7 +326,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
@@ -393,7 +393,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
 
             db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Ltd", IsActive = true });
@@ -492,7 +492,7 @@ public sealed class ConnectorEndpointsTests
         Assert.True((bool?)connBody!["succeeded"]);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var cases = await verifyDb.Cases.Where(c => c.ServicenowCaseId == "case-sys-101").ToListAsync();
         Assert.Single(cases);
         Assert.Equal("CS00101", cases[0].CaseNumber);
@@ -518,7 +518,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
                 Id = connId, PlatformType = "ServiceNow", ConnectionName = "SN", BaseUrl = "https://example.service-now.com",
@@ -550,7 +550,7 @@ public sealed class ConnectorEndpointsTests
         Assert.All(requests, r => Assert.Equal(HttpMethod.Get, r.Method));
 
         using var verify = factory.Services.CreateScope();
-        var c = await verify.ServiceProvider.GetRequiredService<PlatformDbContext>().Cases.SingleAsync(x => x.ServicenowCaseId == "old-1");
+        var c = await verify.ServiceProvider.GetRequiredService<SamSyncDbContext>().Cases.SingleAsync(x => x.ServicenowCaseId == "old-1");
         Assert.Equal(CaseOrigin.ServiceNowCustomer, c.RaisedVia);
     }
 
@@ -569,7 +569,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
                 Id = connId, PlatformType = "ServiceNow", ConnectionName = "SN", BaseUrl = "https://example.service-now.com",
@@ -600,7 +600,7 @@ public sealed class ConnectorEndpointsTests
         Assert.All(requests, r => Assert.Equal(HttpMethod.Get, r.Method));
 
         using var verify = factory.Services.CreateScope();
-        var stored = await verify.ServiceProvider.GetRequiredService<PlatformDbContext>().ConnectorRecords.SingleAsync(r => r.ExternalId == "gone-1");
+        var stored = await verify.ServiceProvider.GetRequiredService<SamSyncDbContext>().ConnectorRecords.SingleAsync(r => r.ExternalId == "gone-1");
         Assert.Equal("old", stored.PayloadSha256);
         Assert.Contains("\"number\":\"CS00901\"", stored.PayloadJson);
     }
@@ -618,7 +618,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
                 Id = connId, PlatformType = "ServiceNow", ConnectionName = "SN",
@@ -639,7 +639,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var job = await db.OutboundSyncJobs.SingleAsync();
             Assert.Equal("NotSent", job.Status);
             Assert.Equal(0, job.RetryCount);
@@ -683,7 +683,7 @@ public sealed class ConnectorEndpointsTests
         var now = DateTimeOffset.UtcNow;
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
 
             db.PlatformConnections.AddRange(
@@ -788,7 +788,7 @@ public sealed class ConnectorEndpointsTests
         Assert.Equal(1, (int?)body["deadLetterCount"]);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
 
         var okJob = await verifyDb.OutboundSyncJobs.FirstAsync(j => j.Id == jobOkId);
         Assert.Equal("Succeeded", okJob.Status);
@@ -848,7 +848,7 @@ public sealed class ConnectorEndpointsTests
         var now = DateTimeOffset.UtcNow;
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
 
             db.PlatformConnections.Add(new SharedPlatformConnection
@@ -921,7 +921,7 @@ public sealed class ConnectorEndpointsTests
         });
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var jobs = await verifyDb.OutboundSyncJobs.Where(j => j.EntityId == caseId).ToListAsync();
         Assert.All(jobs, j =>
         {
@@ -944,7 +944,7 @@ public sealed class ConnectorEndpointsTests
 
         using (var scope = factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
@@ -970,7 +970,7 @@ public sealed class ConnectorEndpointsTests
         Assert.DoesNotContain(customHeaderSecret, (string?)body["message"] ?? string.Empty);
 
         using var verifyScope = factory.Services.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var log = await verifyDb.ConnectorTestLogs.SingleAsync(l => l.ConnectionId == connId);
         Assert.DoesNotContain(customHeaderSecret, log.Message ?? string.Empty);
         Assert.Contains("[REDACTED]", log.Message ?? string.Empty);

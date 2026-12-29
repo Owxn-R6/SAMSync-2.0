@@ -26,7 +26,7 @@ namespace SamSync.Api.Controllers;
 [Authorize]
 public sealed class QbrPackController(IServiceProvider services, ISamSyncRepository repo, IPdfRenderer pdfRenderer) : ControllerBase
 {
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
 
     [HttpGet("{accountId:guid}/qbr-pack")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
@@ -36,7 +36,7 @@ public sealed class QbrPackController(IServiceProvider services, ISamSyncReposit
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
         if (account is null) return NotFound();
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var plan = await db.AccountPlans.AsNoTracking().FirstOrDefaultAsync(p => p.AccountId == accountId, ct);
         var last = (await AccountPlans.LastQbrsAsync(db, [accountId], today, ct)).TryGetValue(accountId, out var d) ? d : (DateOnly?)null;
         var owner = plan?.QbrOwnerUserId is Guid o ? await db.Users.AsNoTracking().Where(u => u.Id == o).Select(u => u.FullName).FirstOrDefaultAsync(ct) : null;
@@ -58,7 +58,7 @@ public sealed class QbrPackController(IServiceProvider services, ISamSyncReposit
         }
 
         var content = new QbrPack.Content(account.Name, today, last, AccountPlans.NextQbrDue(last, plan?.QbrCadenceSetOn, plan?.QbrCadenceMonths), owner,
-            pack?.RenderedHtml, pack is null ? null : DateOnly.FromDateTime(pack.CreatedAt.UtcDateTime), licences, renewals, savings);
+            pack?.RenderedHtml, pack is null ? null : LondonClock.Date(pack.CreatedAt), licences, renewals, savings);
         var html = QbrPack.Html(content, theme?.PrimaryColor);
         var pdf = await pdfRenderer.RenderHtmlToPdfAsync(new RenderedDocumentBundle(html, "", "", [], html), new PdfRenderOptions { DisplayHeaderFooter = false }, ct);
 

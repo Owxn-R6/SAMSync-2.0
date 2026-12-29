@@ -13,7 +13,7 @@ public static class AccountFieldOptions
     public static string AccountManagerKey(string? name)
         => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 
-    public static readonly IReadOnlyList<string> Platforms = ["Snow Atlas", "SPE", "SLM", "Flexera One", "Xensam"];
+    public static readonly IReadOnlyList<string> Platforms = ["Snow Atlas", "SPE", "SLM", "Flexera One", "Xensam", "Dex", "Zluri"];
 
     /// <summary>Only these platforms have a location. Every other platform must have none.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> PlatformLocations =
@@ -40,9 +40,10 @@ public static class AccountFieldOptions
     /// <summary>The old people list for ITXM Specialist. Replaced by a typed name (issue #535, db/108).</summary>
     public const string ItxmSpecialistCategory = "ItxmSpecialist";
 
-    /// <summary>Issue #486: the ids of the people work can be given to: active users with "Can be assigned to".</summary>
-    public static HashSet<string> AssignableIds(IEnumerable<AppUser> users) =>
-        users.Where(u => u.IsActive && u.CanBeAssigned).Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Issue #486: the ids of the people this kind of work can be given to: active users with "Can be assigned to"
+    /// whose team does it (<see cref="TeamWork"/>).</summary>
+    public static HashSet<string> AssignableIds(IEnumerable<AppUser> users, string kind) =>
+        users.Where(u => u.IsActive && u.CanBeAssigned && TeamWork.Allows(u.TeamName, kind)).Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Issue #486: a person must be someone who can be assigned work. The one already saved can be sent back unchanged,
@@ -56,10 +57,10 @@ public static class AccountFieldOptions
     }
 
     /// <summary>CheckAssignee for a record with one person.</summary>
-    public static Dictionary<string, string[]> AssigneeErrors(string field, string? userId, string? savedUserId, IEnumerable<AppUser> users)
+    public static Dictionary<string, string[]> AssigneeErrors(string field, string? userId, string? savedUserId, IEnumerable<AppUser> users, string kind)
     {
         var errors = new Dictionary<string, string[]>();
-        CheckAssignee(errors, field, userId, savedUserId, AssignableIds(users));
+        CheckAssignee(errors, field, userId, savedUserId, AssignableIds(users, kind));
         return errors;
     }
 
@@ -74,17 +75,17 @@ public static class AccountFieldOptions
     public static Dictionary<string, string[]> Validate(
         Account account,
         Account? existing,
-        IReadOnlySet<string>? assignable = null,
+        IReadOnlyList<AppUser>? users = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null)
     {
         var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
+        if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Customer name is required."];
 
-        if (assignable is not null)
+        if (users is not null)
         {
-            CheckAssignee(errors, nameof(Account.SamSupportOwnerUserId), account.SamSupportOwnerUserId, existing?.SamSupportOwnerUserId, assignable);
-            CheckAssignee(errors, nameof(Account.IntelligenceAnalystUserId), account.IntelligenceAnalystUserId, existing?.IntelligenceAnalystUserId, assignable);
-            CheckAssignee(errors, nameof(Account.L3EscalationUserId), account.L3EscalationUserId, existing?.L3EscalationUserId, assignable);
+            CheckAssignee(errors, nameof(Account.SamSupportOwnerUserId), account.SamSupportOwnerUserId, existing?.SamSupportOwnerUserId, AssignableIds(users, TeamWork.SamSupport));
+            CheckAssignee(errors, nameof(Account.IntelligenceAnalystUserId), account.IntelligenceAnalystUserId, existing?.IntelligenceAnalystUserId, AssignableIds(users, TeamWork.IntelAnalyst));
+            CheckAssignee(errors, nameof(Account.L3EscalationUserId), account.L3EscalationUserId, existing?.L3EscalationUserId, AssignableIds(users, TeamWork.L3));
         }
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
@@ -92,7 +93,7 @@ public static class AccountFieldOptions
         // Issue #425: a type only means something on a managed account. Only a new value is refused, so older data still saves.
         if (!account.IsManagedService && !string.IsNullOrEmpty(account.ManagedServiceType) && account.ManagedServiceType != existing?.ManagedServiceType)
         {
-            errors[nameof(Account.ManagedServiceType)] = ["Only a managed service account can have a managed service type. Tick Is Managed Service first."];
+            errors[nameof(Account.ManagedServiceType)] = ["Only a managed service customer can have a managed service type. Tick Is Managed Service first."];
         }
         Check(errors, nameof(Account.HotEscalationLevel), account.HotEscalationLevel, existing?.HotEscalationLevel, HotLevels);
         if (account.IsHotCustomer && existing?.IsHotCustomer != true && string.IsNullOrWhiteSpace(account.HotReason))
@@ -184,10 +185,26 @@ public static class AccountFieldOptions
         return errors;
     }
 
+    /// <summary>KEEP IN STEP with ConsultancyTask in frontend/src/types.ts.</summary>
+    public static readonly IReadOnlyList<string> TaskStatuses = ["New", "In Progress", "Completed"];
+
+    /// <summary>Only changed values are checked, so an older task still saves. An empty booked date clears it.</summary>
+    public static Dictionary<string, string[]> ValidateTask(ConsultancyTask task, ConsultancyTask existing)
+    {
+        var errors = new Dictionary<string, string[]>();
+        Check(errors, nameof(ConsultancyTask.Status), task.Status, existing.Status, TaskStatuses);
+        if (task.EstimatedHours != existing.EstimatedHours && task.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours)
+            errors[nameof(ConsultancyTask.EstimatedHours)] = [$"Hours must be from 0 to {ProjectTemplateTask.MaxHours}."];
+        if (!string.IsNullOrEmpty(task.BookedDate) && task.BookedDate != existing.BookedDate
+            && !(DateOnly.TryParseExact(task.BookedDate, "yyyy-MM-dd", out var booked) && booked.Year is >= 2000 and <= 2099))
+            errors[nameof(ConsultancyTask.BookedDate)] = ["Pick a day from 2000 to 2099."];
+        return errors;
+    }
+
     private static void CheckAccount(Dictionary<string, string[]> errors, string field, string? accountId, IReadOnlyCollection<string>? accountIds)
     {
-        if (string.IsNullOrWhiteSpace(accountId)) errors[field] = ["Pick an account."];
-        else if (accountIds is not null && !accountIds.Contains(accountId)) errors[field] = ["That account doesn't exist."];
+        if (string.IsNullOrWhiteSpace(accountId)) errors[field] = ["Pick a customer."];
+        else if (accountIds is not null && !accountIds.Contains(accountId)) errors[field] = ["That customer doesn't exist."];
     }
 
     public static IReadOnlyList<string> Offered(IReadOnlyDictionary<string, IReadOnlyList<string>>? lists, string category) =>
@@ -201,5 +218,5 @@ public static class AccountFieldOptions
         errors[field] = [$"{field} must be one of: {string.Join(", ", allowed)}."];
     }
 
-    private static string Describe(string? platform) => string.IsNullOrEmpty(platform) ? "An account with no platform" : platform;
+    private static string Describe(string? platform) => string.IsNullOrEmpty(platform) ? "A customer with no platform" : platform;
 }

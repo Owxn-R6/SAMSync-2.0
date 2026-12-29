@@ -7,7 +7,7 @@ const page = { console, document: { addEventListener() {}, getElementById: () =>
   thPart: (x, k) => (x.parts || {})[k] || { got: 1, note: '' } };
 vm.createContext(page);
 // Only what it needs from the four parts, with the real rules for what's working
-vm.runInContext(fs.readFileSync(path.join(dir, 'teams/sam-technical/health-parts.js'), 'utf8'), page); vm.runInContext(fs.readFileSync(path.join(dir, 'teams/sam-technical/sow.js'), 'utf8'), page);
+vm.runInContext(fs.readFileSync(path.join(dir, 'pages/customer/risk-signals.js'), 'utf8'), page); vm.runInContext(fs.readFileSync(path.join(dir, 'teams/sam-technical/health-parts.js'), 'utf8'), page); vm.runInContext(fs.readFileSync(path.join(dir, 'teams/sam-technical/sow.js'), 'utf8'), page);
 const run = (code, c) => { page.c0 = c; return vm.runInContext(code, page); };
 
 const L = (kind, type, item, more) => ({ kind, type, item: item || '', n: null, why: '', on: '2026-01-12', by: 'Pat Lead', ...more }), sow = (id, ref, ...lines) => ({ id, name: 'Install', ref, lines }), signed = (on = '2026-01-12') => L('Signed', '', '', { on });

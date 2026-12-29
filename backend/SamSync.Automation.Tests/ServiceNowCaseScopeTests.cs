@@ -13,8 +13,8 @@ public sealed class ServiceNowCaseScopeTests
     [Fact]
     public async Task Accounts_come_from_open_and_recent_cases_and_contacts_only_for_mapped_accounts()
     {
-        var opts = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"sn-scope-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(opts);
+        var opts = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"sn-scope-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(opts);
         var conn = Guid.NewGuid();
         void Case(string id, string account, string contact, bool active, int daysAgo) => db.ConnectorRecords.Add(new SharedConnectorRecord
         {
@@ -41,8 +41,8 @@ public sealed class ServiceNowCaseScopeTests
     [Fact]
     public async Task Origin_unread_cases_are_Unknown_ServiceNow_cases_stored_without_contact_type_open_first()
     {
-        var opts = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"sn-origin-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(opts);
+        var opts = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"sn-origin-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(opts);
         var conn = Guid.NewGuid();
         await SeedOriginCasesAsync(db, conn);
 
@@ -51,7 +51,7 @@ public sealed class ServiceNowCaseScopeTests
     }
 
     /// <summary>Shared with the real-Postgres test: only open-old and closed-old should be picked.</summary>
-    internal static async Task SeedOriginCasesAsync(PlatformDbContext db, Guid conn)
+    internal static async Task SeedOriginCasesAsync(SamSyncDbContext db, Guid conn)
     {
         void Case(string id, string payload, string raisedVia = CaseOrigin.Unknown, bool active = true, string source = "ServiceNow")
         {

@@ -300,7 +300,7 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
           NO DIRECT CROSS-SCHEMA FKs
         </text>
 
-        {schemaCard('shared', 'shared.* (32 tables)', 'accounts · contacts · cases · renewals · connections', 270, 22, 340, 86, 'var(--green-fg)')}
+        {schemaCard('shared', 'shared.* (32 tables)', 'customers · contacts · cases · renewals · connections', 270, 22, 340, 86, 'var(--green-fg)')}
         {schemaCard('samsync', 'samsync.* (16 tables)', 'documents · consultancy · calendar · problems', 28, 142, 276, 80, 'var(--info-fg)')}
         {schemaCard('orbit', 'orbit.* (6 tables + 2 views)', 'platform_checks · signals · metrics_daily · settings', 576, 142, 276, 80, 'var(--amber-fg)')}
         {schemaCard('platform', 'platform.* (17 tables)', 'connection_secrets · rules · app_events · outbound (not sent)', 250, 230, 380, 72, 'var(--accent)')}

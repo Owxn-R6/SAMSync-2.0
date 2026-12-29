@@ -23,7 +23,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
 
     private Guid? ActorId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
 
     private static ObjectResult NoDatabase() => new ConflictObjectResult(new { error = "Importing needs the PostgreSQL database." });
 
@@ -39,7 +39,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
             {
                 key = t.Key,
                 label = t.Label,
-                fields = t.Fields.Where(f => !f.Hidden).Select(f => new { key = f.Key, label = f.Label }),
+                fields = t.Fields.Where(f => !f.Hidden).Select(f => new { key = f.Key, label = f.Label, help = f.Help }),
             }),
             mappings = db is null ? [] : await ReadMappingsAsync(db, ct),
             batches = db is null ? [] : await db.BulkImportBatches.AsNoTracking().OrderByDescending(b => b.AppliedAt).Take(50)
@@ -65,7 +65,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
     {
         var db = Db;
         if (db is null) return NoDatabase();
-        if (BulkImport.FindType(recordType) is not { } type) return BadRequest(new { error = "Choose what the file holds: customers, contacts, consultancy projects or tasks, renewals or account products." });
+        if (BulkImport.FindType(recordType) is not { } type) return BadRequest(new { error = "Choose what the file holds: customers, contacts, consultancy projects or tasks, renewals or customer products." });
         if (file is null || file.Length == 0) return BadRequest(new { error = "Choose a file." });
         if (file.Length > BulkImport.MaxFileBytes) return BadRequest(new { error = $"The file must be {BulkImport.MaxFileBytes / 1_000_000} MB or smaller." });
         var fileName = Path.GetFileName(file.FileName ?? "");
@@ -136,7 +136,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
     /// One transaction: the rows and their batch are written together or not at all. New customer profiles go in a second
     /// statement, after the accounts they belong to: no EF relationship orders those inserts (see CreateAccountAsync).
     /// </summary>
-    private static async Task SaveAsync(PlatformDbContext db, IReadOnlyList<object> later, CancellationToken ct)
+    private static async Task SaveAsync(SamSyncDbContext db, IReadOnlyList<object> later, CancellationToken ct)
     {
         if (later.Count == 0 || !db.Database.IsRelational())
         {
@@ -218,14 +218,14 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
         return Ok(new { mappings = await WriteMappingsAsync(db, all => all.GetValueOrDefault(recordType)?.Remove(name), ct) });
     }
 
-    private static async Task<Dictionary<string, Dictionary<string, Dictionary<string, string>>>> ReadMappingsAsync(PlatformDbContext db, CancellationToken ct)
+    private static async Task<Dictionary<string, Dictionary<string, Dictionary<string, string>>>> ReadMappingsAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var row = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == BulkImport.MappingsSettingKey, ct);
         return row is null ? [] : JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, Dictionary<string, string>>>>(row.Value) ?? [];
     }
 
     private async Task<Dictionary<string, Dictionary<string, Dictionary<string, string>>>> WriteMappingsAsync(
-        PlatformDbContext db, Action<Dictionary<string, Dictionary<string, Dictionary<string, string>>>> change, CancellationToken ct)
+        SamSyncDbContext db, Action<Dictionary<string, Dictionary<string, Dictionary<string, string>>>> change, CancellationToken ct)
     {
         var all = await ReadMappingsAsync(db, ct);
         change(all);

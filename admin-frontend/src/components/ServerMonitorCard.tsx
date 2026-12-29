@@ -68,7 +68,7 @@ const ServerMonitorStatus: React.FC = () => {
               <tr>
                 <th>Server</th>
                 <th>Purpose</th>
-                <th>Account</th>
+                <th>Customer</th>
                 <th>Last heartbeat</th>
                 <th>Status</th>
               </tr>
@@ -106,10 +106,8 @@ export const ServerMonitorCard: React.FC<{ syncUrl?: string | null }> = ({ syncU
     <ServerMonitorStatus />
     <ol>
       <li>
-        Create an API client with the <code>servers:write</code> permission on <Link to="/api-clients">API Access</Link>.
-      </li>
-      <li>
-        In Sync, open Estate Health, open the server and choose Download Agent Config (.json).
+        In Sync, open Estate Health, open the server and choose Monitor setup file. It makes the server&apos;s own sign-in, listed as
+        &quot;Monitor for &lt;server&gt;&quot; on <Link to="/api-clients">API Access</Link>, so there is no API client to create by hand.
         {syncUrl && (
           <>
             {' '}
@@ -120,7 +118,7 @@ export const ServerMonitorCard: React.FC<{ syncUrl?: string | null }> = ({ syncU
         )}
       </li>
       <li>
-        Run the installer and point it at the .json file, or install silently:
+        Run the installer and give it the full path of the .json file, or install silently. The file holds a secret, so delete it afterwards.
         <div className="code-block">
           <pre className="code-block-pre" tabIndex={0} aria-label="Silent install command">
             {SILENT_INSTALL}

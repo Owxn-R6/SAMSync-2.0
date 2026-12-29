@@ -5,7 +5,7 @@ using SamSyncOrbit.SharedData;
 namespace SamSync.Api.Services;
 
 /// <summary>Builds the calendar view: renewals, account renewals, consultancy bookings and stored events.</summary>
-internal sealed class PostgresCalendarFeed(PlatformDbContext db, PlatformDbContext ruleDb)
+internal sealed class PostgresCalendarFeed(SamSyncDbContext db, SamSyncDbContext ruleDb)
 {
     public async Task<IReadOnlyList<CalendarEventDto>> GetEventsAsync(
         DateOnly from,
@@ -91,7 +91,7 @@ internal sealed class PostgresCalendarFeed(PlatformDbContext db, PlatformDbConte
                 Id = $"acc-ren:{p.AccountId}",
                 AccountId = p.AccountId.ToString(),
                 AccountName = acc.Name,
-                Title = $"{acc.Name} — Account Renewal",
+                Title = $"{acc.Name} — Customer Renewal",
                 EventType = "Renewal",
                 Source = "Account",
                 ScheduledDate = rd.ToString("yyyy-MM-dd"),
@@ -107,7 +107,7 @@ internal sealed class PostgresCalendarFeed(PlatformDbContext db, PlatformDbConte
 
         foreach (var p in projects)
         {
-            var booked = DateOnly.FromDateTime(p.BookedAt!.Value.UtcDateTime);
+            var booked = LondonClock.BookedDate(p.BookedAt!.Value);
             if (booked < from || booked > to) continue;
             if (!accounts.TryGetValue(p.AccountId, out var acc)) continue;
             var consultant = p.ConsultantUserId is Guid cid && users.TryGetValue(cid, out var cn) ? cn : null;
@@ -133,7 +133,7 @@ internal sealed class PostgresCalendarFeed(PlatformDbContext db, PlatformDbConte
 
         foreach (var t in tasks)
         {
-            var booked = DateOnly.FromDateTime(t.BookedAt!.Value.UtcDateTime);
+            var booked = LondonClock.BookedDate(t.BookedAt!.Value);
             if (booked < from || booked > to) continue;
             if (t.ProjectId is not Guid pid || !projectLookup.TryGetValue(pid, out var parent)) continue;
             if (!accounts.TryGetValue(parent.AccountId, out var acc)) continue;

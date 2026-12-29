@@ -51,17 +51,17 @@ public static class Retention
     [
         new("contacts_inactive", "Contacts no longer at the customer", "Anonymise: name becomes \"Removed contact\"; email, job title, portal user name and reports-to are cleared; opt-out kept as a hash. Counted from when the contact was archived.",
             730, "shared.contacts", "x.anonymised_at IS NULL", "x.archived_at < @cutoff", "x.account_id", AnonymiseContactsAsync),
-        new("contacts_left", "Contacts of customers that have left", "Anonymise every contact of the account, as above. Counted from when the account was retired.",
+        new("contacts_left", "Contacts of customers that have left", "Anonymise every contact of the customer, as above. Counted from when the customer was retired.",
             2190, "shared.contacts", "x.anonymised_at IS NULL",
             "EXISTS (SELECT 1 FROM shared.accounts a WHERE a.id = x.account_id AND a.retired_at < @cutoff)", "x.account_id", AnonymiseContactsAsync),
-        new("survey_answers", "Survey answers", "Anonymise: the comment and the link to the contact go; score, type, day and account stay. Counted from the day answered.",
+        new("survey_answers", "Survey answers", "Anonymise: the comment and the link to the contact go; score, type, day and customer stay. Counted from the day answered.",
             1095, "shared.contact_survey_responses", "(x.contact_id IS NOT NULL OR x.comment IS NOT NULL)", "x.responded_on < @cutoff::date",
             "coalesce(x.account_id, (SELECT c.account_id FROM shared.contacts c WHERE c.id = x.contact_id))", AnonymiseSurveyAnswersAsync),
-        new("activities", "Activities and meeting notes", "Attendees, linked contacts, follow-up owner and the summary go; type, date, account and outcome stay. Counted from the activity date.",
+        new("activities", "Activities and meeting notes", "Attendees, linked contacts, follow-up owner and the summary go; type, date, customer and outcome stay. Counted from the activity date.",
             2190, "samsync.account_activities",
             $"(x.attendees <> '' OR x.summary <> '{Removed}' OR x.follow_up_owner IS NOT NULL OR EXISTS (SELECT 1 FROM samsync.activity_contacts l WHERE l.activity_id = x.id))",
             "x.activity_date < @cutoff::date", "x.account_id", AnonymiseActivitiesAsync),
-        new("meetings", "Calendar meetings", "Attendees, notes and the join link go; title, type, date, status and account stay. Counted from the meeting date.",
+        new("meetings", "Calendar meetings", "Attendees, notes and the join link go; title, type, date, status and customer stay. Counted from the meeting date.",
             2190, "samsync.calendar_events", "(x.attendees <> '' OR x.notes <> '' OR x.join_url IS NOT NULL)", "x.scheduled_date < @cutoff::date", "x.account_id", AnonymiseMeetingsAsync),
         new("cases", "Cases and case summaries", $"The AI summary is deleted; description, short description, close notes, comments and their attachments become \"{Removed}\"; customer reference and contact go. Number, dates, priority, category, status, account and raised-via stay. Counted from when the case closed.",
             2190, "shared.cases", "x.anonymised_at IS NULL", "NOT x.is_active AND coalesce(x.closed_at, x.resolved_at) < @cutoff", "x.account_id", AnonymiseCasesAsync),
@@ -76,7 +76,7 @@ public static class Retention
             365, "shared.users", "x.anonymised_at IS NULL AND NOT x.is_active", "coalesce(x.archived_at, x.updated_at) < @cutoff", null, AnonymiseUsersAsync),
         new("access_requests", "Access requests", "Deleted. Counted from when they were approved or declined.",
             90, "shared.access_requests", "x.status <> 'Pending'", "coalesce(x.reviewed_at, x.updated_at) < @cutoff", null, (db, ids, ct) => DeleteAsync(db, "shared.access_requests", ids, ct)),
-        new("time_entry_notes", "Time entry notes", "The note is cleared; hours, date, person and account stay. Counted from the entry date.",
+        new("time_entry_notes", "Time entry notes", "The note is cleared; hours, date, person and customer stay. Counted from the entry date.",
             2190, "samsync.time_entries", "x.note IS NOT NULL", "x.entry_date < @cutoff::date", "x.account_id", ClearTimeEntryNotesAsync),
         new("audit_details", "Audit log details", "The before and after values are stripped; who, what, when and which record stay.",
             730, "shared.audit_log", $"x.diff_json IS DISTINCT FROM ({StrippedAudit})", "x.occurred_at < @cutoff", null, StripAuditAsync),
@@ -105,7 +105,7 @@ public static class Retention
             ? $"{bad.Label}: the period must be between {MinDays} and {MaxDays} days." : null;
     }
 
-    public static async Task<Dictionary<string, RetentionRule>> LoadSettingsAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<Dictionary<string, RetentionRule>> LoadSettingsAsync(SamSyncDbContext db, CancellationToken ct)
         => ParseSettings(await db.AppSettings.AsNoTracking().Where(s => s.Key == SettingsKey).Select(s => s.Value).FirstOrDefaultAsync(ct));
 
     /// <summary>
@@ -127,7 +127,7 @@ public static class Retention
     }
 
     /// <summary>True when the account is under legal hold: nothing of it may be anonymised.</summary>
-    public static async Task<bool> OnLegalHoldAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    public static async Task<bool> OnLegalHoldAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == accountId && a.LegalHold, ct);
 
     /// <summary>"The customer left and wants their data deleted": every person's data on the account, keeping its stats. Check the legal hold first.</summary>
@@ -210,6 +210,7 @@ public static class Retention
 
     public static Task AnonymiseCasesAsync(DbContext db, Guid[] ids, CancellationToken ct) => ExecAsync(db, $$"""
         DELETE FROM shared.case_summaries WHERE case_id = ANY(@ids);
+        DELETE FROM samsync.case_vectors WHERE case_id = ANY(@ids);
         UPDATE shared.timeline_notes SET body = '{{Removed}}', attachments_json = '[]'::jsonb, updated_at = now()
         WHERE lower(entity_type) = 'case' AND entity_id = ANY(@ids) AND (body <> '{{Removed}}' OR attachments_json <> '[]'::jsonb);
         UPDATE shared.connector_records SET payload_json = '{}'::jsonb

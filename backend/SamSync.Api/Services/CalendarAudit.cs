@@ -10,7 +10,7 @@ internal static class CalendarAudit
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public static Task<SharedUser?> FindActorAsync(PlatformDbContext db, string email, CancellationToken ct)
+    public static Task<SharedUser?> FindActorAsync(SamSyncDbContext db, string email, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(email)) return Task.FromResult<SharedUser?>(null);
         var norm = email.Trim().ToLowerInvariant();
@@ -18,7 +18,7 @@ internal static class CalendarAudit
     }
 
     public static void Add(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         SharedUser? actor,
         string action,
         string entityTable,

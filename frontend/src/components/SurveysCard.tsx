@@ -4,7 +4,7 @@ import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from './Combobox';
 import { confirmDialog } from './confirmDialog';
 
@@ -26,7 +26,7 @@ export interface SurveyDetail {
 type Draft = { contactId: string; surveyType: SurveyType; score: string; respondedOn: string; comment: string };
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
-const latest = (l: Latest | null) => (l ? `${l.score} on ${l.respondedOn}` : '—');
+const latest = (l: Latest | null) => (l ? `${l.score} on ${formatDate(l.respondedOn)}` : '—');
 
 /** The account page's survey answers: the account's NPS and CSAT over 12 months, each contact's latest, and a form to add one. */
 export const SurveysCard: React.FC<{ accountId: string }> = ({ accountId }) => {
@@ -77,7 +77,7 @@ export const SurveysCard: React.FC<{ accountId: string }> = ({ accountId }) => {
   };
 
   const remove = async (r: SurveyDetail['responses'][number]) => {
-    if (!(await confirmDialog({ title: 'Delete survey answer?', message: `${r.contactName}'s ${r.surveyType} answer from ${r.respondedOn} will be deleted. This can't be undone.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete survey answer?', message: `${r.contactName}'s ${r.surveyType} answer from ${formatDate(r.respondedOn)} will be deleted. This can't be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     void run(() => apiJson<void>(`/contact-surveys/${accountId}/${r.id}`, role, { method: 'DELETE' }), 'Answer deleted', "It wasn't deleted.");
   };
 
@@ -200,12 +200,12 @@ export const SurveysCard: React.FC<{ accountId: string }> = ({ accountId }) => {
               {detail.responses.map((r) => (
                 <li key={r.id} style={{ display: 'flex', gap: 6, alignItems: 'flex-start', padding: '3px 0' }}>
                   <span style={{ flex: 1 }}>
-                    {r.respondedOn} · {r.contactName} · {r.surveyType} {r.score}
+                    {formatDate(r.respondedOn)} · {r.contactName} · {r.surveyType} {r.score}
                     {r.source === 'Import' ? ' · imported' : ''}
                     {r.comment && <div style={{ color: 'var(--muted)', whiteSpace: 'pre-wrap' }}>{r.comment}</div>}
                   </span>
                   {can('accounts:delete') && (
-                    <button type="button" className="btn-icon" aria-label={`Delete ${r.contactName}'s ${r.surveyType} answer from ${r.respondedOn}`} title="Delete" onClick={() => remove(r)}>
+                    <button type="button" className="btn-icon" aria-label={`Delete ${r.contactName}'s ${r.surveyType} answer from ${formatDate(r.respondedOn)}`} title="Delete" onClick={() => remove(r)}>
                       <Trash2 size={14} />
                     </button>
                   )}

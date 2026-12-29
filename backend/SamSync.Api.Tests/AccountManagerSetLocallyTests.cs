@@ -24,8 +24,8 @@ public sealed class AccountManagerSetLocallyTests
     [Fact]
     public async Task Editing_the_account_manager_marks_it_set_by_hand_and_a_later_ServiceNow_sync_keeps_it()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"am-local-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(options);
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"am-local-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(options);
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Jordan Lee", Email = "jordan@example.test" };
         var accountId = Guid.NewGuid();
         var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };

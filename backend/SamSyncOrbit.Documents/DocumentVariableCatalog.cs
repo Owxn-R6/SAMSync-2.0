@@ -299,7 +299,7 @@ public static class DocumentVariableCatalog
             new("document.version", "Document", "Version being generated (major.minor)", ["document_version"], "1.0"),
             new("document.sensitivity", "Document", "Classification label", ["document_sensitivity"], "External"),
             new("document.introduction", "Document", "Executive introduction narrative", ["Document_Introduction", "introduction_text"], "Summary of current platform posture."),
-            new("account.name", "Customer", "Customer / account display name", ["Customer_Name", "customer_name"], "Contoso Health NHS Trust"),
+            new("account.name", "Customer", "Customer display name", ["Customer_Name", "customer_name"], "Contoso Health NHS Trust"),
             new("account.platformType", "Customer", "Primary SAM platform type", ["Platform_Type"], "Snow License Manager"),
             new("account.deviceCount", "Customer", "Contracted device count", ["Device_Count"], "8500"),
             new("account.renewalDate", "Customer", "Next renewal date", ["Renewal_Date", "RenewalDate"], "2027-03-31"),

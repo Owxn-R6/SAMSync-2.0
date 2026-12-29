@@ -19,7 +19,7 @@ namespace SamSync.Automation;
 public static class RuleOutsideActions
 {
     public static async Task<(string Summary, bool Notified)> RunAsync(
-        PlatformDbContext db, IMessageBus bus, IServiceProvider? services, PlatformAutomationRule rule, Guid runId,
+        SamSyncDbContext db, IMessageBus bus, IServiceProvider? services, PlatformAutomationRule rule, Guid runId,
         JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
     {
         var type = Text(action, "type")?.ToLowerInvariant();
@@ -95,6 +95,7 @@ public static class RuleOutsideActions
             string? error = null;
             try
             {
+                if (ServiceNowHosts.IsServiceNow(url)) throw new InvalidOperationException(ServiceNowHosts.Refused);
                 // https only, no private addresses, no redirects (OutboundUrlValidator), and a short timeout
                 var validated = await services.GetRequiredService<OutboundUrlValidator>().ValidateAsync(url, ct);
                 using var http = services.GetRequiredService<IConnectorHttpClientFactory>().CreateClient(validated, OutgoingWebhookConnectorAdapter.Timeout);

@@ -13,8 +13,8 @@ const page = {
   plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, avCol: () => '#123456', initials: (n) => n.split(' ').map((w) => w[0]).join(''), ic: () => '', miniRing: (v) => `<b>${v}</b>`, HUSH: /score/i, teamPpl: () => [], alignedTo: () => '', openRaised: () => [],
 };
 vm.createContext(page); vm.runInContext('let TH = null;', page);
-for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'shared/platforms.js', 'teams/sam-technical/projects.js', 'teams/every-team/team-numbers.js', 'teams/customer-journey/team.js',
-  'teams/customer-journey/journey.js', 'teams/customer-journey/journey-pages.js', 'teams/customer-journey/journey-customer.js', 'teams/customer-journey/journey-calls.js', 'teams/customer-journey/journey-report.js', 'shared/samsync.js'])
+for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'shared/platforms.js', 'pages/customer/meeting-brief.js', 'teams/sam-technical/projects.js', 'teams/every-team/team-numbers.js', 'teams/customer-journey/team.js',
+  'teams/customer-journey/journey.js', 'pages/customer/risk-signals.js', 'teams/customer-journey/journey-pages.js', 'teams/customer-journey/journey-customer.js', 'teams/customer-journey/journey-calls.js', 'teams/customer-journey/journey-report.js', 'shared/samsync.js'])
   vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
 vm.runInContext(`var TEAMS = ['tech', 'intel', 'dex', 'cjt', 'finops', 'deliv'].map((k) => (k === 'cjt' ? TEAM_JOURNEY : { k, n: k, c: '#123456', menu: [] })), TEAM_MENU = { cj: 'Journey', todo: 'Team actions', ren: 'Renewals', eng: 'Engagement' };
   var HELP = [], teamOf = (k) => TEAMS.find((T) => T.k === k), menuName = (T) => T.n, menuOn = (T) => S.tt || T.main || '', askList = (l) => l.join(' and ');`, page);

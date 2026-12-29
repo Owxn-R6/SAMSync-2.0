@@ -26,7 +26,7 @@ public sealed class SowApprovalSettingsController(IServiceProvider services) : C
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db)
+        if (services.GetService<SamSyncDbContext>() is not { } db)
         {
             return Ok(new
             {
@@ -57,7 +57,7 @@ public sealed class SowApprovalSettingsController(IServiceProvider services) : C
     public async Task<IActionResult> Put([FromBody] UpdatePayload? payload, CancellationToken ct)
     {
         if (payload is null) return BadRequest(new { error = "Send the SOW approval settings." });
-        if (services.GetService<PlatformDbContext>() is not { } db)
+        if (services.GetService<SamSyncDbContext>() is not { } db)
             return Conflict(new { error = "SOW approval settings need the PostgreSQL database." });
 
         var requestedIds = (payload.DesignatedApproverUserIds ?? []).Distinct().ToList();

@@ -24,12 +24,12 @@ public sealed class DocumentContentPersistenceTests(WebApplicationFactory<Progra
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    private static async Task<(PlatformDbContext Db, PostgresSamSyncRepository Repo, Guid AccountId)> NewRepoAsync()
+    private static async Task<(SamSyncDbContext Db, PostgresSamSyncRepository Repo, Guid AccountId)> NewRepoAsync()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-content-{Guid.NewGuid():N}")
             .Options;
-        var db = new PlatformDbContext(options);
+        var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Pharma" });
         await db.SaveChangesAsync();

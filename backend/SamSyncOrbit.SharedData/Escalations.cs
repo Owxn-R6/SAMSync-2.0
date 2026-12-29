@@ -86,9 +86,11 @@ public static class Escalations
     /// <summary>
     /// A managed service customer whose contract picked an SLA policy (issue #547) uses that policy's limits; every other case uses
     /// <paramref name="thresholds"/>. <paramref name="policies"/> defaults to those saved in <paramref name="db"/>: pass live's in demo mode.
+    /// <paramref name="atShare"/> below 1 also returns cases that far towards their limit (Home's "near SLA", issue #655).
     /// </summary>
     public static async Task<IReadOnlyList<EscalationItem>> ReadAsync(
-        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct, IReadOnlyList<SlaPolicy>? policies = null)
+        SamSyncDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct, IReadOnlyList<SlaPolicy>? policies = null,
+        double atShare = 1)
     {
         policies ??= await SlaPolicy.ReadAsync(db, ct);
         var byId = policies.ToDictionary(p => p.Id);
@@ -127,7 +129,7 @@ public static class Escalations
             var policy = contract.GetValueOrDefault(c.AccountId!.Value);
             var limit = (policy?.Thresholds ?? thresholds).HoursFor(c.Priority, isHot);
             var quiet = WorkingTime.HoursBetween(since, now);
-            if (quiet < limit) continue;
+            if (quiet < limit * atShare) continue;
             var owner = c.AssignedUserId is { } o && users.TryGetValue(o, out var u) ? u : default;
             found.Add(new(c.Id, c.AccountId!.Value, accounts[c.AccountId!.Value], $"{c.CaseNumber} {c.ShortDescription}".Trim(), c.Priority, isHot,
                 c.CaseSource, owner.FullName is null ? null : c.AssignedUserId, owner.FullName ?? c.ServicenowAssignedToName ?? "Unassigned", owner.TeamName,

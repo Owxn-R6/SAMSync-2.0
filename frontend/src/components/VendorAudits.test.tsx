@@ -59,8 +59,8 @@ describe('Vendor audits', () => {
     const text = container.textContent!;
     expect(apiJson).toHaveBeenCalledWith('/vendor-audits/a1', 'CJT');
     expect(text).toContain('Data collection');
-    expect(text).toContain('Data returned: due 2026-12-20 (overdue)');
-    expect(text).toContain('Kick-off call: done 2026-11-10');
+    expect(text).toContain('Data returned: due 20 Dec 2026 (overdue)');
+    expect(text).toContain('Kick-off call: done 10 Nov 2026');
     expect(text).toContain('£250,000 / —');
     expect(container.querySelector('[aria-label="Edit the Oracle audit"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="Delete the Oracle audit"]')).toBeNull();

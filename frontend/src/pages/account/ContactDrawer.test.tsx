@@ -22,13 +22,13 @@ describe('ContactDrawer', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     act(() => root.render(<ContactDrawer contact={contact} onChange={() => undefined} canWrite={canWrite} onSubmit={() => undefined} onRemove={onRemove} onClose={() => undefined} />));
-    const remove = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Remove from account'));
+    const remove = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Remove from customer'));
     return { container, root, remove, onRemove };
   };
 
   it('shows last spoke to and removes a saved contact', () => {
     const { container, root, remove, onRemove } = render(saved, true);
-    expect(container.textContent).toContain('Last spoke to: 2026-12-01');
+    expect(container.textContent).toContain('Last spoke to: 1 Dec 2026');
     act(() => remove!.click());
     expect(onRemove).toHaveBeenCalledOnce();
     act(() => root.unmount());

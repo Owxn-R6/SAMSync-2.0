@@ -13,7 +13,7 @@ public static class VendorAuditReminders
 {
     public const string JobKey = "vendor_audits.milestone_overdue";
 
-    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(PlatformDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
+    public static async Task<(object Summary, bool PublishedNotification)> RunAsync(SamSyncDbContext db, IMessageBus bus, DateOnly today, CancellationToken ct)
     {
         var overdue = await (from m in db.VendorAuditMilestones
                              join v in db.VendorAudits on m.AuditId equals v.Id

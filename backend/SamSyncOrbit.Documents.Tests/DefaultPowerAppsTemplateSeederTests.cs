@@ -7,7 +7,7 @@ namespace SamSyncOrbit.Documents.Tests;
 public class DefaultPowerAppsTemplateSeederTests
 {
     [Fact]
-    public void BuildDefaultSeedData_SeedsThemeAssets36LegacySectionsAndAll7Templates()
+    public void BuildDefaultSeedData_SeedsThemeAssets36LegacySectionsAndAll8Templates()
     {
         var seed = DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData();
 
@@ -51,7 +51,7 @@ public class DefaultPowerAppsTemplateSeederTests
         Assert.Contains("AdditionalModules", modules);
 
         // 5 SAMSync templates + ORBIT QBR Pack = 6 published templates
-        Assert.Equal(7, seed.Templates.Count);
+        Assert.Equal(8, seed.Templates.Count);
         var expectedTemplates = new[]
         {
             "Classic Snow Healthcheck",
@@ -77,11 +77,11 @@ public class DefaultPowerAppsTemplateSeederTests
     [Fact]
     public async Task SeedDatabaseAsync_IsIdempotentAcrossRepeatedRuns()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-seeder-{Guid.NewGuid():N}")
             .Options;
 
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         await DefaultPowerAppsTemplateSeeder.SeedDatabaseAsync(db);
         var firstAssetCount = await db.DocumentAssets.CountAsync();
@@ -94,7 +94,7 @@ public class DefaultPowerAppsTemplateSeederTests
         Assert.Equal(2, firstAssetCount);
         Assert.Equal(1, firstThemeCount);
         Assert.Equal(43, firstSectionCount); // 3 core + 36 legacy + 4 ORBIT sections
-        Assert.Equal(7, firstTemplateCount);
+        Assert.Equal(8, firstTemplateCount);
 
         Assert.Equal(firstAssetCount, await db.DocumentAssets.CountAsync());
         Assert.Equal(firstThemeCount, await db.DocumentThemes.CountAsync());

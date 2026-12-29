@@ -106,7 +106,7 @@ public sealed partial class DocumentGenerationController(
         CancellationToken ct = default)
     {
         // Issue #319: templates are shared, so demo mode lists live's.
-        var db = serviceProvider.GetReferencePlatformDb();
+        var db = serviceProvider.GetReferenceSamSyncDb();
         IReadOnlyList<DocumentTemplate> templates;
 
         if (db is not null)
@@ -158,7 +158,7 @@ public sealed partial class DocumentGenerationController(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DocumentPreviewRequest? request = null,
         CancellationToken ct = default)
     {
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         var customOverride = MergeCustomFields(request?.CustomFieldsJson, request?.CustomFields);
 
         if (db is not null)
@@ -176,7 +176,7 @@ public sealed partial class DocumentGenerationController(
             }
 
             // Templates, themes and assets come from live in demo mode (#319); the document itself from db.
-            var studio = serviceProvider.GetReferencePlatformDb()!;
+            var studio = serviceProvider.GetReferenceSamSyncDb()!;
             var template = await ResolveTemplateFromDbAsync(studio, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
             {
@@ -204,6 +204,8 @@ public sealed partial class DocumentGenerationController(
                 renderedHtml = bundle.CombinedPreviewHtml,
                 tocEntries = bundle.TocEntries,
                 missingFields,
+                issueBlockers = IsSow(template, docEntity.DocumentFormat) ? SowIssueCheck.Blockers(schema, ctx, bundle.IndexHtml) : [],
+                legalReview = LegalReviewNotes(schema, ctx),
                 templateId = template.Id,
                 templateName = template.Name
             });
@@ -234,6 +236,8 @@ public sealed partial class DocumentGenerationController(
                 renderedHtml = bundle.CombinedPreviewHtml,
                 tocEntries = bundle.TocEntries,
                 missingFields,
+                issueBlockers = IsSow(template, doc.Format) ? SowIssueCheck.Blockers(schema, ctx, bundle.IndexHtml) : [],
+                legalReview = LegalReviewNotes(schema, ctx),
                 templateId = template.Id,
                 templateName = template.Name
             });
@@ -272,7 +276,7 @@ public sealed partial class DocumentGenerationController(
         var isFinal = normalizedStatus == "Final";
         var actorEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var customOverride = MergeCustomFields(request?.CustomFieldsJson, request?.CustomFields);
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
 
         if (db is not null)
         {
@@ -303,14 +307,14 @@ public sealed partial class DocumentGenerationController(
             }
 
             // Templates, themes and assets come from live in demo mode (#319); the document itself from db.
-            var studio = serviceProvider.GetReferencePlatformDb()!;
+            var studio = serviceProvider.GetReferenceSamSyncDb()!;
             var template = await ResolveTemplateFromDbAsync(studio, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
             {
                 return NotFound(new { error = "Requested document template was not found." });
             }
 
-            if (isFinal && (SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(docEntity.DocumentFormat)))
+            if (isFinal && IsSow(template, docEntity.DocumentFormat))
             {
                 var approvalSettings = await SowApprovalPolicy.ReadAsync(serviceProvider, db, ct);
                 if (approvalSettings.RequireApprovalForFinal)
@@ -345,6 +349,10 @@ public sealed partial class DocumentGenerationController(
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
             var bundle = htmlRenderer.Render(schema, theme, ctx);
+            if (isFinal && IsSow(template, docEntity.DocumentFormat) && SowIssueCheck.Error(schema, ctx, bundle.IndexHtml) is { } blocked)
+            {
+                return Conflict(new { error = blocked });
+            }
             var pdfBytes = await pdfRenderer.RenderHtmlToPdfAsync(bundle, BuildPdfOptions(schema.PageSettings), ct);
 
             var actor = string.IsNullOrWhiteSpace(actorEmail)
@@ -543,7 +551,7 @@ public sealed partial class DocumentGenerationController(
                 return NotFound(new { error = "Requested document template was not found." });
             }
 
-            if (isFinal && (SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(doc.Format)))
+            if (isFinal && IsSow(template, doc.Format))
             {
                 var approvalSettings = await SowApprovalPolicy.ReadAsync(serviceProvider, null, ct);
                 if (approvalSettings.RequireApprovalForFinal)
@@ -571,6 +579,10 @@ public sealed partial class DocumentGenerationController(
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
             var bundle = htmlRenderer.Render(schema, theme, ctx);
+            if (isFinal && IsSow(template, doc.Format) && SowIssueCheck.Error(schema, ctx, bundle.IndexHtml) is { } blocked)
+            {
+                return Conflict(new { error = blocked });
+            }
             var pdfBytes = await pdfRenderer.RenderHtmlToPdfAsync(bundle, BuildPdfOptions(schema.PageSettings), ct);
 
             var htmlSha256 = ComputeSha256Hex(bundle.IndexHtml);
@@ -659,7 +671,7 @@ public sealed partial class DocumentGenerationController(
         string id,
         CancellationToken ct = default)
     {
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
 
         if (db is not null)
         {
@@ -740,7 +752,7 @@ public sealed partial class DocumentGenerationController(
             return NotFound(new { error = $"Snapshot '{snapshotId}' not found." });
         }
 
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         DocumentSnapshot? snapshot;
         string docTitle;
 
@@ -820,7 +832,7 @@ public sealed partial class DocumentGenerationController(
         }
         if (reason.Length > 1000) reason = reason[..1000];
         var actorEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
 
         if (db is not null)
         {
@@ -949,7 +961,7 @@ public sealed partial class DocumentGenerationController(
         string? consultantName;
         string? themeColor;
 
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        var db = serviceProvider.GetService<SamSyncDbContext>();
         if (db is not null)
         {
             if (!Guid.TryParse(projectId, out var projectGuid))
@@ -969,7 +981,7 @@ public sealed partial class DocumentGenerationController(
             consultantName = project.ConsultantUserId is Guid cu
                 ? await db.Users.AsNoTracking().Where(u => u.Id == cu).Select(u => u.FullName).FirstOrDefaultAsync(ct)
                 : null;
-            var studio = serviceProvider.GetReferencePlatformDb();
+            var studio = serviceProvider.GetReferenceSamSyncDb();
             var theme = studio is not null ? await ResolveThemeFromDbAsync(studio, null, ct) : null;
 
             customerName = account?.Name ?? "Customer";
@@ -1009,7 +1021,7 @@ public sealed partial class DocumentGenerationController(
             Connectors: connectors.Select(c => c.Key).ToList(),
             LocalComponents: localComponents.Select(c => c.Key).ToList(),
             ConsultantName: consultantName,
-            PreparedOn: DateOnly.FromDateTime(DateTime.UtcNow),
+            PreparedOn: LondonClock.Today(),
             ThemePrimaryColor: themeColor));
 
         byte[] pdfBytes;
@@ -1053,7 +1065,7 @@ public sealed partial class DocumentGenerationController(
     }
 
     private async Task<DocumentTemplate?> ResolveTemplateFromDbAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         Guid? templateId,
         string? documentFormat,
         bool explicitTemplateRequested,
@@ -1081,6 +1093,7 @@ public sealed partial class DocumentGenerationController(
             .Where(t => t.Status == "Published" && t.ArchivedAt == null)
             .OrderByDescending(t => t.IsDefault)
             .ToListAsync(ct);
+        published = published.OrderByDescending(t => t.IsDefault).ThenBy(t => t.TemplateKey == SowClauseLibrary.TemplateKey).ToList();
 
         if (published.Count == 0 && !await db.DocumentTemplates.AsNoTracking().AnyAsync(ct))
         {
@@ -1115,6 +1128,7 @@ public sealed partial class DocumentGenerationController(
         var published = store.DocumentTemplates
             .Where(t => t.Status == "Published" && t.ArchivedAt == null)
             .OrderByDescending(t => t.IsDefault)
+            .ThenBy(t => t.TemplateKey == SowClauseLibrary.TemplateKey)
             .ToList();
 
         if (!string.IsNullOrWhiteSpace(documentFormat))
@@ -1131,7 +1145,7 @@ public sealed partial class DocumentGenerationController(
     }
 
     private static async Task<DocumentTheme?> ResolveThemeFromDbAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         Guid? themeId,
         CancellationToken ct)
     {
@@ -1179,7 +1193,7 @@ public sealed partial class DocumentGenerationController(
             AccountId = Guid.TryParse(doc.AccountId, out var parsedAid) ? parsedAid : null,
             DocumentTitle = doc.DocumentName,
             DocumentDate = string.IsNullOrWhiteSpace(doc.DocumentDate)
-                ? DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                ? LondonClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : doc.DocumentDate,
             DocumentStatus = string.IsNullOrWhiteSpace(doc.Status) ? "Draft" : doc.Status,
             DocumentFormat = string.IsNullOrWhiteSpace(doc.Format) ? "Classic Snow Healthcheck" : doc.Format,
@@ -1372,6 +1386,20 @@ public sealed partial class DocumentGenerationController(
         return flags;
     }
 
+    private static bool IsSow(DocumentTemplate template, string? documentFormat)
+        => SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(documentFormat);
+
+    // Library clauses the author should have checked. For the editor only: the renderer never prints this.
+    private static List<object> LegalReviewNotes(DocumentTemplateSchema schema, DocumentRenderContext ctx)
+        => schema.Sections.Where(s => ShowWhenRule.Matches(s.ShowWhen, ctx.Answers))
+            .SelectMany(s => s.Blocks.Where(b => b.IsShown(ctx.Answers)).SelectMany(b =>
+                (b.StaticRows ?? [])
+                    .Where(r => r.LegalReview && ShowWhenRule.Matches(r.ShowWhen, ctx.Answers))
+                    .Select(r => (Id: r.ClauseId, Text: string.Join(" | ", r.Cells.OrderBy(c => c.Key).Select(c => c.Value))))
+                    .Concat(b.LegalReview ? [(Id: b.ClauseId, Text: b.BodyTemplate ?? "Signature blocks")] : [])
+                    .Select(c => (object)new { id = c.Id, section = s.Title, text = c.Text })))
+            .ToList();
+
     private static List<string> ComputeMissingFields(DocumentTemplateSchema schema, DocumentRenderContext ctx)
     {
         var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1379,7 +1407,7 @@ public sealed partial class DocumentGenerationController(
         foreach (var cf in schema.CustomFields)
         {
             var key = cf.Answer ? $"answers.{cf.Key}" : $"custom.{cf.Key}";
-            if (cf.Required && string.IsNullOrWhiteSpace(ctx.ResolveScalar(key)))
+            if (cf.Required && ShowWhenRule.Matches(cf.ShowWhen, ctx.Answers) && string.IsNullOrWhiteSpace(ctx.ResolveScalar(key)))
             {
                 missing.Add(key);
             }

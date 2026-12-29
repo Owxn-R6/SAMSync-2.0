@@ -25,6 +25,20 @@ const figures: CaseAnalyticsData = {
     { id: 'a1', name: 'Contoso', counts: [3, 1], total: 4 },
     { id: 'a2', name: 'Fabrikam', counts: [1, 0], total: 1 },
   ],
+  productTrend: [{ id: 'Snow Atlas', name: 'Snow Atlas', counts: [2, 0], total: 2 }],
+  caseProducts: { c1: 'Snow Atlas' },
+  drivers: {
+    month: '2026-03',
+    thisMonth: 4,
+    average: 1,
+    spike: true,
+    spikePercent: 150,
+    spikeMinCases: 3,
+    rows: [
+      { kind: 'Customer', id: 'a1', name: 'Contoso', thisMonth: 4, average: 1, spike: true, cases: [{ id: 'c1', caseNumber: 'CS1', accountName: 'Contoso', shortDescription: 'Agent offline' }] },
+      { kind: 'Category', id: 'Licensing', name: 'Licensing', thisMonth: 0, average: 2, spike: false, cases: [] },
+    ],
+  },
   closeByPriority: [{ name: 'P1', closed: 4, medianDays: 2.5 }],
   closeByCategory: [{ name: 'Licensing', closed: 4, medianDays: 2.5 }],
   topCustomers: [{ accountId: 'a1', accountName: 'Contoso', current: 5, previous: 2 }],
@@ -36,8 +50,10 @@ const fetchMock = vi.fn<(endpoint: string) => Promise<{ data: CaseAnalyticsData;
 let canExport = true;
 
 vi.mock('../api/client', () => ({ fetchWithFallback: fetchMock }));
+const cases: object[] = [{ assignedUser: 'Sam', category: 'Licensing' }];
+const loadClosedCases = vi.fn(async () => {});
 vi.mock('../context/SamSyncDataContext', () => ({
-  useSamSyncData: () => ({ accounts: [{ id: 'a1', name: 'Contoso' }], cases: [{ assignedUser: 'Sam', category: 'Licensing' }] }),
+  useSamSyncData: () => ({ accounts: [{ id: 'a1', name: 'Contoso' }], cases, loadClosedCases, allCasesLoaded: true }),
 }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Lead', user: { id: 'u1' }, can: () => canExport }) }));
 
@@ -112,8 +128,8 @@ describe('CaseAnalyticsReport', () => {
   it('turns off CSV export without the export permission', async () => {
     canExport = false;
     await render();
-    const exports = [...container.querySelectorAll('section button')] as HTMLButtonElement[];
-    expect(exports).toHaveLength(9);
+    const exports = [...container.querySelectorAll<HTMLButtonElement>('section button')].filter((b) => b.textContent?.includes('Export CSV'));
+    expect(exports).toHaveLength(11);
     expect(exports.every((b) => b.disabled)).toBe(true);
   });
 
@@ -142,5 +158,24 @@ describe('CaseAnalyticsReport', () => {
       rules: { 'color-contrast': { enabled: false } },
     });
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([]);
+  });
+
+  it('opens exactly the cases a figure counted', async () => {
+    const base = { accountId: 'a1', accountName: 'Contoso', assignedUser: 'Sam', category: 'Licensing', priority: 'P1', shortDescription: 'x', isVendorCase: false };
+    cases.splice(0, cases.length,
+      { ...base, id: '1', caseNumber: 'IN', openedAt: '2026-02-01', isActive: true },
+      { ...base, id: '2', caseNumber: 'BEFORE', openedAt: '2025-11-01', closedAt: '2026-01-05', isActive: false });
+    await render();
+    const press = async (name: string) => {
+      await act(async () => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click());
+      const listed = [...container.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent!.split(',')[0]);
+      await act(async () => container.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click());
+      return listed;
+    };
+    expect(await press('5 cases opened in the period — show them')).toEqual(['IN']);
+    expect(await press('4 open cases — show them')).toEqual(['IN']);
+    expect(await press('2 cases opened for Contoso in the previous period — show them')).toEqual(['BEFORE']);
+    expect(loadClosedCases).toHaveBeenCalled();
+    cases.splice(0, cases.length, { assignedUser: 'Sam', category: 'Licensing' });
   });
 });

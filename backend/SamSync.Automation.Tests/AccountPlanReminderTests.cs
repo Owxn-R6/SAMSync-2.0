@@ -15,11 +15,11 @@ public sealed class AccountPlanReminderTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
         Assert.Equal("0 7 * * *", (await db.AutomationRules.SingleAsync(r => r.JobKey == AccountPlans.JobKey)).ScheduleCron);
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
 
         SharedUser User(string name, bool active = true) => new() { Id = Guid.NewGuid(), FullName = name, Email = $"{name[..3].ToLowerInvariant()}@example.test", AppRole = "Support", IsActive = active };
         var (owner, support, gone) = (User("Olive Owner"), User("Sam Support"), User("Gil Gone", active: false));

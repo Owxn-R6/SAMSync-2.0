@@ -16,8 +16,8 @@ public sealed class HotCustomerHistoryTests
     [Fact]
     public async Task Hot_on_opens_a_spell_hot_since_moves_it_and_hot_off_closes_it_with_its_length()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"hot-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(options);
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"hot-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(options);
         db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Samira Patel", Email = Actor });
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
@@ -45,7 +45,7 @@ public sealed class HotCustomerHistoryTests
         account = (await repo.UpdateAccountAsync(id, account, Actor))!;
         Assert.Equal(started, (await db.HotCustomerPeriods.SingleAsync()).StartedAt);
 
-        var tenDaysAgo = DateTimeOffset.UtcNow.AddDays(-10);
+        var tenDaysAgo = new DateTimeOffset(SamSyncOrbit.SharedData.LondonClock.Today().AddDays(-10).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         account.HotSince = tenDaysAgo.ToString("yyyy-MM-dd");
         account = (await repo.UpdateAccountAsync(id, account, Actor))!;
         Assert.Equal(tenDaysAgo.UtcDateTime.Date, (await db.HotCustomerPeriods.SingleAsync()).StartedAt!.Value.UtcDateTime.Date);
@@ -81,8 +81,8 @@ public sealed class HotCustomerHistoryTests
     [Fact]
     public async Task An_account_from_the_servicenow_sync_with_no_profile_can_still_be_made_hot()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"hot-np-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(options);
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"hot-np-{Guid.NewGuid():N}").Options;
+        await using var db = new SamSyncDbContext(options);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Fabrikam Ltd", IsActive = true });
         await db.SaveChangesAsync();

@@ -1,5 +1,6 @@
 import { AccountContact, AccountProduct, AccountRenewal, ConsultancyProject, RenewalOutcome, SamDocument } from '../../types';
 import { TableColumn } from '../../utils/tableControls';
+import { formatDate } from '../../utils/localDate';
 
 /** Every tab on a customer's page. A link can open any of them with ?tab=. */
 export const ACCOUNT_TABS = [
@@ -46,6 +47,10 @@ export const accountProductColumns = (renewals: AccountRenewal[]): TableColumn<A
     value: (p) => {
       const r = linkedRenewal(renewals, p);
       return r ? `${r.startDate} ${r.endDate} ${r.expired ? 'Expired' : 'Active'}` : 'Unlinked';
+    },
+    filterValue: (p) => {
+      const r = linkedRenewal(renewals, p);
+      return r ? `${formatDate(r.startDate)} ${formatDate(r.endDate)} ${r.expired ? 'Expired' : 'Active'}` : 'Unlinked';
     },
   },
   {

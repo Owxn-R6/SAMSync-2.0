@@ -49,7 +49,7 @@ public sealed class AccountSavingsTests
 
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
 
-    private static AccountSavingsController As(PlatformDbContext db, string email, string role) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static AccountSavingsController As(SamSyncDbContext db, string email, string role) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -63,7 +63,7 @@ public sealed class AccountSavingsTests
 
     [Fact]
     public Task Ledger_works_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"savings-{Guid.NewGuid():N}").Options), null);
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"savings-{Guid.NewGuid():N}").Options), null);
 
     [Fact]
     public async Task Ledger_works_on_real_postgres_script_133_runs_twice_and_the_orbit_view_matches()
@@ -75,7 +75,7 @@ public sealed class AccountSavingsTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "133_account_savings.sql"));
             await Execute(connection, script);
@@ -88,9 +88,9 @@ public sealed class AccountSavingsTests
         }
     }
 
-    private static async Task Scenario(PlatformDbContext db, string? connection)
+    private static async Task Scenario(SamSyncDbContext db, string? connection)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = "cjt@example.test" };
         var admin = new SharedUser { Id = Guid.NewGuid(), FullName = "Ada Admin", Email = "admin@example.test" };
         var unassignable = new SharedUser { Id = Guid.NewGuid(), FullName = "Nora Notme", Email = "nora@example.test", CanBeAssigned = false };

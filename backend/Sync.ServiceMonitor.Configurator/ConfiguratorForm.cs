@@ -85,7 +85,7 @@ public sealed class ConfiguratorForm : Form
 
         // Header toolbar
         var header = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(0, 0, 0, 8) };
-        var importBtn = new Button { Text = "Import Sync Server Config (.json)...", AutoSize = true };
+        var importBtn = new Button { Text = "Import setup file...", AutoSize = true };
         importBtn.Click += (_, _) => ImportSetupFile();
         _startServiceBtn.Click += (_, _) => RunServiceAction(() => WindowsServiceCatalog.StartService(), "Started");
         _stopServiceBtn.Click += (_, _) => RunServiceAction(() => WindowsServiceCatalog.StopService(), "Stopped");
@@ -162,7 +162,7 @@ public sealed class ConfiguratorForm : Form
 
         var note = new Label
         {
-            Text = "Tip: Click 'Import Sync Server Config (.json)' above after downloading the server setup file from Sync. API client credentials must have the servers:write scope and are encrypted at rest with Windows DPAPI (LocalMachine).",
+            Text = "Tip: in Sync, open the server in Estate health and make a monitor setup file, then choose \'Import setup file\' above. It fills in everything on this tab. Secrets are encrypted on this server.",
             AutoSize = true,
             MaximumSize = new Size(820, 0),
             ForeColor = Color.DimGray,
@@ -414,7 +414,7 @@ public sealed class ConfiguratorForm : Form
     {
         using var dlg = new OpenFileDialog
         {
-            Title = "Import Sync Server Config",
+            Title = "Import setup file from Sync",
             Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*"
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
@@ -425,7 +425,7 @@ public sealed class ConfiguratorForm : Form
             var imported = MonitorConfigStore.ImportSetupBundle(File.ReadAllText(dlg.FileName), current);
             _options = imported;
             ApplyOptionsToUi(imported);
-            SetStatus($"Imported setup for {imported.ServerName} ({imported.Purpose}). Enter API Client ID/Secret if not yet set.", isError: false);
+            SetStatus($"Imported setup for {imported.ServerName} ({imported.Purpose}). Choose Save and restart to use it, then delete the file.", isError: false);
         }
         catch (Exception ex)
         {

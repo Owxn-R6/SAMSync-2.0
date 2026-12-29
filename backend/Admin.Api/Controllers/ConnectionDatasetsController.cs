@@ -50,7 +50,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
     [HttpGet("datasets")]
     public async Task<IActionResult> ListAllDatasets(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -71,7 +71,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
     [HttpGet("{id:guid}/datasets")]
     public async Task<IActionResult> ListDatasets(Guid id, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -124,7 +124,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
 
         var datasetKey = payload.DatasetKey.Trim();
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -206,7 +206,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
         }
 
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -290,7 +290,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
     public async Task<IActionResult> DeleteDataset(Guid datasetId, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -341,7 +341,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
     public async Task<IActionResult> PollDataset(Guid datasetId, CancellationToken ct)
     {
         var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (autoClient.IsConfigured)
         {
@@ -386,7 +386,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
         if (ids.Count > MaxPollAll) return BadRequest(new { error = $"At most {MaxPollAll} data sets can be polled at once." });
 
         var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is not null && !autoClient.IsConfigured) return AutoEngineUnavailable();
 
         var now = DateTimeOffset.UtcNow;
@@ -455,7 +455,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
     [HttpGet("datasets/poll-all")]
     public async Task<IActionResult> GetPollAll(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
@@ -470,13 +470,13 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
         return Ok(new { run = run is null ? null : await PollRunViewAsync(db, run, ct) });
     }
 
-    private static async Task<object?> ActivePollRunAsync(PlatformDbContext db, CancellationToken ct)
+    private static async Task<object?> ActivePollRunAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var run = await db.DatasetPollRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Status == "queued" || r.Status == "running", ct);
         return run is null ? null : await PollRunViewAsync(db, run, ct);
     }
 
-    private static async Task<object> PollRunViewAsync(PlatformDbContext db, PlatformDatasetPollRun run, CancellationToken ct) =>
+    private static async Task<object> PollRunViewAsync(SamSyncDbContext db, PlatformDatasetPollRun run, CancellationToken ct) =>
         PollRunView(run, await db.DatasetPollRunItems.AsNoTracking().Where(i => i.RunId == run.Id).OrderBy(i => i.Position).ToListAsync(ct));
 
     private static object PollRunView(PlatformDatasetPollRun run, List<PlatformDatasetPollRunItem> items) => new
@@ -500,7 +500,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
     public async Task<IActionResult> PollConnection(Guid id, CancellationToken ct)
     {
         var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (autoClient.IsConfigured)
         {

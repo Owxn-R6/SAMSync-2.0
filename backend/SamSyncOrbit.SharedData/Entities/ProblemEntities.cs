@@ -18,6 +18,18 @@ public sealed class SamProblem
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>When it was set to Resolved (db/153); empty while it isn't.</summary>
+    public DateTimeOffset? ResolvedAt { get; set; }
+}
+
+/// <summary>The embedding of a case's cleaned text (db/153). By case ID only: the text itself is never stored here.</summary>
+public sealed class SamCaseVector
+{
+    public Guid CaseId { get; set; }
+    public string Model { get; set; } = string.Empty;
+    public string TextHash { get; set; } = string.Empty;
+    public float[] Vector { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>A customer or vendor case linked to a problem.</summary>

@@ -6,7 +6,7 @@ using SamSyncOrbit.SharedData.Entities;
 namespace SamSync.Api.Services;
 
 /// <summary>Works out each rule's per-account schedule and turns it into Planned events.</summary>
-internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, PlatformDbContext ruleDb)
+internal sealed class PostgresCalendarRulePlanner(SamSyncDbContext db, SamSyncDbContext ruleDb)
 {
     public async Task<IReadOnlyList<CalendarRuleWithAccountsDto>> GetRulesAsync(CancellationToken ct = default)
     {
@@ -35,7 +35,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
             .Where(e => e.RuleId != null && e.ArchivedAt == null)
             .ToListAsync(ct);
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var result = new List<CalendarRuleWithAccountsDto>(rules.Count);
 
         foreach (var rule in rules)
@@ -125,7 +125,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var windowStart = today.AddDays(-30);
         var windowEnd = today.AddMonths(rule.HorizonMonths);
 

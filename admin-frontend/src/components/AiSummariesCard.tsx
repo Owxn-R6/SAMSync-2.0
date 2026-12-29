@@ -1,3 +1,4 @@
+import { HelpTip } from './HelpTip';
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
@@ -10,6 +11,9 @@ interface AiSummaryState {
   dailyLimit?: number;
   usedToday?: number;
   summaries?: number;
+  spendLimitGbp?: number;
+  spentTodayGbp?: number;
+  problemMatching?: boolean;
 }
 
 const MODES: { value: Mode; label: string; help: string }[] = [
@@ -31,6 +35,8 @@ export const AiSummariesCard: React.FC = () => {
   const [state, setState] = useState<AiSummaryState | null>(null);
   const [mode, setMode] = useState<Mode>('off');
   const [limit, setLimit] = useState(0);
+  const [spend, setSpend] = useState('');
+  const [matching, setMatching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,6 +47,8 @@ export const AiSummariesCard: React.FC = () => {
         setState(s);
         setMode(s.mode ?? 'off');
         setLimit(s.dailyLimit ?? 0);
+        setSpend(String(s.spendLimitGbp ?? ''));
+        setMatching(s.problemMatching ?? false);
       })
       .catch((e: Error) => setError(e.message));
 
@@ -52,7 +60,7 @@ export const AiSummariesCard: React.FC = () => {
     setSaving(true);
     setError('');
     try {
-      await adminApi.put('/api/ai-summaries', { mode, dailyLimit: limit });
+      await adminApi.put('/api/ai-summaries', { mode, dailyLimit: limit, spendLimitGbp: Number(spend), problemMatching: matching });
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -61,7 +69,9 @@ export const AiSummariesCard: React.FC = () => {
     }
   };
 
-  const changed = state?.available && (mode !== state.mode || limit !== state.dailyLimit);
+  const changed =
+    state?.available && (mode !== state.mode || limit !== state.dailyLimit || spend !== String(state.spendLimitGbp ?? '') || matching !== (state.problemMatching ?? false));
+  const paused = state?.available && (state.spentTodayGbp ?? 0) >= (state.spendLimitGbp ?? Infinity);
   useUnsavedWarning(!!changed);
   return (
     <div className="card" style={{ marginBottom: 16 }}>
@@ -115,15 +125,42 @@ export const AiSummariesCard: React.FC = () => {
             />
             {state?.available && (
               <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>
-                {state.usedToday} used today (UTC) · {state.summaries} cases summarised
+                {state.usedToday} used today · {state.summaries} cases summarised
               </span>
             )}
           </label>
+          <div className="label-row" style={{ marginTop: 8 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+            Daily AI spend limit, all AI features (£)
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              step="0.01"
+              value={spend}
+              onChange={(e) => setSpend(e.target.value)}
+              style={{ width: 90 }}
+              disabled={!state}
+            />
+            {state?.available && (
+              <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>
+                About £{Number(state.spentTodayGbp ?? 0).toFixed(2)} of £{Number(state.spendLimitGbp ?? 0).toFixed(2)} used today
+              </span>
+            )}
+          </label>
+          <HelpTip field="aiSpend" />
+          </div>
+          <label style={{ display: 'block', marginTop: 8 }}>
+            <input type="checkbox" checked={matching} onChange={(e) => setMatching(e.target.checked)} disabled={!state} />{' '}
+            <strong>AI problem matching</strong>: match cases to problems by meaning. Sends case text, with names, email addresses and phone
+            numbers removed, to Azure OpenAI. Leave off until the legal check is done.
+          </label>
+          {paused && <p role="status">AI paused until tomorrow (daily limit reached)</p>}
           <button
             type="button"
             className="btn btn-primary"
             style={{ marginTop: 8 }}
-            disabled={!changed || saving}
+            disabled={!changed || spend === '' || saving}
             onClick={() => void save()}
           >
             Save

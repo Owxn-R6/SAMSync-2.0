@@ -121,7 +121,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
                 if (HotCustomerRules.SinceChanged(HotCustomerRules.ParseSince(open.StartedAt), since)) open.StartedAt = HotCustomerRules.Iso(since);
                 if (reason is not null) open.Reason = reason;
             }
-            account.HotSince = open.StartedAt;
+            account.HotSince = HotCustomerRules.SinceValue(HotCustomerRules.ParseSince(open.StartedAt));
             account.HotReason = open.Reason;
             return;
         }
@@ -146,6 +146,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
 
     private static string Tidy(string? name) => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    public async Task<IReadOnlyList<HotCustomerPeriod>> GetAccountHotHistoryAsync(string accountId, CancellationToken ct = default)
+        => (await GetHotHistoryAsync(ct)).Where(p => p.AccountId == accountId).ToList();
 
     public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
     {
@@ -385,6 +388,14 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<AdviceCaseResult> RaiseAdviceCaseAsync(string documentId, string recommendationId, AdviceCaseRequest request, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(new AdviceCaseResult(409, "ServiceNow case requests need the database."));
 
+    public Task<MasterServer?> GetServerAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(store.Servers.FirstOrDefault(s => s.Id == id) is { } s ? HydrateServer(s, DateTimeOffset.UtcNow) : null);
+
+    public async Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default)
+        => (await GetServersAsync(ct)).Where(s => s.AccountId == account.Id || (s.LinkedAccountIds?.Contains(account.Id) ?? false)
+            || (s.ImpactedAccounts?.Any(i => i.Id == account.Id) ?? false)
+            || (s.HostingType == "SPE" && s.SpeEnvironment == account.PlatformLocation)).ToList();
+
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
@@ -430,6 +441,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         server.MonitorRag = null;
         server.Folders = null;
         server.Database = null;
+        server.CreatedAt = DateTimeOffset.UtcNow.ToString("O");
+        server.CreatedByName = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.FullName;
+        server.LastRejectedAt = null;
+        server.LastRejectedReason = null;
         store.Servers.Add(server);
         return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, HydrateServer(server, DateTimeOffset.UtcNow)));
     }
@@ -448,22 +463,29 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         }
 
         var hostingType = ServerValidation.NormalizeHostingType(updated.HostingType);
-        var linked = updated.LinkedAccountIds is { Count: > 0 }
-            ? updated.LinkedAccountIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList()
-            : existing.LinkedAccountIds;
-        foreach (var lid in linked)
+        var accountId = string.IsNullOrWhiteSpace(updated.AccountId) ? existing.AccountId : updated.AccountId;
+        var customerChanged = accountId != existing.AccountId;
+        var account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
+        if (customerChanged && account is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
+
+        var linked = (updated.LinkedAccountIds ?? existing.LinkedAccountIds ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x) && !(customerChanged && x == existing.AccountId))
+            .Distinct(StringComparer.Ordinal).ToList();
+        if (hostingType == "Dedicated" && !string.IsNullOrEmpty(accountId) && !linked.Contains(accountId)) linked.Add(accountId);
+        if (linked.Any(lid => store.Accounts.All(a => a.Id != lid)))
         {
-            if (store.Accounts.All(a => a.Id != lid))
-            {
-                return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
-            }
+            return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
         }
 
-        // Account link and telemetry are not editable from the Servers tab.
+        // Telemetry is not editable.
         updated.Id = id;
         updated.ServerName = name;
-        updated.AccountId = existing.AccountId;
-        updated.AccountName = existing.AccountName;
+        updated.AccountId = accountId;
+        updated.AccountName = customerChanged ? account!.Name : existing.AccountName;
+        updated.CreatedAt = existing.CreatedAt;
+        updated.CreatedByName = existing.CreatedByName;
+        updated.LastRejectedAt = existing.LastRejectedAt;
+        updated.LastRejectedReason = existing.LastRejectedReason;
         updated.HostingType = hostingType;
         updated.SpeEnvironment = ServerValidation.NormalizeSpeEnvironment(hostingType, updated.SpeEnvironment);
         updated.LinkedAccountIds = linked;
@@ -480,23 +502,51 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, HydrateServer(updated, DateTimeOffset.UtcNow)));
     }
 
+    public Task<bool> DeleteServerAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        // The database does this through db/158's ON DELETE CASCADE
+        store.ApiClients.RemoveAll(c => c.ServerId == id);
+        return Task.FromResult(store.Servers.RemoveAll(s => s.Id == id) > 0);
+    }
+
+    public Task ReplaceMonitorClientAsync(SharedApiClient client, string actorEmail, CancellationToken ct = default)
+    {
+        store.ApiClients.RemoveAll(c => c.ServerId == client.ServerId);
+        store.ApiClients.Add(client);
+        return Task.CompletedTask;
+    }
+
+    public Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default)
+    {
+        var name = heartbeat.ServerName?.Trim();
+        var server = store.Servers.FirstOrDefault(s => s.Id == heartbeat.ServerId?.Trim())
+            ?? store.Servers.FirstOrDefault(s => s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (server is not null)
+        {
+            server.LastRejectedAt = DateTimeOffset.UtcNow.ToString("O");
+            server.LastRejectedReason = reason;
+        }
+        return Task.CompletedTask;
+    }
+
     public Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default)
     {
         MasterServer? server = null;
         if (!string.IsNullOrWhiteSpace(heartbeat.ServerId))
         {
             server = store.Servers.FirstOrDefault(s => s.Id == heartbeat.ServerId.Trim());
-            if (server is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NotFound));
+            if (server is null)
+            {
+                RecordHeartbeatRejectionAsync(heartbeat, ServerMonitorRules.UnknownServerId, ct);
+                return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NotFound));
+            }
         }
         else
         {
             var name = heartbeat.ServerName.Trim();
             var accountId = heartbeat.AccountId?.Trim() ?? string.Empty;
-            server = !string.IsNullOrWhiteSpace(accountId)
-                ? store.Servers.FirstOrDefault(s =>
-                    s.AccountId == accountId && s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase))
-                : store.Servers.FirstOrDefault(s =>
-                    s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            server = store.Servers.Where(s => s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(s => s.AccountId == accountId).FirstOrDefault();
 
             if (server is null)
             {
@@ -715,11 +765,18 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             LastTelemetryAt = s.LastTelemetryAt,
             MonitorRag = monitorRag,
             Folders = s.Folders,
-            Database = s.Database
+            Database = s.Database,
+            CreatedAt = s.CreatedAt,
+            CreatedByName = s.CreatedByName,
+            LastRejectedAt = s.LastRejectedAt,
+            LastRejectedReason = s.LastRejectedReason
         };
         dto.ActiveIssues = ServerMonitorRules.DescribeIssues(dto, now);
         return dto;
     }
+
+    public async Task<IReadOnlyList<AccountContact>> GetAccountContactsAsync(string accountId, CancellationToken ct = default)
+        => (await GetContactsAsync(ct)).Where(c => c.AccountId == accountId).ToList();
 
     public Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default)
     {
@@ -808,10 +865,13 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, updated));
     }
 
+    public Task<SupportCase?> GetCaseAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(store.Cases.FirstOrDefault(c => c.Id == id));
+
     public Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
     {
         // Demo data has no closed date, so the last update (or the opened date) stands in for it. Both are ISO, so they sort as text.
-        var cutoff = closedSinceDays is { } days ? DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd") : null;
+        var cutoff = closedSinceDays is { } days ? LondonClock.Today().AddDays(-days).ToString("yyyy-MM-dd") : null;
         return Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases
             .Where(c => string.IsNullOrEmpty(accountId) || c.AccountId == accountId)
             .Where(c => cutoff is null || c.IsActive
@@ -821,6 +881,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
     public Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default)
         => Task.FromResult(new ServiceNowPreviewResult(409, "ServiceNow previews need the database."));
+
+    public Task<bool> IsAiPausedAsync(CancellationToken ct = default) => Task.FromResult(false);
 
     public Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(new SummaryRequestResult(409, "AI summaries need the database."));
@@ -833,11 +895,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         supportCase.Id = string.IsNullOrWhiteSpace(supportCase.Id) ? $"cas-{Guid.NewGuid():N}"[..12] : supportCase.Id;
         if (string.IsNullOrWhiteSpace(supportCase.CaseNumber))
         {
-            supportCase.CaseNumber = $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+            supportCase.CaseNumber = $"CS-{LondonClock.Today():yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
         }
         if (string.IsNullOrWhiteSpace(supportCase.OpenedAt))
         {
-            supportCase.OpenedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
+            supportCase.OpenedAt = LondonClock.Today().ToString("yyyy-MM-dd");
         }
         // ServiceNow details only come from the ServiceNow sync (CaseRules).
         supportCase.CaseSource = CaseRules.Internal;
@@ -865,10 +927,12 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
         updated.CustomerReference = existing.CustomerReference;
+        updated.ConsultancyProjectId = existing.ConsultancyProjectId;
+        updated.Description ??= existing.Description;
         (updated.AssignedUserId, updated.AssignedUser) = Person(updated.AssignedUserId, null, null, null);
         updated.AssignedUserId = NullIfEmpty(updated.AssignedUserId);
         updated.ClosedAt = updated.State is "Closed" or "Resolved"
-            ? (string.IsNullOrEmpty(existing.ClosedAt) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : existing.ClosedAt)
+            ? (string.IsNullOrEmpty(existing.ClosedAt) ? LondonClock.Today().ToString("yyyy-MM-dd") : existing.ClosedAt)
             : existing.ClosedAt;
         updated.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         if (CaseRules.VendorTickLocked(existing.CaseSource, existing.ServiceNowId))
@@ -888,7 +952,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default)
     {
         mapping.Id = string.IsNullOrWhiteSpace(mapping.Id) ? $"map-{Guid.NewGuid():N}"[..12] : mapping.Id;
-        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var today = LondonClock.Today().ToString("yyyy-MM-dd");
         if (string.IsNullOrWhiteSpace(mapping.FirstSeen)) mapping.FirstSeen = today;
         if (string.IsNullOrWhiteSpace(mapping.LastSeen)) mapping.LastSeen = today;
         store.Mappings.Insert(0, mapping);
@@ -1095,6 +1159,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         activity.AccountId = current.AccountId;
         activity.AuthorEmail = current.AuthorEmail;
         activity.AuthorName = current.AuthorName;
+        activity.CaseId = current.CaseId;
+        activity.ConsultancyProjectId = current.ConsultancyProjectId;
         (activity.FollowUpOwnerUserId, activity.FollowUpOwner) = Person(activity.FollowUpOwnerUserId, activity.FollowUpOwner, current.FollowUpOwnerUserId, current.FollowUpOwner);
         activity.FollowUpOwnerUserId = NullIfEmpty(activity.FollowUpOwnerUserId);
         activity.FollowUpOwner = NullIfEmpty(activity.FollowUpOwner);
@@ -1127,6 +1193,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         var unread = _notifications.Count(n => !n.IsRead);
         return Task.FromResult(new NotificationSummaryDto(unread, total));
     }
+
+    public Task<(int Unread, string? LatestId)> GetNotificationStateAsync(Guid? recipientUserId, CancellationToken ct = default)
+        => Task.FromResult((_notifications.Count(n => !n.IsRead), _notifications.FirstOrDefault()?.Id));
 
     public Task<bool> MarkNotificationReadAsync(
         string id,
@@ -1166,7 +1235,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         NotificationPreferencesDto preferences,
         CancellationToken ct = default)
     {
-        _preferences = preferences;
+        _preferences = preferences with { MutedTypes = preferences.MutedTypes ?? _preferences.MutedTypes };
         return Task.FromResult(_preferences);
     }
 

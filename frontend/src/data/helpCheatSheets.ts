@@ -15,15 +15,15 @@ export interface HelpCheatSheet {
 export const HELP_CHEAT_SHEETS: HelpCheatSheet[] = [
   {
     id: 'accounts-plans',
-    title: 'Accounts & Account Plans',
+    title: 'Customers & Account Plans',
     summary: 'Manage customer CRM records, contacts, account plans, and QBR review cadence.',
     keywords: ['accounts', 'crm', 'contacts', 'account plan', 'qbr', 'orbit', 'itxm', 'stakeholders'],
     steps: [
-      'Open Accounts to filter customers by platform, hosted location, or HOT status, or create a new customer record.',
-      'Open an account to update contacts, mark healthcheck recipients, and jump straight to the customer in ORBIT.',
+      'Open Customers to filter customers by platform, hosted location, or HOT status, or create a new customer record.',
+      'Open a customer to update contacts, mark healthcheck recipients, and jump straight to the customer in ORBIT.',
       'Use the Account plan section to record goals, objectives, risks, opportunities, and key stakeholders with owners and review dates.',
     ],
-    links: [{ label: 'Open Accounts', to: '/accounts' }],
+    links: [{ label: 'Open Customers', to: '/accounts' }],
   },
   {
     id: 'renewals-forecasting',
@@ -31,12 +31,12 @@ export const HELP_CHEAT_SHEETS: HelpCheatSheet[] = [
     summary: 'Track contract end dates, renewal exposure, and missing data before it skews forecasts.',
     keywords: ['renewals', 'forecast', 'exposure', 'expiry', 'contracts', 'data quality', 'entitlements'],
     steps: [
-      'Keep product entitlements, license counts, and start/end dates up to date on each account record.',
-      'Run Data quality checks to spot missing renewal dates, unmapped accounts, or gaps that distort early warnings.',
+      'Keep product entitlements, license counts, and start/end dates up to date on each customer record.',
+      'Run Data quality checks to spot missing renewal dates, unmapped customers, or gaps that distort early warnings.',
       'Review upcoming renewal windows and savings on the Reporting renewals tab.',
     ],
     links: [
-      { label: 'Accounts', to: '/accounts' },
+      { label: 'Customers', to: '/accounts' },
       { label: 'Data quality', to: '/data-quality' },
     ],
   },
@@ -46,7 +46,7 @@ export const HELP_CHEAT_SHEETS: HelpCheatSheet[] = [
     summary: 'Coordinate chargeable delivery engagements, OREF links, SOW lines, and tasks.',
     keywords: ['consultancy', 'projects', 'sow', 'statement of work', 'oref', 'tasks', 'hours', 'invoiced'],
     steps: [
-      'Track engagements in Consultancy and link chargeable work to an Order Reference (OREF) and customer account.',
+      'Track engagements in Consultancy and link chargeable work to an Order Reference (OREF) and customer.',
       'Open a project to manage SOW lines, compare estimated vs. logged contract hours, and update invoicing status.',
       'Use Consultancy Tasks and the My work filter to manage assigned delivery actions.',
     ],
@@ -69,12 +69,12 @@ export const HELP_CHEAT_SHEETS: HelpCheatSheet[] = [
   },
   {
     id: 'cases-hot-escalations',
-    title: 'Support Cases & HOT Escalations',
-    summary: 'Triage support tickets, elevate HOT customers, and group recurring incidents into problems.',
+    title: 'Cases & HOT Escalations',
+    summary: 'Triage support cases, elevate HOT customers, and group recurring incidents into problems.',
     keywords: ['cases', 'support', 'tickets', 'hot', 'escalations', 'problems', 'servicenow', 'triage'],
     steps: [
-      'Triage open tickets in Cases, or press Ctrl + K to search across both active and closed cases.',
-      'Flag an account as a HOT Customer during an active operational escalation so it surfaces in HOT Customers and Home triage.',
+      'Triage open cases in Cases, or press Ctrl + K to search across both active and closed cases.',
+      'Flag a customer as a HOT Customer during an active operational escalation so it surfaces in HOT Customers and Home triage.',
       'Link systemic or repeated customer issues under Problems to track root-cause resolution.',
     ],
     links: [
@@ -115,8 +115,8 @@ export const HELP_CHEAT_SHEETS: HelpCheatSheet[] = [
     summary: 'Core Sync keyboard shortcuts, role scopes, and Softcat SAM terms.',
     keywords: ['shortcuts', 'keyboard', 'ctrl+k', 'ctrl+s', 'ctrl+enter', 'esc', 'terminology', 'glossary', 'hot', 'oref', 'itxm', 'smacc', 'atlas', 'roles'],
     steps: [
-      'Ctrl + K opens Quick jump (Accounts, Projects, Documents, Cases, Pages); Ctrl + S saves a detail workspace; Ctrl + Enter posts a note; Esc closes modals and drawers.',
-      'HOT Customer: High-priority operational escalation flag pinning the account to the Home triage queue and escalation view.',
+      'Ctrl + K opens Quick jump (Customers, Projects, Documents, Cases, Pages); Ctrl + S saves a detail workspace; Ctrl + Enter posts a note; Esc closes modals and drawers.',
+      'HOT Customer: High-priority operational escalation flag pinning the customer to the Home triage queue and escalation view.',
       'OREF (Order Reference): Softcat commercial order reference linking chargeable consultancy projects and customer product entitlements.',
       'ITXM Specialist: IT Experience Management specialist aligned with the customer\'s ServiceNow and SAM delivery team.',
       'SMACC & Atlas Modules: Modular Healthcheck & Buildsheet sections toggled per document.',

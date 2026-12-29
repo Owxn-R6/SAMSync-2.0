@@ -38,10 +38,16 @@ public static class AuthorizationPolicies
 
     public const string ServersRead = "ServersRead";
     public const string ServersWrite = "ServersWrite";
+    /// <summary>Delete a wrongly set up server. Admins only, never an API client.</summary>
+    public const string ServersDelete = "ServersDelete";
+    /// <summary>A server monitor's report. servers:heartbeat allows only this; servers:write still does it too.</summary>
+    public const string ServersHeartbeat = "ServersHeartbeat";
 
     public const string CasesRead = "CasesRead";
     public const string CasesWrite = "CasesWrite";
     public const string CasesDelete = "CasesDelete";
+    /// <summary>Issue #654: raise a case from a consultancy project (owner decision, 28 Dec).</summary>
+    public const string ProjectCasesCreate = "ProjectCasesCreate";
     /// <summary>Issue #484: unlink a vendor case from a customer case. CasesWrite without CJT, who never delete.</summary>
     public const string CaseLinksDelete = "CaseLinksDelete";
 
@@ -92,7 +98,7 @@ public static class AuthorizationPolicies
         AuthorizationOptions options,
         string policyName,
         string[] humanRoles,
-        string apiScope)
+        params string[] apiScopes)
     {
         options.AddPolicy(policyName, p => p.RequireAssertion(ctx =>
         {
@@ -101,7 +107,7 @@ public static class AuthorizationPolicies
                 ApiClientAuthService.AuthTypeApiClient);
             if (isApiClient)
             {
-                return ctx.User.HasClaim(ApiClientAuthService.ScopeClaim, apiScope);
+                return apiScopes.Any(s => ctx.User.HasClaim(ApiClientAuthService.ScopeClaim, s));
             }
 
             return humanRoles.Any(r => ctx.User.IsInRole(r));
@@ -193,8 +199,11 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, ServersRead, Roles.All, "servers:read");
         // Servers are edited from a document's Servers tab, so the same roles as DocumentsWrite.
         RequireRoleOrScope(options, ServersWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "servers:write");
+        RequireRoleOrScope(options, ServersDelete, [Roles.Admin]);
+        RequireRoleOrScope(options, ServersHeartbeat, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "servers:heartbeat", "servers:write");
 
         RequireRoleOrScope(options, CasesRead, Roles.All, "cases:read");
+        RequireRoleOrScope(options, ProjectCasesCreate, [Roles.Admin, Roles.Lead, Roles.Consultant], "cases:write");
         RequireRoleOrScope(options, CasesWrite, [Roles.Admin, Roles.Lead, Roles.Support, Roles.Cjt], "cases:write");
         RequireRoleOrScope(options, CasesDelete, [Roles.Admin, Roles.Lead], "cases:delete");
         RequireRoleOrScope(options, CaseLinksDelete, [Roles.Admin, Roles.Lead, Roles.Support], "cases:write");

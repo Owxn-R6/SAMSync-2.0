@@ -27,7 +27,7 @@ public sealed class RevalidationTests
     [InlineData("cases?closedSinceDays=90")]
     [InlineData("mappings")]
     [InlineData("users")]
-    [InlineData("notes")]
+    [InlineData("notes?entityType=Renewal")]
     public async Task Unchanged_list_is_not_sent_again(string list)
     {
         await using var factory = new WebApplicationFactory<Program>();

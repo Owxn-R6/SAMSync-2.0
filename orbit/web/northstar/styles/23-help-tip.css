@@ -1,0 +1,9 @@
+/* "What is this?" beside a field's name (shared/help-tip.js, issue #678) */
+.helptip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
+.helptip-b { width: 24px; height: 24px; flex: none; padding: 0; border: 1px solid var(--line-2); border-radius: 50%; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; }
+.helptip-b:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.helptip-t { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: max-content; max-width: min(280px, 80vw); padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 18px rgba(0,0,0,.18); color: var(--text); font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; }
+.helptip-t[hidden] { display: none; }
+/* A field's help sits on its label's line: a button can't go inside the label */
+.fld-help { position: relative; } .fld-help > .helptip { position: absolute; top: -6px; right: 0; }
+.svcrow > .helptip { margin: -6px 0 8px 58px; }

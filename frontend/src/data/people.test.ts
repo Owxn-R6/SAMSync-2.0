@@ -7,14 +7,22 @@ const users = [u('b', 'Bob Day'), u('a', 'Ann Lee'), u('c', 'Cat Fox', { canBeAs
 
 describe('personOptions (issue #486)', () => {
   it('offers active users who can be assigned, by name', () => {
-    expect(personOptions(users)).toEqual([{ value: 'a', label: 'Ann Lee' }, { value: 'b', label: 'Bob Day' }]);
+    expect(personOptions(users, 'tasks')).toEqual([{ value: 'a', label: 'Ann Lee' }, { value: 'b', label: 'Bob Day' }]);
   });
 
   it('still shows who the record has when they cannot be picked', () => {
-    expect(personOptions(users, 'c').slice(-1)[0]).toEqual({ value: 'c', label: "Cat Fox (can't be assigned)" });
-    expect(personOptions(users, 'd').slice(-1)[0]).toEqual({ value: 'd', label: 'Dan Gone (has left)' });
-    expect(personOptions(users, 'zz', 'Old Person').slice(-1)[0]).toEqual({ value: 'zz', label: 'Old Person (no longer in Sync)' });
-    expect(personOptions(users, '', 'Typed Name').slice(-1)[0]).toEqual({ value: KEEP_OLD_NAME, label: 'Typed Name (not a Sync user)' });
-    expect(personOptions(users, 'a', 'Ann Lee')).toHaveLength(2);
+    expect(personOptions(users, 'tasks', 'c').slice(-1)[0]).toEqual({ value: 'c', label: "Cat Fox (can't be assigned)" });
+    expect(personOptions(users, 'tasks', 'd').slice(-1)[0]).toEqual({ value: 'd', label: 'Dan Gone (has left)' });
+    expect(personOptions(users, 'tasks', 'zz', 'Old Person').slice(-1)[0]).toEqual({ value: 'zz', label: 'Old Person (no longer in Sync)' });
+    expect(personOptions(users, 'tasks', '', 'Typed Name').slice(-1)[0]).toEqual({ value: KEEP_OLD_NAME, label: 'Typed Name (not a Sync user)' });
+    expect(personOptions(users, 'tasks', 'a', 'Ann Lee')).toHaveLength(2);
   });
 });
+
+it('offers a kind of work only to teams that do it, and still shows who the record has', () => {
+  const moved: AppUser[] = [{ id: 'a', fullName: 'Ann Lee', email: 'a@example.test', role: 'Consultant', isActive: true, workKinds: ['renewals'] }];
+  expect(personOptions(moved, 'projects')).toEqual([]);
+  expect(personOptions(moved, 'renewals')).toHaveLength(1);
+  expect(personOptions(moved, 'projects', 'a')).toEqual([{ value: 'a', label: "Ann Lee (can't be assigned)" }]);
+});
+

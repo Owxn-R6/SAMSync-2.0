@@ -8,11 +8,12 @@ import { TableColumn } from '../utils/tableControls';
 import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
+import { formatDate } from '../utils/localDate';
 
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
   { key: 'snId', label: 'ServiceNow Account Number', value: (m) => m.serviceNowId },
-  { key: 'mapped', label: 'Mapped Sync Account', value: (m) => m.mappedAccountName ?? '' },
+  { key: 'mapped', label: 'Mapped Sync Customer', value: (m) => m.mappedAccountName ?? '' },
   { key: 'status', label: 'Status', value: (m) => m.status },
   { key: 'lastSeen', label: 'Last Seen', value: (m) => m.lastSeen, type: 'date' },
 ];
@@ -66,7 +67,7 @@ export const ServiceNowMappingPage: React.FC = () => {
                           );
                         }}
                       >
-                        <option value="">-- Select Account --</option>
+                        <option value="">-- Select Customer --</option>
                         {!m.mappedAccountId && (
                           <option value={NEW_ACCOUNT_FROM_MAPPING}>+ Create new customer from ServiceNow</option>
                         )}
@@ -90,7 +91,7 @@ export const ServiceNowMappingPage: React.FC = () => {
                         {m.status}
                       </span>
                     </td>
-                    <td>{m.lastSeen}</td>
+                    <td>{formatDate(m.lastSeen)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -17,7 +17,7 @@ public sealed record SlaPolicy(Guid Id, string Name, double P1Hours, double P2Ho
     /// <summary>An unreadable or invalid row means no policies, so every customer uses the rule's limits.</summary>
     public static IReadOnlyList<SlaPolicy> Parse(string? json) => SettingList.Parse<SlaPolicy>(json, Validate);
 
-    public static async Task<IReadOnlyList<SlaPolicy>> ReadAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<IReadOnlyList<SlaPolicy>> ReadAsync(SamSyncDbContext db, CancellationToken ct)
         => Parse(await SettingList.ReadAsync(db, Key, ct));
 
     /// <summary>Null when the list can be saved, otherwise what's wrong. Hour limits match <see cref="EscalationThresholds.Parse"/>.</summary>
@@ -32,7 +32,11 @@ public sealed record SlaPolicy(Guid Id, string Name, double P1Hours, double P2Ho
 }
 
 /// <summary>One task of a <see cref="ProjectTemplate"/>: booked DueDays calendar days after the project's booked date.</summary>
-public sealed record ProjectTemplateTask(string Name, int EstimatedHours, int DueDays);
+public sealed record ProjectTemplateTask(string Name, int EstimatedHours, int DueDays)
+{
+    /// <summary>The most hours a task can have, in a template or edited later.</summary>
+    public const int MaxHours = 1000;
+}
 
 /// <summary>
 /// Issue #547: a reusable task list for a consultancy offering, offered when a project is created. Admins keep the list in the
@@ -44,7 +48,7 @@ public sealed record ProjectTemplate(Guid Id, string Name, IReadOnlyList<Project
 
     public static IReadOnlyList<ProjectTemplate> Parse(string? json) => SettingList.Parse<ProjectTemplate>(json, Validate);
 
-    public static async Task<IReadOnlyList<ProjectTemplate>> ReadAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<IReadOnlyList<ProjectTemplate>> ReadAsync(SamSyncDbContext db, CancellationToken ct)
         => Parse(await SettingList.ReadAsync(db, Key, ct));
 
     public static string? Validate(IReadOnlyList<ProjectTemplate> templates)
@@ -55,7 +59,7 @@ public sealed record ProjectTemplate(Guid Id, string Name, IReadOnlyList<Project
         {
             if (t.Tasks is not { Count: > 0 and <= 100 }) return $"\"{t.Name}\" needs between 1 and 100 tasks.";
             if (t.Tasks.Any(k => string.IsNullOrWhiteSpace(k?.Name) || k.Name.Trim().Length > 200)) return $"Every task in \"{t.Name}\" needs a name of up to 200 characters.";
-            if (t.Tasks.Any(k => k.EstimatedHours is < 0 or > 1000)) return $"Task hours in \"{t.Name}\" must be between 0 and 1000.";
+            if (t.Tasks.Any(k => k.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours)) return $"Task hours in \"{t.Name}\" must be between 0 and {ProjectTemplateTask.MaxHours}.";
             if (t.Tasks.Any(k => k.DueDays is < 0 or > 730)) return $"Due days in \"{t.Name}\" must be between 0 and 730.";
         }
         return null;
@@ -80,7 +84,7 @@ internal static class SettingList
         }
     }
 
-    public static Task<string?> ReadAsync(PlatformDbContext db, string key, CancellationToken ct)
+    public static Task<string?> ReadAsync(SamSyncDbContext db, string key, CancellationToken ct)
         => db.AppSettings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(ct);
 
     public static string? NameError(IEnumerable<(Guid Id, string? Name)> items, string noun)

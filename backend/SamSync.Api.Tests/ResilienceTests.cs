@@ -22,7 +22,7 @@ public sealed class ResilienceTests(WebApplicationFactory<Program> factory) : IC
     [Fact]
     public void Every_platform_database_registration_retries()
     {
-        var services = new ServiceCollection().AddSharedPostgres(Fake);
+        var services = new ServiceCollection().AddSamSyncPostgres(Fake);
         var demoAware = new ServiceCollection().AddSharedPostgresWithDemoMode(Fake, null);
         using var pooled = services.BuildServiceProvider().CreateScope();
         using var switching = demoAware.BuildServiceProvider().CreateScope();
@@ -30,8 +30,8 @@ public sealed class ResilienceTests(WebApplicationFactory<Program> factory) : IC
 
         Assert.All(new[]
         {
-            pooled.ServiceProvider.GetRequiredService<PlatformDbContext>(),
-            switching.ServiceProvider.GetRequiredService<PlatformDbContext>(),
+            pooled.ServiceProvider.GetRequiredService<SamSyncDbContext>(),
+            switching.ServiceProvider.GetRequiredService<SamSyncDbContext>(),
             switching.ServiceProvider.GetLivePlatformDb()!,
         }, db => Assert.True(db.Database.CreateExecutionStrategy().RetriesOnFailure));
     }
@@ -78,7 +78,7 @@ public sealed class ResilienceTests(WebApplicationFactory<Program> factory) : IC
     public async Task The_outbox_event_is_saved_with_the_change_that_caused_it()
     {
         var saved = new SavedTogether();
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"outbox-{Guid.NewGuid():N}").AddInterceptors(saved).Options);
         var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null!);
 

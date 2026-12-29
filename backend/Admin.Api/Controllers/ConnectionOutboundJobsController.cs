@@ -26,7 +26,7 @@ public sealed class ConnectionOutboundJobsController(IServiceProvider services) 
         CancellationToken ct = default)
     {
         var take = Math.Clamp(limit, 1, 200);
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -83,7 +83,7 @@ public sealed class ConnectionOutboundJobsController(IServiceProvider services) 
     public async Task<IActionResult> RetryOutboundJob(Guid jobId, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (db is null)
         {
@@ -162,7 +162,7 @@ public sealed class ConnectionOutboundJobsController(IServiceProvider services) 
     {
         var batchSize = Math.Clamp(payload?.BatchSize ?? 25, 1, 25);
         var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
 
         if (autoClient.IsConfigured)
         {

@@ -6,6 +6,7 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
 import { Combobox } from '../components/Combobox';
+import { TeamHandover, type HandoverChoice, type HandoverPreview } from '../components/TeamHandover';
 import { TabPanel, Tabs } from '../components/Tabs';
 import { useTabParam } from '../hooks/useTabParam';
 import { confirmDialog } from '../utils/confirmDialog';
@@ -48,6 +49,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [serviceNowId, setServiceNowId] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [canBeAssigned, setCanBeAssigned] = useState(true);
+  const [handover, setHandover] = useState<HandoverPreview | null>(null);
 
   const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
   const [linkNotice, setLinkNotice] = useState<{ email: string; result: LinkResult } | null>(null);
@@ -101,6 +103,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setServiceNowId('');
     setIsActive(true);
     setCanBeAssigned(true);
+    setHandover(null);
     setModalOpen(true);
   };
 
@@ -115,13 +118,22 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setServiceNowId(u.serviceNowId);
     setIsActive(u.isActive);
     setCanBeAssigned(u.canBeAssigned ?? true);
+    setHandover(null);
     setModalOpen(true);
   };
 
-  const saveUser = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveUser = async (e?: React.FormEvent, handovers?: HandoverChoice[]) => {
+    e?.preventDefault();
     try {
       if (editing) {
+        // A team move with open work stops here first, to hand it over
+        if (!handovers && teamName !== editing.teamName) {
+          const preview = await adminApi.get<HandoverPreview>(`/api/users/${editing.id}/handover?teamName=${encodeURIComponent(teamName)}`);
+          if (preview.items.length) {
+            setHandover(preview);
+            return;
+          }
+        }
         await adminApi.put(`/api/users/${editing.id}`, {
           fullName,
           email,
@@ -132,6 +144,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           serviceNowUserId: serviceNowId,
           isActive,
           canBeAssigned,
+          handovers,
         });
         onToast(`Updated ${fullName}`);
       } else {
@@ -622,15 +635,15 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                   <th>Role</th>
                   <th>Sync Scope</th>
                   <th>ORBIT Scope</th>
-                  <th>Platform Admin Console</th>
+                  <th>Admin console</th>
                 </tr>
               </thead>
               <tbody>
                 <tr><td><strong>Admin</strong></td><td>Full domain + finance + automation</td><td>Full ORBIT + settings + exports</td><td>Full Access (Exclusive)</td></tr>
-                <tr><td><strong>Lead</strong></td><td>Accounts, Consultancy, Finance, Documents, Mappings</td><td>Read + Write (notes, plans, mutes)</td><td>No Access (403)</td></tr>
-                <tr><td><strong>Consultant</strong></td><td>Accounts, Consultancy, Tasks, Documents, Cases</td><td>Read + Write</td><td>No Access (403)</td></tr>
+                <tr><td><strong>Lead</strong></td><td>Customers, Consultancy, Finance, Documents, Mappings</td><td>Read + Write (notes, plans, mutes)</td><td>No Access (403)</td></tr>
+                <tr><td><strong>Consultant</strong></td><td>Customers, Consultancy, Tasks, Documents, Cases</td><td>Read + Write</td><td>No Access (403)</td></tr>
                 <tr><td><strong>Support</strong></td><td>Cases, Servers, Tasks, Mappings</td><td>Read + Write</td><td>No Access (403)</td></tr>
-                <tr><td><strong>CJT</strong></td><td>Accounts (read/write), Renewals, Reporting</td><td>Read + Write</td><td>No Access (403)</td></tr>
+                <tr><td><strong>CJT</strong></td><td>Customers (read/write), Renewals, Reporting</td><td>Read + Write</td><td>No Access (403)</td></tr>
                 <tr><td><strong>ReadOnly</strong></td><td>Read-only operational visibility</td><td>Read-only</td><td>No Access (403)</td></tr>
               </tbody>
             </table>
@@ -647,7 +660,11 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <h2>{editing ? `Edit ${editing.fullName}` : 'Add Staff User'}</h2>
               <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)} aria-label="Close"><X size={14} /></button>
             </div>
-            <form onSubmit={(e) => void saveUser(e)}>
+            {handover && (
+              <TeamHandover name={fullName} teamName={teamName} preview={handover} onCancel={() => setHandover(null)}
+                onConfirm={(choices) => void saveUser(undefined, choices)} />
+            )}
+            <form onSubmit={(e) => void saveUser(e)} hidden={!!handover}>
               <div className="form-grid">
                 <div className="field">
                   <label>Full name</label>
@@ -701,7 +718,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 13 }}>
                 <input type="checkbox" checked={canBeAssigned} onChange={(e) => setCanBeAssigned(e.target.checked)} />
-                Can be assigned to (Sync offers them for projects, tasks, cases, follow-ups and account people)
+                Can be assigned to (Sync offers them for projects, tasks, cases, follow-ups and customer account roles)
               </label>
               <div className="modal-footer">
                 <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>

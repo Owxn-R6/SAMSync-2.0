@@ -20,7 +20,7 @@ public sealed partial class ScheduledAutomationWorker
         if (turn is null) return;
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var now = DateTimeOffset.UtcNow;
         var rules = (await db.AutomationRules.AsNoTracking()
                 .Where(r => r.IsEnabled && !r.IsBuiltIn && r.TriggerType == AppEvents.Trigger && r.TriggerEventType != null)
@@ -31,7 +31,7 @@ public sealed partial class ScheduledAutomationWorker
         var listened = rules.Keys.ToHashSet();
         if (now < _nextOrbitScan) listened.Remove(AppEvents.OrbitHealthChanged);
         else if (listened.Contains(AppEvents.OrbitHealthChanged)) _nextOrbitScan = now.AddMinutes(10);
-        await AppEventRecords.RaiseTimeEventsAsync(db, listened, DateOnly.FromDateTime(now.UtcDateTime), ct);
+        await AppEventRecords.RaiseTimeEventsAsync(db, listened, LondonClock.Date(now), ct);
 
         var pending = await db.AppEvents.Where(e => e.ProcessedAt == null).OrderBy(e => e.CreatedAt).Take(EventBatch).ToListAsync(ct);
         var work = new List<(PlatformAppEvent Event, List<PlatformAutomationRule> Rules)>();

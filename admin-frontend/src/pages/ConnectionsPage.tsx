@@ -1,3 +1,4 @@
+import { HelpTip } from '../components/HelpTip';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { appLabel } from '../utils/appLabel';
@@ -11,6 +12,7 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
+  Archive,
   X,
   Zap,
 } from 'lucide-react';
@@ -368,13 +370,20 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   };
 
   const handleDelete = async (c: PlatformConnection) => {
-    if (!(await confirmDialog({ title: `Delete connection "${c.displayName}"?`, confirmLabel: 'Delete' }))) return;
+    if (
+      !(await confirmDialog({
+        title: `Archive connection "${c.displayName}"?`,
+        message: 'It is switched off, removed from this list and no longer polled. The data already read and the saved sign-in are kept.',
+        confirmLabel: 'Archive',
+      }))
+    )
+      return;
     try {
       await adminApi.del(`/api/connections/${c.id}`);
-      onToast(`Deleted "${c.displayName}"`);
+      onToast(`Archived "${c.displayName}"`);
       await loadConnections();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Delete failed.', 'error');
+      onToast(err instanceof ApiError ? err.message : 'Archive failed.', 'error');
     }
   };
 
@@ -853,10 +862,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                                     type="button"
                                     className="btn btn-sm btn-danger"
                                     onClick={() => void handleDelete(c)}
-                                    aria-label={`Delete ${c.displayName}`}
-                                    title="Delete"
+                                    aria-label={`Archive ${c.displayName}`}
+                                    title="Archive"
                                   >
-                                    <Trash2 size={13} />
+                                    <Archive size={13} />
                                   </button>
                                 </div>
                               </td>
@@ -936,6 +945,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                     Circuit: {selectedConnection.circuitState}
                   </span>
                 )}
+                <span className="label-row">Circuit breaker<HelpTip field="circuit" /></span>
+                <span className="label-row">Data sets<HelpTip field="dataSets" /></span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {allCustomers ? (
@@ -1418,7 +1429,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                   />
                 </div>
                 <div className="field">
-                  <label>Polling Interval (Minutes, 1–43200)</label>
+                  <div className="label-row"><label>Polling Interval (Minutes, 1–43200)</label><HelpTip field="pollInterval" /></div>
                   <input aria-label="Polling Interval (Minutes, 1–43200)"
                     type="number"
                     min={1}

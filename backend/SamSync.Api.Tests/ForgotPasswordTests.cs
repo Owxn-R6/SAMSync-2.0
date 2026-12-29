@@ -23,14 +23,14 @@ public sealed class ForgotPasswordTests(WebApplicationFactory<Program> factory) 
         var dbName = $"forgot-{Guid.NewGuid():N}";
         using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
-            services.RemoveAll<PlatformDbContext>();
-            services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+            services.RemoveAll<DbContextOptions<SamSyncDbContext>>();
+            services.RemoveAll<SamSyncDbContext>();
+            services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         }));
 
         using (var scope = app.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.Users.AddRange(
                 new SharedUser { Id = Guid.NewGuid(), FullName = "Admin One", Email = "admin1@example.test", AppRole = Roles.Admin },
                 new SharedUser { Id = Guid.NewGuid(), FullName = "Admin Two", Email = "admin2@example.test", AppRole = Roles.Admin },
@@ -51,7 +51,7 @@ public sealed class ForgotPasswordTests(WebApplicationFactory<Program> factory) 
 
         // The work happens after the answer, so wait for it
         using var scopeAfter = app.Services.CreateScope();
-        var after = scopeAfter.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var after = scopeAfter.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         for (var i = 0; i < 50 && await after.OutboxEvents.CountAsync() < 1; i++) await Task.Delay(100);
         // Issue #28: one outbox event for the Admins; the notification engine turns it into their notifications
         var evt = await after.OutboxEvents.SingleAsync(e => e.EventType == "PasswordResetRequested");

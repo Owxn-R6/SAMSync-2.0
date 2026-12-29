@@ -109,7 +109,7 @@ public sealed class RetentionTests(ScriptedDatabase databases) : IClassFixture<S
     private static readonly Guid OldAudit = Guid.NewGuid(), AncientAudit = Guid.NewGuid(), Batch = Guid.NewGuid(), Link = Guid.NewGuid(), Connection = Guid.NewGuid();
     private const string Email = "pat.person@customer.example";
 
-    private static PlatformDbContext Open(string c) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(c).Options);
+    private static SamSyncDbContext Open(string c) => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(c).Options);
 
     private static async Task SeedAsync(string c) => await Sql.Exec(c, $$"""
         INSERT INTO shared.accounts (id, name) VALUES ('{{Account}}', 'Contoso'), ('{{Other}}', 'Fabrikam');
@@ -151,6 +151,7 @@ public sealed class RetentionTests(ScriptedDatabase databases) : IClassFixture<S
             VALUES ('{{Case}}', '{{Account}}', '{{ActiveContact}}', 'Internal', 'Closed', false, '2', 'Licensing', 'Alex cannot log in', 'Call Alex on 0123', 'Fixed for Alex', now() - interval '7 years', now() - interval '7 years 1 day'),
                    ('{{OpenCase}}', '{{Account}}', '{{ActiveContact}}', 'Internal', 'Open', true, '3', 'Other', 'Open one', 'Still open', NULL, NULL, now());
         INSERT INTO shared.case_summaries (case_id, status) VALUES ('{{Case}}', 'Ready');
+        INSERT INTO samsync.case_vectors (case_id, model, text_hash, vector) VALUES ('{{Case}}', 'm', 'h', '{1,0}');
         INSERT INTO shared.timeline_notes (entity_type, entity_id, body, attachments_json)
             VALUES ('Case', '{{Case}}', 'Spoke to Alex', '[{"fileName":"alex.png","dataUrl":"data:x"}]');
 
@@ -252,6 +253,7 @@ public sealed class RetentionTests(ScriptedDatabase databases) : IClassFixture<S
         Assert.Equal($"2|Licensing|Closed|{Account}|{Retention.Removed}|{Retention.Removed}|{Retention.Removed}",
             await Q($"SELECT concat_ws('|', priority, category, state, account_id, contact_id, short_description, description, close_notes) FROM shared.cases WHERE id = '{Case}'"));
         Assert.Equal(0L, await Q("SELECT count(*) FROM shared.case_summaries"));
+        Assert.Equal(0L, await Q("SELECT count(*) FROM samsync.case_vectors"));
         Assert.Equal($"{Retention.Removed}|[]", await Q("SELECT body || '|' || attachments_json::text FROM shared.timeline_notes"));
         Assert.Equal("Still open", await Q($"SELECT description FROM shared.cases WHERE id = '{OpenCase}'"));
 
@@ -282,7 +284,7 @@ public sealed class RetentionTests(ScriptedDatabase databases) : IClassFixture<S
         Assert.All(await Retention.RunAsync(again, AllOn(), dryRun: true, DateTimeOffset.UtcNow, default), kv => Assert.True(kv.Value == 0, $"{kv.Key}: {kv.Value}"));
     }
 
-    private static PersonalDataController Api(PlatformDbContext db) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static PersonalDataController Api(SamSyncDbContext db) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {

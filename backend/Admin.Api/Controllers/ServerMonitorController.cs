@@ -19,7 +19,7 @@ public sealed class ServerMonitorController(IServiceProvider services) : Control
     public async Task<IActionResult> Status(CancellationToken ct)
     {
         // The local demo without a database has no monitored servers
-        if (services.GetService<PlatformDbContext>() is not { } db) return Ok(new { servers = Array.Empty<ServerStatus>() });
+        if (services.GetService<SamSyncDbContext>() is not { } db) return Ok(new { servers = Array.Empty<ServerStatus>() });
         var rows = await (
             from s in db.MasterServers.AsNoTracking()
             where s.ArchivedAt == null

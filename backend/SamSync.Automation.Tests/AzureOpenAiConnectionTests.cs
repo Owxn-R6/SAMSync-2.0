@@ -16,7 +16,8 @@ public sealed class AzureOpenAiConnectionTests
     {
         var services = new ServiceCollection();
         var name = $"aoai-{Guid.NewGuid():N}";
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(name));
+        services.ForwardPlatformDbContext();
         using var p = services.BuildServiceProvider();
         var env = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -28,7 +29,7 @@ public sealed class AzureOpenAiConnectionTests
         Assert.Equal(("https://old.openai.azure.com", "old"), await summarizer.TargetAsync());
 
         using var scope = p.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var connection = new SharedPlatformConnection
         {
             Id = Guid.NewGuid(), PlatformType = "AzureOpenAI", ConnectionName = "AI", AuthMode = "None",

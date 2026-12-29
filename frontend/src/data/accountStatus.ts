@@ -1,4 +1,5 @@
 import { Account } from '../types';
+import { formatDate } from '../utils/localDate';
 
 /** Which accounts the Accounts list shows. Retired customers are hidden unless asked for. */
 export type AccountStatusFilter = 'active' | 'retired' | 'all';
@@ -20,10 +21,6 @@ export function matchesStatus(account: Account, filter: AccountStatusFilter): bo
 /** "Retired 15 Dec 2026 by Samira Patel", for the badge's tooltip and the banner. */
 export function retiredSummary(account: Account): string {
   if (!account.isRetired) return '';
-  const when = account.retiredAt ? new Date(account.retiredAt) : null;
-  const date =
-    when && !Number.isNaN(when.getTime())
-      ? when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-      : '';
-  return ['Retired', date, account.retiredBy ? `by ${account.retiredBy}` : ''].filter(Boolean).join(' ');
+  const date = formatDate(account.retiredAt);
+  return ['Retired', date === '—' ? '' : date, account.retiredBy ? `by ${account.retiredBy}` : ''].filter(Boolean).join(' ');
 }

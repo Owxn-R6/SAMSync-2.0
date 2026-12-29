@@ -33,7 +33,7 @@ public static class AccountPlans
 
     /// <summary>The latest QBR per account up to today, from logged QBR and ORBIT review pack activities, and ORBIT's filed review packs
     /// as the fallback for packs made before ORBIT logged them.</summary>
-    public static async Task<Dictionary<Guid, DateOnly>> LastQbrsAsync(PlatformDbContext db, IReadOnlyCollection<Guid> accountIds, DateOnly today, CancellationToken ct)
+    public static async Task<Dictionary<Guid, DateOnly>> LastQbrsAsync(SamSyncDbContext db, IReadOnlyCollection<Guid> accountIds, DateOnly today, CancellationToken ct)
     {
         var logged = await db.AccountActivities.AsNoTracking()
             .Where(a => accountIds.Contains(a.AccountId) && (a.ActivityType == Qbr || a.ActivityType == ReviewPack && a.SourceApp == "orbit") && a.ArchivedAt == null && a.ActivityDate <= today)
@@ -46,14 +46,14 @@ public static class AccountPlans
         var last = logged.ToDictionary(x => x.Key, x => x.Date);
         foreach (var p in packs)
         {
-            var day = DateOnly.FromDateTime(p.At.UtcDateTime);
+            var day = LondonClock.Date(p.At);
             if (!last.TryGetValue(p.Key, out var seen) || day > seen) last[p.Key] = day;
         }
         return last;
     }
 
     /// <summary>QBRs on active accounts due on or before <paramref name="dueBy"/> (overdue ones included); one owner's when given.</summary>
-    public static async Task<List<Overdue>> QbrsDueByAsync(PlatformDbContext db, DateOnly dueBy, DateOnly today, Guid? ownerUserId, CancellationToken ct)
+    public static async Task<List<Overdue>> QbrsDueByAsync(SamSyncDbContext db, DateOnly dueBy, DateOnly today, Guid? ownerUserId, CancellationToken ct)
     {
         var plans = await (from p in db.AccountPlans.AsNoTracking()
                            join a in db.Accounts on p.AccountId equals a.Id
@@ -69,7 +69,7 @@ public static class AccountPlans
     }
 
     /// <summary>Plan item reviews on active accounts due on or before <paramref name="dueBy"/> (overdue ones included); one owner's when given.</summary>
-    public static Task<List<Overdue>> ReviewsDueByAsync(PlatformDbContext db, DateOnly dueBy, Guid? ownerUserId, CancellationToken ct)
+    public static Task<List<Overdue>> ReviewsDueByAsync(SamSyncDbContext db, DateOnly dueBy, Guid? ownerUserId, CancellationToken ct)
         => (from i in db.AccountPlanItems.AsNoTracking()
             join a in db.Accounts on i.AccountId equals a.Id
             where a.ArchivedAt == null && a.RetiredAt == null
@@ -77,7 +77,7 @@ public static class AccountPlans
             select new Overdue(i.AccountId, a.Name, i.Kind, i.Id, i.Title, i.OwnerUserId, i.ReviewDate!.Value)).ToListAsync(ct);
 
     /// <summary>Overdue QBRs and plan reviews on active accounts, oldest first; only one person's when <paramref name="ownerUserId"/> is given.</summary>
-    public static async Task<List<Overdue>> OverdueAsync(PlatformDbContext db, DateOnly today, Guid? ownerUserId, CancellationToken ct)
+    public static async Task<List<Overdue>> OverdueAsync(SamSyncDbContext db, DateOnly today, Guid? ownerUserId, CancellationToken ct)
     {
         var result = await QbrsDueByAsync(db, today.AddDays(-1), today, ownerUserId, ct);
         result.AddRange(await ReviewsDueByAsync(db, today.AddDays(-1), ownerUserId, ct));

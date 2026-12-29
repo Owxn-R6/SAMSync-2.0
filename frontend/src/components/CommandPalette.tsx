@@ -16,6 +16,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useRole, type PermissionAction } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { offersPage } from './pageAccess';
+import { LogActivityDialog } from './LogActivityDialog';
 
 interface CommandPaletteProps {
   onClose: () => void;
@@ -33,14 +34,14 @@ interface PaletteEntry {
 const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-home', label: 'Home — Daily Triage Cockpit', subtitle: 'Overview & urgent exceptions', category: 'Navigate', to: '/', icon: <Compass size={15} /> },
   { id: 'nav-estate-health', label: 'Estate Health', subtitle: 'Hosted Dedicated/SPE servers, Snow SLM & Snow Atlas health', category: 'Navigate', to: '/estate-health', icon: <Activity size={15} /> },
-  { id: 'nav-accounts', label: 'Accounts', subtitle: 'CRM customer records', category: 'Navigate', to: '/accounts', icon: <Building2 size={15} /> },
+  { id: 'nav-accounts', label: 'Customers', subtitle: 'CRM customer records', category: 'Navigate', to: '/accounts', icon: <Building2 size={15} /> },
   { id: 'nav-hot', label: 'HOT Customers', subtitle: 'Escalations, cases and HOT history', category: 'Navigate', to: '/hot', icon: <Flame size={15} /> },
   { id: 'nav-consultancy', label: 'Consultancy Projects', subtitle: 'Delivery & order pipeline', category: 'Navigate', to: '/consultancy', icon: <Briefcase size={15} /> },
   { id: 'nav-tasks', label: 'Consultancy Tasks', subtitle: 'Project delivery tasks', category: 'Navigate', to: '/consultancy?tab=tasks', icon: <Compass size={15} /> },
   { id: 'nav-docs', label: 'Documents', subtitle: 'Healthchecks & Buildsheets', category: 'Navigate', to: '/documents', icon: <FileText size={15} /> },
   { id: 'nav-reporting', label: 'Reporting', subtitle: 'Joined renewal exposure report', category: 'Navigate', to: '/reporting', icon: <Compass size={15} /> },
-  { id: 'nav-cases', label: 'Support Cases', subtitle: 'Active and closed tickets', category: 'Navigate', to: '/cases', icon: <Ticket size={15} /> },
-  { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Account ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
+  { id: 'nav-cases', label: 'Cases', subtitle: 'Active and closed cases', category: 'Navigate', to: '/cases', icon: <Ticket size={15} /> },
+  { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Customer ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
   ...[
     ['/calendar', 'Calendar', 'Team bookings and renewals'],
     ['/problems', 'Problems', 'Known problems behind cases'],
@@ -62,6 +63,8 @@ const ACTIONS: [string, string, PermissionAction][] = [
   ['New customer', '/accounts?new=1', 'accounts:write'],
 ];
 
+const LOG_ACTIVITY = 'log-activity';
+
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   const { accounts, projects, documents, cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
   const { can } = useRole();
@@ -70,6 +73,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const searching = query.trim() !== '';
+  // Issue #663: "Log activity" asks which customer first, then shows the form
+  const [askCustomer, setAskCustomer] = useState(false);
+  const [logFor, setLogFor] = useState('');
 
   // Search covers old closed cases too, which the regular load leaves out.
   useEffect(() => {
@@ -80,6 +86,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   const actionEntries: PaletteEntry[] = ACTIONS.filter(([, , needs]) => can(needs)).map(([label, to]) => ({
     id: `new-${to}`, label, subtitle: 'Create', category: 'Action', to, icon: <Plus size={15} />,
   }));
+  if (can('accounts:write')) actionEntries.push({ id: LOG_ACTIVITY, label: 'Log activity', subtitle: 'Pick a customer', category: 'Action', to: '', icon: <Plus size={15} /> });
   const pageEntries: PaletteEntry[] = [
     ...actionEntries,
     // Mappings is view-only without the edit right: out of the menu for those roles, but still found here
@@ -92,7 +99,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
       id: `acc-${a.id}`,
       label: a.name,
       subtitle: `${a.platform} • ${a.platformLocation}`,
-      category: a.isHotCustomer ? 'HOT Account' : 'Account',
+      category: a.isHotCustomer ? 'HOT Customer' : 'Customer',
       to: `/accounts/${a.id}`,
       icon: <Building2 size={15} />,
     }));
@@ -131,11 +138,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
     item.category.toLowerCase().includes(q);
   // A page searched for by name comes before records, or enough matching records would push it off the list
   const named = (e: PaletteEntry) => e.label.toLowerCase().includes(q);
-  const filtered = !q
+  const filtered = askCustomer
+    ? accounts
+        .filter((a) => a.name.toLowerCase().includes(q))
+        .slice(0, 12)
+        .map((a) => ({ id: a.id, label: a.name, subtitle: 'Log activity', category: 'Customer', to: '', icon: <Building2 size={15} /> }))
+    : !q
     ? [...actionEntries, ...recordEntries, ...pageEntries.slice(actionEntries.length)].slice(0, 10)
     : [...pageEntries.filter(named), ...recordEntries.filter(matches), ...pageEntries.filter((e) => !named(e) && matches(e))].slice(0, 12);
 
   const choose = (entry: PaletteEntry) => {
+    if (askCustomer) return setLogFor(entry.id);
+    if (entry.id === LOG_ACTIVITY) {
+      setAskCustomer(true);
+      setQuery('');
+      return setActiveIndex(0);
+    }
     navigate(entry.to);
     onClose();
   };
@@ -158,6 +176,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
     }
   };
 
+  if (logFor) return <LogActivityDialog accountId={logFor} onClose={onClose} />;
+
   return (
     <div className="overlay-center" data-dismiss onClick={onClose}>
       <div
@@ -172,8 +192,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
           <input
             className="cmdk-input"
             autoFocus
-            aria-label="Jump to account, project, document, case, or page"
-            placeholder="Jump to account, project, case, or page"
+            aria-label={askCustomer ? 'Which customer is the activity with?' : 'Jump to customer, project, document, case, or page'}
+            placeholder={askCustomer ? 'Which customer?' : 'Jump to customer, project, case, or page'}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

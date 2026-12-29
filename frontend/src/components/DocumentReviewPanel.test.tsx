@@ -46,7 +46,7 @@ describe('DocumentReviewPanel', () => {
 
   it('shows the sign-off on an approved document and offers nothing while frozen', async () => {
     const { container, buttons } = await show('Lead', { status: 'Approved', reviewedBy: 'Rita', reviewedAt: '2026-12-22T10:00:00Z' }, true);
-    expect(container.textContent).toContain('Signed off by Rita on 2026-12-22');
+    expect(container.textContent).toContain('Signed off by Rita on 22 Dec 2026');
     expect(buttons()).toHaveLength(0);
   });
 });

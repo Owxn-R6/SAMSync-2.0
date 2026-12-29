@@ -24,7 +24,7 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var account = Guid.NewGuid();
         var c = new SharedCase { Id = Guid.NewGuid(), AccountId = account, CaseNumber = "CS001", State = "Open", Priority = "3 - Moderate" };
         var profile = new SamAccountProfile { AccountId = account };
@@ -63,7 +63,7 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Owner", Email = "owner@example.test" };
         var rule = EventRule(AppEvents.CaseCreated, OnlyCritical);
@@ -90,7 +90,7 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         var c = new SharedCase { Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = "CS300", State = "Open", Priority = "P3" };
         var rule = EventRule(AppEvents.CaseUpdated, actions: """[{"type":"set_field","field":"priority","value":"P1"},{"type":"add_note","body":"Raised by a rule"}]""");
@@ -116,7 +116,7 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var rule = EventRule(AppEvents.NoteAdded);
         var other = EventRule(AppEvents.NoteAdded);
         db.AutomationRules.AddRange(rule, other);
@@ -138,7 +138,7 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var rule = EventRule(AppEvents.NoteAdded);
         rule.MaxRunsPerHour = 3;
         db.AutomationRules.Add(rule);
@@ -162,7 +162,7 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var today = new DateOnly(2027, 1, 10);
         var renewal = new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), EndDate = today.AddDays(20) };
         db.AccountRenewals.AddRange(renewal,
@@ -195,8 +195,8 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);   // the worker below scans from the real date
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
+        var today = LondonClock.Today();   // the worker below scans from the real date
         var fell = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         var steady = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" };
         var old = new SharedAccount { Id = Guid.NewGuid(), Name = "Northwind" };
@@ -242,7 +242,7 @@ public sealed class AppEventTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" };
         var low = new SharedCase { Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = "CS200", Priority = "4 - Low" };
         var critical = new SharedCase { Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = "CS201", Priority = "1 - Critical" };

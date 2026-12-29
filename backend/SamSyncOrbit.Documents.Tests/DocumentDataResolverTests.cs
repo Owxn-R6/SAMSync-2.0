@@ -120,11 +120,11 @@ public class DocumentDataResolverTests
     [Fact]
     public async Task ResolveAsync_AggregatesAcrossSamSyncSharedAndOrbitTables()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-resolver-{Guid.NewGuid():N}")
             .Options;
 
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
 
         var accountId = Guid.NewGuid();
         var docId = Guid.NewGuid();

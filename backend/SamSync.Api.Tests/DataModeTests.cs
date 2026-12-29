@@ -82,13 +82,13 @@ public sealed class DataModeTests
         using (var scope = services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<ActiveDataMode>().Set(DataModes.Demo);
-            Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Demo), scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.GetConnectionString());
+            Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Demo), scope.ServiceProvider.GetRequiredService<SamSyncDbContext>().Database.GetConnectionString());
             Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Live), scope.ServiceProvider.GetLivePlatformDb()!.Database.GetConnectionString());
         }
         using (var scope = services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<ActiveDataMode>().Set(DataModes.Live);
-            Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Live), scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.GetConnectionString());
+            Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Live), scope.ServiceProvider.GetRequiredService<SamSyncDbContext>().Database.GetConnectionString());
         }
     }
 
@@ -99,16 +99,16 @@ public sealed class DataModeTests
         using (var scope = services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<ActiveDataMode>().Set(DataModes.Demo);
-            Assert.Throws<DataModeUnavailableException>(() => scope.ServiceProvider.GetRequiredService<PlatformDbContext>());
+            Assert.Throws<DataModeUnavailableException>(() => scope.ServiceProvider.GetRequiredService<SamSyncDbContext>());
         }
         using (var scope = services.CreateScope())
         {
-            Assert.Throws<DataModeUnavailableException>(() => scope.ServiceProvider.GetRequiredService<PlatformDbContext>());
+            Assert.Throws<DataModeUnavailableException>(() => scope.ServiceProvider.GetRequiredService<SamSyncDbContext>());
         }
     }
 
-    private static PlatformDbContext InMemory(string name)
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+    private static SamSyncDbContext InMemory(string name)
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
 
     [Fact]
     public async Task Staff_mirror_copies_people_but_never_credentials_and_live_wins_an_email_clash()

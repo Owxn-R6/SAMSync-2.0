@@ -48,7 +48,7 @@ public class DocumentDataResolverGoldenTests
     [Fact]
     public async Task ResolveAsync_SeededDatabase_MatchesGolden()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-resolver-golden-{Guid.NewGuid():N}")
             .Options);
         var docId = await SeedAsync(db);
@@ -66,7 +66,7 @@ public class DocumentDataResolverGoldenTests
     [Fact]
     public async Task ResolveAsync_NoDocumentOrAccount_UsesSample()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"doc-resolver-golden-{Guid.NewGuid():N}")
             .Options);
 
@@ -89,7 +89,7 @@ public class DocumentDataResolverGoldenTests
         return input;
     }
 
-    private static async Task<Guid> SeedAsync(PlatformDbContext db)
+    private static async Task<Guid> SeedAsync(SamSyncDbContext db)
     {
         var accountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var docId = Guid.Parse("22222222-2222-2222-2222-222222222222");

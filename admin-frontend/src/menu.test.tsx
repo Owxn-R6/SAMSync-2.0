@@ -73,7 +73,7 @@ describe('menu', () => {
     expect(toggle(host, 'Automation').getAttribute('aria-expanded')).toBe('true');
     expect(toggle(host, 'People').getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('[aria-current=page]')?.textContent).toBe('Scheduled jobs');
-    expect(document.title).toBe('Scheduled jobs — Platform Admin Console');
+    expect(document.title).toBe('Scheduled jobs — Admin console');
     // A closed group still shows the waiting requests, and they link to their tab
     expect(host.querySelector('.nav-badge')?.getAttribute('href')).toBe('/users?tab=requests');
 

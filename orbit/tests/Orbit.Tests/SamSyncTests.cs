@@ -77,8 +77,29 @@ static class SamSyncTests
         public void Write(string json, IList<Done> done = null) { }
     }
 
+    // Case drivers (issue #682): this month against the 90 days before it, by Sync's spike settings
+    static void CaseDrivers()
+    {
+        Section("Case drivers");
+        var now = new DateTime(2026, 6, 30, 9, 0, 0, DateTimeKind.Utc);
+        Func<string, string, string, object[]> kase = (id, category, opened) => new object[] { "a1", id, "CS" + id, "Title " + id, category, opened, false, "" };
+        var rows = new DriverRows { Cases = Rows(kase("1", "Licensing", "2026-06-01"), kase("2", "Licensing", "2026-06-02"), kase("3", "Licensing", "2026-06-30"), kase("4", "Licensing", "2026-04-01"), kase("5", null, "2026-05-01"), kase("6", "Licensing", "2026-03-01")),
+            Products = Rows(new object[] { "1", "Snow Atlas" }) };
+        var accounts = Rows(new object[] { "a1", "Contoso Ltd", "", "", true, false });
+        Func<List<object[]>, Dictionary<string, object>> built = settings => { rows.Spikes = settings; return Json.Dict(Customers(SamSyncCustomers.Build(accounts, Rows(), Rows(), Rows(), Rows(), null, null, now, drivers: rows))[0], "drivers"); };
+        var d = built(null); var list = Json.List(d, "rows");
+        Check("this month's cases against the usual month, cases older than 90 days left out", (int)d["now"] == 3 && Math.Abs((double)d["avg"] - 2 / 3.0) < 0.001 && (bool)d["spike"] && (string)d["month"] == "2026-06");
+        var licensing = list.First(r => Json.Str(r, "name") == "Licensing");
+        Check("a spiking category lists its cases, and one that fell is listed too", Json.Bool(licensing, "spike") && Json.List(licensing, "cases").Count == 3 && list.Any(r => Json.Str(r, "name") == "Uncategorised"));
+        Check("product only where a problem names one", list.Count(r => Json.Str(r, "kind") == "Product") == 1);
+        var strict = built(Rows(new object[] { "{\"spikeMinCases\":4}" }));
+        Check("the minimum count is the setting's", !(bool)strict["spike"] && (int)strict["min"] == 4 && (int)strict["percent"] == 150);
+        Check("no cases to read, no card", !Customers(SamSyncCustomers.Build(accounts, Rows(), Rows(), Rows(), Rows(), null, null, now))[0].ContainsKey("drivers"));
+    }
+
     public static void Run()
     {
+        CaseDrivers();
         Year();
         Section("Customers from SAMSync");
         var now = new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);

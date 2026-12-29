@@ -24,7 +24,7 @@ public sealed class SowTests
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
     private static string Error(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<ObjectResult>(r).Value, JsonSerializerOptions.Web).GetProperty("error").GetString()!;
 
-    private static SowController As(PlatformDbContext db, string? email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    private static SowController As(SamSyncDbContext db, string? email) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -43,7 +43,7 @@ public sealed class SowTests
 
     [Fact]
     public Task Sow_works_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"sow-{Guid.NewGuid():N}").Options), null);
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"sow-{Guid.NewGuid():N}").Options), null);
 
     [Fact]
     public async Task Sow_works_on_real_postgres_script_141_runs_twice_and_nobody_can_change_the_history()
@@ -55,7 +55,7 @@ public sealed class SowTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             await Execute(connection, "DROP TABLE samsync.sow_lines");
             var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "141_sow_lines.sql"));
@@ -69,9 +69,9 @@ public sealed class SowTests
         }
     }
 
-    private static async Task Scenario(PlatformDbContext db, string? connection)
+    private static async Task Scenario(SamSyncDbContext db, string? connection)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var (signed, later) = (today.AddDays(-200), today.AddDays(-100));
         var ada = new SharedUser { Id = Guid.NewGuid(), FullName = "Ada Consultant", Email = "ada@example.test" };
         var (contoso, fabrikam) = (new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" }, new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" });

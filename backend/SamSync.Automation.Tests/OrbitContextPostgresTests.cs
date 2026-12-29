@@ -25,9 +25,9 @@ public sealed class OrbitContextPostgresTests
     {
         await WithDatabaseAsync(async connection =>
         {
-            await using var provider = new ServiceCollection().AddSharedPostgres(connection).BuildServiceProvider();
+            await using var provider = new ServiceCollection().AddSamSyncPostgres(connection).BuildServiceProvider();
             await using var scope = provider.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var conn = await SeedAsync(db);
 
             var summary = await new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance)
@@ -169,10 +169,10 @@ public sealed class OrbitContextPostgresTests
         });
     }
 
-    internal static PlatformDbContext Open(string connection)
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+    internal static SamSyncDbContext Open(string connection)
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
 
-    private static async Task<SharedPlatformConnection> SeedAsync(PlatformDbContext db)
+    private static async Task<SharedPlatformConnection> SeedAsync(SamSyncDbContext db)
     {
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "SLM Acct", IsActive = true });
@@ -200,7 +200,7 @@ public sealed class OrbitContextPostgresTests
             await using (var db = Open(connection))
             {
                 await db.Database.EnsureCreatedAsync();
-                // EnsureCreated makes only PlatformDbContext's tables now; the orbit schema comes from its own context
+                // EnsureCreated makes only SamSyncDbContext's tables now; the orbit schema comes from its own context
                 await using var orbit = OrbitDbContext.On(db);
                 await Execute(connection, "CREATE SCHEMA IF NOT EXISTS orbit");
                 await orbit.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
@@ -214,7 +214,7 @@ public sealed class OrbitContextPostgresTests
         }
     }
 
-    private static async Task Execute(string connection, string sql)
+    internal static async Task Execute(string connection, string sql)
     {
         await using var conn = new NpgsqlConnection(connection);
         await conn.OpenAsync();

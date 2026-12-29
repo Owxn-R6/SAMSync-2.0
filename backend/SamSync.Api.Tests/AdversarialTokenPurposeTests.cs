@@ -50,13 +50,13 @@ public sealed class AdversarialTokenPurposeTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(config);
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         services.AddSingleton<ApiClientAuthService>();
         services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.Users.Add(new SharedUser { Id = userId, FullName = "Consultant", Email = "c@example.test", AppRole = Roles.Consultant });
         db.SaveChanges();
 
@@ -95,12 +95,12 @@ public sealed class AdversarialTokenPurposeTests
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["AUTH_SIGNING_KEY"] = Key, [TokenKeys.AcceptLegacySetting] = "false" }).Build());
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         services.AddSingleton<ApiClientAuthService>();
         using var provider = services.BuildServiceProvider();
         using (var scope = provider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.ApiClients.Add(client);
             db.SaveChanges();
         }

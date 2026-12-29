@@ -45,7 +45,7 @@ public sealed class ContractSettingsController(IServiceProvider services) : Cont
 
     private async Task<IActionResult> GetAsync<T>(string key, Func<string?, IReadOnlyList<T>> parse, object? defaults, CancellationToken ct)
     {
-        if (services.GetService<PlatformDbContext>() is not { } db) return Ok(new { available = false, items = Array.Empty<T>(), defaults });
+        if (services.GetService<SamSyncDbContext>() is not { } db) return Ok(new { available = false, items = Array.Empty<T>(), defaults });
         var json = await db.AppSettings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(ct);
         return Ok(new { available = true, items = parse(json), defaults });
     }
@@ -55,7 +55,7 @@ public sealed class ContractSettingsController(IServiceProvider services) : Cont
     {
         if (payload is null || payload.Contains(null!)) return BadRequest(new { error = "Send the whole list." });
         if (validate(payload) is { } error) return BadRequest(new { error });
-        if (services.GetService<PlatformDbContext>() is not { } db) return Conflict(new { error = "These settings need the PostgreSQL database." });
+        if (services.GetService<SamSyncDbContext>() is not { } db) return Conflict(new { error = "These settings need the PostgreSQL database." });
 
         var actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;
         var now = DateTimeOffset.UtcNow;

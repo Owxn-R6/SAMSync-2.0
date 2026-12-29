@@ -39,7 +39,7 @@ import {
   SupportCase,
   TimelineNote,
 } from '../types';
-import { SamSyncDataContext, type DataState } from './SamSyncDataContext';
+import { SamSyncDataContext, type DataState, type SamSyncDataContextValue } from './SamSyncDataContext';
 
 const STORAGE_KEY = 'samsync_workspace_data_v2';
 
@@ -530,6 +530,17 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
+  const bulkUpdateTasks: SamSyncDataContextValue['bulkUpdateTasks'] = async (ids, changes) => {
+    const res = await postWithFallback<object, ConsultancyTask[]>('/tasks/bulk', role, { ids, ...changes }, () =>
+      data.tasks.filter((t) => ids.includes(t.id)).map((t) => ({
+        ...t,
+        ...changes,
+        assignedTo: data.users.find((u) => u.id === changes.assignedUserId)?.fullName ?? t.assignedTo,
+      }))
+    );
+    setData((prev) => ({ ...prev, tasks: prev.tasks.map((t) => res.data.find((u) => u.id === t.id) ?? t) }));
+  };
+
   const deleteTask = async (taskId: string) => {
     await deleteWithFallback<{ removed?: boolean }>(
       `/tasks/${encodeURIComponent(taskId)}`,
@@ -662,6 +673,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return saved;
   };
 
+  const deleteServer = async (serverId: string) => {
+    await deleteWithFallback<void>(`/servers/${encodeURIComponent(serverId)}`, role, () => undefined);
+    setData((prev) => ({ ...prev, servers: prev.servers.filter((s) => s.id !== serverId) }));
+  };
+
   const loadClosedCases = async (accountId?: string) => {
     const path = accountId ? `/cases?accountId=${encodeURIComponent(accountId)}` : '/cases';
     const res = await fetchWithFallback<SupportCase[]>(path, role, []);
@@ -680,8 +696,9 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const addCase = async (supportCase: SupportCase): Promise<SupportCase> => {
+    const projectId = supportCase.consultancyProjectId;
     const res = await postWithFallback<SupportCase, SupportCase>(
-      '/cases',
+      projectId ? `/consultancy/${encodeURIComponent(projectId)}/cases` : '/cases',
       role,
       supportCase,
       () => supportCase
@@ -692,10 +709,13 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateCase = async (supportCase: SupportCase) => {
-    const res = await putWithFallback<SupportCase, SupportCase>(
+    // Issue #703: lets the server keep what a sync changed since this copy was loaded
+    const before = data.cases.find((c) => c.id === supportCase.id);
+    const loaded = before && { state: before.state, isActive: before.isActive, assignedUserId: before.assignedUserId };
+    const res = await putWithFallback<SupportCase & { loaded?: object }, SupportCase>(
       `/cases/${encodeURIComponent(supportCase.id)}`,
       role,
-      supportCase,
+      { ...supportCase, loaded },
       () => supportCase
     );
     setData((prev) => ({
@@ -865,6 +885,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         addProject,
         updateProject,
         upsertTask,
+        bulkUpdateTasks,
         deleteTask,
         addDocument,
         updateDocument,
@@ -876,6 +897,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         loadServers,
         addServer,
         updateServer,
+        deleteServer,
         loadClosedCases,
         allCasesLoaded,
         addCase,

@@ -5,6 +5,7 @@ import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { Combobox } from './Combobox';
 import { AdminConsoleLink } from '../pages/account/AdminConsoleLink';
+import { formatDate } from '../utils/localDate';
 
 // Issue #551: GET /api/playbooks/{accountId}
 interface PlaybookRun {
@@ -118,7 +119,7 @@ export const AccountPlaybooksCard: React.FC<{ accountId: string }> = ({ accountI
               </div>
               <progress value={r.done} max={Math.max(r.total, 1)} aria-label={`${r.name} progress`} style={{ width: '100%' }} />
               <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                Started {r.startedAt.slice(0, 10)}
+                Started {formatDate(r.startedAt)}
                 {r.startedBy ? ` by ${r.startedBy}` : ''}
               </div>
               <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0', display: 'grid', gap: 4 }}>
@@ -136,7 +137,7 @@ export const AccountPlaybooksCard: React.FC<{ accountId: string }> = ({ accountI
                     <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>
                       {' '}
                       &bull; {t.assignedTo ?? 'Nobody'}
-                      {t.dueDate && <> &bull; due {t.dueDate}</>}
+                      {t.dueDate && <> &bull; due {formatDate(t.dueDate)}</>}
                     </span>
                     {t.overdue && (
                       <span className="badge badge-red" style={{ marginLeft: 6 }}>

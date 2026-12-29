@@ -4,8 +4,8 @@ import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
 import { ATTACHMENT_ACCEPT, attachmentType, isSafeAttachmentUrl, MAX_ATTACHMENT_BYTES, toAttachmentUrl } from '../utils/attachments';
-import { formatNoteTime } from '../utils/noteTime';
 import { confirmDialog } from './confirmDialog';
+import { formatDateTime } from '../utils/localDate';
 
 interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
@@ -244,7 +244,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ color: 'var(--text)' }}>{note.authorName}</strong>
                     <span className="badge badge-gray">{note.authorRole}</span>
-                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{formatNoteTime(note.createdAt)}</span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{formatDateTime(note.createdAt)}</span>
                   </div>
                   {canDelete && (
                     <button

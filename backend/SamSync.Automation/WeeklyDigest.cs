@@ -42,7 +42,7 @@ public static class WeeklyDigest
 
     /// <summary>The rule's own settings, with the response limits of the escalation rule.</summary>
     public static async Task<IReadOnlyList<OwnerDigest>> BuildForRuleAsync(
-        PlatformDbContext db, string? conditionsJson, DateTimeOffset now, CancellationToken ct)
+        SamSyncDbContext db, string? conditionsJson, DateTimeOffset now, CancellationToken ct)
     {
         var escalationRule = await db.AutomationRules.AsNoTracking()
             .FirstOrDefaultAsync(r => r.IsBuiltIn && r.JobKey == Escalations.JobKey, ct);
@@ -52,9 +52,9 @@ public static class WeeklyDigest
 
     /// <summary>One digest per active user who has something to report and hasn't opted out.</summary>
     public static async Task<IReadOnlyList<OwnerDigest>> BuildAsync(
-        PlatformDbContext db, DigestSettings settings, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
+        SamSyncDbContext db, DigestSettings settings, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Uk).DateTime);
+        var today = LondonClock.Date(now);
         var weekEnd = today.AddDays(7);
 
         var accounts = await db.Accounts.AsNoTracking()
@@ -130,7 +130,7 @@ public static class WeeklyDigest
             // Only recorded champions, unlike the account page, which also flags having none
             var list = champions[accountId].ToList();
             if (list.Count > 0 && list.All(c => c.ApplicationLastActiveAt is { } at
-                    && today.DayNumber - DateOnly.FromDateTime(at.UtcDateTime).DayNumber >= signs.ChampionQuietDays))
+                    && today.DayNumber - LondonClock.Date(at).DayNumber >= signs.ChampionQuietDays))
                 Add(owner, "Warning signs",
                     $"{accounts[accountId]}: champion at risk ({string.Join(", ", list.Select(c => c.FullName))})", $"/accounts/{accountId}");
         }
@@ -173,11 +173,7 @@ public static class WeeklyDigest
             .ToListAsync(ct);
         foreach (var a in followUps.Where(a => accounts.ContainsKey(a.AccountId)))
         {
-            // The picked user first (#486); an older typed name is matched by name; with neither, whoever logged it
-            var who = a.FollowUpOwnerUserId ?? (string.IsNullOrWhiteSpace(a.FollowUpOwner)
-                ? a.CreatedByUserId
-                : users.Where(u => string.Equals(u.Value, a.FollowUpOwner.Trim(), StringComparison.OrdinalIgnoreCase))
-                    .Select(u => (Guid?)u.Key).FirstOrDefault());
+            var who = FollowUpOwnerOf(a, users);
             var due = a.FollowUpDate!.Value;
             Add(who, "Tasks and follow-ups",
                 $"{accounts[a.AccountId]}: {a.ActivityType} follow-up {(due < today ? "overdue since" : "due")} {Day(due)}", $"/accounts/{a.AccountId}");
@@ -186,6 +182,13 @@ public static class WeeklyDigest
         return found.Select(u => new OwnerDigest(u.Key, u.Value.Select(s => new DigestSection(s.Key, s.Value)).ToList())).ToList();
     }
 
+    /// <summary>The picked user first (#486); an older typed name is matched by name; with neither, whoever logged it.</summary>
+    internal static Guid? FollowUpOwnerOf(SamAccountActivity a, IReadOnlyDictionary<Guid, string> users) =>
+        a.FollowUpOwnerUserId ?? (string.IsNullOrWhiteSpace(a.FollowUpOwner)
+            ? a.CreatedByUserId
+            : users.Where(u => string.Equals(u.Value, a.FollowUpOwner.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Select(u => (Guid?)u.Key).FirstOrDefault());
+
     /// <summary>The short line shown in the app.</summary>
     public static string Summary(OwnerDigest digest) => string.Join("; ", digest.Sections.Select(s => $"{s.Title}: {s.Lines.Count}")) + ".";
 
@@ -193,7 +196,7 @@ public static class WeeklyDigest
     public static (string Text, string Html) Render(OwnerDigest digest, string? siteUrl)
     {
         var root = siteUrl?.Trim().TrimEnd('/') ?? string.Empty;
-        const string optOut = "To stop this email, untick \"Weekly digest\" under notification preferences in Sync.";
+        const string optOut = "To stop this email, untick \"Daily and weekly digest\" under notification preferences in Sync.";
         var text = new StringBuilder();
         var html = new StringBuilder("<!doctype html><html><body style=\"font-family:Arial,sans-serif;font-size:14px\">");
         foreach (var section in digest.Sections)
@@ -256,5 +259,5 @@ public static class WeeklyDigest
                 : null;
     }
 
-    private static string Day(DateOnly d) => d.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+    internal static string Day(DateOnly d) => d.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 }

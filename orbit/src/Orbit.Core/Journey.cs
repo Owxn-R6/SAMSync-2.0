@@ -29,6 +29,8 @@ public static class Journey
     public static readonly string[] Answers = { "Staying", "Not sure", "Leaving" };
     // KEEP IN STEP: the checks on samsync.services and service_promises in db/118
     public static readonly string[] IfSilent = { "Renews", "Stops", "Ask" }, Teams = { "tech", "intel", "deliv", "dex", "cjt", "finops" }, CountsAs = { "", "Call", "Meeting", "QBR", "Workshop" };
+    // KEEP IN STEP: the factor check in db/155
+    public static readonly string[] RiskFactors = { "caseSpike", "noActivity", "championQuiet", "licenceShortfall", "lowSurvey", "scoreFalling" };
     static readonly int[] ReviewMonths = { 0, 3, 6, 12 };
 
     // What the page asked for, checked, with only the fields that belong. Pages can be tampered with, so nothing else gets any further.
@@ -58,7 +60,7 @@ public static class Journey
         else if (what == "wrote")
         {
             a["id"] = Id(q, "id", true); a["kind"] = One(q, "kind", WriteUpKinds); a["day"] = Day(q, "day", false);
-            if (string.CompareOrdinal((string)a["day"], DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) > 0) throw new JourneyRefused("bad", "That day hasn't happened yet.");
+            if (string.CompareOrdinal((string)a["day"], OrbitStore.UkDay(DateTime.UtcNow)) > 0) throw new JourneyRefused("bad", "That day hasn't happened yet.");
             a["people"] = Words(q, "people", 500, ""); a["summary"] = Words(q, "summary", 4000, "Say what you spoke about."); a["outcome"] = Words(q, "outcome", 2000, "");
             a["next"] = Day(q, "next", true); a["nextWho"] = Words(q, "nextWho", 120, "");
         }
@@ -68,6 +70,14 @@ public static class Journey
             a["id"] = Id(q, "id", false); a["at"] = Words(q, "at", 40, "");
             a["service"] = Id(q, "service", true); a["told"] = Day(q, "told", true); a["answer"] = Json.Str(q, "answer") == "" ? "" : One(q, "answer", Answers);
         }
+        else if (what == "known")
+        {
+            a["factor"] = One(q, "factor", RiskFactors); a["facts"] = Words(q, "facts", 500, "That factor no longer applies.");
+            a["reason"] = Words(q, "reason", 500, "Say why this is known.");
+        }
+        // Issue #682: an unusual device or licence change. Anyone who can change things may, as for a promise
+        else if (what == "alertack") a["id"] = Id(q, "id", false);
+        else if (what == "alertsnooze") { a["id"] = Id(q, "id", false); a["days"] = Number(q, "days", 1, 90); }
         else if (what == "kept") { a["promise"] = Id(q, "promise", false); a["day"] = Day(q, "day", false); a["done"] = Done(q); }
         else throw Bad();
         return a;

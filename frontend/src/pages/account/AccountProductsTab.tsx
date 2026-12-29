@@ -3,6 +3,7 @@ import { SortFilterHead } from '../../components/TableControls';
 import type { TableControls } from '../../components/useTableControls';
 import { AccountProduct, AccountRenewal } from '../../types';
 import { linkedRenewal } from './accountTables';
+import { formatDate } from '../../utils/localDate';
 
 interface Props {
   table: TableControls<AccountProduct>;
@@ -16,10 +17,10 @@ export function AccountProductsTab({ table, renewals, canWrite, onNew }: Props) 
   return (
     <div className="card">
       <div className="card-header">
-        <h3>Account Products &amp; Renewal Coverage</h3>
+        <h3>Customer Products &amp; Renewal Coverage</h3>
         {canWrite && (
           <button className="btn btn-primary" onClick={onNew}>
-            <Plus size={14} /> New Account Product
+            <Plus size={14} /> New Customer Product
           </button>
         )}
       </div>
@@ -35,14 +36,14 @@ export function AccountProductsTab({ table, renewals, canWrite, onNew }: Props) 
                   <td style={{ fontWeight: 600 }}>
                     {p.productName}
                     {p.source === 'SnowAtlas' && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)', marginLeft: 6 }}>(Snow Atlas licence)</span>}
-                    {p.endedAt && <span className="badge badge-red" style={{ marginLeft: 6 }}>Ended {new Date(p.endedAt).toLocaleDateString()}</span>}
+                    {p.endedAt && <span className="badge badge-red" style={{ marginLeft: 6 }}>Ended {formatDate(p.endedAt)}</span>}
                   </td>
                   <td>{p.productSet}</td>
                   <td>{p.orderReference}</td>
                   <td>
                     {linked ? (
                       <span className={`badge ${linked.expired ? 'badge-red' : 'badge-green'}`}>
-                        {linked.startDate} &rarr; {linked.endDate} ({linked.expired ? 'Expired' : 'Active'})
+                        {formatDate(linked.startDate)} &rarr; {formatDate(linked.endDate)} ({linked.expired ? 'Expired' : 'Active'})
                       </span>
                     ) : (
                       <span className="badge badge-gray">Unlinked</span>

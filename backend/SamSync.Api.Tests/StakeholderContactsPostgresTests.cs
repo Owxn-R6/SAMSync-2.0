@@ -29,7 +29,7 @@ public sealed class StakeholderContactsPostgresTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var (mine, other) = (Guid.NewGuid(), Guid.NewGuid());
             var (champ, dm, elsewhere) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());

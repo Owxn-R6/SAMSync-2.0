@@ -1,7 +1,8 @@
+import { HelpTip } from '../components/HelpTip';
 import React, { useEffect, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Link2, RotateCcw, Save, Send, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Link2, PhoneCall, RotateCcw, Save, Send, Trash2, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -9,14 +10,17 @@ import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
 import { useRecordDraft } from '../components/useRecordDraft';
+import { LogActivityDialog } from '../components/LogActivityDialog';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
-import { ProblemBadges } from '../components/ProblemBadges';
+import { ProblemBadges, ProblemMatchBanner } from '../components/ProblemBadges';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
+import { caseSync } from '../data/caseSync';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
+import { formatDateTime } from '../utils/localDate';
 
 // ServiceNow's field names as the preview shows them (KEEP IN STEP with ServiceNowCaseFields.From)
 const SERVICENOW_LABELS: Record<string, string> = {
@@ -48,7 +52,7 @@ export const CaseDetailPage: React.FC = () => {
   }, [role, reconnects]);
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { cases, accounts, updateCase, deleteCase, setCaseLink, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
+  const { cases, accounts, projects, updateCase, deleteCase, setCaseLink, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
     useSamSyncData();
   useRecordNotes('Case', [id]);
 
@@ -58,6 +62,7 @@ export const CaseDetailPage: React.FC = () => {
   const [savedNotice, setSavedNotice] = useState(false);
   const [lookedUp, setLookedUp] = useState(false);
   const [linkNumber, setLinkNumber] = useState('');
+  const [logging, setLogging] = useState(false);
   const [preview, setPreview] = useState<{ caseId: string; payload: Record<string, string>; missing: string[]; unmapped?: string[]; groupNote?: string | null }>();
 
   // A case closed long ago isn't in the regular load, so look through the older ones before saying it doesn't exist.
@@ -81,12 +86,21 @@ export const CaseDetailPage: React.FC = () => {
   const vendorLocked =
     source?.caseSource === 'Flexera' || source?.caseSource === 'ServiceNow' || !!source?.serviceNowId;
 
+  // Issue #693: what a sync writes over is read-only, shows the saved value and is saved as it is.
+  const synced = source ? caseSync(source) : { state: false, assignee: false };
+  const syncHint = synced.assignee ? 'Managed in ServiceNow' : 'Managed by Flexera';
+
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = async () => {
     if (!canWrite || !draft) return;
     const acc = accounts.find((a) => a.id === draft.accountId);
     try {
-      await updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
+      await updateCase({
+        ...draft,
+        accountName: acc?.name ?? draft.accountName,
+        ...(source && synced.state && { state: source.state, isActive: source.isActive }),
+        ...(source && synced.assignee && { assignedUserId: source.assignedUserId, assignedUser: source.assignedUser }),
+      });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save case.', 'error');
       return;
@@ -185,6 +199,7 @@ export const CaseDetailPage: React.FC = () => {
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
           <ProblemBadges caseId={source.id} />
           <span className="badge badge-gray" title="Where this case was raised">Raised via {caseRaisedVia(draft)}</span>
+          <HelpTip field="raisedVia" />
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {changedElsewhere && (
             <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
@@ -197,6 +212,11 @@ export const CaseDetailPage: React.FC = () => {
           {canWrite && !source.isVendorCase && !source.serviceNowId && source.caseSource !== 'ServiceNow' && (
             <button className="btn" disabled={dirty} onClick={handleRaise} title={dirty ? 'Save the case first.' : 'Preview the ServiceNow case. Nothing is sent.'}>
               <Send size={14} /> Preview ServiceNow case
+            </button>
+          )}
+          {can('accounts:write') && source.accountId && (
+            <button type="button" className="btn" onClick={() => setLogging(true)}>
+              <PhoneCall size={14} /> Log activity
             </button>
           )}
           {canDelete && (
@@ -212,6 +232,10 @@ export const CaseDetailPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <ProblemMatchBanner caseId={source.id} />
+
+      {logging && <LogActivityDialog accountId={source.accountId} link={{ caseId: source.id }} onClose={() => setLogging(false)} />}
 
       {preview?.caseId === source.id && (
         <div className="card" style={{ marginBottom: 16 }} role="status">
@@ -261,6 +285,7 @@ export const CaseDetailPage: React.FC = () => {
                 />
                 Is Vendor Case
               </label>
+              <HelpTip field="vendorCase" />
             </div>
             {/* ServiceNow ID hidden for now (ServiceNow test). The sync still saves it. */}
             <div className="form-group">
@@ -281,6 +306,14 @@ export const CaseDetailPage: React.FC = () => {
                 ))}
               </Combobox>
             </div>
+            {source.consultancyProjectId && (
+              <div className="form-group">
+                <span style={{ fontWeight: 600, fontSize: 13 }}>Consultancy Project</span>
+                <Link to={`/consultancy/${source.consultancyProjectId}`} className="table-link">
+                  {projects.find((p) => p.id === source.consultancyProjectId)?.projectName ?? 'Open project'}
+                </Link>
+              </div>
+            )}
             <div className="form-group">
               <label htmlFor="case-contact">Contact</label>
               <input id="case-contact"
@@ -291,16 +324,17 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label htmlFor="case-assigned-user">Assigned User</label>
-              <PersonPicker id="case-assigned-user"
-                disabled={!canWrite}
-                userId={draft.assignedUserId}
-                name={draft.assignedUser}
+              <div className="label-row"><label htmlFor="case-assigned-user">Assigned User</label><HelpTip field="snowAssignee" /></div>
+              <PersonPicker kind="cases" id="case-assigned-user"
+                disabled={!canWrite || synced.assignee}
+                userId={(synced.assignee ? source : draft).assignedUserId}
+                name={(synced.assignee ? source : draft).assignedUser}
                 onChange={(assignedUserId, assignedUser) => patch({ assignedUserId: assignedUserId || null, assignedUser })}
               />
+              {synced.assignee && <small style={{ color: 'var(--muted)' }}>{syncHint}</small>}
             </div>
             <div className="form-group">
-              <label htmlFor="case-priority">Priority</label>
+              <div className="label-row"><label htmlFor="case-priority">Priority</label><HelpTip field="priority" /></div>
               <Combobox id="case-priority"
                 className="select"
                 disabled={!canWrite}
@@ -317,25 +351,26 @@ export const CaseDetailPage: React.FC = () => {
               </Combobox>
             </div>
             <div className="form-group">
-              <label htmlFor="case-state">State</label>
+              <div className="label-row"><label htmlFor="case-state">State</label><HelpTip field="snowState" /></div>
               <Combobox id="case-state"
                 className="select"
-                disabled={!canWrite}
-                value={draft.state}
+                disabled={!canWrite || synced.state}
+                value={(synced.state ? source : draft).state}
                 onChange={(e) => {
                   const state = e.target.value as SupportCase['state'];
                   // Only a change of State moves the case in or out of the open lists.
                   patch({ state, isActive: !isClosedState(state) });
                 }}
               >
-                {!['Open', 'Awaiting Customer', 'Resolved', 'Closed'].includes(draft.state) && (
-                  <option value={draft.state}>{draft.state}</option>
+                {!['Open', 'Awaiting Customer', 'Resolved', 'Closed'].includes((synced.state ? source : draft).state) && (
+                  <option value={(synced.state ? source : draft).state}>{(synced.state ? source : draft).state}</option>
                 )}
                 <option value="Open">Open</option>
                 <option value="Awaiting Customer">Awaiting Customer</option>
                 <option value="Resolved">Resolved</option>
                 <option value="Closed">Closed</option>
               </Combobox>
+              {synced.state && <small style={{ color: 'var(--muted)' }}>{syncHint}</small>}
             </div>
             <div className="form-group">
               <label htmlFor="case-category">Category</label>
@@ -396,7 +431,7 @@ export const CaseDetailPage: React.FC = () => {
                 className="textarea"
                 rows={3}
                 disabled={!canWrite}
-                value={draft.description}
+                value={draft.description ?? ''}
                 onChange={(e) => patch({ description: e.target.value })}
               />
             </div>
@@ -460,7 +495,7 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="case-opened-at">Opened At</label>
-              <input id="case-opened-at" className="input" disabled value={draft.openedAt} />
+              <input id="case-opened-at" className="input" disabled value={draft.openedAt ? formatDateTime(draft.openedAt) : ''} />
             </div>
             <div className="form-group">
               <label htmlFor="case-updated-on-sn">Updated On SN</label>

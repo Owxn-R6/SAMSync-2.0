@@ -14,10 +14,10 @@ public sealed class RenewalRollupTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
-        var end = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(90));
+        var end = LondonClock.Today().AddDays(90);
         db.Accounts.Add(account);
         db.AccountProfiles.Add(new SamAccountProfile { AccountId = account.Id, DeviceCount = 950, DeviceCountSetAt = DateTimeOffset.UtcNow });
         db.AccountRenewals.Add(new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = account.Id, StartDate = end.AddYears(-1), EndDate = end, LicenseCount = 1500 });

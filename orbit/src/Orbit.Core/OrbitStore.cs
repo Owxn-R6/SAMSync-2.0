@@ -54,7 +54,7 @@ public class OrbitStore
         { "aternitydex", "dex" }, { "aternity", "dex" }, { "dex", "dex" }, { "customerjourney", "cjt" }, { "cjt", "cjt" }, { "cjtoperations", "cjt" }, { "finops", "finops" } };
     // Each store in the log: what the action is called, and the words for it
     static readonly Dictionary<string, string[]> Said = new Dictionary<string, string[]> { { "cust", new[] { "Customer", "details" } }, { "plats", new[] { "Platforms", "platforms" } }, { "am", new[] { "AccountManager", "account manager" } }, { "svc", new[] { "Services", "services and contacts" } },
-        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } }, { "takes", new[] { "Ticket", "ticket" } }, { "monday", new[] { "Monday", "Monday meeting" } } };
+        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } }, { "takes", new[] { "Case", "case" } }, { "monday", new[] { "Monday", "Monday meeting" } } };
     // What can be saved, each filed by customer name, except looks. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
@@ -520,7 +520,7 @@ public class OrbitStore
     // It changes nothing in ServiceNow, so they still put their name on it there. After two weeks it's forgotten: by then ServiceNow has a name, or it's nobody's again
     object Take(Dictionary<string, object> me, string key, object value)
     {
-        if (!Bool(me, "admin") && Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can take these tickets.");
+        if (!Bool(me, "admin") && Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can take these cases.");
         if (!Regex.IsMatch(key, @"\A[A-Z]{2,8}[0-9]{3,12}\z") || !(value == null || value is bool && (bool)value)) throw new Refused("bad", "That request wasn't understood.");
         var all = Bag(Data, "takes"); foreach (var k in all.Where(x => Date((Dictionary<string, object>)x.Value, "at") < DateTime.UtcNow.AddDays(-14)).Select(x => x.Key).ToList()) all.Remove(k);
         var had = Json.Dict(all, key);
@@ -1010,7 +1010,8 @@ public class OrbitStore
         var pack = key.Trim() == "" || key.Length > 200 ? null : ReviewPack.Clean(Json.Dict(q, "pack"));
         if (pack == null) throw new Refused("bad", "That request wasn't understood.");
         var all = Json.List(Bag(db, "packs"), key); string now = Now();
-        var today = all.FirstOrDefault(p => string.CompareOrdinal(Str(p, "at"), 0, now, 0, 10) == 0);
+        Func<string, string> ukDay = at => { DateTime t; return DateTime.TryParse(at, null, DateTimeStyles.RoundtripKind, out t) ? UkDay(t.ToUniversalTime()) : ""; };
+        var today = all.FirstOrDefault(p => ukDay(Str(p, "at")) == ukDay(now));
         // Who made it and when are ORBIT's to say, never the page's
         pack["id"] = today == null ? Guid.NewGuid().ToString() : Str(today, "id"); pack["version"] = today == null ? 1 : Num(today, "version") + 1; pack["at"] = now; pack["by"] = Str(me, "name");
         all.Remove(today); all.Insert(0, pack); all = all.Take(KeepPacks).ToList();
@@ -1032,7 +1033,9 @@ public class OrbitStore
     }
 
     // The one time zone the trend counts days in
-    internal static readonly TimeZoneInfo Uk = Find("Europe/London", "GMT Standard Time");
+    public static readonly TimeZoneInfo Uk = Find("Europe/London", "GMT Standard Time");
+    // Today is the London day, not the UTC one (issue #673)
+    public static string UkDay(DateTime utc) { return TimeZoneInfo.ConvertTimeFromUtc(utc, Uk).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
     static TimeZoneInfo Find(string everywhere, string windows) { TimeZoneInfo z; return TimeZoneInfo.TryFindSystemTimeZoneById(everywhere, out z) ? z : TimeZoneInfo.FindSystemTimeZoneById(windows); }
 
     // ------------------------------------------------------------ stored readings (issue #91)

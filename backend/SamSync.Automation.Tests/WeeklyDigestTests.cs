@@ -16,7 +16,7 @@ public sealed class WeeklyDigestTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
         var rule = await db.AutomationRules.SingleAsync(r => r.JobKey == WeeklyDigest.JobKey);
         Assert.Equal("30 7 * * 1", rule.ScheduleCron);
@@ -33,10 +33,10 @@ public sealed class WeeklyDigestTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
         var now = DateTimeOffset.UtcNow;
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var today = LondonClock.Date(now);
         SharedUser User(string name) => new() { Id = Guid.NewGuid(), FullName = name, Email = $"{name[..3]}@example.test", AppRole = "Support" };
         var owner = User("Sam Lee");
         var optedOut = User("Alex Kim");
@@ -99,7 +99,7 @@ public sealed class WeeklyDigestTests
         await OrbitContextPostgresTests.WithDatabaseAsync(async connection =>
         {
             var now = DateTimeOffset.UtcNow;
-            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            var today = LondonClock.Date(now);
             var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Lee", Email = "sam@example.test", AppRole = "Support" };
             var slipping = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso", IsActive = true };
             var steady = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam", IsActive = true };

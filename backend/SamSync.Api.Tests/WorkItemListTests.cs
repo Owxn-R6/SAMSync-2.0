@@ -20,9 +20,9 @@ public sealed class WorkItemListTests
     [Fact]
     public async Task Lists_resolve_names_in_memory()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"work-items-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         await AssertListsResolveNames(db);
     }
 
@@ -35,8 +35,8 @@ public sealed class WorkItemListTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using var db = new PlatformDbContext(options);
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using var db = new SamSyncDbContext(options);
             await db.Database.EnsureCreatedAsync();
             await AssertListsResolveNames(db);
         }
@@ -46,7 +46,7 @@ public sealed class WorkItemListTests
         }
     }
 
-    private static async Task AssertListsResolveNames(PlatformDbContext db)
+    private static async Task AssertListsResolveNames(SamSyncDbContext db)
     {
         var now = DateTimeOffset.UtcNow;
         var live = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso", IsActive = true };

@@ -36,6 +36,12 @@ const feed = { v: 1, ok: true, access: { cases: true, projects: true }, customer
   const { page, run } = open('samsync');
   run('takeSamSync(f0)', { f0: feed });
 
+  // Case drivers (issue #682): the spike, and each driver's cases as links
+  assert.strictEqual(run("driversCard(find('Feed Two'))"), '', 'no figures, no card');
+  const card = run("driversCard(Object.assign({}, find('Feed One'), { ss: { drivers: d0 } }))", { d0: { month: '2026-12', now: 4, avg: 4 / 3, spike: true, percent: 150, min: 3, rows: [
+    { kind: 'Category', name: '<Licensing>', now: 4, avg: 1, spike: true, cases: [{ id: 'c1', number: 'CS0000001', title: 'Connector failing', url: 'https://example.service-now.com/x' }] }] } });
+  assert(card.includes('4 cases so far this month, against 1.3 a month') && card.includes('Spike') && card.includes('Category: &lt;Licensing&gt;') && card.includes('href="https://example.service-now.com/x"'), card);
+
   // C: real cases everywhere
   assert.deepStrictEqual([...run("snCases().map((k) => k.cust + ' ' + k.number)")], ['Feed One CS0000001', 'Feed One CS0000002'], "Team actions sees SAMSync's two open cases");
   const at = (l, h) => run(`TEAM_TECHNICAL.actions().${l}.find((x) => x[0] === '${h}')[2]`), free = at('todo', 'Unassigned'), going = at('now', 'Being fixed');

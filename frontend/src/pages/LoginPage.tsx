@@ -532,7 +532,7 @@ export const LoginPage: React.FC = () => {
                       id="req-justification"
                       className="textarea"
                       rows={2}
-                      placeholder="Briefly share which accounts or tasks you support"
+                      placeholder="Briefly share which customers or tasks you support"
                       value={reqJustification}
                       onChange={(e) => setReqJustification(e.target.value)}
                       disabled={submitting}

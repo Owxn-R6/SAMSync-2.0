@@ -20,6 +20,10 @@ public sealed class OutboundServiceConnectionTests(WebApplicationFactory<Program
     [InlineData("OutgoingWebhook", "https://hooks.example.test", null, Hook, HttpStatusCode.Created)]
     [InlineData("OutgoingWebhook", Hook, null, null, HttpStatusCode.BadRequest)]
     [InlineData("OutgoingWebhook", "https://hooks.example.test", null, "http://hooks.example.test/plain", HttpStatusCode.BadRequest)]
+    // Nothing is ever sent to ServiceNow
+    [InlineData("OutgoingWebhook", "https://hooks.example.test", null, "https://acme.service-now.com/api/x", HttpStatusCode.BadRequest)]
+    [InlineData("OutgoingWebhook", "https://acme.service-now.com", null, null, HttpStatusCode.BadRequest)]
+    [InlineData("NotificationWebhook", "https://hooks.example.test", null, "https://acme.servicenowservices.com/api/x", HttpStatusCode.BadRequest)]
     [InlineData("AzureOpenAI", "https://name.openai.azure.com", "gpt", null, HttpStatusCode.Created)]
     [InlineData("AzureOpenAI", "https://evil.example.test", "gpt", null, HttpStatusCode.BadRequest)]
     public async Task Create_ChecksWhatEachNeeds(string type, string url, string? tenant, string? secret, HttpStatusCode expected)
@@ -40,5 +44,18 @@ public sealed class OutboundServiceConnectionTests(WebApplicationFactory<Program
 
         Assert.Equal(expected, response.StatusCode);
         Assert.DoesNotContain("sekret-token", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_new_webhook_address_cant_be_ServiceNow()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Demo-Role", "Admin");
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+
+        var response = await client.PutAsJsonAsync($"/api/connections/{Guid.NewGuid()}/credentials", new { apiKey = "https://acme.service-now.com/api/x" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("ServiceNow", await response.Content.ReadAsStringAsync());
     }
 }

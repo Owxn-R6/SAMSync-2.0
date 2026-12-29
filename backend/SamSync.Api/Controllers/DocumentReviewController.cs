@@ -44,6 +44,8 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         if (latest is null || latest.CreatedAt < doc.UpdatedAt)
             return Conflict(new { error = "Generate a Draft PDF of the latest changes first, so the reviewer sees exactly what will be signed off." });
 
+        if (await SowBlockedAsync(db, doc, latest.TemplateId, ct) is { } blocked) return Conflict(new { error = blocked });
+
         var now = DateTimeOffset.UtcNow;
         var from = doc.ReviewStatus;
         doc.ReviewStatus = InReview;
@@ -66,6 +68,8 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         if (problem is not null) return problem;
         var snapshot = await db!.DocumentSnapshots.FirstOrDefaultAsync(s => s.Id == doc!.ReviewSnapshotId, ct);
         if (snapshot is null) return Conflict(new { error = "The submitted version no longer exists. Ask the author to submit again." });
+
+        if (await SowBlockedAsync(db, doc!, snapshot.TemplateId, ct) is { } blocked) return Conflict(new { error = blocked });
 
         var now = DateTimeOffset.UtcNow;
         snapshot.IsFrozen = true;
@@ -105,7 +109,7 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
     [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
     public async Task<IActionResult> History(string id, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null || !Guid.TryParse(id, out var docId)) return NotFound();
         string[] actions = ["DocumentSubmittedForReview", "DocumentApproved", "DocumentReturnedFromReview", "DocumentRevisionUnfrozen"];
         var rows = await db.AuditLogs.AsNoTracking()
@@ -132,7 +136,7 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
     [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
     public async Task<IActionResult> Changes(string id, Guid snapshotId, [FromQuery] Guid? from, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null || !Guid.TryParse(id, out var docId)) return NotFound();
         if (!await db.Documents.AsNoTracking().AnyAsync(d => d.Id == docId && d.ArchivedAt == null, ct)) return NotFound();
         var versions = db.DocumentSnapshots.AsNoTracking().Where(s => s.SourceApp == "samsync" && s.DocumentId == docId);
@@ -149,9 +153,9 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
     public sealed record ChangesResponse(
         int Version, int? ComparedWith, IReadOnlyList<SnapshotDiff.Field> Fields, string? FromHtml, string ToHtml);
 
-    private async Task<(PlatformDbContext? Db, SamDocumentEntity? Doc, SharedUser? Actor, IActionResult? Problem)> LoadAsync(string id, CancellationToken ct)
+    private async Task<(SamSyncDbContext? Db, SamDocumentEntity? Doc, SharedUser? Actor, IActionResult? Problem)> LoadAsync(string id, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetService<SamSyncDbContext>();
         if (db is null) return (null, null, null, Conflict(new { error = "Document review needs the database." }));
         if (!Guid.TryParse(id, out var docId)) return (db, null, null, NotFound());
         var doc = await db.Documents.FirstOrDefaultAsync(d => d.Id == docId && d.ArchivedAt == null, ct);
@@ -162,7 +166,7 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
     }
 
     /// <summary>Loads a document that's in review, for a Lead or Admin who isn't its author.</summary>
-    private async Task<(PlatformDbContext? Db, SamDocumentEntity? Doc, SharedUser? Actor, IActionResult? Problem)> LoadReviewAsync(string id, CancellationToken ct)
+    private async Task<(SamSyncDbContext? Db, SamDocumentEntity? Doc, SharedUser? Actor, IActionResult? Problem)> LoadReviewAsync(string id, CancellationToken ct)
     {
         var loaded = await LoadAsync(id, ct);
         if (loaded.Problem is not null) return loaded;
@@ -194,7 +198,31 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
     }
 
-    private static void Audit(PlatformDbContext db, SamDocumentEntity doc, SharedUser? actor, string action, object diff, DateTimeOffset now)
+    /// <summary>Why this SOW can't be issued yet; null when it can, or when the document isn't a SOW.</summary>
+    private async Task<string?> SowBlockedAsync(SamSyncDbContext db, SamDocumentEntity doc, Guid? templateId, CancellationToken ct)
+    {
+        templateId ??= doc.TemplateId;
+        if (!await SowApprovalPolicy.IsSowAsync(services, doc.DocumentFormat, templateId, ct, db)) return null;
+
+        var studio = services.GetReferenceSamSyncDb() ?? db;
+        var seeded = DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData();
+        var template = await studio.DocumentTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == templateId, ct)
+            ?? seeded.Templates.FirstOrDefault(t => t.Id == templateId)
+            ?? seeded.Templates.First(t => t.TemplateKey == "statement-of-work");
+        var resolver = services.GetService<DocumentDataResolver>() ?? new DocumentDataResolver();
+        var ctx = await resolver.ResolveAsync(db, new DocumentResolveRequest
+        {
+            DocumentId = doc.Id,
+            AccountId = doc.AccountId,
+            TemplateId = template.Id,
+            SourceApp = "samsync"
+        }, ct, studio);
+        var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
+        var html = new DocumentHtmlRenderer(services.GetService<SupplierDetails>()).Render(schema, null, ctx).IndexHtml;
+        return SowIssueCheck.Error(schema, ctx, html);
+    }
+
+    private static void Audit(SamSyncDbContext db, SamDocumentEntity doc, SharedUser? actor, string action, object diff, DateTimeOffset now)
         => db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -215,6 +243,8 @@ internal static class SowApprovalPolicy
     public const string DocumentType = "Statement of Work";
     public const string FinalRequiresApprovalError =
         "Statements of Work require review approval before being marked Final. Generate a Draft version and submit it for review.";
+    public const string IssueByPdfError =
+        "Use Generate Final PDF to issue a Statement of Work.";
     public const string NotDesignatedApproverError =
         "Only a designated Statement of Work approver can approve or return this document.";
 
@@ -226,20 +256,20 @@ internal static class SowApprovalPolicy
         string? format,
         Guid? templateId,
         CancellationToken ct,
-        PlatformDbContext? fallbackDb = null)
+        SamSyncDbContext? fallbackDb = null)
     {
         if (IsSowFormat(format)) return true;
         if (templateId is not Guid tplId) return false;
-        var tplDb = services?.GetReferencePlatformDb() ?? fallbackDb;
+        var tplDb = services?.GetReferenceSamSyncDb() ?? fallbackDb;
         if (tplDb is not null)
             return await tplDb.DocumentTemplates.AsNoTracking().AnyAsync(t => t.Id == tplId && t.DocumentType == DocumentType, ct);
         return DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData().Templates
             .Any(t => t.Id == tplId && t.DocumentType == DocumentType);
     }
 
-    public static async Task<SowApprovalSettings> ReadAsync(IServiceProvider? services, PlatformDbContext? fallbackDb, CancellationToken ct)
+    public static async Task<SowApprovalSettings> ReadAsync(IServiceProvider? services, SamSyncDbContext? fallbackDb, CancellationToken ct)
     {
-        var db = services?.GetLivePlatformDb() ?? fallbackDb;
+        var db = services?.GetLiveSamSyncDb() ?? fallbackDb;
         return db is not null ? await SowApprovalSettings.ReadAsync(db, ct) : new SowApprovalSettings();
     }
 }

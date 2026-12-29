@@ -274,7 +274,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         services.AddLogging();
         services.AddSingleton(config);
         var dbName = $"auth-abuse-{Guid.NewGuid():N}";
-        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         return services.BuildServiceProvider();
     }
 
@@ -285,7 +285,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         const string secret = "sam_sec_right";
         using (var scope = provider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.ApiClients.Add(new SharedApiClient
             {
                 Id = Guid.NewGuid(),
@@ -316,7 +316,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         using var provider = BuildDb(out var config);
         using (var scope = provider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.ApiClients.Add(new SharedApiClient { Id = Guid.NewGuid(), Name = "T", ClientId = "sam_cli_a", SecretHash = PasswordHashing.HashPassword("right") });
             await db.SaveChangesAsync();
         }
@@ -339,7 +339,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         using var provider = BuildDb(out var config);
         using (var scope = provider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Known", Email = "known@example.test", AppRole = Roles.Consultant });
             db.AccessRequests.Add(new SharedAccessRequest { Id = Guid.NewGuid(), FullName = "Pending", Email = "pending@example.test", RequestedRole = Roles.ReadOnly, Status = "Pending" });
             await db.SaveChangesAsync();
@@ -366,7 +366,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         Assert.Equal(AuthController.AccessRequestReceived, fresh.Message);
 
         using var check = provider.CreateScope();
-        var rows = await check.ServiceProvider.GetRequiredService<PlatformDbContext>().AccessRequests.CountAsync();
+        var rows = await check.ServiceProvider.GetRequiredService<SamSyncDbContext>().AccessRequests.CountAsync();
         Assert.Equal(2, rows); // only the new email added one
     }
 }

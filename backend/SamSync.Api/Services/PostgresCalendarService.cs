@@ -6,12 +6,12 @@ using SamSyncOrbit.SharedData.Entities;
 namespace SamSync.Api.Services;
 
 public sealed class PostgresCalendarService(
-    PlatformDbContext db,
-    [FromKeyedServices(DataModes.LiveDbKey)] PlatformDbContext? liveDb = null,
+    SamSyncDbContext db,
+    [FromKeyedServices(DataModes.LiveDbKey)] SamSyncDbContext? liveDb = null,
     ActiveDataMode? dataMode = null) : ICalendarService
 {
     // Issue #319: rules are shared, so demo mode reads and saves live's; events and per-account settings stay on db.
-    private readonly PlatformDbContext ruleDb = db.ReferenceDb(liveDb, dataMode);
+    private readonly SamSyncDbContext ruleDb = db.ReferenceDb(liveDb, dataMode);
     private PostgresCalendarFeed feed => new(db, ruleDb);
     private PostgresCalendarRulePlanner planner => new(db, ruleDb);
 
@@ -58,7 +58,7 @@ public sealed class PostgresCalendarService(
 
         var account = await db.Accounts.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct)
-            ?? throw new ArgumentException($"Account '{accountId}' was not found.");
+            ?? throw new ArgumentException($"Customer '{accountId}' was not found.");
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
         var now = DateTimeOffset.UtcNow;

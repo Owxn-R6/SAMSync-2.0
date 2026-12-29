@@ -26,7 +26,7 @@ public sealed class ContractHoursTests
 
     private static JsonElement Body(IActionResult r) => JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(r).Value, JsonSerializerOptions.Web);
 
-    private static ContractHoursController As(PlatformDbContext db, string email, string role, bool apiClient = false)
+    private static ContractHoursController As(SamSyncDbContext db, string email, string role, bool apiClient = false)
     {
         var claims = new List<Claim> { new(ClaimTypes.Email, email), new(ClaimTypes.Role, role) };
         if (apiClient) claims.Add(new(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient));
@@ -50,7 +50,7 @@ public sealed class ContractHoursTests
 
     [Fact]
     public Task Contract_hours_and_time_entries_in_memory()
-        => Scenario(new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"hours-{Guid.NewGuid():N}").Options));
+        => Scenario(new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"hours-{Guid.NewGuid():N}").Options));
 
     [Fact]
     public async Task Contract_hours_work_on_real_postgres_and_script_134_runs_twice()
@@ -62,7 +62,7 @@ public sealed class ContractHoursTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             // The script's own tables, not the ones EnsureCreated made from the model
             await Execute(connection, "DROP TABLE samsync.time_entries; DROP TABLE samsync.contract_hours");
@@ -82,9 +82,9 @@ public sealed class ContractHoursTests
         }
     }
 
-    private static async Task<Guid> Scenario(PlatformDbContext db)
+    private static async Task<Guid> Scenario(SamSyncDbContext db)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var consultant = new SharedUser { Id = Guid.NewGuid(), FullName = "Connie Consultant", Email = "consultant@example.test", IsActive = true };
         var other = new SharedUser { Id = Guid.NewGuid(), FullName = "Otto Other", Email = "other@example.test", IsActive = true };
         var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = "lead@example.test", IsActive = true };

@@ -35,14 +35,15 @@ public static class UnifiedApiPermissionCatalog
     [
         // SAMSync domain resources
         new("accounts", "Accounts", "Customer CRM profiles & managed service details", "samsync"),
-        new("accounts_retire", "Retire Accounts", "Retire an account when the customer leaves, or reinstate it", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:retire"),
-        new("accounts_lists", "Account People Lists", "Add or remove names on the account people lists", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:lists"),
+        new("accounts_retire", "Retire Customers", "Retire a customer when the customer leaves, or reinstate it", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:retire"),
+        new("accounts_lists", "Customer People Lists", "Add or remove names on the customer people lists", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:lists"),
         new("renewals", "Renewals", "Contract renewals & license schedules", "samsync"),
         new("consultancy", "Consultancy", "Consultancy projects, PO/SOW refs, and delivery status", "samsync"),
         new("consultancy_finance", "Consultancy Finance", "See revenue and gross profit on consultancy projects", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "consultancy:finance"),
         new("tasks", "Consultancy Tasks", "Project tasks and effort tracking", "samsync"),
         new("documents", "Documents", "Healthcheck and Buildsheet records", "samsync"),
         new("servers", "Servers", "Master server specs, RAG status and telemetry", "samsync", SupportsWrite: true, SupportsDelete: false),
+        new("servers_heartbeat", "Server Heartbeat", "For server monitors: report a server's health and nothing else", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "servers:heartbeat"),
         new("cases", "Support Cases", "Support cases and assignment state", "samsync"),
         new("mappings", "ServiceNow Mappings", "ServiceNow account crosswalk mappings", "samsync"),
         new("notes", "Timeline Notes", "Entity activity notes & timeline items", "samsync"),

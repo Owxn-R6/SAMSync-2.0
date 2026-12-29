@@ -11,7 +11,7 @@ function open(signin) {
     menuHead: () => '<h1>Team actions</h1><p></p>', initials: (n) => n.slice(0, 1), bar: String };
   vm.createContext(page);
   for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'pages/customer/fixes.js', 'shared/platforms.js', 'teams/sam-technical/technical-health.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/every-team/team-numbers.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/customer/cases.js', 'pages/team-actions.js',
-    'teams/sam-technical/raise-case.js', 'teams/sam-technical/ready-to-raise.js', 'pages/customer/trail.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/sow.js', 'teams/sam-technical/technical-actions.js', 'start.js'])
+    'teams/sam-technical/raise-case.js', 'teams/sam-technical/ready-to-raise.js', 'pages/customer/trail.js', 'teams/sam-technical/present-customer.js', 'pages/customer/risk-signals.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/sow.js', 'teams/sam-technical/technical-actions.js', 'start.js'])
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
   vm.runInContext('toast = (m) => said.push(m); keep = (...a) => kept.push(a); showPeek = (...a) => shown.push(a); closePeek = () => {};'.replace(/(\w+) = /g, 'globalThis.$1 = '), page);
   page.ME = vm.runInContext("Object.assign(ME, { name: 'Kim Test', team: 'Technical', home: 'tech', raw: { raise: true } })", page);   // the page's own, so changing it here changes it there
@@ -63,7 +63,7 @@ const reading = (score, band, ...fixes) => ({ checkedAt: ago(5), devices: 100, r
 
   // A new ticket while you're here
   run('taNews(); 1'); eq([...page.said], [], 'what is there already is not news'); const more = JSON.parse(JSON.stringify(feed)); more.customers[2].cases = [kase('CS0000009', 'Help', '', { opened: ago(.1) })];
-  run('takeSamSync(f0); taNews(); taNews(); 1', { f0: more }); eq([...page.said], ['New ticket from Gamma'], 'said once');
+  run('takeSamSync(f0); taNews(); taNews(); 1', { f0: more }); eq([...page.said], ['New case from Gamma'], 'said once');
 
   // Sync's cases not shared yet: it says so, instead of saying nothing came in
   run('takeSamSync(f0); 1', { f0: { v: 3, ok: true, access: {}, recent: null, customers: [cust('Alpha', { cases: undefined })] } });

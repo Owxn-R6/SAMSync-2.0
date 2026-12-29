@@ -18,7 +18,7 @@ public sealed class RuleActionsTests
     {
         var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.Users.Add(new SharedUser { Id = OwnerId, FullName = "Sam Owner", Email = "owner@example.test" });
         db.Accounts.AddRange(new SharedAccount { Id = AccountId, Name = "Contoso" },
             new SharedAccount { Id = RetiredId, Name = "Gone Ltd", RetiredAt = DateTimeOffset.UtcNow });
@@ -42,7 +42,7 @@ public sealed class RuleActionsTests
              {"type":"notify","audience":"owner","title":"Look"}]
             """);
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
 
         var (_, notified) = await ScheduledAutomationWorker.ExecuteCustomActionsAsync(
             rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), CancellationToken.None, new RuleSubject("Case", CaseId));
@@ -84,7 +84,7 @@ public sealed class RuleActionsTests
              {"type":"create_task","title":"Call"},{"type":"flag_hot"},{"type":"notify","audience":"owner"}]
             """);
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
 
         var steps = await RulePreview.RunAsync(db, rule, CancellationToken.None, new RuleSubject("Case", CaseId));
 
@@ -108,7 +108,7 @@ public sealed class RuleActionsTests
     {
         await using var factory = await SeededAsync();
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 
         var hot = Rule("""[{"type":"flag_hot"}]""");
@@ -153,7 +153,7 @@ public sealed class RuleActionsTests
     {
         await using var factory = await SeededAsync();
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
         var atRisk = new Playbook(Guid.NewGuid(), "At-risk", [new("Call the customer", 0, "SamSupport"), new("Plan a review", 7, "L3Escalation")]);
         db.AppSettings.Add(new SharedAppSetting { Key = Playbook.Key, Value = JsonSerializer.Serialize(new[] { atRisk }, JsonSerializerOptions.Web) });
@@ -182,5 +182,28 @@ public sealed class RuleActionsTests
         var gone = Rule($$"""[{"type":"start_playbook","playbookId":"{{Guid.NewGuid()}}"}]""");
         var (skipped, _) = await RuleActions.RunAsync(db, bus, gone, JsonDocument.Parse(gone.ActionsJson).RootElement[0], subject, false, CancellationToken.None);
         Assert.Equal("Skipped: that playbook no longer exists.", skipped);
+    }
+
+    // Issue #656: no SAM Support owner, so the tasks have nobody and the Leads are told, once
+    [Fact]
+    public async Task Start_playbook_tells_the_Leads_when_there_is_no_SAM_Support_owner()
+    {
+        await using var factory = await SeededAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        var recovery = new Playbook(Guid.NewGuid(), "Recovery", [new("Call the customer", 3, "SamSupport")]);
+        db.AppSettings.Add(new SharedAppSetting { Key = Playbook.Key, Value = JsonSerializer.Serialize(new[] { recovery }, JsonSerializerOptions.Web) });
+        await db.SaveChangesAsync();
+        var rule = Rule($$"""[{"type":"start_playbook","playbookId":"{{recovery.Id}}"}]""");
+        var action = JsonDocument.Parse(rule.ActionsJson).RootElement[0];
+        var subject = new RuleSubject("Account", AccountId, AccountId);
+
+        var (first, told) = await RuleActions.RunAsync(db, bus, rule, action, subject, false, CancellationToken.None);
+        Assert.True(told);
+        Assert.EndsWith("Told the Leads that 1 have no owner.", first);
+        var (_, again) = await RuleActions.RunAsync(db, bus, rule, action, subject, false, CancellationToken.None);
+        Assert.False(again);
+        Assert.Null((await db.ConsultancyTasks.SingleAsync()).AssignedUserId);
     }
 }

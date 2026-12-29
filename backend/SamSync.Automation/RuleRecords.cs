@@ -8,12 +8,12 @@ namespace SamSync.Automation;
 /// <summary>Issue #292: which records each job acts on. The run and the test run both read these, so they cannot disagree.</summary>
 public static class RuleRecords
 {
-    public static async Task<IReadOnlyDictionary<Guid, string>> AccountNamesAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<IReadOnlyDictionary<Guid, string>> AccountNamesAsync(SamSyncDbContext db, CancellationToken ct)
         => await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
 
-    public static async Task<List<SharedAccountRenewal>> DueRenewalsAsync(PlatformDbContext db, string conditionsJson, CancellationToken ct)
+    public static async Task<List<SharedAccountRenewal>> DueRenewalsAsync(SamSyncDbContext db, string conditionsJson, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var due = await db.AccountRenewals
             .Where(r => !r.IsExpired && r.ArchivedAt == null && r.EndDate < today)
             .ToListAsync(ct);
@@ -30,7 +30,7 @@ public static class RuleRecords
         })).ToList();
     }
 
-    public static async Task<List<SamConsultancyProject>> ProjectsAsync(PlatformDbContext db, string conditionsJson, CancellationToken ct)
+    public static async Task<List<SamConsultancyProject>> ProjectsAsync(SamSyncDbContext db, string conditionsJson, CancellationToken ct)
     {
         var projects = await db.ConsultancyProjects.AsNoTracking().Where(p => p.ArchivedAt == null).ToListAsync(ct);
         if (RuleFilter.Read(conditionsJson) is not { } filter) return projects;
@@ -46,7 +46,7 @@ public static class RuleRecords
         })).ToList();
     }
 
-    public static async Task<HashSet<Guid>> ProjectsWithTasksAsync(PlatformDbContext db, CancellationToken ct)
+    public static async Task<HashSet<Guid>> ProjectsWithTasksAsync(SamSyncDbContext db, CancellationToken ct)
         => (await db.ConsultancyTasks.AsNoTracking()
             .Where(t => t.ArchivedAt == null && t.ProjectId != null)
             .Select(t => t.ProjectId!.Value)
@@ -55,7 +55,7 @@ public static class RuleRecords
 
     public static (List<SamConsultancyProject> Overdue, List<SamConsultancyProject> Uninvoiced) Chase(
         IReadOnlyList<SamConsultancyProject> projects, bool onlyChargeable, DateTimeOffset now)
-        => (projects.Where(p => p.StatusCode != "Completed" && p.BookedAt <= now).ToList(),
+        => (projects.Where(p => p.StatusCode != "Completed" && p.BookedAt is { } b && LondonClock.BookedDate(b) <= LondonClock.Date(now)).ToList(),
             projects.Where(p => p.StatusCode == "Completed" && !p.IsInvoiced && (!onlyChargeable || p.IsChargeable)).ToList());
 
     public static IEnumerable<SamConsultancyProject> ReadyToClose(IEnumerable<SamConsultancyProject> projects)
@@ -63,7 +63,7 @@ public static class RuleRecords
 
     /// <summary>Issue #150: the cases past their limit that the rule's filter keeps, and those due a notice to the Leads.</summary>
     public static async Task<(IReadOnlyList<EscalationItem> Overdue, List<EscalationItem> Due)> EscalationsAsync(
-        PlatformDbContext db, string conditionsJson, DateTimeOffset now, CancellationToken ct)
+        SamSyncDbContext db, string conditionsJson, DateTimeOffset now, CancellationToken ct)
     {
         var filter = RuleFilter.Read(conditionsJson);
         var items = (await Escalations.ReadAsync(db, EscalationThresholds.Parse(conditionsJson), now, ct))

@@ -28,7 +28,7 @@ const DEFAULT_CUSTOM_PAGES: CustomPage[] = [
   </div>
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;">
     <strong style="color:var(--text);">ServiceNow Mapping Review</strong>
-    <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Account mapping review happens every Tuesday at 10:00.</p>
+    <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Customer mapping review happens every Tuesday at 10:00.</p>
   </div>
 </div>`,
     updatedBy: 'Sam Taylor (Admin)',

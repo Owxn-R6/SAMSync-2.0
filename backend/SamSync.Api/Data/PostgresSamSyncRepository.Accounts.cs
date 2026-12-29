@@ -66,7 +66,7 @@ public sealed partial class PostgresSamSyncRepository
                 ServiceNowId = a.ServicenowAccountId,
                 IsHotCustomer = p?.IsHotCustomer ?? false,
                 HotEscalationLevel = p?.HotLevelCode,
-                HotSince = p?.IsHotCustomer == true && openSpells.TryGetValue(a.Id, out var hs) ? HotCustomerRules.Iso(hs.StartedAt) : null,
+                HotSince = p?.IsHotCustomer == true && openSpells.TryGetValue(a.Id, out var hs) ? HotCustomerRules.SinceValue(hs.StartedAt) : null,
                 HotReason = p?.IsHotCustomer == true && openSpells.TryGetValue(a.Id, out var hr) ? hr.Reason : null,
                 SamSupportOwner = PersonName(p?.SamSupportLookupId, p?.SamSupportUserId, lookups, users),
                 SamSupportOwnerUserId = p?.SamSupportUserId?.ToString() ?? string.Empty,
@@ -162,8 +162,8 @@ public sealed partial class PostgresSamSyncRepository
             recipientUserId = actor?.Id,
             // Issue #492: no signed-in user to tell, so the Admins and Leads, asked for by name
             recipientRoles = actor is null ? new[] { "Admin", "Lead" } : null,
-            title = "New Account Created",
-            message = $"Account '{account.Name}' was added in Sync.",
+            title = "New Customer Created",
+            message = $"Customer '{account.Name}' was added in Sync.",
             deepLinkUrl = $"/accounts/{id}"
         }, ct: ct);
         await db.SaveChangesAsync(ct);
@@ -304,7 +304,7 @@ public sealed partial class PostgresSamSyncRepository
                     open.Reason = reason;
                 }
             }
-            account.HotSince = HotCustomerRules.Iso(open.StartedAt);
+            account.HotSince = HotCustomerRules.SinceValue(open.StartedAt);
             account.HotReason = open.Reason;
             return;
         }
@@ -335,9 +335,14 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<IReadOnlyList<string>> GetItxmSpecialistsAsync(CancellationToken ct = default)
         => await db.Database.SqlQuery<string>($"SELECT name AS \"Value\" FROM samsync.itxm_specialists ORDER BY name_key").ToListAsync(ct);
 
-    public async Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default) => ListHotHistoryAsync(db.HotCustomerPeriods, ct);
+
+    public async Task<IReadOnlyList<HotCustomerPeriod>> GetAccountHotHistoryAsync(string accountId, CancellationToken ct = default)
+        => Guid.TryParse(accountId, out var id) ? await ListHotHistoryAsync(db.HotCustomerPeriods.Where(h => h.AccountId == id), ct) : [];
+
+    private async Task<IReadOnlyList<HotCustomerPeriod>> ListHotHistoryAsync(IQueryable<SamHotCustomerPeriod> query, CancellationToken ct)
     {
-        var periods = await db.HotCustomerPeriods.AsNoTracking().ToListAsync(ct);
+        var periods = await query.AsNoTracking().ToListAsync(ct);
         var accountIds = periods.Select(h => h.AccountId).Distinct().ToList();
         var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var userIds = periods.SelectMany(h => new[] { h.StartedByUserId, h.EndedByUserId }).OfType<Guid>().Distinct().ToList();
@@ -470,7 +475,7 @@ public sealed partial class PostgresSamSyncRepository
         try
         {
             var connections = await db.PlatformConnections.AsNoTracking()
-                .Where(c => c.AccountId == id && c.PlatformType == "SnowAtlas")
+                .Where(c => c.ArchivedAt == null && c.AccountId == id && c.PlatformType == "SnowAtlas")
                 .ToListAsync(ct);
             await using var orbit = OrbitDbContext.On(db);
             var latest = await orbit.PlatformChecks.AsNoTracking()
@@ -492,7 +497,7 @@ public sealed partial class PostgresSamSyncRepository
         try
         {
             var connections = await db.PlatformConnections.AsNoTracking()
-                .Where(c => c.PlatformType == "SnowSLM" && (c.AccountId == id || c.IsSpeShared))
+                .Where(c => c.ArchivedAt == null && c.PlatformType == "SnowSLM" && (c.AccountId == id || c.IsSpeShared))
                 .ToListAsync(ct);
             await using var orbit = OrbitDbContext.On(db);
             var latest = await orbit.PlatformChecks.AsNoTracking()
@@ -512,7 +517,7 @@ public sealed partial class PostgresSamSyncRepository
     // Issue #548: the last LicenceDays days of licence positions. Empty, not a failure, until db/128 has been run
     private async Task<List<SharedLicencePosition>> LicencePositionsAsync(Guid id, CancellationToken ct)
     {
-        var from = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-SnowAtlasReader.LicenceDays);
+        var from = LondonClock.Today().AddDays(-SnowAtlasReader.LicenceDays);
         try
         {
             return await db.LicencePositions.AsNoTracking().Where(p => p.AccountId == id && p.SnapshotDate >= from).ToListAsync(ct);

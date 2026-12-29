@@ -26,7 +26,7 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
     private readonly string _liveName = $"dm-live-{Guid.NewGuid():N}";
     private readonly string _demoName = $"dm-demo-{Guid.NewGuid():N}";
 
-    private PlatformDbContext Db(string name) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+    private SamSyncDbContext Db(string name) => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
 
     private HttpClient Client(bool withDemo, string role = "Admin")
     {
@@ -39,11 +39,11 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
             builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
             builder.ConfigureTestServices(services =>
             {
-                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
                              || d.ServiceType == typeof(DemoDatabase)
-                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
+                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
                     services.Remove(d);
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(liveName));
+                services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(liveName));
                 if (withDemo) services.AddSingleton(new DemoDatabase(() => Db(demoName)));
                 services.AddTransient<RoleAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(o =>
@@ -112,16 +112,27 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
     {
         var lead = Client(withDemo: false, role: "Lead");
         Assert.Equal(HttpStatusCode.Forbidden, (await lead.PutAsJsonAsync("/api/ai-summaries", new { mode = "automatic", dailyLimit = 50 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lead.PutAsJsonAsync("/api/ai-summaries", new { mode = "manual", dailyLimit = 5, spendLimitGbp = 500 })).StatusCode);
 
         var client = Client(withDemo: false);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "always", dailyLimit = 5 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "manual", dailyLimit = -1 })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "Manual", dailyLimit = 5 })).StatusCode);
 
+        // #694: the daily spend limit starts at £5, is validated, Admins only, and audited
+        Assert.Equal(5m, (await client.GetFromJsonAsync<JsonObject>("/api/ai-summaries"))!["spendLimitGbp"]!.GetValue<decimal>());
+        foreach (var bad in new[] { -1m, 1001m, 1.005m })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "manual", dailyLimit = 5, spendLimitGbp = bad })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "manual", dailyLimit = 5, spendLimitGbp = 2.5m })).StatusCode);
+
         var state = await client.GetFromJsonAsync<JsonObject>("/api/ai-summaries");
+        Assert.Equal(2.5m, state!["spendLimitGbp"]!.GetValue<decimal>());
+        Assert.Equal(0m, state["spentTodayGbp"]!.GetValue<decimal>());
         Assert.Equal(("manual", 5, 0), ((string?)state!["mode"], (int)state["dailyLimit"]!, (int)state["usedToday"]!));
         await using var live = Db(_liveName);
-        var audit = await live.AuditLogs.SingleAsync(a => a.Action == "AiSummarySettingsChanged");
+        var audits = await live.AuditLogs.Where(a => a.Action == "AiSummarySettingsChanged").ToListAsync();
+        Assert.Equal(2, audits.Count); // the refused ones leave no trace
+        var audit = Assert.Single(audits, a => a.DiffJson!.Contains("2.5"));
         Assert.Equal(AdminDemoAuthHandler.DemoAdminId, audit.ActorUserId);
     }
 

@@ -52,6 +52,10 @@ vi.mock('../api/client', async (orig) => ({
 vi.spyOn(Date, 'now').mockReturnValue(1);
 
 const { AccountDetailPage } = await import('./AccountDetailPage');
+// Tabs and drawers load on first use: fetched up front so one act() is enough to show them
+await Promise.all(Object.values(import.meta.glob([
+  './account/*{Tab,Drawer}.tsx', '../components/{AccountTimeline,AccountPlanCard,SavingsLedger,VendorAudits,AccountPlaybooksCard}.tsx',
+])).map((load) => load()));
 
 /** Clicks through every tab and drawer, returning the page's HTML after each step. */
 async function snapshots(Page: React.FC) {
@@ -73,7 +77,7 @@ async function snapshots(Page: React.FC) {
   await tab('Products');
   await tab('Cases');
   await tab('Renewals');
-  await click((b) => b.textContent!.includes('New Account Renewal'));
+  await click((b) => b.textContent!.includes('New Customer Renewal'));
   await click((b) => b.parentElement?.textContent?.includes('Prod') === true && (b as HTMLInputElement).type === 'checkbox');
   await click((b) => b.textContent === 'Cancel');
   await click((b) => b.textContent!.includes('Edit'));
@@ -82,7 +86,7 @@ async function snapshots(Page: React.FC) {
   await click((b) => b.title === 'Sort by Product');
   await tab('Summary');
   await tab('Products');
-  await click((b) => b.textContent!.includes('New Account Product'));
+  await click((b) => b.textContent!.includes('New Customer Product'));
   await click((b) => b.textContent === 'Cancel');
   await tab('Summary');
   await click((b) => b.textContent!.includes('Kim'));
@@ -96,7 +100,7 @@ async function snapshots(Page: React.FC) {
 it('opens every tab and drawer', async () => {
   const shots = await snapshots(AccountDetailPage);
   const joined = shots.join('');
-  for (const text of ['Account Information', 'Per-Product License Allocations', 'Renewal Coverage', 'Consultancy Projects', 'Intelligence notes', 'Healthchecks', 'CS2', 'HOT history', 'Edit Account Renewal', 'New Account Renewal', 'Licence count for Prod', 'Add Account Product', 'Edit Contact'])
+  for (const text of ['Customer Information', 'Per-Product License Allocations', 'Renewal Coverage', 'Consultancy Projects', 'Intelligence notes', 'Healthchecks', 'CS2', 'HOT history', 'Edit Customer Renewal', 'New Customer Renewal', 'Licence count for Prod', 'Add Customer Product', 'Edit Contact'])
     expect(joined).toContain(text);
   expect(data.loadClosedCases).toHaveBeenCalledWith('a1');
   expect(joined).not.toContain('set by hand');
@@ -275,7 +279,7 @@ it('opens any tab, or the form a link asks for (ORBIT\'s search bar)', async () 
   expect((await show('/accounts/a1?tab=nonsense')).tab).toBe('Summary');
   expect((await show('/accounts/a1?new=contact')).text).toContain('New Contact');
   expect(await show('/accounts/a1?new=renewal')).toMatchObject({ tab: 'Renewals (1)', text: expect.stringContaining('Save Renewal') as string });
-  expect((await show('/accounts/a1?new=product')).text).toContain('Add Account Product');
+  expect((await show('/accounts/a1?new=product')).text).toContain('Add Customer Product');
   expect(data.upsertContact).not.toHaveBeenCalled();
 });
 

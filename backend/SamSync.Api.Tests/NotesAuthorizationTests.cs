@@ -83,7 +83,7 @@ public sealed class NotesAuthorizationTests(WebApplicationFactory<Program> facto
         var res = await client.DeleteAsync($"/api/notes/{note.Id}");
 
         Assert.Equal(expected, res.StatusCode);
-        var left = (await client.GetFromJsonAsync<List<TimelineNote>>("/api/notes"))!;
+        var left = (await client.GetFromJsonAsync<List<TimelineNote>>($"/api/notes?entityType={note.EntityType}"))!;
         Assert.Equal(expected == HttpStatusCode.Forbidden, left.Any(n => n.Id == note.Id));
     }
 
@@ -105,10 +105,10 @@ public sealed class NotesAuthorizationTests(WebApplicationFactory<Program> facto
     [Fact]
     public async Task Postgres_repository_checks_the_author_and_audits_the_delete()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"notes-{Guid.NewGuid():N}")
             .Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         var author = new SharedUser { Id = Guid.NewGuid(), FullName = "Jo Bloggs", Email = Author, AppRole = Roles.Consultant };
         db.Users.Add(author);
         db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Other", Email = "other@example.test" });

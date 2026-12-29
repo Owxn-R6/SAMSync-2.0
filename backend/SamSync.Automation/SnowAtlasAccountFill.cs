@@ -18,7 +18,7 @@ public static class SnowAtlasAccountFill
     public const string Source = "SnowAtlas";
     private const string CatalogueSet = "Snow Atlas", CatalogueVendor = "Flexera", DefaultProductName = "Snow Atlas licence";
 
-    public static async Task FillDeviceCountAsync(PlatformDbContext db, Guid accountId, int activeDevices, DateTimeOffset readAt, CancellationToken ct, string source = Source)
+    public static async Task FillDeviceCountAsync(SamSyncDbContext db, Guid accountId, int activeDevices, DateTimeOffset readAt, CancellationToken ct, string source = Source)
     {
         var profile = await db.AccountProfiles.FirstOrDefaultAsync(p => p.AccountId == accountId, ct);
         if (profile is null)
@@ -43,7 +43,7 @@ public static class SnowAtlasAccountFill
 
     /// <param name="licences">The reading's "licences" list: ref, product, quantity, start, end.</param>
     public static async Task FillLicencesAsync(
-        PlatformDbContext db,
+        SamSyncDbContext db,
         Guid accountId,
         JsonArray licences,
         DateTimeOffset readAt,
@@ -54,7 +54,7 @@ public static class SnowAtlasAccountFill
     {
         var effectiveSet = string.IsNullOrWhiteSpace(catalogueSet) ? CatalogueSet : catalogueSet;
         var effectiveNotePrefix = string.IsNullOrWhiteSpace(notePrefix) ? "From Snow Atlas licence " : notePrefix;
-        var today = DateOnly.FromDateTime(readAt.UtcDateTime);
+        var today = LondonClock.Date(readAt);
         var read = licences.OfType<JsonObject>()
             .Select(l => (Ref: Text(l, "ref", 200), Product: Text(l, "product", 200) ?? DefaultProductName, Quantity: Count(l, "quantity"), Start: Date(l, "start"), End: Date(l, "end")))
             .Where(l => l.Ref is not null)
@@ -139,9 +139,9 @@ public static class SnowAtlasAccountFill
     /// the trend and ORBIT can note compliance drift. Owned: the quantities of licences that haven't ended. Required and shortfall
     /// come from the compliance summary (licenseRequirement against licensesPurchased per application), and stay null without one.
     /// </summary>
-    public static async Task FillLicencePositionsAsync(PlatformDbContext db, Guid accountId, Guid connectionId, JsonArray licences, JsonArray? compliance, DateTimeOffset readAt, CancellationToken ct)
+    public static async Task FillLicencePositionsAsync(SamSyncDbContext db, Guid accountId, Guid connectionId, JsonArray licences, JsonArray? compliance, DateTimeOffset readAt, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(readAt.UtcDateTime);
+        var today = LondonClock.Date(readAt);
         var existing = await db.LicencePositions.Where(p => p.AccountId == accountId && p.Source == Source && p.SnapshotDate == today).ToListAsync(ct);
         foreach (var (publisher, owned, required, shortfall) in Positions(licences, compliance, today))
         {
@@ -183,7 +183,7 @@ public static class SnowAtlasAccountFill
     }
 
     // shared.products is one catalogue keyed by name (uq_products_product_name)
-    private static async Task<SharedProduct> FindOrAddCatalogueProductAsync(PlatformDbContext db, string name, string catalogueSet, DateTimeOffset now, CancellationToken ct)
+    private static async Task<SharedProduct> FindOrAddCatalogueProductAsync(SamSyncDbContext db, string name, string catalogueSet, DateTimeOffset now, CancellationToken ct)
     {
         var found = db.Products.Local.FirstOrDefault(p => p.ProductName == name)
             ?? await db.Products.FirstOrDefaultAsync(p => p.ProductName == name, ct);

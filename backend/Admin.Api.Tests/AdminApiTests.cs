@@ -1,3 +1,4 @@
+using SamSyncOrbit.Connectors.Secrets;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -647,6 +648,37 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
 
         var delRes = await client.DeleteAsync($"/api/connections/{connId}");
         Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Connections_delete_archives_and_keeps_the_data_and_sign_in()
+    {
+        var client = factory.CreateBrowserClient();
+        var createRes = await client.PostAsJsonAsync("/api/connections", new
+        {
+            platformType = "ServiceNow",
+            displayName = "Archive me",
+            baseUrl = "https://archive.service-now.com",
+            authMode = "BearerToken",
+            isEnabled = true,
+            credentials = new { bearerToken = "kept-token-123456" },
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var connId = Guid.Parse((string)(await createRes.Content.ReadFromJsonAsync<JsonObject>())!["id"]!);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"/api/connections/{connId}/datasets",
+            new { datasetKey = "cases", pollingIntervalMinutes = 60, isEnabled = true })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/connections/{connId}")).StatusCode);
+
+        Assert.DoesNotContain(connId.ToString(), await client.GetStringAsync("/api/connections"));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/connections/{connId}")).StatusCode);
+        var store = factory.Services.GetRequiredService<Admin.Api.Data.AdminInMemoryStore>();
+        var kept = store.Connections.Single(c => c.Id == connId);
+        Assert.NotNull(kept.ArchivedAt);
+        Assert.False(kept.IsEnabled);
+        Assert.Contains(store.ConnectionDatasets, d => d.ConnectionId == connId);
+        using var scope = factory.Services.CreateScope();
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>().GetAsync(connId, kept.KeyVaultSecretRef));
     }
 
     // Adding ServiceNow cases to read them must not turn on write-back: only an explicit "Bidirectional" does

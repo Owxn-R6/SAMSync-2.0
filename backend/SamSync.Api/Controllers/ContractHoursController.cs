@@ -23,12 +23,12 @@ public sealed class ContractHoursController(IServiceProvider services) : Control
 
     public sealed record EntryInput(DateOnly Date, decimal Hours, string? Note, Guid? ProjectId, Guid? TaskId, Guid? UserId);
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private bool IsPerson => !User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient);
     private bool IsManager => IsPerson && (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead));
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Contract hours need the database." });
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
 
     [HttpGet("{accountId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
@@ -121,7 +121,7 @@ public sealed class ContractHoursController(IServiceProvider services) : Control
     }
 
     /// <summary>Checks the input and copies it onto the entry. A task's project is the entry's project; both must be the account's.</summary>
-    private async Task<IActionResult?> ApplyAsync(PlatformDbContext db, SamTimeEntry entry, EntryInput input, Guid actorId, CancellationToken ct)
+    private async Task<IActionResult?> ApplyAsync(SamSyncDbContext db, SamTimeEntry entry, EntryInput input, Guid actorId, CancellationToken ct)
     {
         var userId = input.UserId ?? actorId;
         if (userId != actorId && !IsManager) return Forbidden("Only an Admin or a Lead can enter time for someone else.");
@@ -163,23 +163,23 @@ public sealed class ContractHoursController(IServiceProvider services) : Control
 
     private static object Snapshot(SamTimeEntry e) => new { e.UserId, date = e.EntryDate, e.Hours, e.Note, e.ProjectId, e.TaskId };
 
-    private void Audit(PlatformDbContext db, Guid? actorId, string action, string table, Guid entityId, object data) => db.AuditLogs.Add(new SharedAuditLog
+    private void Audit(SamSyncDbContext db, Guid? actorId, string action, string table, Guid entityId, object data) => db.AuditLogs.Add(new SharedAuditLog
     {
         Id = Guid.NewGuid(), ActorUserId = actorId, SourceApp = "samsync", Action = action, EntitySchema = "samsync",
         EntityTable = table, EntityId = entityId, OccurredAt = DateTimeOffset.UtcNow,
         DiffJson = JsonSerializer.Serialize(new { actorEmail = ActorEmail, data }),
     });
 
-    private static Task<bool> AccountExistsAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static Task<bool> AccountExistsAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => db.Accounts.AnyAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return !IsPerson || email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private async Task<object> DetailAsync(PlatformDbContext db, Guid accountId, Guid? actorId, CancellationToken ct)
+    private async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, Guid? actorId, CancellationToken ct)
     {
         var today = Today;
         var contract = await db.ContractHours.AsNoTracking().FirstOrDefaultAsync(c => c.AccountId == accountId, ct);

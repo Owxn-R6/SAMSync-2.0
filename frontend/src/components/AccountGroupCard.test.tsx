@@ -41,7 +41,7 @@ const render = (node: ReactNode) => {
 describe('AccountGroupCard', () => {
   it('rolls up the whole group on the parent and shows the path on a child', () => {
     const top = render(<AccountGroupCard accountId="top" />);
-    expect(top.container.textContent).toContain('2 accounts below this one, 2 open cases, 1 renewals due');
+    expect(top.container.textContent).toContain('2 customers below this one, 2 open cases, 1 renewals due');
     // A child's row counts its own children too
     expect([...top.container.querySelectorAll('tbody tr')].map((r) => r.textContent)).toEqual(['Kid Co21']);
     act(() => top.root.unmount());

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using SamSyncOrbit.Connectors.Abstractions;
 using SamSyncOrbit.Connectors.Security;
+using SamSyncOrbit.SharedData;
 
 namespace SamSyncOrbit.Connectors.Adapters;
 
@@ -78,6 +79,7 @@ public sealed class NotificationWebhookConnectorAdapter(OutboundUrlValidator url
     {
         var url = ctx.Credentials?.ApiKey;
         if (string.IsNullOrWhiteSpace(url)) return (false, null, "Type the webhook address first.");
+        if (ServiceNowHosts.IsServiceNow(url)) return (false, null, ServiceNowHosts.Refused);
 
         var validated = await UrlValidator.ValidateAsync(url, ct);
         using var http = Http.CreateClient(validated, TimeSpan.FromSeconds(15));
@@ -119,6 +121,7 @@ public sealed class OutgoingWebhookConnectorAdapter(OutboundUrlValidator urlVali
         var url = ctx.Credentials?.ApiKey;
         var secret = ctx.Credentials?.ClientSecret;
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(secret)) return (false, null, "Type the webhook address and the signing secret first.");
+        if (ServiceNowHosts.IsServiceNow(url)) return (false, null, ServiceNowHosts.Refused);
 
         var validated = await UrlValidator.ValidateAsync(url, ct);
         using var http = Http.CreateClient(validated, Timeout);

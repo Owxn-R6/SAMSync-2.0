@@ -1,3 +1,4 @@
+import { HelpTip } from './HelpTip';
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { confirmDialog } from '../utils/confirmDialog';
@@ -81,7 +82,7 @@ export const RetentionCard: React.FC = () => {
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header" style={{ marginBottom: 8 }}>
-        <h2 className="card-title">Retention</h2>
+        <div className="label-row"><h2 className="card-title">Retention</h2><HelpTip field="retention" /></div>
         {state?.available && (
           <span className={`pill ${rows.some((d) => d.enabled) ? 'pill-amber' : 'pill-red'}`}>
             {rows.filter((d) => d.enabled).length} of {rows.length} on
@@ -94,8 +95,8 @@ export const RetentionCard: React.FC = () => {
         <>
           <p style={{ marginTop: 0 }}>
             Every night at 02:30 (UK) the Data Retention job anonymises or deletes records older than each switched-on period, on the
-            live and demo databases. Anonymising keeps the numbers (account, dates, scores, hours, values) and removes what identifies a
-            person. Accounts under legal hold are left alone. Use Preview first: it changes nothing.
+            live and demo databases. Anonymising keeps the numbers (customer, dates, scores, hours, values) and removes what identifies a
+            person. Customers under legal hold are left alone. Use Preview first: it changes nothing.
           </p>
           <table className="table">
             <thead>

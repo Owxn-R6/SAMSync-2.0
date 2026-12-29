@@ -80,7 +80,7 @@ public sealed class RuleRunLimitTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await using var secrets = new InboundDbContext(new DbContextOptionsBuilder<InboundDbContext>().UseInMemoryDatabase($"inbound-{Guid.NewGuid():N}").Options);
         var rule = new PlatformAutomationRule
         {
@@ -102,8 +102,8 @@ public sealed class RuleRunLimitTests
         Assert.Single(runs, r => r.Status == RuleRunLimit.Skipped);
     }
 
-    private static PlatformDbContext Open(string connection)
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+    private static SamSyncDbContext Open(string connection)
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
 
     private static async Task Execute(string connection, string sql)
     {

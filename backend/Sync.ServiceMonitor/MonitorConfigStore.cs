@@ -148,6 +148,8 @@ public static class MonitorConfigStore
 
         var target = existing is null ? new MonitorOptions() : ClonePlain(existing);
         if (!string.IsNullOrWhiteSpace(incoming.SyncBaseUrl)) target.SyncBaseUrl = incoming.SyncBaseUrl.Trim();
+        if (!string.IsNullOrWhiteSpace(incoming.ClientId)) target.ClientId = incoming.ClientId.Trim();
+        if (!string.IsNullOrWhiteSpace(incoming.ClientSecret)) target.ClientSecret = incoming.ClientSecret.Trim();
         if (!string.IsNullOrWhiteSpace(incoming.ServerId)) target.ServerId = incoming.ServerId.Trim();
         if (incoming.AccountId is not null) target.AccountId = string.IsNullOrWhiteSpace(incoming.AccountId) ? null : incoming.AccountId.Trim();
         if (!string.IsNullOrWhiteSpace(incoming.ServerName)) target.ServerName = incoming.ServerName.Trim();

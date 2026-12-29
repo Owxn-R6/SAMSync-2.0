@@ -17,7 +17,7 @@ public static class DataModes
     public const string Live = "live";
     public const string Demo = "demo";
     public const string SettingKey = "data_mode";
-    /// <summary>The DI key of a PlatformDbContext that always points at the live database.</summary>
+    /// <summary>The DI key of a SamSyncDbContext (and the same instance as PlatformDbContext) that always points at the live database.</summary>
     public const string LiveDbKey = "live";
 
     public static bool IsKnown(string? mode) => mode is Live or Demo;
@@ -93,7 +93,7 @@ public sealed class ActiveDataMode
 /// <summary>Copies the staff directory (never credentials) from live to demo, so demo rows can name and reference real staff.</summary>
 public static class DemoUserMirror
 {
-    public static async Task<int> SyncAsync(PlatformDbContext live, PlatformDbContext demo, CancellationToken ct = default)
+    public static async Task<int> SyncAsync(SharedDbContext live, SharedDbContext demo, CancellationToken ct = default)
     {
         var liveUsers = await live.Users.AsNoTracking().ToListAsync(ct);
         var demoUsers = await demo.Users.ToDictionaryAsync(u => u.Id, ct);
@@ -135,7 +135,7 @@ public static class DemoUserMirror
 public static class DataModeServiceCollectionExtensions
 {
     /// <summary>
-    /// PlatformDbContext follows the request's data mode; the keyed "live" one always uses the live database.
+    /// SamSyncDbContext follows the request's data mode; the keyed "live" one always uses the live database.
     /// Without a demo connection, demo mode fails closed (503) instead of showing live data.
     /// </summary>
     public static IServiceCollection AddSharedPostgresWithDemoMode(this IServiceCollection services, string liveConnection, string? demoConnection,
@@ -143,18 +143,20 @@ public static class DataModeServiceCollectionExtensions
     {
         services.AddSingleton(DataModeReader.ForPostgres(liveConnection));
         services.AddScoped<ActiveDataMode>();
-        services.AddDbContext<PlatformDbContext>((sp, options) =>
+        services.AddDbContext<SamSyncDbContext>((sp, options) =>
         {
             var demo = sp.GetRequiredService<ActiveDataMode>().IsDemo;
             if (demo && string.IsNullOrWhiteSpace(demoConnection))
                 throw new DataModeUnavailableException("Demo mode is on but ConnectionStrings__Demo is not set.");
             options.UseSharedPostgres((demo ? demoConnection : liveConnection)!);
         });
+        services.ForwardPlatformDbContext();
+        services.AddKeyedScoped<PlatformDbContext>(DataModes.LiveDbKey, (sp, key) => sp.GetRequiredKeyedService<SamSyncDbContext>(key));
         services.AddKeyedScoped(DataModes.LiveDbKey, (sp, _) =>
         {
-            var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(liveConnection);
+            var builder = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(liveConnection);
             configureLive?.Invoke(sp, builder);
-            return new PlatformDbContext(builder.Options);
+            return new SamSyncDbContext(builder.Options);
         });
         return services;
     }
@@ -163,28 +165,32 @@ public static class DataModeServiceCollectionExtensions
     public static PlatformDbContext? GetLivePlatformDb(this IServiceProvider services)
         => services.GetKeyedService<PlatformDbContext>(DataModes.LiveDbKey) ?? services.GetService<PlatformDbContext>();
 
+    /// <summary><see cref="GetLivePlatformDb"/> for Sync's apps, which also need samsync.*.</summary>
+    public static SamSyncDbContext? GetLiveSamSyncDb(this IServiceProvider services)
+        => services.GetKeyedService<SamSyncDbContext>(DataModes.LiveDbKey) ?? services.GetService<SamSyncDbContext>();
+
     /// <summary>
     /// Issue #319: reference data (catalog, lookups, Document Studio, release notes, page overrides, calendar rules) has one
     /// copy, in live, so in demo mode it is read from and saved to live. Customer data stays on <paramref name="db"/>.
     /// Returns <paramref name="db"/> itself outside demo mode, so live mode behaves exactly as before.
     /// </summary>
-    public static PlatformDbContext ReferenceDb(this PlatformDbContext db, PlatformDbContext? live, ActiveDataMode? mode)
+    public static TContext ReferenceDb<TContext>(this TContext db, TContext? live, ActiveDataMode? mode) where TContext : SharedDbContext
         => live is not null && mode is { IsResolved: true, IsDemo: true } ? live : db;
 
     /// <summary>The request's context for reference data: see <see cref="ReferenceDb"/>.</summary>
-    public static PlatformDbContext? GetReferencePlatformDb(this IServiceProvider services)
-        => services.GetService<PlatformDbContext>()?.ReferenceDb(
-            services.GetKeyedService<PlatformDbContext>(DataModes.LiveDbKey), services.GetService<ActiveDataMode>());
+    public static SamSyncDbContext? GetReferenceSamSyncDb(this IServiceProvider services)
+        => services.GetService<SamSyncDbContext>()?.ReferenceDb(
+            services.GetKeyedService<SamSyncDbContext>(DataModes.LiveDbKey), services.GetService<ActiveDataMode>());
 
     /// <summary>
     /// After a live write that a demo row is about to point at (a new product, lookup or calendar rule), copies reference
     /// data to demo now rather than at the next 5-minute mirror, or the demo row's foreign key fails. Does nothing outside demo mode.
     /// </summary>
-    public static async Task MirrorReferenceIfDemoAsync(this PlatformDbContext db, PlatformDbContext reference, CancellationToken ct = default)
+    public static async Task MirrorReferenceIfDemoAsync(this SamSyncDbContext db, SamSyncDbContext reference, CancellationToken ct = default)
     {
         if (ReferenceEquals(db, reference)) return;
         // A second demo context: the mirror clears its context's change tracker, which would drop db's pending changes.
-        await using var demo = new PlatformDbContext((DbContextOptions<PlatformDbContext>)db.GetService<IDbContextOptions>());
+        await using var demo = new SamSyncDbContext((DbContextOptions<SamSyncDbContext>)db.GetService<IDbContextOptions>());
         await DemoReferenceMirror.SyncAsync(reference, demo, ct);
     }
 }
@@ -196,4 +202,14 @@ public static class AiSummaries
     public const string DailyLimitKey = "ai_summaries_daily_limit";
     public const string AuditAction = "CaseSummaryGenerated";
     public static readonly string[] Modes = ["off", "manual", "automatic"];
+}
+
+/// <summary>Issue #682: the meaning-based problem matching switch (app_settings). Off unless an Admin turns it on.</summary>
+public static class AiMatching
+{
+    public const string SwitchKey = "ai_matching_enabled";
+    public const string AuditAction = "AiMatchingRun";
+
+    public static async Task<bool> IsOnAsync(SamSyncDbContext db, CancellationToken ct = default)
+        => await db.AppSettings.AsNoTracking().AnyAsync(s => s.Key == SwitchKey && s.Value == "true", ct);
 }

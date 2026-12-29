@@ -34,7 +34,7 @@ public sealed class AdversarialImpersonationTests
         services.AddSingleton(config);
         services.AddHttpContextAccessor();
         services.AddSingleton<ImpersonationAuditInterceptor>();
-        services.AddDbContext<PlatformDbContext>((sp, o) => o
+        services.AddDbContext<SamSyncDbContext>((sp, o) => o
             .UseInMemoryDatabase(dbName)
             .AddInterceptors(sp.GetRequiredService<ImpersonationAuditInterceptor>()));
         services.AddSingleton<ApiClientAuthService>();
@@ -43,7 +43,7 @@ public sealed class AdversarialImpersonationTests
 
         var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.Users.AddRange(
             new SharedUser { Id = AdminId, FullName = "Real Admin", Email = "admin@example.test", AppRole = Roles.Admin },
             new SharedUser { Id = OtherAdminId, FullName = "Other Admin", Email = "admin2@example.test", AppRole = Roles.Admin },
@@ -99,7 +99,7 @@ public sealed class AdversarialImpersonationTests
 
         using (var scope = provider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             // A controller writes the row the usual way, using the session's NameIdentifier (the impersonated user).
             db.AuditLogs.Add(new SharedAuditLog
             {
@@ -113,7 +113,7 @@ public sealed class AdversarialImpersonationTests
 
         using (var scope = provider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             var row = await db.AuditLogs.SingleAsync();
             Assert.Equal(AdminId, row.ActorUserId);
             var diff = JsonNode.Parse(row.DiffJson)!.AsObject();
@@ -133,7 +133,7 @@ public sealed class AdversarialImpersonationTests
         };
 
         using var scope = provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         db.AuditLogs.Add(new SharedAuditLog { Id = Guid.NewGuid(), ActorUserId = ConsultantId, Action = "CaseUpdated", DiffJson = "{}" });
         await db.SaveChangesAsync();
 

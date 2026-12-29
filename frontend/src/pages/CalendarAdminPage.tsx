@@ -30,6 +30,7 @@ import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { Combobox } from '../components/Combobox';
+import { formatDate } from '../utils/localDate';
 
 function formatOffsetLabel(offsetDays: number, anchorSource: CalendarAnchorSource): string {
   const anchorLabel =
@@ -457,7 +458,7 @@ export const CalendarAdminPage: React.FC = () => {
               <FiltersToggle table={ruleAccountTable} />
               <div className="search-input-wrap" style={{ minWidth: 220 }}>
                 <Search size={14} aria-hidden="true" />
-                <input aria-label="Search accounts"
+                <input aria-label="Search customers"
                   className="input"
                   value={accountSearch}
                   onChange={(e) => setAccountSearch(e.target.value)}
@@ -483,13 +484,13 @@ export const CalendarAdminPage: React.FC = () => {
                             <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{acc.customerType}</div>
                           </td>
                           <td className="mono-id">
-                            {acc.sourceAnchorDate ?? '—'}
+                            {formatDate(acc.sourceAnchorDate)}
                             {acc.sourceAnchorKind && (
                               <div style={{ fontSize: 11, color: 'var(--muted)' }}>{acc.sourceAnchorKind}</div>
                             )}
                           </td>
                           <td className="mono-id">
-                            {acc.isOmitted ? 'Omitted' : acc.nextScheduledDate ?? '—'}
+                            {acc.isOmitted ? 'Omitted' : formatDate(acc.nextScheduledDate)}
                             {acc.plannedCount > 0 && !acc.isOmitted && (
                               <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                                 {acc.plannedCount} occurrence(s)
@@ -651,7 +652,7 @@ export const CalendarAdminPage: React.FC = () => {
                       value={formAnchor}
                       onChange={(e) => setFormAnchor(e.target.value as CalendarAnchorSource)}
                     >
-                      <option value="RenewalDate">Account Renewal Date</option>
+                      <option value="RenewalDate">Customer Renewal Date</option>
                       <option value="LicenseEndDate">License Expiry Date</option>
                       <option value="Manual">Manual Per-Customer Date</option>
                     </Combobox>

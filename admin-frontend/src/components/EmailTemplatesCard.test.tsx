@@ -79,7 +79,10 @@ describe('EmailTemplatesCard (issue #595)', () => {
     expect(api.put).toHaveBeenCalledWith('/api/email-templates/tpl-1', expect.objectContaining({ isActive: false }));
 
     // Remove
+    // Remove asks first, in the app's own dialog
     await act(async () => btn(container, 'Remove').click());
+    expect(api.del).not.toHaveBeenCalled();
+    await act(async () => btn(document.querySelector('[role="dialog"], [role="alertdialog"]')!, 'Remove').click());
     expect(api.del).toHaveBeenCalledWith('/api/email-templates/tpl-1');
 
     act(() => root.unmount());

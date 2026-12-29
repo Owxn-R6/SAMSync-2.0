@@ -16,7 +16,7 @@ public sealed class StakeholderAlertsTests
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
         var rule = await db.AutomationRules.SingleAsync(r => r.JobKey == StakeholderAlerts.JobKey);
         Assert.Null(RuleValidation.Validate(rule.Name, rule.ConditionsJson, rule.ActionsJson, rule.ScheduleCron));
@@ -32,7 +32,8 @@ public sealed class StakeholderAlertsTests
         SharedContact Contact(Guid account, string name, string? role, int? quietDays = 1, DateTimeOffset? removed = null, string? sn = null) => new()
         {
             Id = Guid.NewGuid(), AccountId = account, FullName = name, StakeholderRole = role, ServicenowContactId = sn,
-            ApplicationLastActiveAt = quietDays is int d ? now.AddDays(-d) : null, ArchivedAt = removed
+            // Noon, so the count of London days is exact across the clock change
+            ApplicationLastActiveAt = quietDays is int d ? new DateTimeOffset(LondonClock.Today().AddDays(-d).ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero) : null, ArchivedAt = removed
         };
         int Sent() => db.OutboxEvents.Count(e => e.EventType == "samsync.stakeholder.at_risk");
 

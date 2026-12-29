@@ -29,7 +29,7 @@ public sealed class MultiReplicaPostgresTests
             var tries = Enumerable.Range(0, 20).Select(async i =>
             {
                 await using var scope = (i % 2 == 0 ? a : b).ScopeFactory.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+                var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
                 return await (i % 2 == 0 ? a : b).TryAcquireRateLimitAsync(db, conn, default);
             });
             Assert.Equal(5, (await Task.WhenAll(tries)).Count(taken => taken));
@@ -37,7 +37,7 @@ public sealed class MultiReplicaPostgresTests
             // A minute on, the allowance is back
             await Execute(connection, $"UPDATE platform.connector_rate_windows SET window_start = now() - interval '61 seconds' WHERE connection_id = '{conn.Id}'");
             await using var check = a.ScopeFactory.CreateAsyncScope();
-            Assert.True(await a.TryAcquireRateLimitAsync(check.ServiceProvider.GetRequiredService<PlatformDbContext>(), conn, default));
+            Assert.True(await a.TryAcquireRateLimitAsync(check.ServiceProvider.GetRequiredService<SamSyncDbContext>(), conn, default));
         });
     }
 
@@ -78,10 +78,11 @@ public sealed class MultiReplicaPostgresTests
     private static ConnectorSyncSupport Replica(string connection)
     {
         var services = new ServiceCollection();
-        services.AddDbContext<PlatformDbContext>(o => o.UseSharedPostgres(connection));
+        services.AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(connection));
+        services.ForwardPlatformDbContext();
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["CONNECTOR_ENCRYPTION_KEY"] = Convert.ToBase64String(new byte[32]) }).Build();
-        services.AddScoped<IConnectorSecretStore>(s => new EncryptedPostgresConnectorSecretStore(s.GetRequiredService<PlatformDbContext>(), config));
+        services.AddScoped<IConnectorSecretStore>(s => new EncryptedPostgresConnectorSecretStore(s.GetRequiredService<SamSyncDbContext>(), config));
         var sp = services.BuildServiceProvider();
         return new ConnectorSyncSupport(sp.GetRequiredService<IServiceScopeFactory>(), new ConnectorAdapterRegistry([]),
             new NoHttp(), config, NullLogger<ConnectorSyncWorker>.Instance);
@@ -105,8 +106,8 @@ public sealed class MultiReplicaPostgresTests
         public HttpClient CreateClient(string name) => throw new InvalidOperationException("No HTTP in these tests.");
     }
 
-    private static PlatformDbContext Open(string connection)
-        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+    private static SamSyncDbContext Open(string connection)
+        => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
 
     private static async Task WithDatabaseAsync(Func<string, Task> test)
     {

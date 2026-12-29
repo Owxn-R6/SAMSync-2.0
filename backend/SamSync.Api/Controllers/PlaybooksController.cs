@@ -23,7 +23,7 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
 
     public sealed record TaskInput(bool Done);
 
-    private PlatformDbContext? Db => services.GetService<PlatformDbContext>();
+    private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Playbooks need the database." });
 
@@ -84,20 +84,20 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
     }
 
     private async Task<IReadOnlyList<Playbook>> ReadPlaybooksAsync(CancellationToken ct)
-        => services.GetReferencePlatformDb() is { } reference ? await Playbook.ReadAsync(reference, ct) : [];
+        => services.GetReferenceSamSyncDb() is { } reference ? await Playbook.ReadAsync(reference, ct) : [];
 
-    private static Task<SharedAccount?> AccountAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private static Task<SharedAccount?> AccountAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
         => db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
 
-    private async Task<Guid?> ActorIdAsync(PlatformDbContext db, CancellationToken ct)
+    private async Task<Guid?> ActorIdAsync(SamSyncDbContext db, CancellationToken ct)
     {
         var email = ActorEmail;
         return email.Length == 0 ? null : await db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
     }
 
-    private async Task<object> DetailAsync(PlatformDbContext db, Guid accountId, CancellationToken ct)
+    private async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         // Open runs, and the five latest closed ones so a finished playbook doesn't vanish the moment it's done
         var runs = await db.AccountPlaybooks.AsNoTracking().Where(r => r.AccountId == accountId && r.ClosedAt == null).ToListAsync(ct);
         runs.AddRange(await db.AccountPlaybooks.AsNoTracking().Where(r => r.AccountId == accountId && r.ClosedAt != null)
@@ -107,6 +107,8 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
             .OrderBy(t => t.BookedAt).ThenBy(t => t.TaskName).ToListAsync(ct);
         var userIds = tasks.Select(t => t.AssignedUserId).Concat(runs.Select(r => r.StartedByUserId)).OfType<Guid>().Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var ruleIds = runs.Select(r => r.StartedByRuleId).OfType<Guid>().Distinct().ToList();
+        var rules = await db.AutomationRules.AsNoTracking().Where(r => ruleIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
         return new
         {
             accountId,
@@ -120,13 +122,13 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
                     playbookId = r.PlaybookId,
                     name = r.PlaybookName,
                     startedAt = r.StartedAt,
-                    startedBy = r.StartedByRuleId is not null ? "An automation rule" : r.StartedByUserId is Guid s ? names.GetValueOrDefault(s) : null,
+                    startedBy = r.StartedByRuleId is Guid rule ? rules.TryGetValue(rule, out var ruleName) ? $"the rule \"{ruleName}\"" : "an automation rule" : r.StartedByUserId is Guid s ? names.GetValueOrDefault(s) : null,
                     closedAt = r.ClosedAt,
                     done = mine.Count(t => t.StatusCode == Playbooks.Done),
                     total = mine.Count,
                     tasks = mine.Select(t =>
                     {
-                        var due = t.BookedAt is { } b ? DateOnly.FromDateTime(b.UtcDateTime) : (DateOnly?)null;
+                        var due = t.BookedAt is { } b ? LondonClock.BookedDate(b) : (DateOnly?)null;
                         var done = t.StatusCode == Playbooks.Done;
                         return new
                         {

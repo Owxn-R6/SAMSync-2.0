@@ -38,7 +38,7 @@ const ALL_ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 
 const ROUTE_PRESETS: { label: string; value: string }[] = [
   { label: 'No page link', value: '' },
   { label: 'Home (/)' , value: '/' },
-  { label: 'Accounts (/accounts)', value: '/accounts' },
+  { label: 'Customers (/accounts)', value: '/accounts' },
   { label: 'Consultancy (/consultancy)', value: '/consultancy' },
   { label: 'Consultancy Tasks (/tasks)', value: '/tasks' },
   { label: 'Documents (/documents)', value: '/documents' },
@@ -149,6 +149,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
 
   const [open, setOpen] = useState(false);
   const [filterTab, setFilterTab] = useState<'all' | 'unread'>('all');
+  const [typeFilter, setTypeFilter] = useState('');
   const [showPrefs, setShowPrefs] = useState(false);
 
   const [items, setItems] = useState<NotificationItem[]>(() =>
@@ -367,9 +368,13 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
     return map;
   }, [activeUsers]);
 
-  const displayedItems = useMemo(
-    () => (filterTab === 'unread' ? items.filter((n) => !n.isRead) : items),
-    [items, filterTab]
+  const typeLabel = (eventType: string) =>
+    prefs.types?.find((t) => t.key === eventType)?.label ?? getEventBadgeLabel(eventType);
+  const presentTypes = [...new Set(items.map((n) => n.eventType))];
+  // A type that has left the list stops filtering, so the bell never looks empty for no reason
+  const activeType = presentTypes.includes(typeFilter) ? typeFilter : '';
+  const displayedItems = items.filter(
+    (n) => (filterTab === 'all' || !n.isRead) && (!activeType || n.eventType === activeType)
   );
 
   const handleMarkRead = async (id: string) => {
@@ -709,8 +714,31 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
                     })
                   }
                 />
-                <span>Weekly digest</span>
+                <span>Daily and weekly digest</span>
               </label>
+              {prefs.types && (
+                <fieldset className="notif-pref-types">
+                  <legend className="notif-prefs-title">Notification types</legend>
+                  {prefs.types.map((t) => (
+                    <label className="notif-pref-row" key={t.key}>
+                      <input
+                        type="checkbox"
+                        checked={t.locked || !prefs.mutedTypes?.includes(t.key)}
+                        disabled={t.locked || savingPrefs}
+                        onChange={(e) =>
+                          void handleSavePreferences({
+                            ...prefs,
+                            mutedTypes: e.target.checked
+                              ? (prefs.mutedTypes ?? []).filter((k) => k !== t.key)
+                              : [...(prefs.mutedTypes ?? []), t.key],
+                          })
+                        }
+                      />
+                      <span>{t.locked ? `${t.label} (urgent, always on)` : t.label}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
             </div>
           )}
 
@@ -729,6 +757,21 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
             >
               Unread ({unreadCount})
             </button>
+            {presentTypes.length > 1 && (
+              <select
+                className="notif-type-filter"
+                aria-label="Filter by type"
+                value={activeType}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="">All types</option>
+                {presentTypes.map((t) => (
+                  <option key={t} value={t}>
+                    {typeLabel(t)}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="notif-list">

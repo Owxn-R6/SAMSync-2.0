@@ -25,7 +25,7 @@ public static class StakeholderAlerts
     // A removal older than this is history, so the first run doesn't alert about every champion ever removed
     private const int RemovedWithinDays = 30;
 
-    public static async Task<IReadOnlyList<StakeholderAlert>> FindAsync(PlatformDbContext db, DateTimeOffset now, CancellationToken ct)
+    public static async Task<IReadOnlyList<StakeholderAlert>> FindAsync(SamSyncDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.ArchivedAt == null && a.RetiredAt == null)
@@ -59,7 +59,7 @@ public static class StakeholderAlerts
             .Where(r => IsInactive(r.PayloadJson))
             .ToDictionary(r => r.ExternalId, r => r.SourceUpdatedAt ?? r.SyncedAt);
 
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var today = LondonClock.Date(now);
         var found = new List<StakeholderAlert>();
         foreach (var c in contacts)
         {
@@ -70,13 +70,13 @@ public static class StakeholderAlerts
 
             if (c.ArchivedAt is { } removed)
             {
-                Add(Removed, removed, "was removed from the account's contacts");
+                Add(Removed, removed, "was removed from the customer's contacts");
                 continue;
             }
             if (c.ServicenowContactId is { } sn && snInactive.TryGetValue(sn, out var changed))
                 Add(ServiceNowInactive, changed, "is inactive in ServiceNow");
             if (c.ApplicationLastActiveAt is { } last
-                && today.DayNumber - DateOnly.FromDateTime(last.UtcDateTime).DayNumber is var days && days >= settings.ChampionQuietDays)
+                && today.DayNumber - LondonClock.Date(last).DayNumber is var days && days >= settings.ChampionQuietDays)
                 Add(Quiet, last, $"hasn't used the application for {days} days");
         }
 

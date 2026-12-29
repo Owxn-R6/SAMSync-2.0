@@ -18,7 +18,7 @@ public sealed class EmailTemplatesController(IServiceProvider services) : Contro
     [HttpGet]
     public async Task<IActionResult> GetActive(CancellationToken ct)
     {
-        if (services.GetReferencePlatformDb() is { } db)
+        if (services.GetReferenceSamSyncDb() is { } db)
         {
             var rows = await db.EmailTemplates.AsNoTracking()
                 .Where(t => t.IsActive)

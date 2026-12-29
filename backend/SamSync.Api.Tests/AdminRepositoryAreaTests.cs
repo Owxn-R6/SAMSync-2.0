@@ -18,9 +18,9 @@ public sealed class AdminRepositoryAreaTests
     [Fact]
     public async Task Dispatch_and_notifications_in_memory()
     {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"admin-area-{Guid.NewGuid():N}").Options;
-        await using var db = new PlatformDbContext(options);
+        await using var db = new SamSyncDbContext(options);
         await RunScenario(db);
     }
 
@@ -33,8 +33,8 @@ public sealed class AdminRepositoryAreaTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
-            await using var db = new PlatformDbContext(options);
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using var db = new SamSyncDbContext(options);
             await db.Database.EnsureCreatedAsync();
             await RunScenario(db);
         }
@@ -44,7 +44,7 @@ public sealed class AdminRepositoryAreaTests
         }
     }
 
-    private static async Task RunScenario(PlatformDbContext db)
+    private static async Task RunScenario(SamSyncDbContext db)
     {
         SharedUser User(string role, bool active = true, bool archived = false) => new()
         {

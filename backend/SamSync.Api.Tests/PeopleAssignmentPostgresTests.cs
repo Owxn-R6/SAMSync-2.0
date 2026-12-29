@@ -28,7 +28,7 @@ public sealed class PeopleAssignmentPostgresTests
         try
         {
             await Execute(connection, "CREATE EXTENSION citext");
-            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             await db.Database.EnsureCreatedAsync();
             var (lead, ann, bob) = (new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = Actor },
                 new SharedUser { Id = Guid.NewGuid(), FullName = "Ann Lee", Email = "ann@example.test" },
@@ -49,6 +49,14 @@ public sealed class PeopleAssignmentPostgresTests
             Assert.Equal("Bob Day", task.AssignedTo);
             task.AssignedUserId = "";
             Assert.Equal("", (await repo.UpdateTaskAsync(task.Id, task, Actor))!.AssignedTo);
+
+            // A booked date can be set and then cleared again
+            foreach (var booked in new[] { "2027-01-04", "" })
+            {
+                task.BookedDate = booked;
+                await repo.UpdateTaskAsync(task.Id, task, Actor);
+                Assert.Equal(booked, (await repo.GetTasksAsync()).Single(t => t.Id == task.Id).BookedDate);
+            }
 
             var doc = await repo.CreateDocumentAsync(new SamDocument { DocumentName = "Report", AccountId = accountId.ToString(), ConsultantUserId = ann.Id.ToString() }, Actor);
             Assert.Equal("Ann Lee", doc.Consultant);

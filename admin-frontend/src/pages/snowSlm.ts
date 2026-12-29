@@ -20,7 +20,7 @@ export const SLM_PERMISSIONS: ReadonlyArray<readonly [string, string]> = [
   ['Computers', 'Active/quarantined device counts, scan dates, OS family and agent versions'],
   ['Users', 'Total user count (optional)'],
   ['Applications', 'Total application count (optional)'],
-  ['Licences', 'Total licence count and optional import into account products'],
+  ['Licences', 'Total licence count and optional import into customer products'],
 ];
 
 export interface SlmSettings {

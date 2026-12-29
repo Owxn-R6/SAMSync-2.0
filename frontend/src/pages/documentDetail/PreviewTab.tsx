@@ -92,6 +92,30 @@ export const PreviewTab: React.FC<Props> = ({
           </div>
         )}
 
+        {(preview?.issueBlockers?.length ?? 0) > 0 && (
+          <div className="alert-info" role="status" style={{ marginBottom: 12 }}>
+            <strong>Can't be issued yet. Still to fill in:</strong> {preview?.issueBlockers?.join('; ')}
+          </div>
+        )}
+
+        {(preview?.legalReview?.length ?? 0) > 0 && (
+          <details style={{ marginBottom: 12, fontSize: 12.5 }}>
+            <summary>
+              <span className="badge badge-amber">Needs legal review</span> {preview?.legalReview?.length} clauses
+            </summary>
+            <ul>
+              {preview?.legalReview?.map((c) => (
+                <li key={c.id}>
+                  <strong>
+                    {c.section} ({c.id}):
+                  </strong>{' '}
+                  {c.text}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
         {preview ? (
           <div className="doc-preview-grid">
             <div className="card" style={{ margin: 0 }}>

@@ -16,7 +16,7 @@ public sealed class CaseSummaryRequestTests
     [Fact]
     public async Task Refresh_is_refused_when_off_queued_when_on_and_limited_per_case()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"case-summary-request-{Guid.NewGuid():N}").Options);
         var sn = new SharedCase { Id = Guid.NewGuid(), CaseSource = "ServiceNow", ServicenowCaseId = "sn-1", ServicenowUpdatedAt = DateTimeOffset.UtcNow.AddHours(-1) };
         var flexera = new SharedCase { Id = Guid.NewGuid(), CaseSource = "Flexera", IsVendorCase = true };
@@ -41,6 +41,15 @@ public sealed class CaseSummaryRequestTests
         Assert.Null(ai.Summary);
         Assert.Null((await repo.GetCasesAsync()).Single(c => c.Id == flexera.Id.ToString()).AiSummary);
 
+        // #694: nothing new is queued once today's AI spend has reached the limit
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(), Action = AiSummaries.AuditAction, DiffJson = """{"costGbp":5}""", OccurredAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        var refused = await repo.RequestCaseSummaryAsync(sn.Id.ToString(), Actor);
+        Assert.Equal((429, AiSpend.PausedMessage), (refused.StatusCode, refused.Error));
+
         // Once summarised, a later ServiceNow update marks it out of date
         var row = await db.CaseSummaries.SingleAsync();
         row.Status = "Ready";
@@ -56,7 +65,7 @@ public sealed class CaseSummaryRequestTests
     [Fact]
     public async Task A_users_category_is_marked_as_theirs_and_clearing_it_hands_it_back_to_the_AI()
     {
-        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>()
             .UseInMemoryDatabase($"case-category-{Guid.NewGuid():N}").Options);
         var c = new SharedCase { Id = Guid.NewGuid(), CaseSource = "ServiceNow", Category = "Other", Subcategory = "Uncategorised", CategorySetBy = "AI" };
         db.Cases.Add(c);

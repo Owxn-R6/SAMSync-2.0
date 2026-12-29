@@ -22,6 +22,9 @@ public static class BulkImport
     public const int MaxRows = 5_000;
     private const int MaxColumns = 100;
     private const int MaxTextLength = 2_000;
+    private const string DefaultRetiredReason = "Inactive in Power Platform";
+    // KEEP IN STEP with AccountsController.MaxRetireReasonLength in SamSync.Api
+    private const int MaxRetireReasonLength = 500;
     // numeric(12,2) in samsync.consultancy_projects
     private const decimal MaxMoney = 9_999_999_999.99m;
     public const string MappingsSettingKey = "bulk_import.mappings";
@@ -34,7 +37,8 @@ public static class BulkImport
     /// the cell names instead of the value itself: a Sync user (<see cref="UserLookup"/>), a catalogue product, a project
     /// of the row's customer, a comma list, or else a samsync.lookup_catalog category. Profile fields are in samsync.account_profiles.</summary>
     /// <param name="List">Issue #488: an admin-edited dropdown list (OptionLists); a value not on it is added when the import is applied.</param>
-    public sealed record ImportField(string Key, string Label, string? Property, string[] Aliases, bool Hidden = false, string? Lookup = null, bool Profile = false, string? List = null);
+    /// <param name="Help">Shown on the Import page when a column is mapped to the field.</param>
+    public sealed record ImportField(string Key, string Label, string? Property, string[] Aliases, bool Hidden = false, string? Lookup = null, bool Profile = false, string? List = null, string? Help = null);
 
     public const string UserLookup = "user";
     private const string ProductLookup = "product";
@@ -61,6 +65,19 @@ public static class BulkImport
         public bool HasErrors => Rows.Any(r => r.Errors.Count > 0);
         public int Count(string action) => Rows.Count(r => r.Action == action);
     }
+
+    /// <summary>The kind of work each person column gives (see TeamWork).</summary>
+    private static string WorkKindOf(string key) => key switch
+    {
+        "samSupport" => TeamWork.SamSupport,
+        "intelligenceAnalyst" => TeamWork.IntelAnalyst,
+        "l3Escalation" => TeamWork.L3,
+        "cjtContact" => TeamWork.CjtContact,
+        "consultant" => TeamWork.Projects,
+        "assignedTo" => TeamWork.Tasks,
+        "owner" => TeamWork.Renewals,
+        _ => throw new InvalidOperationException($"No kind of work for the '{key}' column.")
+    };
 
     private static ImportField F(string key, string label, string? property, params string[] aliases) => new(key, label, property, aliases);
 
@@ -97,6 +114,15 @@ public static class BulkImport
             P("itxmSpecialist", "ITXM specialist", nameof(SamAccountProfile.ItxmSpecialist), "itxm"),
             P("cjtContact", "CJT contact", nameof(SamAccountProfile.CjtContactUserId), "cjt", "customer journey contact") with { Lookup = UserLookup },
             P("vendors", "Vendors", nameof(SamAccountProfile.IntelVendorsJson), "vendor") with { Lookup = CsvLookup },
+            // No Property: PlanAsync retires as the app's Retire does, through the hidden fields below
+            F("retired", "Retired", null, "inactive", "is retired", "status") with
+                { Help = "Yes or Inactive retires the customer. No, Active or blank leaves retirement as it is: an import never un-retires." },
+            F("retiredReason", "Retired reason", null, "reason") with
+                { Help = $"Used only when the row retires the customer. Blank gives \"{DefaultRetiredReason}\"." },
+            new("retiredAt", "Retired on", nameof(SharedAccount.RetiredAt), [], Hidden: true),
+            new("retiredBy", "Retired by", nameof(SharedAccount.RetiredByUserId), [], Hidden: true),
+            new("retiredReasonSaved", "Saved retired reason", nameof(SharedAccount.RetiredReason), [], Hidden: true),
+            new("isActive", "Active", nameof(SharedAccount.IsActive), [], Hidden: true),
             // Set with the account manager: a hand edit wins over ServiceNow (owner decision, 22 Dec)
             new("accountManagerSetLocallyAt", "Account manager set locally", nameof(SharedAccount.AccountManagerSetLocallyAt), [], Hidden: true),
             // Cleared with each person above: a user replaces a name from the old people lists (issue #486, db/098)
@@ -116,7 +142,7 @@ public static class BulkImport
             F("fullName", "Full name", nameof(SharedContact.FullName), "name", "contact", "contact name"),
             F("email", "Email", nameof(SharedContact.Email), "email address", "e-mail", "primary email"),
             F("jobRole", "Application role", nameof(SharedContact.JobRole), "role", "job role", "job title"),
-            F("accountPermission", "Account permission", nameof(SharedContact.AccountPermission), "permission"),
+            F("accountPermission", "Customer permission", nameof(SharedContact.AccountPermission), "permission"),
             F("portalUsername", "Application username", nameof(SharedContact.SnowPortalUsername), "username", "portal username"),
             F("stakeholderRole", "Stakeholder role", nameof(SharedContact.StakeholderRole), "stakeholder"),
             F("influence", "Influence", nameof(SharedContact.Influence)),
@@ -170,7 +196,7 @@ public static class BulkImport
             F("nextActionDue", "Next action due", nameof(SharedAccountRenewal.NextActionDue)),
             F("outcome", "Outcome", nameof(SharedAccountRenewal.Outcome)),
         ], ["startDate", "endDate"]),
-        new("products", "Account products", typeof(SharedAccountProduct), "shared", "account_products",
+        new("products", "Customer products", typeof(SharedAccountProduct), "shared", "account_products",
         [
             CustomerName, CustomerSnowId,
             F("product", "Product", nameof(SharedAccountProduct.ProductId), "product name") with { Lookup = ProductLookup },
@@ -476,7 +502,7 @@ public static class BulkImport
     /// Works out what each row does. The context is left holding the creates and changes (nothing is saved), so the
     /// caller either throws it away (dry run) or saves it with the batch, then saves <see cref="Plan.Later"/>.
     /// </summary>
-    public static async Task<Plan> PlanAsync(PlatformDbContext db, RecordType type, Sheet sheet, IReadOnlyDictionary<string, string> mapping,
+    public static async Task<Plan> PlanAsync(SamSyncDbContext db, RecordType type, Sheet sheet, IReadOnlyDictionary<string, string> mapping,
         Guid? actorId, DateTimeOffset now, CancellationToken ct)
     {
         var accounts = await db.Accounts.Where(a => a.ArchivedAt == null).ToListAsync(ct);
@@ -489,13 +515,13 @@ public static class BulkImport
         var mapped = mapping.Values.Select(k => type.Fields.First(f => f.Key == k)).ToList();
         var lookups = mapped.Select(f => f.Lookup).OfType<string>().ToHashSet();
         var users = new List<SharedUser>();
-        var assignable = new HashSet<Guid>();
+        var assignable = new List<SharedUser>();
         if (lookups.Contains(UserLookup))
         {
             users = await db.Users.AsNoTracking().ToListAsync(ct);
             users.ForEach(u => names[u.Id] = u.FullName);
             users = users.Where(u => u.ArchivedAt == null).ToList();
-            assignable.UnionWith(users.Where(u => u.IsActive && u.CanBeAssigned).Select(u => u.Id));
+            assignable = users.Where(u => u.IsActive && u.CanBeAssigned).ToList();
         }
         // The account rules check the platform location against the platform, so a customer import always knows both
         if (type.Key == "customers") lookups.UnionWith(["Platform", "PlatformLocation"]);
@@ -675,11 +701,32 @@ public static class BulkImport
                 {
                     var (value, display, error) = await ResolveAsync(field, text, accountId);
                     // Issue #486: only someone who can be assigned work, unless it's the person already saved
-                    if (error is null && field.Lookup == UserLookup && value is Guid person && !assignable.Contains(person)
+                    if (error is null && field.Lookup == UserLookup && value is Guid person && !assignable.Any(u => u.Id == person && TeamWork.Allows(u.TeamName, WorkKindOf(field.Key)))
                         && (existing is null || !Equals(db.Entry(field.Profile ? profile! : entity).Property(field.Property!).CurrentValue, person)))
                         error = $"{field.Label}: {display} can't be assigned work in Sync.";
                     if (error is not null) errors.Add(error);
                     else Set(field, value, display);
+                }
+            }
+            if (entity is SharedAccount retiring && cells.TryGetValue("retired", out var retiredText))
+            {
+                var word = retiredText.ToLowerInvariant() switch { "inactive" => "yes", "active" => "no", _ => retiredText };
+                var (value, error) = Convert(typeof(bool), "Retired", word);
+                var reason = cells.GetValueOrDefault("retiredReason")?.Trim();
+                if (string.IsNullOrEmpty(reason)) reason = DefaultRetiredReason;
+                if (error is not null) errors.Add(error);
+                else if (value is true && retiring.RetiredAt is null)
+                {
+                    if (reason.Length > MaxRetireReasonLength)
+                        errors.Add($"Retired reason must be {MaxRetireReasonLength} characters or fewer.");
+                    Set(type.Fields.First(f => f.Key == "retiredAt"), now, Text(now));
+                    Set(type.Fields.First(f => f.Key == "retiredBy"), actorId, actorId?.ToString());
+                    Set(type.Fields.First(f => f.Key == "retiredReasonSaved"), reason, reason);
+                    // ORBIT reads is_active, so a retired customer shows as inactive there too
+                    Set(type.Fields.First(f => f.Key == "isActive"), false, "false");
+                    // The page shows these two; the hidden fields are what the batch keeps and undoes
+                    rowChanges["retired"] = new(existing is null ? null : "No", "Yes");
+                    rowChanges["retiredReason"] = new(null, reason);
                 }
             }
             if (entity is SharedAccount && existing is not null && rowChanges.ContainsKey("accountManager"))
@@ -702,6 +749,9 @@ public static class BulkImport
             entry.Property("UpdatedAt").CurrentValue = now;
             entry.Property("UpdatedByUserId").CurrentValue = actorId;
             if (existing is null) db.Add(entity);
+            // The same audit entry the app's Retire writes
+            if (entity is SharedAccount retired && rowChanges.ContainsKey("retired"))
+                db.AuditLogs.Add(RetirementAudit("AccountRetired", retired, actorId, now));
             if (profile is not null && type.Fields.Any(f => f.Profile && rowChanges.ContainsKey(f.Key)))
             {
                 profile.UpdatedAt = now;
@@ -851,6 +901,19 @@ public static class BulkImport
         }
     }
 
+    private static SharedAuditLog RetirementAudit(string action, SharedAccount account, Guid? actorId, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        ActorUserId = actorId,
+        SourceApp = "admin",
+        Action = action,
+        EntitySchema = "shared",
+        EntityTable = "accounts",
+        EntityId = account.Id,
+        DiffJson = JsonSerializer.Serialize(new { data = new { account.Name, Reason = action == "AccountRetired" ? account.RetiredReason : null } }, Json),
+        OccurredAt = now,
+    };
+
     private static int IndexOf(IReadOnlyList<string> headers, string header) => headers.ToList().IndexOf(header);
 
     private static string? Iso(string? text) => text is null ? null : ParseDate(text)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -929,7 +992,7 @@ public static class BulkImport
             case SharedAccount a:
             {
                 var errors = AccountFieldOptions.Validate(ToAccount(a, profile, names), (Account?)before, lists: lists).SelectMany(e => e.Value).ToList();
-                if (string.IsNullOrWhiteSpace(a.Name) && !errors.Contains("Account name is required.")) errors.Add("Account name is required.");
+                if (string.IsNullOrWhiteSpace(a.Name) && !errors.Contains("Customer name is required.")) errors.Add("Customer name is required.");
                 if (profile is not null && !CustomerTypes.Contains(profile.CustomerType))
                     errors.Add($"Customer type must be one of: {string.Join(", ", CustomerTypes)}.");
                 return errors;
@@ -951,7 +1014,7 @@ public static class BulkImport
                 return AccountItemValidation.ValidateProduct(ToProduct(p, names)) is { } productError ? [productError] : [];
             case SharedContactSurveyResponse s:
                 return new[] { SharedContactSurveyResponse.ScoreError(s.SurveyType, s.Score),
-                    s.RespondedOn > DateOnly.FromDateTime(DateTime.UtcNow) ? "Answered on can't be in the future." : null }.OfType<string>();
+                    s.RespondedOn > LondonClock.Today() ? "Answered on can't be in the future." : null }.OfType<string>();
             default:
                 return [$"Unknown record type {type}."];
         }
@@ -963,7 +1026,7 @@ public static class BulkImport
     /// Archives what a batch created and puts back what it changed, unless any of those records changed since. Returns the
     /// records that did, and changes nothing then.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> UndoAsync(PlatformDbContext db, RecordType type, IReadOnlyList<BatchChange> changes,
+    public static async Task<IReadOnlyList<string>> UndoAsync(SamSyncDbContext db, RecordType type, IReadOnlyList<BatchChange> changes,
         Guid? actorId, DateTimeOffset now, CancellationToken ct)
     {
         var ids = changes.Select(c => c.Id).ToList();
@@ -1011,6 +1074,8 @@ public static class BulkImport
                 var property = Property(change.Id, field)!;
                 property.CurrentValue = FromText(property.Metadata.ClrType, change.Before[field.Key]);
             }
+            if (change.Before.ContainsKey("retiredAt"))
+                db.AuditLogs.Add(RetirementAudit("AccountReinstated", (SharedAccount)byId[change.Id], actorId, now));
             if (profiles.TryGetValue(change.Id, out var profile) && type.Fields.Any(f => f.Profile && change.Before.ContainsKey(f.Key)))
             {
                 profile.UpdatedAt = now;

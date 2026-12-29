@@ -186,7 +186,7 @@ export const SnowAtlasCard: React.FC<{ data: SnowAtlasSummary | null }> = ({ dat
           <p className="atlas-problems">Parts of the last read failed: {r.problems.join(', ')}.</p>
         )}
         <div className="orbit-date">
-          Read from {data.connection?.name ?? 'Snow Atlas'} on {atlasTime(r.checkedAt) ?? 'an unknown date'} (UTC)
+          Read from {data.connection?.name ?? 'Snow Atlas'} on {atlasTime(r.checkedAt) ?? 'an unknown date'}
         </div>
       </>
     );

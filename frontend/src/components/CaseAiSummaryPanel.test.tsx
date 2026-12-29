@@ -47,6 +47,16 @@ describe('CaseAiSummaryPanel', () => {
     expect(button(container).disabled).toBe(true);
   });
 
+  it('says why a queued summary is waiting once the daily AI limit is reached', async () => {
+    apiJson.mockResolvedValueOnce({ message: 'AI paused until tomorrow (daily limit reached)' });
+    const container = show(aCase({ status: 'Pending', stale: false, queued: true }));
+    await act(async () => {});
+    expect(container.textContent).toContain('AI paused until tomorrow (daily limit reached). The summary asked for will be made after that.');
+    expect(container.textContent).not.toContain('within a few minutes');
+    expect(button(container).disabled).toBe(true);
+    expect(button(container).title).toContain('AI paused');
+  });
+
   it('shows a ready summary, labelled as AI-generated', () => {
     const container = show(aCase({ status: 'Ready', stale: false, queued: false, summary }));
     expect(container.textContent).toContain('AI-generated from the ServiceNow notes: check before acting');

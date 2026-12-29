@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
       # GitHub's Windows machines come with PostgreSQL. This makes an empty one that only this run can reach
       - name: Start a throwaway database
         shell: powershell
