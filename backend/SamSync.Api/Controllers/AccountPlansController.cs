@@ -26,7 +26,7 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
     private const int MaxNotes = 4000;
     private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Account plans need the database." });
 
     /// <summary>Overdue QBRs and plan reviews; only the signed-in person's with mine=true (Home).</summary>

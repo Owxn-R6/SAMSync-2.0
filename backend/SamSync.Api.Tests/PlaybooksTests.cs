@@ -71,7 +71,7 @@ public sealed class PlaybooksTests
 
     private static async Task<Guid> Scenario(SamSyncDbContext db)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = "cjt@example.test" };
         var support = new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Support", Email = "support@example.test" };
         var analyst = new SharedUser { Id = Guid.NewGuid(), FullName = "Ian Intel", Email = "intel@example.test", CanBeAssigned = false };

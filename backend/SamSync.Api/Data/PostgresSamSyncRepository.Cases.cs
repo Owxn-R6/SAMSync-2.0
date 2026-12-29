@@ -174,7 +174,7 @@ public sealed partial class PostgresSamSyncRepository
         var assignedUserId = UserIdOf(supportCase.AssignedUserId);
 
         var caseNumber = string.IsNullOrWhiteSpace(supportCase.CaseNumber)
-            ? $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
+            ? $"CS-{LondonClock.Today():yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
             : supportCase.CaseNumber.Trim();
         var state = string.IsNullOrWhiteSpace(supportCase.State) ? "Open" : supportCase.State.Trim();
 

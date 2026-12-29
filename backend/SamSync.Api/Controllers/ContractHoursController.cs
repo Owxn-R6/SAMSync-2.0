@@ -28,7 +28,7 @@ public sealed class ContractHoursController(IServiceProvider services) : Control
     private bool IsPerson => !User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient);
     private bool IsManager => IsPerson && (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead));
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Contract hours need the database." });
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
 
     [HttpGet("{accountId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]

@@ -13,7 +13,7 @@ public static class RuleRecords
 
     public static async Task<List<SharedAccountRenewal>> DueRenewalsAsync(SamSyncDbContext db, string conditionsJson, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var due = await db.AccountRenewals
             .Where(r => !r.IsExpired && r.ArchivedAt == null && r.EndDate < today)
             .ToListAsync(ct);

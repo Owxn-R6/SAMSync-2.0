@@ -357,7 +357,8 @@ public sealed class CaseSummaryWorker(
 
         var now = _time.GetUtcNow();
         var limit = int.TryParse(settings.GetValueOrDefault(AiSummaries.DailyLimitKey), out var l) ? l : 0;
-        var usedToday = await db.AuditLogs.CountAsync(a => a.Action == AiSummaries.AuditAction && a.OccurredAt >= now.UtcDateTime.Date, ct);
+        var startOfDay = LondonClock.StartOfDay(now);
+        var usedToday = await db.AuditLogs.CountAsync(a => a.Action == AiSummaries.AuditAction && a.OccurredAt >= startOfDay, ct);
         var remaining = limit - usedToday;
         if (remaining <= 0) return 0;
 

@@ -951,7 +951,7 @@ public static class BulkImport
                 return AccountItemValidation.ValidateProduct(ToProduct(p, names)) is { } productError ? [productError] : [];
             case SharedContactSurveyResponse s:
                 return new[] { SharedContactSurveyResponse.ScoreError(s.SurveyType, s.Score),
-                    s.RespondedOn > DateOnly.FromDateTime(DateTime.UtcNow) ? "Answered on can't be in the future." : null }.OfType<string>();
+                    s.RespondedOn > LondonClock.Today() ? "Answered on can't be in the future." : null }.OfType<string>();
             default:
                 return [$"Unknown record type {type}."];
         }

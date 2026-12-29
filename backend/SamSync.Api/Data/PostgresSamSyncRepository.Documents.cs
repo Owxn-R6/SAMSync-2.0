@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
@@ -101,7 +102,7 @@ public sealed partial class PostgresSamSyncRepository
             ProjectId = projectId,
             ConsultantUserId = consultantId,
             DocumentName = doc.DocumentName,
-            DocumentDate = DateOnly.TryParse(doc.DocumentDate, out var dd) ? dd : DateOnly.FromDateTime(DateTime.UtcNow),
+            DocumentDate = DateOnly.TryParse(doc.DocumentDate, out var dd) ? dd : LondonClock.Today(),
             Status = string.IsNullOrWhiteSpace(doc.Status) ? "Draft" : doc.Status,
             DocumentFormat = string.IsNullOrWhiteSpace(doc.Format) ? "Classic Snow Healthcheck" : doc.Format,
             InHoursDays = doc.DaysInBusinessHours,

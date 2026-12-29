@@ -73,7 +73,7 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
 
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Demo Co", IsActive = true };
         demo.Accounts.Add(account);
-        demo.AccountProfiles.Add(new SamAccountProfile { AccountId = account.Id, IntelAnalystLookupId = lookup.Id, NextRenewalDate = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(6) });
+        demo.AccountProfiles.Add(new SamAccountProfile { AccountId = account.Id, IntelAnalystLookupId = lookup.Id, NextRenewalDate = LondonClock.Today().AddMonths(6) });
         // What the mirror left in demo, now out of date, plus a seeded list item live doesn't have.
         demo.Products.Add(new SharedProduct { Id = product.Id, ProductName = "Stale name" });
         demo.LookupCatalog.Add(new SamLookupItem { Id = lookup.Id, Category = Analysts, Code = "a", DisplayName = "Stale analyst", IsActive = true });

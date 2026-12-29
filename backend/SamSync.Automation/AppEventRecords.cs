@@ -46,7 +46,7 @@ public static class AppEventRecords
     /// A case can be given by its number.</summary>
     public static async Task<RuleRecord?> ForRecordAsync(SamSyncDbContext db, string eventType, string reference, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var hasId = Guid.TryParse(reference.Trim(), out var id);
         (Guid Id, Dictionary<string, object?> Values)? found = eventType switch
         {
