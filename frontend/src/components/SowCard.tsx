@@ -3,7 +3,7 @@ import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
-import { localDate } from '../utils/localDate';
+import { formatDate, formatDateTime, localDate } from '../utils/localDate';
 import { Combobox } from './Combobox';
 
 // What the customer agreed to, and who agreed it (GET and POST /api/consultancy/{id}/sow). Lines are only ever added: the API and
@@ -37,7 +37,7 @@ export interface SowDetail {
 type NewLine = Partial<Pick<SowLine, 'itemType' | 'item' | 'quantity' | 'reason'>> & { kind: Kind; happenedOn: string; agreedByContactId?: string | null; takesBackId?: string };
 type Step = 'new' | 'Added' | 'Left out' | 'Not included' | 'Signed off' | null;
 
-const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (iso: string) => formatDate(iso.slice(0, 10));
 const each = (text: string) => text.split('\n').map((x) => x.trim()).filter((x, i, all) => x && all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
 const nameOf = (l: SowLine) => {
   const n = l.quantity?.toLocaleString('en-GB');
@@ -288,7 +288,7 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
                         )}
                       </td>
                       <td>{l.agreedBy || '—'}</td>
-                      <td>{l.recordedBy || '—'}<div style={{ color: 'var(--muted)', fontSize: 13 }}>{new Date(l.recordedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div></td>
+                      <td>{l.recordedBy || '—'}<div style={{ color: 'var(--muted)', fontSize: 13 }}>{formatDateTime(l.recordedAt)}</div></td>
                       {canWrite && (
                         <td style={{ textAlign: 'right' }}>
                           {!l.takenBack && l.kind !== 'Taken back' && !(l.kind === 'Signed' && live.length > 1) && back?.id !== l.id && (

@@ -5,6 +5,7 @@ import { SamSyncDataContext } from '../context/SamSyncDataContext';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
 import { parsePageLayout } from '../components/charts/dataQueryEngine';
+import { formatDateTime } from '../utils/localDate';
 
 export const CustomPageView: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -58,7 +59,7 @@ export const CustomPageView: React.FC = () => {
         <div>
           <h2>{page.title}</h2>
           <p className="page-desc">
-            {page.description} &bull; Last edited {page.updatedAt} by {page.updatedBy}
+            {page.description} &bull; Last edited {formatDateTime(page.updatedAt)} by {page.updatedBy}
           </p>
         </div>
       </div>

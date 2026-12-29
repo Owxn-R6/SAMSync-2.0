@@ -5,6 +5,7 @@ import { apiJson } from '../../api/client';
 import { useRole } from '../../auth/RoleContext';
 import { AdviceCaseDialog } from './AdviceCaseDialog';
 import { isSaved, statusLabel, type AdviceCases } from './adviceCase';
+import { formatDate } from '../../utils/localDate';
 
 interface Props {
   draft: SamDocument;
@@ -84,7 +85,7 @@ export const AdviceTab: React.FC<Props> = ({ draft, canEdit, dirty = false, setE
                   </td>
                   <td>
                     {status ? (
-                      <span className="badge badge-gray" title={`By ${status.raisedBy || 'unknown'} on ${status.raisedAt.slice(0, 10)}. Nothing has been sent to ServiceNow.`}>
+                      <span className="badge badge-gray" title={`By ${status.raisedBy || 'unknown'} on ${formatDate(status.raisedAt)}. Nothing has been sent to ServiceNow.`}>
                         {statusLabel(status.status)}
                       </span>
                     ) : (

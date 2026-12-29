@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchWithFallback } from '../api/client';
 import { RoleName, SnowAtlasExtender, SnowAtlasSummary } from '../types';
+import { formatDateTime } from '../utils/localDate';
 
 // Loading the account's latest Snow Atlas reading (SnowAtlasCard shows it)
 
@@ -27,19 +28,10 @@ export function useSnowAtlas(accountId: string | undefined, role: RoleName): Sno
   return loaded && loaded.key === key ? loaded.data : null;
 }
 
-/** "16 Dec 2026, 07:00" (UTC) for Snow Atlas times, or null when it isn't a date. */
+/** "16 Dec 2026, 07:00" (UK time) for Snow Atlas times, or null when it isn't a date. */
 export function atlasTime(value: string | null): string | null {
-  if (!value) return null;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-  });
+  const text = formatDateTime(value);
+  return text === '—' ? null : text;
 }
 
 /** An Extender's state as a badge colour and words, so it never relies on colour alone.

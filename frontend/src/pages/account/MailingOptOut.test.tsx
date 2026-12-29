@@ -41,7 +41,7 @@ describe('MailingOptOut', () => {
     await act(async () => button('Record opt-out')!.click());
 
     expect(apiJson).toHaveBeenLastCalledWith('/mailing-list/opt-out/c1', 'CJT', { method: 'POST', body: { channel: 'Phone', note: 'Called in' } });
-    expect(container.textContent).toContain('Opted out of mailings (24/12/2026, by Casey Cjt');
+    expect(container.textContent).toContain('Opted out of mailings (24 Dec 2026, by Casey Cjt');
     expect(button('Remove opt-out')).toBeUndefined();
     done();
   });

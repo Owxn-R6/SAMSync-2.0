@@ -1,5 +1,6 @@
 import React from 'react';
 import type { AccountContact, SamDocument } from '../../types';
+import { formatDate } from '../../utils/localDate';
 
 interface Props {
   draft: SamDocument;
@@ -71,7 +72,7 @@ export const UsersTab: React.FC<Props> = ({ draft, linkedContacts }) => (
                   </span>
                 </td>
                 <td>{c.applicationRole}</td>
-                <td>{c.lastActivityDate}</td>
+                <td>{formatDate(c.lastActivityDate)}</td>
               </tr>
             ))}
           </tbody>

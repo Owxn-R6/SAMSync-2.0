@@ -4,6 +4,7 @@ import { SortFilterHead } from './TableControls';
 import { BulkCheckboxCell, BulkEditBar } from './BulkEditBar';
 import type { TableControls } from './useTableControls';
 import type { AccountContact } from '../types';
+import { formatDate } from '../utils/localDate';
 
 const PREVIEW_COUNT = 5;
 const roleRank = (c: AccountContact) => (c.contactRole === 'Main' ? 0 : c.contactRole === 'Backup' ? 1 : 2);
@@ -99,7 +100,7 @@ export function AccountContactsCard({ table, canWrite, canBulkEdit = false, onAd
                     )}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{c.email}</div>
-                  {c.lastSpokeTo && <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>Last spoke to {c.lastSpokeTo}</div>}
+                  {c.lastSpokeTo && <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>Last spoke to {formatDate(c.lastSpokeTo)}</div>}
                 </td>
                 <td>{c.accountPermission}</td>
                 <td>

@@ -33,9 +33,9 @@ describe('ActivitiesCard', () => {
 
     expect(container.textContent).toContain('Quarterly review');
     expect(container.textContent).toContain('Log activity');
-    expect(container.querySelector('[aria-label="Edit QBR on 2026-05-01"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Edit Call on 2026-05-01"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="Delete Call on 2026-05-01"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Edit QBR on 1 May 2026"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Edit Call on 1 May 2026"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Delete Call on 1 May 2026"]')).not.toBeNull();
     act(() => root.unmount());
   });
 
@@ -60,8 +60,8 @@ describe('ActivitiesCard', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     await act(async () => root.render(<ActivitiesCard accountId="a1" canWrite />));
-    expect(container.querySelector('[aria-label="Edit Call on 2026-05-01"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="Delete Call on 2026-05-01"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Edit Call on 1 May 2026"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Delete Call on 1 May 2026"]')).toBeNull();
     act(() => root.unmount());
   });
 
@@ -75,7 +75,7 @@ describe('ActivitiesCard', () => {
     expect(types()).toEqual(['Lunch', 'Meeting']);
     expect(chosenValue(container.querySelector('#act-type')!.closest('.combobox')!)).toBe('Lunch');
 
-    await act(async () => (container.querySelector('[aria-label="Edit Call on 2026-05-01"]') as HTMLButtonElement).click());
+    await act(async () => (container.querySelector('[aria-label="Edit Call on 1 May 2026"]') as HTMLButtonElement).click());
     expect(types()).toEqual(['Lunch', 'Meeting', 'Call']);
     act(() => root.unmount());
   });

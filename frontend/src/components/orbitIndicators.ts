@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchWithFallback } from '../api/client';
 import { OrbitIndicators, RoleName } from '../types';
+import { formatDate } from '../utils/localDate';
 
 // Loading ORBIT's technical health and engagement for one account (OrbitIndicatorsCard shows them)
 
@@ -29,8 +30,6 @@ export function useOrbitIndicators(accountId: string | undefined, role: RoleName
 
 /** "15 Dec 2026" for ORBIT's ISO times, or null when it isn't a date. */
 export function orbitDate(value: string | null): string | null {
-  if (!value) return null;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const text = formatDate(value);
+  return text === '—' ? null : text;
 }
