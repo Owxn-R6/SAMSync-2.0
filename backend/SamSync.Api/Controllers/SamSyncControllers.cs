@@ -892,6 +892,18 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, await SlaPoliciesAsync(services, ct)) });
     }
 
+    /// <summary>Issue #655: cases past, or three quarters of the way to, their response limit, for Home's "My work". Only ids and hours: the cases themselves come from GET /cases.</summary>
+    [HttpGet("sla-watch")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> SlaWatch([FromServices] IServiceProvider services, CancellationToken ct)
+    {
+        var db = services.GetService<SamSyncDbContext>();
+        if (db is null) return Ok(Array.Empty<object>());
+        var thresholds = await EscalationThresholdsAsync(services, ct);
+        var items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, await SlaPoliciesAsync(services, ct), 0.75);
+        return Ok(items.Select(i => new { i.Id, i.HoursQuiet, i.LimitHours }));
+    }
+
     public sealed record AcknowledgeEscalationRequest(string? Note);
 
     /// <summary>Issue #150: a Lead acknowledges an escalated case, with a note. Audited; the Leads hear again only after another full limit with no response.</summary>
