@@ -84,7 +84,7 @@ public static class AppEvents
     public static Dictionary<string, object?> Snapshot(SamConsultancyTask t, Guid? accountId, DateOnly today) => new()
     {
         ["accountId"] = accountId, ["ownerUserId"] = t.AssignedUserId, ["taskName"] = t.TaskName, ["status"] = t.StatusCode,
-        ["daysOverdue"] = t.BookedAt is { } booked ? today.DayNumber - DateOnly.FromDateTime(booked.UtcDateTime).DayNumber : 0
+        ["daysOverdue"] = t.BookedAt is { } booked ? today.DayNumber - LondonClock.BookedDate(booked).DayNumber : 0
     };
 
     /// <summary>Issue #545: ORBIT's latest reading for an account against the one before it, copied from what ORBIT saved

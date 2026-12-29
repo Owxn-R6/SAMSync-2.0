@@ -284,6 +284,30 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { digests = digests.Count }, digests.Count > 0);
     }
 
+    /// <summary>Issue #665: one email per person each morning. Nothing is added to the bell.</summary>
+    private async Task<(object Summary, bool PublishedNotification)> RunDailyDigestAsync(SamSyncDbContext db, IMessageBus bus, CancellationToken ct)
+    {
+        var digests = await DailyDigest.BuildAsync(db, DateTimeOffset.UtcNow, ct);
+
+        var siteUrl = configuration["SAMSYNC_SITE_URL"];
+        foreach (var digest in digests)
+        {
+            var (text, html) = WeeklyDigest.Render(digest, siteUrl);
+            await bus.PublishAsync("samsync", "samsync.digest.daily", new
+            {
+                recipientUserId = digest.UserId,
+                title = "Your daily digest",
+                message = WeeklyDigest.Summary(digest),
+                emailOnly = true,
+                emailText = text,
+                emailHtml = html
+            }, ct: ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return (new { digests = digests.Count }, digests.Count > 0);
+    }
+
     /// <summary>Issue #485: finds groups of open cases across customers that may be one problem. People accept or dismiss them in Sync.</summary>
     private static async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(SamSyncDbContext db, CancellationToken ct)
     {
@@ -404,6 +428,7 @@ public sealed partial class ScheduledAutomationWorker(
             "consultancy.project_closer" => await RunConsultancyCloserAsync(conditionsJson, db, ct),
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
+            NotificationTypes.DailyDigestJob => await RunDailyDigestAsync(db, bus, ct),
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
             StakeholderAlerts.JobKey => await RunStakeholderAlertsAsync(db, bus, ct),
             AccountPlans.JobKey => await RunAccountPlanRemindersAsync(db, bus, ct),

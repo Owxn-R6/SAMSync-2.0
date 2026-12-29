@@ -104,6 +104,10 @@ public sealed class OutboxNotificationWorker(
         var userPrefsById = await db.UserPreferences.AsNoTracking()
             .ToDictionaryAsync(p => p.UserId, ct);
 
+        // Issue #665: emails are only held for the daily digest while that rule is switched on
+        var digestOn = await db.AutomationRules.AsNoTracking()
+            .AnyAsync(r => r.JobKey == NotificationTypes.DailyDigestJob && r.IsEnabled, ct);
+
         var processedCount = 0;
 
         foreach (var evt in pending)
@@ -130,6 +134,10 @@ public sealed class OutboxNotificationWorker(
                 // Set by writers whose text comes from someone signed out (an access request), so it never leaves the app
                 var inAppOnly = TryGetPropertyCaseInsensitive(root, "inAppOnly", out var inAppOnlyEl) && inAppOnlyEl.ValueKind == JsonValueKind.True;
 
+                // Issue #665: the digest itself is an email and nothing else: no bell entry, no webhook
+                var emailOnly = TryGetPropertyCaseInsensitive(root, "emailOnly", out var emailOnlyEl) && emailOnlyEl.ValueKind == JsonValueKind.True;
+                var urgent = NotificationTypes.IsUrgent(evt.EventType);
+
                 var recipients = ResolveRecipients(root, activeUsers, usersById);
                 var stillFailing = new List<string>();
                 var lastAttempt = evt.RetryCount + 1 >= MaxAttempts;
@@ -153,9 +161,19 @@ public sealed class OutboxNotificationWorker(
 
                     userPrefsById.TryGetValue(recipient.Id, out var prefRow);
                     var prefs = NotificationChannelPreferences.Parse(prefRow?.ChannelsJson);
+                    // Issue #660: a type this person switched off reaches them on no channel
+                    if (NotificationTypes.IsMuted(prefRow?.MutedNotificationTypes, evt.EventType))
+                    {
+                        continue;
+                    }
 
                     var inAppExplicit = explicitChannels is not null && explicitChannels.Contains("in_app");
-                    var storeInApp = prefs.InApp || inAppExplicit;
+                    var storeInApp = !emailOnly && (prefs.InApp || inAppExplicit || urgent);
+                    // Issue #665: left for the morning digest, unless urgent or an email was asked for. Never without a
+                    // bell entry, which is what the digest lists
+                    var holdEmail = digestOn && storeInApp && prefs.Email && (prefRow?.IsMorningSummaryEnabled ?? true)
+                        && NotificationTypes.CanMute(evt.EventType)
+                        && explicitChannels?.Contains("email") != true && explicitChannels?.Contains("smtp") != true;
 
                     var now = DateTimeOffset.UtcNow;
                     var notification = existing ?? new PlatformNotification
@@ -183,6 +201,11 @@ public sealed class OutboxNotificationWorker(
                         ReadString(root, "emailText"), ReadString(root, "emailHtml"));
                     foreach (var channel in inAppOnly ? Array.Empty<INotificationChannel>() : _channels)
                     {
+                        if (emailOnly && channel.ChannelName != "smtp")
+                        {
+                            continue;
+                        }
+
                         if (!await channel.IsConfiguredAsync(ct) && !(explicitChannels is not null && explicitChannels.Contains(channel.ChannelName)))
                         {
                             continue;
@@ -194,7 +217,9 @@ public sealed class OutboxNotificationWorker(
                             continue;
                         }
 
-                        var log = await channel.SendAsync(dispatchCtx, ct);
+                        var log = holdEmail && channel.ChannelName == "smtp"
+                            ? new ChannelDeliveryLog(channel.ChannelName, "Skipped", now, "Held for the daily digest")
+                            : await channel.SendAsync(dispatchCtx, ct);
                         if (log.Status == "Failed" && log.Retryable)
                         {
                             if (lastAttempt)

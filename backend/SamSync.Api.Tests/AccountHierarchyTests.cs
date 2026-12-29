@@ -43,7 +43,7 @@ public sealed class AccountHierarchyTests(WebApplicationFactory<Program> factory
         chain["new"] = "";
         Assert.Null(AccountHierarchy.ReportsToError("new", "c9", chain));
         Assert.Contains("themselves", AccountHierarchy.ReportsToError("c1", "c1", chain));
-        Assert.Contains("same account", AccountHierarchy.ReportsToError("c1", "elsewhere", chain));
+        Assert.Contains("same customer", AccountHierarchy.ReportsToError("c1", "elsewhere", chain));
         Assert.Contains("loop", AccountHierarchy.ReportsToError("c0", "c9", chain));
     }
 

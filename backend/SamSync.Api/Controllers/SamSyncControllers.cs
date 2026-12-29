@@ -101,7 +101,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         if (updated.SlaPolicyId != existing.SlaPolicyId && updated.SlaPolicyId.Length > 0)
         {
             if (!updated.IsManagedService)
-                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service account can have an SLA policy. Tick Is Managed Service first."];
+                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service customer can have an SLA policy. Tick Is Managed Service first."];
             else if (!(await SlaPoliciesAsync(HttpContext.RequestServices, ct)).Any(p => p.Id.ToString() == updated.SlaPolicyId))
                 errors[nameof(Account.SlaPolicyId)] = ["Pick one of the SLA policies."];
         }
@@ -537,7 +537,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
         // Issue #410: the account is found by id, else by name, and never guessed.
         var accounts = await repo.GetAccountsAsync(ct);
         if (!accounts.Any(a => a.Id == document.AccountId || (string.IsNullOrEmpty(document.AccountId) && a.Name == document.AccountName)))
-            return BadRequest(new { error = "That account doesn't exist." });
+            return BadRequest(new { error = "That customer doesn't exist." });
         if (string.Equals(document.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
             await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, document.Format, document.TemplateId, ct))
         {
@@ -678,7 +678,7 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
     {
         ServerMutationStatus.NotFound => NotFound(),
         ServerMutationStatus.NameTaken => Conflict(new { error = "Another server already has that name." }),
-        ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+        ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
         _ when created => CreatedAtAction(nameof(GetAll), new { id = res.Server!.Id }, res.Server),
         _ => Ok(res.Server)
     };
@@ -715,7 +715,7 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
         var res = await repo.CreateContactAsync(contact, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
-            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
             _ => CreatedAtAction(nameof(GetAll), new { id = res.Contact!.Id }, res.Contact)
         };
     }
@@ -782,7 +782,7 @@ public sealed class AccountProductsController(ISamSyncRepository repo) : Control
         var res = await repo.CreateAccountProductAsync(product, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
-            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
             _ => CreatedAtAction(nameof(GetAll), new { id = res.Product!.Id }, res.Product)
         };
     }

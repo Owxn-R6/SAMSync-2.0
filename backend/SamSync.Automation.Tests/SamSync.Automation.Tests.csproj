@@ -27,4 +27,9 @@
     <None Include="..\..\orbit\src\Orbit.Core\agent-lifecycle.json" Link="engine\agent-lifecycle.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- #694: the shipped AI prices, under a name that doesn't clash with the tests' own appsettings -->
+    <None Include="..\SamSync.Automation\appsettings.json" Link="ai-pricing.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

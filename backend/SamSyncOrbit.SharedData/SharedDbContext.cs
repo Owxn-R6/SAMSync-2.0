@@ -74,6 +74,7 @@ public class SharedDbContext : DbContext
             e.HasKey(x => x.UserId);
             e.Property(x => x.ChannelsJson).HasColumnType("jsonb");
             e.Property(x => x.DashboardPrefsJson).HasColumnType("jsonb");
+            e.Property(x => x.MutedNotificationTypes).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedAccount>(e =>

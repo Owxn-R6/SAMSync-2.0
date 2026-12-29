@@ -116,7 +116,7 @@ public static class BulkImport
             F("fullName", "Full name", nameof(SharedContact.FullName), "name", "contact", "contact name"),
             F("email", "Email", nameof(SharedContact.Email), "email address", "e-mail", "primary email"),
             F("jobRole", "Application role", nameof(SharedContact.JobRole), "role", "job role", "job title"),
-            F("accountPermission", "Account permission", nameof(SharedContact.AccountPermission), "permission"),
+            F("accountPermission", "Customer permission", nameof(SharedContact.AccountPermission), "permission"),
             F("portalUsername", "Application username", nameof(SharedContact.SnowPortalUsername), "username", "portal username"),
             F("stakeholderRole", "Stakeholder role", nameof(SharedContact.StakeholderRole), "stakeholder"),
             F("influence", "Influence", nameof(SharedContact.Influence)),
@@ -170,7 +170,7 @@ public static class BulkImport
             F("nextActionDue", "Next action due", nameof(SharedAccountRenewal.NextActionDue)),
             F("outcome", "Outcome", nameof(SharedAccountRenewal.Outcome)),
         ], ["startDate", "endDate"]),
-        new("products", "Account products", typeof(SharedAccountProduct), "shared", "account_products",
+        new("products", "Customer products", typeof(SharedAccountProduct), "shared", "account_products",
         [
             CustomerName, CustomerSnowId,
             F("product", "Product", nameof(SharedAccountProduct.ProductId), "product name") with { Lookup = ProductLookup },
@@ -929,7 +929,7 @@ public static class BulkImport
             case SharedAccount a:
             {
                 var errors = AccountFieldOptions.Validate(ToAccount(a, profile, names), (Account?)before, lists: lists).SelectMany(e => e.Value).ToList();
-                if (string.IsNullOrWhiteSpace(a.Name) && !errors.Contains("Account name is required.")) errors.Add("Account name is required.");
+                if (string.IsNullOrWhiteSpace(a.Name) && !errors.Contains("Customer name is required.")) errors.Add("Customer name is required.");
                 if (profile is not null && !CustomerTypes.Contains(profile.CustomerType))
                     errors.Add($"Customer type must be one of: {string.Join(", ", CustomerTypes)}.");
                 return errors;
