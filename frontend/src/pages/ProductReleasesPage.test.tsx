@@ -50,4 +50,11 @@ describe('ProductReleasesPage list state', () => {
     act(() => chooseOption(container.querySelector('input[aria-label="Saved views"]')!, 'Beta only'));
     expect(names()).toEqual(['Beta']);
   });
+
+  it('opens the versions a product counted', async () => {
+    await open();
+    const link = container.querySelector('a[aria-label="1 versions of Alpha — show it"]')!;
+    expect(link.getAttribute('href')).toBe('/releases/Alpha');
+    expect(link.textContent).toBe('1');
+  });
 });
