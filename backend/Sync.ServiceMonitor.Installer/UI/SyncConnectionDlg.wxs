@@ -6,15 +6,15 @@
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="260" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Sync Connection &amp; Server Identity" />
-        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Optionally import a Sync setup file or enter API connection details." />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Use a setup file from Sync, or enter the details by hand." />
 
-        <Control Id="ConfigFileLabel" Type="Text" X="20" Y="54" Width="330" Height="12" Text="Optional Sync setup JSON file path (pre-fills Server ID, role, services &amp; folders):" />
+        <Control Id="ConfigFileLabel" Type="Text" X="20" Y="54" Width="330" Height="12" Text="Setup file from Sync (recommended). Full path; it fills in everything below:" />
         <Control Id="ConfigFileEdit" Type="Edit" X="20" Y="66" Width="330" Height="16" Property="CONFIG_FILE" />
 
         <Control Id="SyncUrlLabel" Type="Text" X="20" Y="88" Width="160" Height="12" Text="Sync Base URL (https://):" />
         <Control Id="SyncUrlEdit" Type="Edit" X="20" Y="100" Width="330" Height="16" Property="SYNC_BASE_URL" />
 
-        <Control Id="ClientIdLabel" Type="Text" X="20" Y="122" Width="155" Height="12" Text="API Client ID (servers:write):" />
+        <Control Id="ClientIdLabel" Type="Text" X="20" Y="122" Width="155" Height="12" Text="API Client ID (by hand):" />
         <Control Id="ClientIdEdit" Type="Edit" X="20" Y="134" Width="158" Height="16" Property="CLIENT_ID" />
 
         <Control Id="ClientSecretLabel" Type="Text" X="192" Y="122" Width="158" Height="12" Text="API Client Secret (encrypted):" />

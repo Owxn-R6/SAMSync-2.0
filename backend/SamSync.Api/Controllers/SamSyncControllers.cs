@@ -3,6 +3,9 @@ using System.Text.Json;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.Auth;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using SamSyncOrbit.SharedData.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -662,6 +665,13 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
     [Authorize(Policy = AuthorizationPolicies.ServersHeartbeat)]
     public async Task<ActionResult<MasterServer>> Heartbeat([FromBody] ServerHeartbeatRequest heartbeat, CancellationToken ct)
     {
+        // A monitor's own sign-in reports for its server and no other. The refusal is kept on that server, not the one it named
+        if (User.FindFirstValue(ApiClientAuthService.ServerIdClaim) is { } bound
+            && !string.Equals(bound, heartbeat.ServerId?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            await repo.RecordHeartbeatRejectionAsync(new ServerHeartbeatRequest { ServerId = bound }, ServerMonitorRules.WrongServer, ct);
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ServerMonitorRules.WrongServer });
+        }
         if (ServerMonitorRules.Validate(heartbeat) is { } error)
         {
             if (heartbeat is not null) await repo.RecordHeartbeatRejectionAsync(heartbeat, error, ct);
@@ -681,6 +691,47 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
         var baseUrl = AccountLinks.SiteUrl(config);
         if (baseUrl is null) return Conflict(new { error = $"Sync's web address ({AccountLinks.SiteUrlSetting}) isn't set, so no agent config can be made." });
         return Ok(ServerMonitorRules.BuildSetupBundle(server, baseUrl));
+    }
+
+    private static readonly JsonSerializerOptions SetupFileJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    /// <summary>The agent config plus a new heartbeat-only sign-in for this server; any older one stops. The secret is in this file only.</summary>
+    [HttpPost("{id}/monitor-setup")]
+    [Authorize(Policy = AuthorizationPolicies.ServersWrite)]
+    public async Task<IActionResult> MonitorSetup(string id, CancellationToken ct)
+    {
+        if (User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Only a signed-in person can make a monitor setup file." });
+        // API clients are read from live data only, so a demo server's sign-in would never work
+        if (HttpContext.RequestServices.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true })
+            return Conflict(new { error = "Monitor setup files can only be made from live data." });
+        var server = await repo.GetServerAsync(id, ct);
+        if (server is null) return NotFound();
+        var baseUrl = AccountLinks.SiteUrl(config);
+        if (baseUrl is null) return Conflict(new { error = $"Sync's web address ({AccountLinks.SiteUrlSetting}) isn't set, so no setup file can be made." });
+
+        // The same shape of id and secret, and the same hash, as the admin console's API Access page
+        var secret = "sam_sec_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        var client = new SharedApiClient
+        {
+            Id = Guid.NewGuid(),
+            ServerId = server.Id,
+            Name = $"Monitor for {server.ServerName}",
+            Description = "Made in Estate health. Can only report for this server.",
+            ClientId = "sam_cli_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant(),
+            SecretPrefix = secret[..14],
+            SecretHash = PasswordHashing.HashPassword(secret),
+            PermissionsJson = UnifiedApiPermissionCatalog.SerializePermissions(new Dictionary<string, string> { ["servers_heartbeat"] = "read" }),
+            CreatedByEmail = User.FindFirstValue(ClaimTypes.Email),
+        };
+        await repo.ReplaceMonitorClientAsync(client, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+
+        var bundle = ServerMonitorRules.BuildSetupBundle(server, baseUrl);
+        bundle.Monitor.ClientId = client.ClientId;
+        bundle.Monitor.ClientSecret = secret;
+        var safeName = Regex.Replace(server.ServerName, "[^a-zA-Z0-9._-]+", "-");
+        Response.Headers.CacheControl = "no-store";
+        return File(JsonSerializer.SerializeToUtf8Bytes(bundle, SetupFileJson), "application/json", $"sync-monitor-{safeName}.json");
     }
 
     private ActionResult<MasterServer> ToResult(ServerMutationResult res, bool created) => res.Status switch

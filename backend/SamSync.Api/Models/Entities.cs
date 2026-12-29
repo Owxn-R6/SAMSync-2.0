@@ -582,9 +582,12 @@ public sealed class SyncMonitorSetupMonitor
     public List<string> Services { get; set; } = [];
     public List<SyncMonitorSetupFolder> Folders { get; set; } = [];
     public object? Database { get; set; }
+    // Only in the monitor-setup file, never in agent-config
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ClientId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ClientSecret { get; set; }
 }
 
-/// <summary>Secret-free setup file exported from Sync for one-click import into the Service Monitor Configurator.</summary>
+/// <summary>Setup file exported from Sync for one-click import into the Service Monitor. Secret-free, except from monitor-setup.</summary>
 public sealed class SyncMonitorSetupBundle
 {
     public int SchemaVersion { get; set; } = 1;

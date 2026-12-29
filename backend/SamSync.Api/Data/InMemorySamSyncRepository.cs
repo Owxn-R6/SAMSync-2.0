@@ -503,7 +503,18 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     }
 
     public Task<bool> DeleteServerAsync(string id, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Servers.RemoveAll(s => s.Id == id) > 0);
+    {
+        // The database does this through db/158's ON DELETE CASCADE
+        store.ApiClients.RemoveAll(c => c.ServerId == id);
+        return Task.FromResult(store.Servers.RemoveAll(s => s.Id == id) > 0);
+    }
+
+    public Task ReplaceMonitorClientAsync(SharedApiClient client, string actorEmail, CancellationToken ct = default)
+    {
+        store.ApiClients.RemoveAll(c => c.ServerId == client.ServerId);
+        store.ApiClients.Add(client);
+        return Task.CompletedTask;
+    }
 
     public Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default)
     {
