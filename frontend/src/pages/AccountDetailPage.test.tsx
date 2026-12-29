@@ -52,6 +52,10 @@ vi.mock('../api/client', async (orig) => ({
 vi.spyOn(Date, 'now').mockReturnValue(1);
 
 const { AccountDetailPage } = await import('./AccountDetailPage');
+// Tabs and drawers load on first use: fetched up front so one act() is enough to show them
+await Promise.all(Object.values(import.meta.glob([
+  './account/*{Tab,Drawer}.tsx', '../components/{AccountTimeline,AccountPlanCard,SavingsLedger,VendorAudits,AccountPlaybooksCard}.tsx',
+])).map((load) => load()));
 
 /** Clicks through every tab and drawer, returning the page's HTML after each step. */
 async function snapshots(Page: React.FC) {

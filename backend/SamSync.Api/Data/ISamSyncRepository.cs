@@ -201,6 +201,8 @@ public interface ISamSyncRepository
 
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid? recipientUserId, bool unreadOnly = false, CancellationToken ct = default);
     Task<NotificationSummaryDto> GetNotificationSummaryAsync(Guid? recipientUserId, CancellationToken ct = default);
+    /// <summary>What the stream watches: the unread count and the newest notification, in one query.</summary>
+    Task<(int Unread, string? LatestId)> GetNotificationStateAsync(Guid? recipientUserId, CancellationToken ct = default);
     Task<bool> MarkNotificationReadAsync(string id, Guid? recipientUserId, CancellationToken ct = default);
     Task<int> MarkAllNotificationsReadAsync(Guid? recipientUserId, CancellationToken ct = default);
     Task<NotificationPreferencesDto> GetNotificationPreferencesAsync(Guid? userId, CancellationToken ct = default);

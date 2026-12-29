@@ -51,6 +51,7 @@ import { prefetchRoute } from '../routePrefetch';
 import { RoleName } from '../types';
 import { PageOverrideBanner } from './PageHeaderBanner';
 import { Combobox } from './Combobox';
+import { PageSkeleton } from './PageSkeleton';
 import { offersPage } from './pageAccess';
 import { ShortcutHelp } from './ShortcutHelp';
 import { goKeys, useKeyShortcuts } from '../hooks/useKeyShortcuts';
@@ -149,17 +150,6 @@ const NavFold: React.FC<{ label: string; items: NavItem[] }> = ({ label, items }
     </>
   );
 };
-
-const pageSkeleton = (
-  <div className="route-skeleton" aria-busy="true" aria-label="Loading page">
-    <div className="skeleton-bar skeleton-title" />
-    <div className="skeleton-grid">
-      <div className="skeleton-card" />
-      <div className="skeleton-card" />
-      <div className="skeleton-card" />
-    </div>
-  </div>
-);
 
 export const Layout: React.FC = () => {
   const {
@@ -554,10 +544,10 @@ export const Layout: React.FC = () => {
             <KeptTextNotice />
             {loadError && !apiDown && <LoadErrorBanner kind={loadError} onRetry={retryLoad} />}
             {loading ? (
-              pageSkeleton
+              <PageSkeleton />
             ) : (
               <ErrorBoundary resetKey={location.pathname}>
-                <Suspense fallback={pageSkeleton}>
+                <Suspense fallback={<PageSkeleton />}>
                   <PageMotion path={location.pathname} visit={location.key} back={navigationType === 'POP'}>
                     <Outlet />
                   </PageMotion>

@@ -52,6 +52,17 @@ public sealed partial class PostgresSamSyncRepository
         return new NotificationSummaryDto(unread, total);
     }
 
+    public async Task<(int Unread, string? LatestId)> GetNotificationStateAsync(Guid? recipientUserId, CancellationToken ct = default)
+    {
+        if (!recipientUserId.HasValue) return (0, null);
+        var mine = db.Notifications.AsNoTracking().Where(n => n.RecipientUserId == recipientUserId.Value);
+        var latest = await mine
+            .OrderByDescending(n => n.CreatedAt)
+            .Select(n => new { n.Id, Unread = mine.Count(x => !x.IsRead) })
+            .FirstOrDefaultAsync(ct);
+        return (latest?.Unread ?? 0, latest?.Id.ToString());
+    }
+
     public async Task<bool> MarkNotificationReadAsync(
         string id,
         Guid? recipientUserId,
