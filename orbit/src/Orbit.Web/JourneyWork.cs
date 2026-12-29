@@ -26,6 +26,7 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
             else if (what == "follow") { save.Need("UPDATE samsync.account_activities SET follow_up_done = @done, updated_at = now(), updated_by_user_id = @who WHERE id = @id::uuid AND account_id = @account::uuid AND archived_at IS NULL", ask); save.Log("JourneyFollowUpChanged", "samsync", "account_activities", Text(ask, "id"), ask); }
             else if (what == "renewal") Renewal(save, ask);
             else if (what == "kept") Kept(save, ask);
+            else if (what == "known") Known(save, ask);
             else if (what == "services") Service(save, ask);
             else throw new JourneyRefused("bad", "That request wasn't understood.");
             both.Commit();
@@ -67,6 +68,14 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
             + " answered_on = CASE WHEN @answer = '' THEN NULL WHEN answer IS DISTINCT FROM @answer THEN (now() AT TIME ZONE 'Europe/London')::date ELSE answered_on END, answer = NULLIF(@answer, ''), updated_at = now(), updated_by_user_id = @who"
             + " WHERE id = @id::uuid AND account_id = @account::uuid AND archived_at IS NULL" + Same, ask);
         save.Log("JourneyRenewalChanged", "shared", "account_renewals", Text(ask, "id"), ask);
+    }
+
+    // A renewal risk factor marked as known (issue #682). KEEP IN STEP: MarkKnown in Sync's RiskSignalsController.cs
+    static void Known(Save save, Dictionary<string, object> ask)
+    {
+        save.Need("INSERT INTO shared.risk_factors_known (account_id, factor, facts, reason, marked_by_user_id) SELECT a.id, @factor, @facts, @reason, @who FROM shared.accounts a WHERE a.id = @account::uuid AND a.archived_at IS NULL"
+            + " ON CONFLICT (account_id, factor) DO UPDATE SET facts = excluded.facts, reason = excluded.reason, marked_by_user_id = excluded.marked_by_user_id, marked_at = now()", ask);
+        save.Log("RenewalRiskFactorKnown", "shared", "risk_factors_known", Text(ask, "account"), ask);
     }
 
     static void Kept(Save save, Dictionary<string, object> ask)
@@ -174,7 +183,7 @@ public sealed class JourneyWork(NpgsqlDataSource open) : IJourney
         public void Log(string action, string schema, string table, string id, Dictionary<string, object> values)
         {
             using var c = new NpgsqlCommand("INSERT INTO shared.audit_log (actor_user_id, source_app, action, entity_schema, entity_table, entity_id, diff_json) VALUES (@who, 'orbit', @action, @schema, @table, @id, @more)", db, both);
-            var more = values.Where(v => v.Key is "account" or "kind" or "day" or "time" or "answer" or "told" or "service" or "done" or "next").ToDictionary(v => v.Key, v => v.Value);
+            var more = values.Where(v => v.Key is "account" or "kind" or "day" or "time" or "answer" or "told" or "service" or "done" or "next" or "factor" or "facts" or "reason").ToDictionary(v => v.Key, v => v.Value);
             c.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who); c.Parameters.AddWithValue("action", action); c.Parameters.AddWithValue("schema", schema); c.Parameters.AddWithValue("table", table);
             c.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, Guid.TryParse(id, out var g) ? g : DBNull.Value); c.Parameters.AddWithValue("more", NpgsqlDbType.Jsonb, Json.Write(more));
             c.ExecuteNonQuery();

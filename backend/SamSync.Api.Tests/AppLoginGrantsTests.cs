@@ -85,7 +85,7 @@ public sealed class AppLoginGrantsTests
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
             ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"), ("platform.scheduled_job_state", "SIU"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
-            ("orbit.account_indicators", "S"), ("orbit.account_score_history", "S"), ("shared.licence_positions", "S"),
+            ("orbit.account_indicators", "S"), ("orbit.account_score_history", "S"), ("shared.licence_positions", "S"), ("shared.licence_position_drift", "S"), ("shared.risk_factors_known", "SIU"),
         ],
         ["app_admin_api"] =
         [
@@ -124,7 +124,7 @@ public sealed class AppLoginGrantsTests
         [
             ("orbit.configurations", "SIUD"), ("orbit.account_settings", "SIU"), ("orbit.intel_service", "SIUD"),
             ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"), ("samsync.account_savings_totals", "S"),
-            ("shared.account_survey_summary", "S"), ("samsync.vendor_audit_open_counts", "S"),
+            ("shared.account_survey_summary", "S"), ("samsync.vendor_audit_open_counts", "S"), ("shared.risk_factors_known", "SIU"),
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
             ("shared.document_snapshots", "SI"), ("shared.platform_connections", "SIU"), ("shared.account_products", "SIU"),

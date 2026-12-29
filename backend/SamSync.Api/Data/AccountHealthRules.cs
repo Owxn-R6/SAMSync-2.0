@@ -46,6 +46,15 @@ public static class AccountHealthRules
     public static bool IsSpike(int thisMonth, double average, HealthScoreSettings s)
         => thisMonth >= s.SpikeMinCases && thisMonth * 100.0 >= average * s.SpikePercent;
 
+    /// <summary>This calendar month's cases so far, and the average month of the 90 days before it.</summary>
+    public static (List<SupportCase> ThisMonth, double Average) MonthSoFar(IReadOnlyList<SupportCase> cases, DateOnly today)
+    {
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var thisMonth = cases.Where(c => Date(c.OpenedAt) is { } d && d >= monthStart && d <= today).ToList();
+        var prior = cases.Count(c => Date(c.OpenedAt) is { } d && d < monthStart && d >= monthStart.AddDays(-90));
+        return (thisMonth, prior / 3.0);
+    }
+
     private static List<MasterServer> MatchServers(IReadOnlyList<MasterServer> servers, Account account) =>
         servers.Where(srv =>
             srv.AccountId == account.Id
@@ -69,11 +78,8 @@ public static class AccountHealthRules
         var highPriority = open.Count(c => c.Priority is "P1" or "P2");
         var aged = open.Count(c => Date(c.OpenedAt) is { } d && today.DayNumber - d.DayNumber >= s.AgedCaseDays);
 
-        // This calendar month against the average month of the 90 days before it
-        var monthStart = new DateOnly(today.Year, today.Month, 1);
-        var thisMonth = cases.Count(c => Date(c.OpenedAt) is { } d && d >= monthStart && d <= today);
-        var prior = cases.Count(c => Date(c.OpenedAt) is { } d && d < monthStart && d >= monthStart.AddDays(-90));
-        var average = prior / 3.0;
+        var (monthCases, average) = MonthSoFar(cases, today);
+        var thisMonth = monthCases.Count;
         var spike = IsSpike(thisMonth, average, s);
 
         var nextRenewal = renewals

@@ -9,7 +9,7 @@ const page = { console, Date: Fixed, location: { hash: '', pathname: '/', search
   custBadge: () => '', avCol: () => '#fff', softcatTeam: () => '', custPeople: () => '', draw() {}, quietDraw() {}, outsideEnter() {}, api: () => new Promise(() => {}), menuHead: () => '', initials: (n) => n.slice(0, 1), bar: String, addEventListener() {}, fold: (k, t, s, body) => `<h4>${t}</h4>${body}`, few: (l) => l, packRows: () => '', packBtn: (c) => `<button data-pack="${c.n}">` };
 page.window = page; vm.createContext(page);
 for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'pages/customer/fixes.js', 'shared/platforms.js', 'teams/sam-technical/technical-health.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/every-team/team-numbers.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/customer/cases.js', 'pages/team-actions.js',
-  'teams/sam-technical/raise-case.js', 'pages/customer/ahead.js', 'pages/customer/trail.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js'])
+  'teams/sam-technical/raise-case.js', 'pages/customer/ahead.js', 'pages/customer/trail.js', 'teams/sam-technical/present-customer.js', 'pages/customer/risk-signals.js', 'teams/sam-technical/health-parts.js'])
   vm.runInContext(read(dir, f), page, { filename: f });
 const run = (code, more) => { Object.assign(page, more); const v = vm.runInContext(code, page); return v == null ? v : JSON.parse(JSON.stringify(v)); };
 run('globalThis.CV = {}; custView = () => CV; 1'.replace('custView =', 'globalThis.custView ='));

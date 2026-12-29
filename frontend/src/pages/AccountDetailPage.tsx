@@ -607,6 +607,7 @@ export const AccountDetailPage: React.FC = () => {
             canWrite={canWrite}
             onNew={() => setEditingRenewal(newRenewal(sourceAccount, draft))}
             onEdit={setEditingRenewal}
+            onOpenTab={setTab}
           />
         )}
 
