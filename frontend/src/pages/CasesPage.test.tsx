@@ -19,6 +19,7 @@ const supportCase = (id: string, isActive: boolean) => ({
   openedAt: '2026-12-01T00:00:00Z',
 });
 const data = {
+  users: [],
   loadClosedCases: vi.fn(async () => {}),
   allCasesLoaded: false,
   cases: [
@@ -30,7 +31,9 @@ const data = {
   ],
 };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' }, can: () => false }) }));
+const who = { bulk: false };
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' }, role: 'Admin', can: () => who.bulk }) }));
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
 const { CasesPage } = await import('./CasesPage');
 
@@ -125,5 +128,17 @@ describe('CasesPage', () => {
     act(() => clear.click());
     expect((container.querySelector('#show-vendor-cases') as HTMLInputElement).checked).toBe(false);
     expect(shown()).toEqual(['CS-OPEN']);
+  });
+
+  it('locks State and Assigned to in bulk edit while a ServiceNow case is ticked (#693)', () => {
+    who.bulk = true;
+    render();
+    act(() => (container.querySelector('input[aria-label="Select CS-OPEN"]') as HTMLInputElement).click());
+    const field = (label: string) => container.querySelector(`.bulk-bar input[aria-label="${label}"]`) as HTMLInputElement;
+    expect(field('State').disabled).toBe(true);
+    expect(field('State').value).toContain('Managed in ServiceNow');
+    expect(field('Assigned to').disabled).toBe(true);
+    expect(field('Priority').disabled).toBe(false);
+    who.bulk = false;
   });
 });

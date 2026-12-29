@@ -16,6 +16,7 @@ import { ProblemBadges } from '../components/ProblemBadges';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
+import { caseSync } from '../data/caseSync';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
 
@@ -83,12 +84,21 @@ export const CaseDetailPage: React.FC = () => {
   const vendorLocked =
     source?.caseSource === 'Flexera' || source?.caseSource === 'ServiceNow' || !!source?.serviceNowId;
 
+  // Issue #693: what a sync writes over is read-only, shows the saved value and is saved as it is.
+  const synced = source ? caseSync(source) : { state: false, assignee: false };
+  const syncHint = synced.assignee ? 'Managed in ServiceNow' : 'Managed by Flexera';
+
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = async () => {
     if (!canWrite || !draft) return;
     const acc = accounts.find((a) => a.id === draft.accountId);
     try {
-      await updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
+      await updateCase({
+        ...draft,
+        accountName: acc?.name ?? draft.accountName,
+        ...(source && synced.state && { state: source.state, isActive: source.isActive }),
+        ...(source && synced.assignee && { assignedUserId: source.assignedUserId, assignedUser: source.assignedUser }),
+      });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save case.', 'error');
       return;
@@ -310,11 +320,12 @@ export const CaseDetailPage: React.FC = () => {
             <div className="form-group">
               <label htmlFor="case-assigned-user">Assigned User</label>
               <PersonPicker id="case-assigned-user"
-                disabled={!canWrite}
-                userId={draft.assignedUserId}
-                name={draft.assignedUser}
+                disabled={!canWrite || synced.assignee}
+                userId={(synced.assignee ? source : draft).assignedUserId}
+                name={(synced.assignee ? source : draft).assignedUser}
                 onChange={(assignedUserId, assignedUser) => patch({ assignedUserId: assignedUserId || null, assignedUser })}
               />
+              {synced.assignee && <small style={{ color: 'var(--muted)' }}>{syncHint}</small>}
             </div>
             <div className="form-group">
               <label htmlFor="case-priority">Priority</label>
@@ -337,22 +348,23 @@ export const CaseDetailPage: React.FC = () => {
               <label htmlFor="case-state">State</label>
               <Combobox id="case-state"
                 className="select"
-                disabled={!canWrite}
-                value={draft.state}
+                disabled={!canWrite || synced.state}
+                value={(synced.state ? source : draft).state}
                 onChange={(e) => {
                   const state = e.target.value as SupportCase['state'];
                   // Only a change of State moves the case in or out of the open lists.
                   patch({ state, isActive: !isClosedState(state) });
                 }}
               >
-                {!['Open', 'Awaiting Customer', 'Resolved', 'Closed'].includes(draft.state) && (
-                  <option value={draft.state}>{draft.state}</option>
+                {!['Open', 'Awaiting Customer', 'Resolved', 'Closed'].includes((synced.state ? source : draft).state) && (
+                  <option value={(synced.state ? source : draft).state}>{(synced.state ? source : draft).state}</option>
                 )}
                 <option value="Open">Open</option>
                 <option value="Awaiting Customer">Awaiting Customer</option>
                 <option value="Resolved">Resolved</option>
                 <option value="Closed">Closed</option>
               </Combobox>
+              {synced.state && <small style={{ color: 'var(--muted)' }}>{syncHint}</small>}
             </div>
             <div className="form-group">
               <label htmlFor="case-category">Category</label>
