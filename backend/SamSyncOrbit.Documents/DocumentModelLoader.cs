@@ -100,7 +100,10 @@ internal static class DocumentModelLoader
                 .Select(sa => sa.ServerId)
                 .ToListAsync(ct);
 
-            string? speEnv = null;
+            var speEnvs = await db.AccountPlatforms.AsNoTracking()
+                .Where(x => x.AccountId == aidSrv && !x.IsMain && x.Platform == "SPE" && x.Location != null)
+                .Select(x => x.Location!)
+                .ToListAsync(ct);
             var serverAccountProfile = await db.AccountProfiles.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.AccountId == aidSrv, ct);
             if (serverAccountProfile?.PlatformLookupId is Guid platId && serverAccountProfile.PlatformLocationLookupId is Guid locId)
@@ -113,7 +116,7 @@ internal static class DocumentModelLoader
                     && lookupValues.TryGetValue(locId, out var loc)
                     && loc is "2" or "3" or "4" or "5")
                 {
-                    speEnv = loc;
+                    speEnvs.Add(loc);
                 }
             }
 
@@ -121,7 +124,7 @@ internal static class DocumentModelLoader
                 .Where(s => s.ArchivedAt == null && (
                     s.AccountId == aidSrv
                     || linkedServerIds.Contains(s.Id)
-                    || (speEnv != null && s.HostingType == "SPE" && s.SpeEnvironment == speEnv)
+                    || (s.HostingType == "SPE" && speEnvs.Contains(s.SpeEnvironment!))
                     || (doc != null && s.LatestDocumentId == doc.Id)))
                 .OrderBy(s => s.ServerName)
                 .ToListAsync(ct);

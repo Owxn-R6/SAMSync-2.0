@@ -337,6 +337,54 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         }
     }
 
+    // db/161: the Platform column sets the main platform, "Platforms" the whole list, and an undo puts both back
+    [Fact]
+    public async Task Customers_import_takes_several_platforms_and_undoes_them()
+    {
+        await SeedAsync();
+        await using (var db = Db())
+        {
+            db.LookupCatalog.AddRange(new[] { ("Platform", "Snow Atlas"), ("Platform", "Dex"), ("Platform", "Xensam"), ("PlatformLocation", "UK South") }
+                .Select(l => new SamLookupItem { Id = Guid.NewGuid(), Category = l.Item1, Code = l.Item2, DisplayName = l.Item2, IsActive = true }));
+            await db.SaveChangesAsync();
+        }
+        var client = Client();
+        async Task<string> Apply(string csv)
+        {
+            var res = await client.PostAsync("/api/bulk-import/apply", Csv("customers", csv));
+            var body = await res.Content.ReadAsStringAsync();
+            Assert.True(res.IsSuccessStatusCode, body);
+            return (string)JsonNode.Parse(body)!["batchId"]!;
+        }
+        async Task<(string Main, string Others)> Saved()
+        {
+            await using var db = Db();
+            var names = await db.LookupCatalog.ToDictionaryAsync(l => l.Id, l => l.DisplayName);
+            var p = await db.AccountProfiles.SingleAsync(x => x.AccountId == Contoso);
+            var others = await db.AccountPlatforms.Where(x => x.AccountId == Contoso && !x.IsMain).OrderBy(x => x.Platform).ToListAsync();
+            string Name(Guid? id) => id is Guid g ? names[g] : "";
+            return ($"{Name(p.PlatformLookupId)}:{Name(p.PlatformLocationLookupId)}", string.Join("; ", others.Select(o => $"{o.Platform}:{o.Location}")));
+        }
+
+        await Apply("Name,Platforms\nContoso,dex; snow atlas:uk south\n");
+        Assert.Equal(("Dex:", "Snow Atlas:UK South"), await Saved());
+
+        // The old column replaces the main platform and keeps the others
+        await Apply("Name,Platform\nContoso,Xensam\n");
+        Assert.Equal(("Xensam:", "Snow Atlas:UK South"), await Saved());
+
+        var bad = await client.PostAsync("/api/bulk-import/apply", Csv("customers", "Name,Platforms\nContoso,Nonsense; Dex:UK South\n"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.StatusCode);
+
+        await Apply("Name,Platforms\nContoso,Dex; Xensam\n");
+        Assert.Equal(("Xensam:", "Dex:"), await Saved());      // the current main one stays main
+
+        var replaced = await Apply("Name,Platforms\nContoso,Dex\n");
+        Assert.Equal(("Dex:", ""), await Saved());
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/bulk-import/batches/{replaced}/undo", null)).StatusCode);
+        Assert.Equal(("Xensam:", "Dex:"), await Saved());
+    }
+
     // Issue #553: survey answers find the contact by email or name, are checked like the form, and a second import of the same file changes nothing
     [Fact]
     public async Task Survey_answers_import_matches_contacts_checks_scores_and_undoes()
@@ -611,6 +659,29 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                 Assert.Equal((null, false, null, null, null), (p.PlatformLookupId, p.IsManagedService, p.DeviceCount, p.CjtContactUserId, p.DeviceCountSetAt));
                 Assert.Empty(JsonSerializer.Deserialize<string[]>(p.IntelVendorsJson)!);
                 Assert.NotNull((await db.Accounts.SingleAsync(a => a.Name == "Tailspin Toys")).ArchivedAt);
+            }
+
+            // db/161 for real: a new customer with a list, then a swap of the main one and its undo
+            async Task<string> PlatformsOf(string customer)
+            {
+                await using var db = Pg();
+                var id = (await db.Accounts.SingleAsync(a => a.Name == customer && a.ArchivedAt == null)).Id;
+                var list = await db.AccountPlatforms.Where(x => x.AccountId == id).ToListAsync();
+                return string.Join("; ", list.OrderByDescending(x => x.IsMain).ThenBy(x => x.Platform).Select(x => $"{x.Platform}:{x.Location}{(x.IsMain ? "*" : "")}"));
+            }
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/bulk-import/apply", Csv("customers", "Name,Platforms\nWingtip,Snow Atlas:UK South; Dex\n"))).StatusCode);
+            Assert.Equal("Snow Atlas:UK South*; Dex:", await PlatformsOf("Wingtip"));
+            var swap = await client.PostAsync("/api/bulk-import/apply", Csv("customers", "Name,Platform,Platforms\nWingtip,Dex,Snow Atlas:UK South; Dex\n"));
+            Assert.True(swap.IsSuccessStatusCode, await swap.Content.ReadAsStringAsync());
+            var swapId = (Guid)(await swap.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
+            Assert.StartsWith("Dex:", await PlatformsOf("Wingtip"));
+            Assert.EndsWith("Snow Atlas:UK South", await PlatformsOf("Wingtip"));
+            var undo = await client.PostAsync($"/api/bulk-import/batches/{swapId}/undo", null);
+            Assert.True(undo.IsSuccessStatusCode, await undo.Content.ReadAsStringAsync());
+            Assert.Equal("Snow Atlas:UK South*; Dex:", await PlatformsOf("Wingtip"));
+
+            await using (var db = Pg())
+            {
                 // Issue #553: a survey answers batch passes db/138's record type check and lands in the view ORBIT reads
                 db.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), AccountId = northwind, FullName = "Dana Reed", Email = "dana@northwind.example", AccountPermission = "User" });
                 await db.SaveChangesAsync();

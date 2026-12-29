@@ -1,3 +1,5 @@
+import { allPlatforms, isOnSpe } from '../data/accountFieldOptions';
+import { customerPlatforms } from '../data/productPlatforms';
 import { fetchWithFallback, postBlob } from '../api/client';
 import type {
   Account,
@@ -43,7 +45,7 @@ export function worstRag(...rags: (HealthStatus | null | undefined)[]): HealthSt
 
 export function serversForAccount(
   servers: MasterServer[],
-  account: Pick<Account, 'id' | 'platform' | 'platformLocation'>
+  account: Pick<Account, 'id' | 'platform' | 'platformLocation' | 'platforms'>
 ): MasterServer[] {
   return servers.filter(
     (s) =>
@@ -52,8 +54,7 @@ export function serversForAccount(
       (s.linkedAccountIds?.includes(account.id) ?? false) ||
       (s.hostingType === 'SPE' &&
         Boolean(s.speEnvironment) &&
-        account.platform?.toUpperCase() === 'SPE' &&
-        account.platformLocation === s.speEnvironment)
+        isOnSpe(account, s.speEnvironment ?? ''))
   );
 }
 
@@ -321,7 +322,7 @@ export function buildFallbackEstateHealth(servers: MasterServer[], accounts: Acc
     }
     if (s.hostingType === 'SPE' && s.speEnvironment) {
       for (const a of activeAccounts) {
-        if (a.platform === 'SPE' && a.platformLocation === s.speEnvironment) {
+        if (isOnSpe(a, s.speEnvironment)) {
           impactedMap.set(a.id, { id: a.id, name: a.name, isHotCustomer: a.isHotCustomer });
         }
       }
@@ -339,15 +340,15 @@ export function buildFallbackEstateHealth(servers: MasterServer[], accounts: Acc
     if (s.hostingType === 'SPE' && s.speEnvironment) envSet.add(s.speEnvironment);
   }
   for (const a of activeAccounts) {
-    if (a.platform === 'SPE' && SPE_ENVIRONMENTS.includes(a.platformLocation as (typeof SPE_ENVIRONMENTS)[number])) {
-      envSet.add(a.platformLocation);
+    for (const p of allPlatforms(a)) {
+      if (p.platform === 'SPE' && SPE_ENVIRONMENTS.includes(p.location as (typeof SPE_ENVIRONMENTS)[number])) envSet.add(p.location);
     }
   }
 
   const speEnvironments: EstateSpeEnvironmentSummary[] = [...envSet].sort().map((env) => {
     const envServers = hydratedServers.filter((s) => s.hostingType === 'SPE' && s.speEnvironment === env);
     const impactedMap = new Map<string, ServerImpactedAccount>();
-    for (const a of activeAccounts.filter((x) => x.platform === 'SPE' && x.platformLocation === env)) {
+    for (const a of activeAccounts.filter((x) => isOnSpe(x, env))) {
       impactedMap.set(a.id, { id: a.id, name: a.name, isHotCustomer: a.isHotCustomer });
     }
     for (const s of envServers) {
@@ -365,11 +366,11 @@ export function buildFallbackEstateHealth(servers: MasterServer[], accounts: Acc
   });
 
   const snowAtlasTenants = activeAccounts
-    .filter((a) => a.platform.toLowerCase() === 'snow atlas')
+    .filter((a) => customerPlatforms(a).includes('Snow Atlas'))
     .map((a) => ({
       accountId: a.id,
       accountName: a.name,
-      platformLocation: a.platformLocation,
+      platformLocation: allPlatforms(a).find((p) => p.platform === 'Snow Atlas')?.location ?? '',
       isHotCustomer: a.isHotCustomer,
       samSupportOwner: a.samSupportOwner,
       samSupportOwnerUserId: a.samSupportOwnerUserId ?? '',
@@ -384,21 +385,25 @@ export function buildFallbackEstateHealth(servers: MasterServer[], accounts: Acc
     }));
 
   const snowSlmTenants = activeAccounts
-    .filter((a) => ['slm', 'spe', 'snowslm', 'snow slm', 'slm / spe', 'snow license manager'].includes(a.platform.toLowerCase()))
-    .map((a) => {
-      const isSpe = a.platform.toLowerCase() === 'spe';
+    .flatMap((a) => {
+      // The first SLM or SPE platform the customer has, which needn't be the main one
+      const slm = allPlatforms(a).find((p) => ['slm', 'spe', 'snowslm', 'snow slm', 'slm / spe', 'snow license manager'].includes(p.platform.toLowerCase()));
+      return slm ? [{ a, slm }] : [];
+    })
+    .map(({ a, slm }) => {
+      const isSpe = slm.platform.toLowerCase() === 'spe';
       return {
         accountId: a.id,
         accountName: a.name,
-        platform: a.platform,
-        platformLocation: a.platformLocation,
+        platform: slm.platform,
+        platformLocation: slm.location,
         isHotCustomer: a.isHotCustomer,
         samSupportOwner: a.samSupportOwner,
         samSupportOwnerUserId: a.samSupportOwnerUserId ?? '',
         status: 'no-reading' as const,
         isSpeShared: isSpe,
-        speEnvironment: isSpe && SPE_ENVIRONMENTS.includes(a.platformLocation as (typeof SPE_ENVIRONMENTS)[number])
-          ? a.platformLocation
+        speEnvironment: isSpe && SPE_ENVIRONMENTS.includes(slm.location as (typeof SPE_ENVIRONMENTS)[number])
+          ? slm.location
           : null,
         agentVersionsCount: 0,
         agentsSampled: false,

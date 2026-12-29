@@ -1,4 +1,4 @@
-import { Account } from '../types';
+import { allPlatforms } from './accountFieldOptions';
 
 /** The platforms a product set belongs to. Empty means unknown: listed under "Other" and never filtered out. */
 export function productPlatform(productSet: string): readonly string[] {
@@ -12,7 +12,7 @@ export function productPlatform(productSet: string): readonly string[] {
   return [];
 }
 
-/** The one place that says which platforms a customer runs. */
-export function customerPlatforms(account: Pick<Account, 'platform'>): string[] {
-  return account.platform ? [account.platform] : [];
+/** The one place that says which platforms a customer runs, the main one first. */
+export function customerPlatforms(account: Parameters<typeof allPlatforms>[0]): string[] {
+  return [...new Set(allPlatforms(account).map((p) => p.platform))];
 }

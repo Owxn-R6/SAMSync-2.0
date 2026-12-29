@@ -7,7 +7,7 @@ import { SurveysCard } from '../../components/SurveysCard';
 import { CommentThread } from '../../components/CommentThread';
 import type { TableControls } from '../../components/useTableControls';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
-import { locationAfterPlatformChange, locationsFor, PLATFORMS, selectOptions } from '../../data/accountFieldOptions';
+import { AccountPlatformsField } from '../../components/AccountPlatformsField';
 import { Account, AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
 import { AccountGroupCard } from '../../components/AccountGroupCard';
@@ -66,47 +66,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                 <option value="Consultancy only">Consultancy only</option>
               </Combobox>
             </div>
-            <div className="form-group">
-              <label htmlFor="acc-platform">Platform</label>
-              <Combobox
-                id="acc-platform"
-                className="select"
-                disabled={!canWrite}
-                value={draft.platform}
-                onChange={(e) =>
-                  patch({
-                    platform: e.target.value,
-                    platformLocation: locationAfterPlatformChange(e.target.value, draft.platformLocation),
-                  })
-                }
-              >
-                <option value="">Select a platform</option>
-                {selectOptions(PLATFORMS, draft.platform).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Combobox>
-            </div>
-            <div className="form-group">
-              <label htmlFor="acc-platform-location">Platform Location</label>
-              <Combobox
-                id="acc-platform-location"
-                className="select"
-                disabled={!canWrite || locationsFor(draft.platform).length === 0}
-                value={draft.platformLocation}
-                onChange={(e) => patch({ platformLocation: e.target.value })}
-              >
-                <option value="">
-                  {locationsFor(draft.platform).length === 0 ? 'Not applicable' : 'Select a location'}
-                </option>
-                {selectOptions(locationsFor(draft.platform), draft.platformLocation).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Combobox>
-            </div>
+            <AccountPlatformsField draft={draft} patch={patch} canWrite={canWrite} />
             <div className="form-group">
               <div className="label-row">
               <label htmlFor="acc-account-manager">
