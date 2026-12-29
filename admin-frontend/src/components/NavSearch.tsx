@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { searchNav } from './nav';
 
 /** Jumps to any page, tab or settings card by name. Ctrl+K (handled by Layout) focuses it. */
-export const NavSearch: React.FC<{ inputRef: React.RefObject<HTMLInputElement> }> = ({ inputRef }) => {
+export const NavSearch: React.FC<{ inputRef: React.RefObject<HTMLInputElement | null> }> = ({ inputRef }) => {
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
   const results = searchNav(query);
