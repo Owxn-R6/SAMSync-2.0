@@ -14,10 +14,10 @@ public static class AccountHierarchy
     public static string? AccountParentError(string id, string parentId, IReadOnlyDictionary<string, string> parentOf)
         => Error(id, parentId, parentOf, MaxAccountDepth) switch
         {
-            Problem.Self => "An account can't be its own parent.",
-            Problem.Missing => "Pick a parent account that exists and hasn't been deleted.",
-            Problem.Loop => "That parent is already below this account, so it would make a loop.",
-            Problem.TooDeep => $"An account group can be at most {MaxAccountDepth} levels deep.",
+            Problem.Self => "A customer can't be its own parent.",
+            Problem.Missing => "Pick a parent customer that exists and hasn't been deleted.",
+            Problem.Loop => "That parent is already below this customer, so it would make a loop.",
+            Problem.TooDeep => $"A customer group can be at most {MaxAccountDepth} levels deep.",
             _ => null,
         };
 
@@ -27,7 +27,7 @@ public static class AccountHierarchy
         => Error(id, managerId, reportsTo, int.MaxValue) switch
         {
             Problem.Self => "A contact can't report to themselves.",
-            Problem.Missing => "Pick a contact on the same account.",
+            Problem.Missing => "Pick a contact at the same customer.",
             Problem.Loop => "That contact already reports to this one, so it would make a loop.",
             _ => null,
         };

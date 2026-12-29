@@ -249,7 +249,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
         var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected); var askedBy = by(asked); var sowBy = by(sow);
-        string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string today = OrbitStore.UkDay(now);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
         var issueOf = named(caseIssues).Where(r => s(r[1]) != "").GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => s(g.First()[1])); var byItself = new HashSet<string>(named(caseIssues).Where(r => r.Length > 2 && yes(r[2])).Select(r => s(r[0])));

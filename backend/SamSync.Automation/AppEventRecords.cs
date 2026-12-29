@@ -134,7 +134,7 @@ public static class AppEventRecords
             {
                 Guid? account = t.ProjectId is { } pid && accounts.TryGetValue(pid, out var acc) ? acc : null;
                 raised.Add(AppEventCapture.New(AppEvents.TaskOverdue, t.Id, AppEvents.Snapshot(t, account, today),
-                    dedupeKey: $"{DateOnly.FromDateTime(t.BookedAt!.Value.UtcDateTime):yyyy-MM-dd}"));
+                    dedupeKey: $"{LondonClock.BookedDate(t.BookedAt!.Value):yyyy-MM-dd}"));
             }
         }
 

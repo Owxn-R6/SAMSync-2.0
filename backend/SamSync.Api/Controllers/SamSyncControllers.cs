@@ -101,7 +101,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         if (updated.SlaPolicyId != existing.SlaPolicyId && updated.SlaPolicyId.Length > 0)
         {
             if (!updated.IsManagedService)
-                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service account can have an SLA policy. Tick Is Managed Service first."];
+                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service customer can have an SLA policy. Tick Is Managed Service first."];
             else if (!(await SlaPoliciesAsync(HttpContext.RequestServices, ct)).Any(p => p.Id.ToString() == updated.SlaPolicyId))
                 errors[nameof(Account.SlaPolicyId)] = ["Pick one of the SLA policies."];
         }
@@ -427,6 +427,9 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         => await repo.DeleteProjectAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
 }
 
+/// <summary>Body of POST /api/tasks/bulk. A field left out is not changed.</summary>
+public sealed record BulkTaskRequest(IReadOnlyList<string>? Ids, string? Status, string? AssignedUserId, string? BookedDate);
+
 [ApiController]
 [Route("api/tasks")]
 [Authorize]
@@ -459,6 +462,55 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
         return res is null ? NotFound() : Ok(res);
     }
 
+    /// <summary>Issue #664: the same status, assignee or booked date on many tasks. The single edit's rules, all or nothing, audited per task.</summary>
+    [HttpPost("bulk")]
+    [Authorize(Policy = AuthorizationPolicies.TasksWrite)]
+    public async Task<ActionResult<IEnumerable<ConsultancyTask>>> BulkUpdate([FromBody] BulkTaskRequest request, CancellationToken ct)
+    {
+        var ids = (request.Ids ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Distinct().ToList();
+        if (ids.Count == 0 || ids.Count > BulkUpdateController.MaxRecords) return BadRequest(new { error = $"Pick between 1 and {BulkUpdateController.MaxRecords} tasks." });
+        // Blank means "leave as it is"
+        if (string.IsNullOrEmpty(request.Status) && string.IsNullOrEmpty(request.AssignedUserId) && string.IsNullOrEmpty(request.BookedDate))
+            return BadRequest(new { error = "Pick a change to make." });
+
+        var users = await repo.GetUsersAsync(ct);
+        var byId = (await repo.GetTasksAsync(ct)).ToDictionary(t => t.Id);
+        var writes = new List<ConsultancyTask>();
+        var failures = new List<string>();
+        foreach (var id in ids)
+        {
+            if (!byId.TryGetValue(id, out var existing))
+            {
+                failures.Add("A task was not found. It may have been deleted.");
+                continue;
+            }
+            // A copy, so nothing changes until every task has passed
+            var updated = JsonSerializer.Deserialize<ConsultancyTask>(JsonSerializer.Serialize(existing))!;
+            if (!string.IsNullOrEmpty(request.Status)) updated.Status = request.Status;
+            if (!string.IsNullOrEmpty(request.AssignedUserId)) updated.AssignedUserId = request.AssignedUserId;
+            if (!string.IsNullOrEmpty(request.BookedDate)) updated.BookedDate = request.BookedDate;
+            var errors = AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, users)
+                .Concat(AccountFieldOptions.ValidateTask(updated, existing)).SelectMany(e => e.Value).ToList();
+            if (errors.Count > 0) failures.Add($"{existing.TaskName}: {string.Join(" ", errors)}");
+            else writes.Add(updated);
+        }
+        if (failures.Count > 0) return BadRequest(new { error = $"Nothing was saved. {string.Join(" ", failures.Distinct().Take(5))}" });
+
+        var actor = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+        var saved = new List<ConsultancyTask>();
+        var done = await repo.InTransactionAsync(async () =>
+        {
+            saved.Clear();
+            foreach (var task in writes)
+            {
+                if (await repo.UpdateTaskAsync(task.Id, task, actor, ct) is not { } result) return false;
+                saved.Add(result);
+            }
+            return true;
+        }, ct);
+        return done ? Ok(saved) : Conflict(new { error = "A task was removed while saving, so nothing was saved." });
+    }
+
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.TasksDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
@@ -485,7 +537,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
         // Issue #410: the account is found by id, else by name, and never guessed.
         var accounts = await repo.GetAccountsAsync(ct);
         if (!accounts.Any(a => a.Id == document.AccountId || (string.IsNullOrEmpty(document.AccountId) && a.Name == document.AccountName)))
-            return BadRequest(new { error = "That account doesn't exist." });
+            return BadRequest(new { error = "That customer doesn't exist." });
         if (string.Equals(document.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
             await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, document.Format, document.TemplateId, ct))
         {
@@ -626,7 +678,7 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
     {
         ServerMutationStatus.NotFound => NotFound(),
         ServerMutationStatus.NameTaken => Conflict(new { error = "Another server already has that name." }),
-        ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+        ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
         _ when created => CreatedAtAction(nameof(GetAll), new { id = res.Server!.Id }, res.Server),
         _ => Ok(res.Server)
     };
@@ -663,7 +715,7 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
         var res = await repo.CreateContactAsync(contact, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
-            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
             _ => CreatedAtAction(nameof(GetAll), new { id = res.Contact!.Id }, res.Contact)
         };
     }
@@ -730,7 +782,7 @@ public sealed class AccountProductsController(ISamSyncRepository repo) : Control
         var res = await repo.CreateAccountProductAsync(product, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
-            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
             _ => CreatedAtAction(nameof(GetAll), new { id = res.Product!.Id }, res.Product)
         };
     }

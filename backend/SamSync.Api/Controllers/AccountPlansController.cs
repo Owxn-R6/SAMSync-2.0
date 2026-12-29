@@ -149,7 +149,7 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
         if (input.Notes is { Length: > MaxNotes }) return $"Notes must be {MaxNotes} characters or fewer.";
         if (input.ConsultancyProjectId is Guid project && project != saved?.ConsultancyProjectId
             && !await db.ConsultancyProjects.AnyAsync(p => p.Id == project && p.AccountId == accountId, ct))
-            return "That consultancy project wasn't found on this account.";
+            return "That consultancy project wasn't found for this customer.";
         return await OwnerErrorAsync(db, input.OwnerUserId, saved?.OwnerUserId, ct);
     }
 

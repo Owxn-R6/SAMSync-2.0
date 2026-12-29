@@ -59,14 +59,17 @@ public sealed class NotificationsController(
     [HttpGet("preferences")]
     [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<ActionResult<NotificationPreferencesDto>> GetPreferences(CancellationToken ct)
-        => Ok(await repo.GetNotificationPreferencesAsync(TryGetCurrentUserId(), ct));
+        => Ok(await repo.GetNotificationPreferencesAsync(TryGetCurrentUserId(), ct) with { Types = NotificationTypes.All });
 
     [HttpPut("preferences")]
     [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<ActionResult<NotificationPreferencesDto>> UpdatePreferences(
         [FromBody] NotificationPreferencesDto preferences,
         CancellationToken ct)
-        => Ok(await repo.UpdateNotificationPreferencesAsync(TryGetCurrentUserId(), preferences, ct));
+        // Urgent and unknown types are dropped: they can't be switched off
+        => Ok(await repo.UpdateNotificationPreferencesAsync(TryGetCurrentUserId(),
+            preferences with { MutedTypes = preferences.MutedTypes?.Where(NotificationTypes.CanMute).Distinct().ToArray() }, ct)
+            with { Types = NotificationTypes.All });
 
     [HttpGet("stream")]
     [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
