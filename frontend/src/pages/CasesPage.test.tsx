@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetListState } from '../hooks/useListState';
+import { chooseOption } from '../components/chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,6 +21,7 @@ const supportCase = (id: string, isActive: boolean) => ({
 });
 const data = {
   users: [],
+  updateCase: vi.fn(async () => {}),
   loadClosedCases: vi.fn(async () => {}),
   allCasesLoaded: false,
   cases: [
@@ -32,9 +34,12 @@ const data = {
 };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
 const who = { bulk: false };
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' }, role: 'Admin', can: () => who.bulk }) }));
+vi.mock('../auth/RoleContext', () => ({
+  useRole: () => ({ user: { id: 'u1' }, role: 'Admin', can: (p: string) => (p === 'cases:write' && writer) || (p === 'bulk:data' && who.bulk) }),
+}));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
+let writer = false;
 const { CasesPage } = await import('./CasesPage');
 
 describe('CasesPage', () => {
@@ -69,6 +74,21 @@ describe('CasesPage', () => {
   // The main table is the first; the Not mapped section has its own
   const shown = () => [...container.querySelector('.data-table')!.querySelectorAll('tbody a')].map((a) => a.textContent);
   const notMapped = () => [...container.querySelectorAll('.not-mapped-cases tbody a')].map((a) => a.textContent);
+
+  it('edits state in place, except where ServiceNow or Flexera owns it', async () => {
+    writer = true;
+    act(() => (container.querySelector('#show-closed-cases') as HTMLInputElement).click());
+    act(() => (container.querySelector('#show-vendor-cases') as HTMLInputElement).click());
+    writer = false;
+    const state = (id: string) => container.querySelector(`input[aria-label="State of ${id}"]`);
+    const assignee = (id: string) => container.querySelector(`input[aria-label="Assigned to for ${id}"]`);
+    expect(state('CS-OPEN')).toBeNull();
+    expect(assignee('CS-OPEN')).toBeNull();
+    expect(state('CS-VENDOR')).toBeNull();
+    expect(assignee('CS-VENDOR')).not.toBeNull();
+    await act(async () => chooseOption(state('CS-CLOSED')!, 'Resolved'));
+    expect(data.updateCase).toHaveBeenCalledWith(expect.objectContaining({ id: 'CS-CLOSED', state: 'Resolved', isActive: false }));
+  });
 
   it('hides closed cases until Show closed cases is ticked', () => {
     expect(shown()).toEqual(['CS-OPEN']);
