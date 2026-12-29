@@ -70,7 +70,7 @@ public static class StakeholderAlerts
 
             if (c.ArchivedAt is { } removed)
             {
-                Add(Removed, removed, "was removed from the account's contacts");
+                Add(Removed, removed, "was removed from the customer's contacts");
                 continue;
             }
             if (c.ServicenowContactId is { } sn && snInactive.TryGetValue(sn, out var changed))

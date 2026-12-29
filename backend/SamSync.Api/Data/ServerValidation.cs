@@ -45,7 +45,7 @@ public static class ServerValidation
         }
         if ((server.LinkedAccountIds?.Count ?? 0) > MaxLinkedAccounts)
         {
-            return $"Linked accounts must contain {MaxLinkedAccounts} items or fewer.";
+            return $"Linked customers must contain {MaxLinkedAccounts} items or fewer.";
         }
 
         string?[] texts =

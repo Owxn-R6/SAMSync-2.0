@@ -53,7 +53,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
 
     // Each account's scores under its current name, for the pages: a year and a bit, as Trend keeps
     const string Owned = "SELECT a.name, to_char(m.metric_date, 'YYYY-MM-DD'), round(m.tech_health_score)::int, m.health_json::text FROM orbit.account_metrics_daily m"
-        + " JOIN shared.accounts a ON a.id = m.account_id WHERE a.archived_at IS NULL AND m.source_platform IN ('SnowAtlas', 'SnowSLM') AND m.metric_date > current_date - 400"
+        + " JOIN shared.accounts a ON a.id = m.account_id WHERE a.archived_at IS NULL AND m.source_platform IN ('SnowAtlas', 'SnowSLM') AND m.metric_date > (now() AT TIME ZONE 'Europe/London')::date - 400"
         + " AND (m.tech_health_score IS NOT NULL OR m.health_json IS NOT NULL) ORDER BY m.metric_date, COALESCE(m.health_json ->> 'checkedAt', ''), m.source_platform";
     public Dictionary<string, object> ReadOwned()
     {
