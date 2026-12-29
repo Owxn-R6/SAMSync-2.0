@@ -183,6 +183,12 @@ describe('useThemeForm', () => {
     const { result } = setup([]);
     await act(() => result.current.handleSaveTheme(submit));
     expect(adminApi.post).not.toHaveBeenCalled();
+    // The same call with a name does post, so the name was the only thing stopping it
+    vi.mocked(adminApi.post).mockResolvedValue(theme('n'));
+    vi.mocked(adminApi.get).mockResolvedValue({ themes: [theme('n')] });
+    act(() => result.current.setThemeName('New'));
+    await act(() => result.current.handleSaveTheme(submit));
+    expect(adminApi.post).toHaveBeenCalledWith('/api/document-studio/themes', expect.objectContaining({ name: 'New' }));
   });
 
   it('archiving the selected theme loads the next one', async () => {

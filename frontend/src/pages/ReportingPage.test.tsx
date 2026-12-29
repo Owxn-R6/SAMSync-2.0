@@ -5,14 +5,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseOption } from '../components/chooseOption';
+import { localDate } from '../utils/localDate';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const today = new Date().toISOString().slice(0, 10);
-const addDays = (days: number) => {
-  const d = new Date(Date.now() + days * 86_400_000);
-  return d.toISOString().slice(0, 10);
-};
+// The page's own local dates: a UTC date is yesterday or tomorrow around midnight
+const today = localDate();
+const addDays = (days: number) => localDate(new Date(Date.now() + days * 86_400_000));
 
 const data = {
   accounts: [
