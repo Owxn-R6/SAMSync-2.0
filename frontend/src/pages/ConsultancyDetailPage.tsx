@@ -1,15 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import { HelpTip } from '../components/HelpTip';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useSaveShortcut } from '../hooks/useSaveShortcut';
-import { TaskStatusPicker } from '../components/TaskStatusPicker';
-import { ArrowLeft, CheckSquare, FileDown, FileText, Plus, RotateCcw, Save } from 'lucide-react';
+import { TaskAssigneePicker, TaskBookedDate, TaskStatusPicker } from '../components/TaskStatusPicker';
+import { TaskBulkBar, TaskSelectAll } from '../components/TaskBulk';
+import { BulkCheckboxCell } from '../components/BulkEditBar';
+import { ArrowLeft, CheckSquare, FileDown, FileText, PhoneCall, Plus, RotateCcw, Save, Ticket } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
 import { SowCard } from '../components/SowCard';
 import { TechnicalPrerequisitesModal } from '../components/TechnicalPrerequisitesModal';
 import { useRecordDraft } from '../components/useRecordDraft';
+import { NewCaseDialog } from '../components/NewCaseDialog';
+import { LogActivityDialog } from '../components/LogActivityDialog';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ConsultancyProject, ConsultancyTask, SamDocument } from '../types';
@@ -17,6 +22,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { Combobox } from '../components/Combobox';
+import { formatDate } from '../utils/localDate';
 
 const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -49,6 +55,9 @@ export const ConsultancyDetailPage: React.FC = () => {
     upsertTask,
     addNote,
     deleteNote,
+    cases,
+    loadClosedCases,
+    allCasesLoaded,
   } = useSamSyncData();
 
   const source = projects.find((p) => p.id === id);
@@ -65,7 +74,15 @@ export const ConsultancyDetailPage: React.FC = () => {
       return prev;
     }, { replace: true });
   const [newTaskName, setNewTaskName] = useState('');
+  const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set());
   const [prereqOpen, setPrereqOpen] = useState(false);
+  const [caseFor, setCaseFor] = useState<{ task?: ConsultancyTask }>();
+  const [logging, setLogging] = useState(false);
+  // The project's cases include old closed ones, which the regular load leaves out
+  useEffect(() => {
+    if (!allCasesLoaded) void loadClosedCases().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per project
+  }, [id]);
 
 
   const activeDraft = draft && source && draft.id === source.id ? draft : source;
@@ -113,6 +130,9 @@ export const ConsultancyDetailPage: React.FC = () => {
   const projectAccount = accounts.find((a) => a.id === activeDraft.accountId);
   const myNotes = notes.filter((n) => n.entityType === 'Project' && n.entityId === source.id);
 
+  const canRaise = can('cases:fromProject');
+  const myCases = cases.filter((c) => c.consultancyProjectId === source.id);
+
   const patch = (fields: Partial<ConsultancyProject>) => {
     setDraft((prev) => {
       const base = prev && prev.id === source.id ? prev : source;
@@ -158,14 +178,13 @@ export const ConsultancyDetailPage: React.FC = () => {
   };
 
   // Saved on leaving the box, not on each key. A value that can't be saved is put back.
-  const saveTaskInput = async (task: ConsultancyTask, field: 'bookedDate' | 'estimatedHours', input: HTMLInputElement) => {
-    const before = String(task[field]);
+  const saveHours = async (task: ConsultancyTask, input: HTMLInputElement) => {
+    const before = String(task.estimatedHours);
     const text = input.value;
-    // badInput: a half-typed date reads as '', which must not clear the saved one
-    const bad = input.validity.badInput || (field === 'estimatedHours' ? !/^\d{1,4}$/.test(text) || Number(text) > 1000 : text !== '' && !/^20\d\d-/.test(text));
+    const bad = input.validity.badInput || !/^\d{1,4}$/.test(text) || Number(text) > 1000;
     if (!bad && text === before) return;
-    if (bad) showToast(field === 'estimatedHours' ? 'Hours must be a whole number from 0 to 1000.' : 'Enter a full date from 2000 to 2099.', 'error');
-    else if (await saveTask({ ...task, [field]: field === 'estimatedHours' ? Number(text) : text })) return;
+    if (bad) showToast('Hours must be a whole number from 0 to 1000.', 'error');
+    else if (await saveTask({ ...task, estimatedHours: Number(text) })) return;
     input.value = before;
   };
 
@@ -193,6 +212,16 @@ export const ConsultancyDetailPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
+          {canRaise && (
+            <button type="button" className="btn" disabled={dirty} title={dirty ? 'Save the project first.' : undefined} onClick={() => setCaseFor({})}>
+              <Ticket size={14} /> Create case
+            </button>
+          )}
+          {can('accounts:write') && (
+            <button type="button" className="btn" onClick={() => setLogging(true)}>
+              <PhoneCall size={14} /> Log activity
+            </button>
+          )}
           <button type="button" className="btn" onClick={() => setPrereqOpen(true)}>
             <FileDown size={14} /> Technical prerequisites (PDF)
           </button>
@@ -281,7 +310,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     </Combobox>
                   </div>
                   <div className="form-group">
-                    <label htmlFor="prj-consultancy-status">Consultancy Status</label>
+                    <div className="label-row"><label htmlFor="prj-consultancy-status">Consultancy Status</label><HelpTip field="projectStatus" /></div>
                     <Combobox id="prj-consultancy-status"
                       className="select"
                       disabled={!canWrite}
@@ -323,6 +352,23 @@ export const ConsultancyDetailPage: React.FC = () => {
 
             <div className="card">
               <div className="card-header">
+                <h3>Cases ({myCases.length})</h3>
+              </div>
+              <div className="card-body">
+                {myCases.length === 0 && <span style={{ color: 'var(--muted)' }}>No cases from this project yet.</span>}
+                {myCases.map((c) => (
+                  <div key={c.id}>
+                    <Link to={`/cases/${c.id}`} className="table-link">
+                      {c.caseNumber}
+                    </Link>{' '}
+                    <span style={{ color: 'var(--muted)' }}>{[c.shortDescription, c.priority, c.state].join(' · ')}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
                 <h3>Notes ({myNotes.length})</h3>
               </div>
               <div className="card-body">
@@ -348,7 +394,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                 <div className="form-grid">
                   <div className="form-group">
                     <label htmlFor="prj-consultant">Consultant</label>
-                    <PersonPicker id="prj-consultant"
+                    <PersonPicker kind="projects" id="prj-consultant"
                       disabled={!canWrite}
                       userId={activeDraft.consultantUserId}
                       name={activeDraft.consultant}
@@ -356,7 +402,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="prj-total-time-required-hours">Total Time Required (Hours)</label>
+                    <div className="label-row"><label htmlFor="prj-total-time-required-hours">Total Time Required (Hours)</label><HelpTip field="projectHours" /></div>
                     <input id="prj-total-time-required-hours"
                       className="input"
                       type="number"
@@ -366,7 +412,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="prj-project-booked-date">Project Booked Date</label>
+                    <div className="label-row"><label htmlFor="prj-project-booked-date">Project Booked Date</label><HelpTip field="bookedDate" /></div>
                     <input id="prj-project-booked-date"
                       className="input"
                       type="date"
@@ -509,9 +555,12 @@ export const ConsultancyDetailPage: React.FC = () => {
                 <p>No tasks for this project yet.</p>
               </div>
             ) : (
+              <>
+              <div className="label-row">Status, booked date and hours<HelpTip field="taskFields" /></div>
+              {canWriteTasks && <TaskSelectAll shownIds={taskTable.rows.map((t) => t.id)} selected={selectedTasks} onSelect={setSelectedTasks} />}
               <div className="table-wrap">
                 <table className="data-table">
-                  <SortFilterHead table={taskTable} />
+                  <SortFilterHead table={taskTable} trailingCells={(canRaise ? 1 : 0) + (canWriteTasks ? 1 : 0)} />
                   <tbody>
                     {taskTable.rows.map((t) => (
                       <tr key={t.id}>
@@ -520,17 +569,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                           <TaskStatusPicker task={t} />
                         </td>
                         <td>
-                          <input aria-label={`Booked date of ${t.taskName}`}
-                            key={t.bookedDate}
-                            className="input"
-                            type="date"
-                            min="2000-01-01"
-                            max="2099-12-31"
-                            disabled={!canWriteTasks}
-                            defaultValue={t.bookedDate}
-                            onBlur={(e) => void saveTaskInput(t, 'bookedDate', e.currentTarget)}
-                            onKeyDown={blurOnEnter}
-                          />
+                          <TaskBookedDate task={t} />
                         </td>
                         <td>
                           <input aria-label={`Estimated hours of ${t.taskName}`}
@@ -542,23 +581,29 @@ export const ConsultancyDetailPage: React.FC = () => {
                             max={1000}
                             disabled={!canWriteTasks}
                             defaultValue={t.estimatedHours}
-                            onBlur={(e) => void saveTaskInput(t, 'estimatedHours', e.currentTarget)}
+                            onBlur={(e) => void saveHours(t, e.currentTarget)}
                             onKeyDown={blurOnEnter}
                           />
                         </td>
                         <td>
-                          <PersonPicker ariaLabel={`Assigned to for ${t.taskName}`}
-                            disabled={!canWriteTasks}
-                            userId={t.assignedUserId}
-                            name={t.assignedTo}
-                            onChange={(assignedUserId, assignedTo) => void saveTask({ ...t, assignedUserId, assignedTo })}
-                          />
+                          <TaskAssigneePicker task={t} />
                         </td>
+                        {canRaise && (
+                          <td>
+                            <button type="button" className="btn" disabled={dirty} title={dirty ? 'Save the project first.' : undefined}
+                              aria-label={`Create case from ${t.taskName}`} onClick={() => setCaseFor({ task: t })}>
+                              Create case
+                            </button>
+                          </td>
+                        )}
+                        {canWriteTasks && <BulkCheckboxCell id={t.id} label={t.taskName} selected={selectedTasks} onSelect={setSelectedTasks} />}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {canWriteTasks && <TaskBulkBar shownIds={taskTable.rows.map((t) => t.id)} selected={selectedTasks} onSelect={setSelectedTasks} />}
+              </>
             )}
           </div>
         </div>
@@ -598,7 +643,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                             {d.status}
                           </span>
                         </td>
-                        <td>{d.documentDate}</td>
+                        <td>{formatDate(d.documentDate)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -608,6 +653,8 @@ export const ConsultancyDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+      {caseFor && <NewCaseDialog project={source} task={caseFor.task} onClose={() => setCaseFor(undefined)} />}
+      {logging && <LogActivityDialog accountId={source.accountId} link={{ consultancyProjectId: source.id }} onClose={() => setLogging(false)} />}
       {prereqOpen && (
         <TechnicalPrerequisitesModal
           projectId={source.id}

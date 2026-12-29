@@ -39,7 +39,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
             {
                 key = t.Key,
                 label = t.Label,
-                fields = t.Fields.Where(f => !f.Hidden).Select(f => new { key = f.Key, label = f.Label }),
+                fields = t.Fields.Where(f => !f.Hidden).Select(f => new { key = f.Key, label = f.Label, help = f.Help }),
             }),
             mappings = db is null ? [] : await ReadMappingsAsync(db, ct),
             batches = db is null ? [] : await db.BulkImportBatches.AsNoTracking().OrderByDescending(b => b.AppliedAt).Take(50)
@@ -65,7 +65,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
     {
         var db = Db;
         if (db is null) return NoDatabase();
-        if (BulkImport.FindType(recordType) is not { } type) return BadRequest(new { error = "Choose what the file holds: customers, contacts, consultancy projects or tasks, renewals or account products." });
+        if (BulkImport.FindType(recordType) is not { } type) return BadRequest(new { error = "Choose what the file holds: customers, contacts, consultancy projects or tasks, renewals or customer products." });
         if (file is null || file.Length == 0) return BadRequest(new { error = "Choose a file." });
         if (file.Length > BulkImport.MaxFileBytes) return BadRequest(new { error = $"The file must be {BulkImport.MaxFileBytes / 1_000_000} MB or smaller." });
         var fileName = Path.GetFileName(file.FileName ?? "");

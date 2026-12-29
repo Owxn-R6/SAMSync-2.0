@@ -6,9 +6,10 @@ import { SamSyncLogo } from './SamSyncLogo';
 interface HelpDrawerProps {
   open: boolean;
   onClose: () => void;
+  onShortcuts?: () => void;
 }
 
-export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
+export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose, onShortcuts }) => {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -70,6 +71,11 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
                   <span>Close modals, drawers, and quick jump</span>
                   <span className="kbd">Esc</span>
                 </div>
+                {onShortcuts && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={onShortcuts}>
+                    All shortcuts, and turn single-key ones on or off
+                  </button>
+                )}
               </div>
             </div>
           </div>

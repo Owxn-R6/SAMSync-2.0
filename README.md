@@ -11,7 +11,7 @@ Sync covers accounts with ORBIT's health score and Sync's own warning signs, a M
 
 | Folder | What it is |
 |---|---|
-| `frontend/` | Sync web app (React 18, TypeScript, Vite). Falls back to built-in sample data when the API isn't running |
+| `frontend/` | Sync web app (React 19, TypeScript, Vite). Falls back to built-in sample data when the API isn't running |
 | `admin-frontend/` | Admin console pages (React, Vite). Built into the `Admin.Api` image |
 | `backend/SamSync.Api` | Sync REST API (ASP.NET Core) with six roles: Admin, Lead, Consultant, Support, CJT, ReadOnly |
 | `backend/Admin.Api` | Admin console API: users and access requests, API clients, connections, automation rules, pages, audit log and Document Studio |
@@ -32,7 +32,7 @@ Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for 
 
 ## Running locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Node.js 22.19 or later.
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and Node.js 22.19 or later.
 
 ```powershell
 # Sync API on http://localhost:5000

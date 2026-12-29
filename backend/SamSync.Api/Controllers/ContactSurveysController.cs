@@ -27,7 +27,7 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
     private const int MaxComment = 2000;
     private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
 
     /// <summary>
     /// The last 12 months (365 days) of live answers. NPS is promoters (9-10) minus detractors (0-6) as a whole percentage
@@ -42,7 +42,7 @@ public sealed class ContactSurveysController(IServiceProvider services) : Contro
         var (promoters, detractors) = (nps.Count(a => a.Score >= 9), nps.Count(a => a.Score <= 6));
         return new Summary(nps.Count, promoters, detractors,
             nps.Count == 0 ? null : (int)Math.Round(100m * (promoters - detractors) / nps.Count, MidpointRounding.AwayFromZero),
-            csat.Count, csat.Count == 0 ? null : Math.Round((decimal)csat.Average(a => a.Score), 1, MidpointRounding.AwayFromZero),
+            csat.Count, csat.Count == 0 ? null : Math.Round(csat.Average(a => (decimal)a.Score), 1, MidpointRounding.AwayFromZero),
             live.Count == 0 ? null : live.Max(a => a.RespondedOn));
     }
 

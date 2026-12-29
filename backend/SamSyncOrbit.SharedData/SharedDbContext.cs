@@ -27,6 +27,9 @@ public class SharedDbContext : DbContext
     public DbSet<SharedAccountRenewal> AccountRenewals => Set<SharedAccountRenewal>();
     public DbSet<SharedRenewalProduct> RenewalProducts => Set<SharedRenewalProduct>();
     public DbSet<SharedLicencePosition> LicencePositions => Set<SharedLicencePosition>();
+    public DbSet<SharedLicenceDrift> LicenceDrift => Set<SharedLicenceDrift>();
+    public DbSet<SharedRiskFactorKnown> RiskFactorsKnown => Set<SharedRiskFactorKnown>();
+    public DbSet<SharedUsageAnomaly> UsageAnomalies => Set<SharedUsageAnomaly>();
     public DbSet<SharedCase> Cases => Set<SharedCase>();
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
@@ -74,6 +77,7 @@ public class SharedDbContext : DbContext
             e.HasKey(x => x.UserId);
             e.Property(x => x.ChannelsJson).HasColumnType("jsonb");
             e.Property(x => x.DashboardPrefsJson).HasColumnType("jsonb");
+            e.Property(x => x.MutedNotificationTypes).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedAccount>(e =>
@@ -153,6 +157,25 @@ public class SharedDbContext : DbContext
             e.HasKey(x => new { x.AccountId, x.Source, x.Publisher, x.SnapshotDate });
         });
 
+        modelBuilder.Entity<SharedLicenceDrift>(e =>
+        {
+            // A view (db/128), so EnsureCreated in tests never makes a table of it
+            e.ToTable("licence_position_drift", "shared", t => t.ExcludeFromMigrations());
+            e.HasNoKey();
+        });
+
+        modelBuilder.Entity<SharedRiskFactorKnown>(e =>
+        {
+            e.ToTable("risk_factors_known", "shared");
+            e.HasKey(x => new { x.AccountId, x.Factor });
+        });
+
+        modelBuilder.Entity<SharedUsageAnomaly>(e =>
+        {
+            e.ToTable("usage_anomalies", "shared");
+            e.HasKey(x => x.Id);
+        });
+
         modelBuilder.Entity<SharedRenewalProduct>(e =>
         {
             e.ToTable("renewal_products", "shared");
@@ -204,6 +227,9 @@ public class SharedDbContext : DbContext
         {
             e.ToTable("api_clients", "shared");
             e.HasKey(x => x.Id);
+            // uuid in the database; a string here because the in-memory server ids aren't GUIDs. Unique, so EF deletes the old one first
+            e.Property(x => x.ServerId).HasColumnType("uuid").HasConversion(v => Guid.Parse(v!), v => v.ToString());
+            e.HasIndex(x => x.ServerId).IsUnique();
             e.Property(x => x.PermissionsJson).HasColumnType("jsonb");
         });
 

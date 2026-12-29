@@ -46,7 +46,7 @@ public static class AppEventRecords
     /// A case can be given by its number.</summary>
     public static async Task<RuleRecord?> ForRecordAsync(SamSyncDbContext db, string eventType, string reference, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var hasId = Guid.TryParse(reference.Trim(), out var id);
         (Guid Id, Dictionary<string, object?> Values)? found = eventType switch
         {
@@ -134,7 +134,7 @@ public static class AppEventRecords
             {
                 Guid? account = t.ProjectId is { } pid && accounts.TryGetValue(pid, out var acc) ? acc : null;
                 raised.Add(AppEventCapture.New(AppEvents.TaskOverdue, t.Id, AppEvents.Snapshot(t, account, today),
-                    dedupeKey: $"{DateOnly.FromDateTime(t.BookedAt!.Value.UtcDateTime):yyyy-MM-dd}"));
+                    dedupeKey: $"{LondonClock.BookedDate(t.BookedAt!.Value):yyyy-MM-dd}"));
             }
         }
 

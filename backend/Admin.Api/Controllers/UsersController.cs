@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Admin.Api.Auth;
 using Admin.Api.Data;
+using Admin.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +33,8 @@ public sealed class UsersController(
         string? TemporaryPassword = null,
         bool MustChangePassword = true,
         string? SubRole = null,
-        bool CanBeAssigned = true); // issue #486: on unless an admin unticks it (owner decision)
+        bool CanBeAssigned = true, // issue #486: on unless an admin unticks it (owner decision)
+        List<WorkHandover.Choice>? Handovers = null); // who takes open work when the team changes
 
     // Sub-roles describe a user's function within a team and grant no permissions.
     // KEEP IN STEP with TEAM_SUB_ROLES in admin-frontend/src/pages/UsersPage.tsx
@@ -235,6 +237,22 @@ public sealed class UsersController(
         });
     }
 
+    /// <summary>The open work a user has, before moving them to <paramref name="teamName"/>, and who could take each kind.</summary>
+    [HttpGet("{id:guid}/handover")]
+    public async Task<IActionResult> Handover(Guid id, [FromQuery] string? teamName, CancellationToken ct)
+    {
+        // The sample-data console has no work to hand over
+        if (services.GetService<SamSyncDbContext>() is not { } db) return Ok(new { items = Array.Empty<object>(), people = Array.Empty<object>() });
+        if (!await db.Users.AnyAsync(u => u.Id == id && u.ArchivedAt == null, ct)) return NotFound(new { error = "User not found." });
+        var items = await WorkHandover.OpenWorkAsync(db, id, ct);
+        var people = await WorkHandover.PeopleAsync(db, id, ct);
+        return Ok(new
+        {
+            items = items.Select(i => new { type = i.Type, id = i.Id, kind = i.Kind, label = i.Label, canKeep = TeamWork.Allows(teamName, i.Kind) }),
+            people = people.Select(p => new { id = p.Id, fullName = p.FullName, kinds = TeamWork.KindsFor(p.TeamName) })
+        });
+    }
+
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] SaveUserPayload payload, CancellationToken ct)
     {
@@ -299,6 +317,7 @@ public sealed class UsersController(
         var duplicate = await db.Users.AnyAsync(u => u.Id != id && u.Email == email && u.ArchivedAt == null, ct);
         if (duplicate) return Conflict(new { error = $"Another user already uses '{email}'." });
 
+        var fromTeam = entity.TeamName;
         if (entity.AppRole != normalizedRole || (entity.IsActive && !payload.IsActive)) entity.SessionVersion++;
         entity.FullName = payload.FullName.Trim();
         entity.Email = email;
@@ -320,9 +339,14 @@ public sealed class UsersController(
             EntitySchema = "shared",
             EntityTable = "users",
             EntityId = entity.Id,
-            DiffJson = JsonSerializer.Serialize(new { entity.Email, entity.AppRole, entity.IsActive, entity.CanBeAssigned }, JsonOptions),
+            DiffJson = JsonSerializer.Serialize(new { entity.Email, entity.AppRole, entity.IsActive, entity.CanBeAssigned, fromTeam, entity.TeamName }, JsonOptions),
             OccurredAt = now,
         });
+
+        // One save: the team change and the handovers happen together or not at all
+        if (TeamWork.Key(fromTeam) != TeamWork.Key(entity.TeamName)
+            && await WorkHandover.ApplyAsync(db, entity, fromTeam, payload.Handovers ?? [], CurrentAdminId(), ct) is { } blocked)
+            return Conflict(new { error = blocked });
 
         await db.SaveChangesAsync(ct);
         var cred = await db.LocalCredentials.AsNoTracking().FirstOrDefaultAsync(c => c.UserId == entity.Id, ct);
@@ -648,6 +672,10 @@ public sealed class UsersController(
                 existingUser.AppRole = finalRole;
                 if (!string.IsNullOrWhiteSpace(accessRequest.TeamName))
                 {
+                    // A move with open work goes through the Users page, where it's handed over
+                    if (TeamWork.Key(existingUser.TeamName) != TeamWork.Key(accessRequest.TeamName)
+                        && (await WorkHandover.OpenWorkAsync(db, existingUser.Id, ct)).Any(i => !TeamWork.Allows(accessRequest.TeamName, i.Kind)))
+                        return Conflict(new { error = "This person has open work their new team can't hold. Change their team on the Users page first, then approve." });
                     if (ResolveSubRole(accessRequest.TeamName, existingUser.SubRole).Error is not null) existingUser.SubRole = null; // the old team's sub-role
                     existingUser.TeamName = accessRequest.TeamName;
                 }

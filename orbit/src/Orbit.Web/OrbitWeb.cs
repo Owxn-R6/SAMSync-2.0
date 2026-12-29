@@ -92,7 +92,7 @@ public static class OrbitWeb
         {
             // How the cases ORBIT raised are getting on. Turn on Always On in Azure, or the app may be asleep
             var stores = demoStore == null ? new[] { store } : new[] { store, demoStore };
-            var following = new Timer(_ => { foreach (var one in stores) { try { one.FollowCases(DateTime.UtcNow); } catch (Exception) { } } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
+            var following = new Timer(_ => { foreach (var one in stores) { try { one.FollowCases(DateTime.UtcNow); } catch (Exception e) { log.LogWarning("ORBIT couldn't follow the cases it raised: {Kind}", e.GetType().Name); } } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
             app.Lifetime.ApplicationStopping.Register(() => following.Dispose());
             // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading. Then raises cases for new problems, if that's switched on
             if (open != null)

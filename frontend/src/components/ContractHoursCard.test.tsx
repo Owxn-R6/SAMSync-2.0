@@ -101,7 +101,7 @@ describe("ContractHoursCard (issue #552)", () => {
     );
     expect(
       container.querySelector('svg[role="img"]')?.getAttribute("aria-label"),
-    ).toContain("period ends 2026-12-31");
+    ).toContain("period ends 31 Dec 2026");
     expect(container.textContent).toContain(
       "Healthcheck: 30 of 10 estimated hours logged",
     );

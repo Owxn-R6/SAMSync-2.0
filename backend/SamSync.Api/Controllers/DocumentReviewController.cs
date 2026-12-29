@@ -44,6 +44,8 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         if (latest is null || latest.CreatedAt < doc.UpdatedAt)
             return Conflict(new { error = "Generate a Draft PDF of the latest changes first, so the reviewer sees exactly what will be signed off." });
 
+        if (await SowBlockedAsync(db, doc, latest.TemplateId, ct) is { } blocked) return Conflict(new { error = blocked });
+
         var now = DateTimeOffset.UtcNow;
         var from = doc.ReviewStatus;
         doc.ReviewStatus = InReview;
@@ -66,6 +68,8 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         if (problem is not null) return problem;
         var snapshot = await db!.DocumentSnapshots.FirstOrDefaultAsync(s => s.Id == doc!.ReviewSnapshotId, ct);
         if (snapshot is null) return Conflict(new { error = "The submitted version no longer exists. Ask the author to submit again." });
+
+        if (await SowBlockedAsync(db, doc!, snapshot.TemplateId, ct) is { } blocked) return Conflict(new { error = blocked });
 
         var now = DateTimeOffset.UtcNow;
         snapshot.IsFrozen = true;
@@ -194,6 +198,30 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
     }
 
+    /// <summary>Why this SOW can't be issued yet; null when it can, or when the document isn't a SOW.</summary>
+    private async Task<string?> SowBlockedAsync(SamSyncDbContext db, SamDocumentEntity doc, Guid? templateId, CancellationToken ct)
+    {
+        templateId ??= doc.TemplateId;
+        if (!await SowApprovalPolicy.IsSowAsync(services, doc.DocumentFormat, templateId, ct, db)) return null;
+
+        var studio = services.GetReferenceSamSyncDb() ?? db;
+        var seeded = DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData();
+        var template = await studio.DocumentTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == templateId, ct)
+            ?? seeded.Templates.FirstOrDefault(t => t.Id == templateId)
+            ?? seeded.Templates.First(t => t.TemplateKey == "statement-of-work");
+        var resolver = services.GetService<DocumentDataResolver>() ?? new DocumentDataResolver();
+        var ctx = await resolver.ResolveAsync(db, new DocumentResolveRequest
+        {
+            DocumentId = doc.Id,
+            AccountId = doc.AccountId,
+            TemplateId = template.Id,
+            SourceApp = "samsync"
+        }, ct, studio);
+        var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
+        var html = new DocumentHtmlRenderer(services.GetService<SupplierDetails>()).Render(schema, null, ctx).IndexHtml;
+        return SowIssueCheck.Error(schema, ctx, html);
+    }
+
     private static void Audit(SamSyncDbContext db, SamDocumentEntity doc, SharedUser? actor, string action, object diff, DateTimeOffset now)
         => db.AuditLogs.Add(new SharedAuditLog
         {
@@ -215,6 +243,8 @@ internal static class SowApprovalPolicy
     public const string DocumentType = "Statement of Work";
     public const string FinalRequiresApprovalError =
         "Statements of Work require review approval before being marked Final. Generate a Draft version and submit it for review.";
+    public const string IssueByPdfError =
+        "Use Generate Final PDF to issue a Statement of Work.";
     public const string NotDesignatedApproverError =
         "Only a designated Statement of Work approver can approve or return this document.";
 

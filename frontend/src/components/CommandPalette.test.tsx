@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const accounts: { id: string; name: string }[] = [];
+vi.mock('./LogActivityDialog', () => ({ LogActivityDialog: ({ accountId }: { accountId: string }) => <p>log for {accountId}</p> }));
 vi.mock('../context/SamSyncDataContext', () => ({
   useSamSyncData: () => ({
-    accounts: [], projects: [], documents: [], cases: [],
+    accounts, projects: [], documents: [], cases: [],
     allCasesLoaded: true, loadClosedCases: async () => {},
   }),
 }));
@@ -69,5 +71,24 @@ describe('CommandPalette', () => {
     for (const page of ['ServiceNow Mappings', 'Calendar', 'Problems', 'Product Releases', 'Help', 'Consultancy Tasks', 'Estate Health', 'Reporting — Report Designer', 'Team rota']) {
       expect(search(page)).toContain(page);
     }
+  });
+
+  it('asks which customer before logging an activity (issue #663)', () => {
+    permissions = [];
+    expect(search('Log activity')).not.toContain('Log activity');
+    permissions = ['accounts:write'];
+    accounts.push({ id: 'a1', name: 'Contoso' });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<MemoryRouter><CommandPalette onClose={() => {}} /></MemoryRouter>));
+    const item = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('.cmdk-item')].find((b) => b.textContent!.startsWith(name))!;
+    act(() => item('Log activity').click());
+    expect(container.querySelector<HTMLInputElement>('.cmdk-input')!.placeholder).toBe('Which customer?');
+    act(() => item('Contoso').click());
+    expect(container.textContent).toBe('log for a1');
+    act(() => root.unmount());
+    container.remove();
+    accounts.length = 0;
   });
 });

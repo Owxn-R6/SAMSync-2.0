@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, History, Layers, Palette, RefreshCw } from 'lucide-react';
+import { FileText, History, Layers, Palette, RefreshCw, Scale } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import {
   AccountOption,
@@ -10,6 +10,7 @@ import {
   DocumentThemeItem,
   DocumentVariableCatalog,
 } from '../types';
+import { ClauseLibraryTab } from './documentStudio/ClauseLibraryTab';
 import { ComposerToolbar } from './documentStudio/ComposerToolbar';
 import { HistoryTab } from './documentStudio/HistoryTab';
 import { NewTemplateModal } from './documentStudio/NewTemplateModal';
@@ -33,7 +34,7 @@ interface DocumentStudioPageProps {
 }
 
 export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast }) => {
-  const [activeTab, setActiveTab] = useTabParam<StudioTab>(['templates', 'sections', 'themes', 'history']);
+  const [activeTab, setActiveTab] = useTabParam<StudioTab>(['templates', 'sections', 'themes', 'history', 'clauses']);
   const [loading, setLoading] = useState(true);
 
   // Core catalog & data
@@ -159,6 +160,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
           { id: 'sections', label: <><Layers size={14} className="tab-icon" />Reusable Section Library ({sections.length})</> },
           { id: 'themes', label: <><Palette size={14} className="tab-icon" />Brand Themes &amp; Assets ({themes.length} / {assets.length})</> },
           { id: 'history', label: <><History size={14} className="tab-icon" />Generated Artifacts &amp; History ({history.snapshots.length})</> },
+          { id: 'clauses', label: <><Scale size={14} className="tab-icon" />SOW Clause Library</> },
         ]}
       />
 
@@ -201,6 +203,8 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
       )}
 
       {activeTab === 'history' && <HistoryTab history={history} refreshHistory={refreshHistory} onToast={onToast} />}
+
+      {activeTab === 'clauses' && <ClauseLibraryTab />}
 
       </TabPanel>
 

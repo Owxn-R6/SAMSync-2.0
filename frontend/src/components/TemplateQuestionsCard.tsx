@@ -47,7 +47,9 @@ export const TemplateQuestionsCard: React.FC<TemplateQuestionsCardProps> = ({ qu
         <div className="form-grid">
           {questions.map((q) => {
             const id = `q-${q.key}`;
-            const label = `${q.label || q.key}${q.required ? ' *' : ''}`;
+            // Days are never optional on a SOW, also in templates saved before they were marked required.
+            const required = q.required || q.key.startsWith('days_');
+            const label = `${q.label || q.key}${required ? ' *' : ''}`;
             const raw = current[q.key];
             const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
             const text = list.join(', ');
@@ -120,6 +122,7 @@ export const TemplateQuestionsCard: React.FC<TemplateQuestionsCardProps> = ({ qu
                     aria-describedby={error ? `${id}-error` : undefined}
                   />
                 )}
+                {required && !text && !q.defaultValue && <span className="badge badge-amber">Required before issue</span>}
                 {error && (
                   <span id={`${id}-error`} role="alert" className="badge badge-red">
                     {error}

@@ -3,6 +3,9 @@ using System.Text.Json;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.Auth;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using SamSyncOrbit.SharedData.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -69,7 +72,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
-        var errors = AccountFieldOptions.Validate(account, existing: null, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)), await repo.GetOptionListsAsync(ct));
+        var errors = AccountFieldOptions.Validate(account, existing: null, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
         account.ParentAccountId = account.ParentAccountId?.Trim() ?? string.Empty;
         if (AccountHierarchy.AccountParentError(string.Empty, account.ParentAccountId, ParentOf(await repo.GetAccountsAsync(ct))) is { } parentError)
             errors[nameof(Account.ParentAccountId)] = [parentError];
@@ -89,7 +92,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var accounts = await repo.GetAccountsAsync(ct);
         var existing = accounts.FirstOrDefault(a => a.Id == id);
         if (existing is null) return NotFound();
-        var errors = AccountFieldOptions.Validate(updated, existing, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)), await repo.GetOptionListsAsync(ct));
+        var errors = AccountFieldOptions.Validate(updated, existing, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
         // Issue #556: checked against every live account. shortcut: two saves at the same moment could each pass and make a loop
         // between them; the page and tree reads stop at a loop, so add a database check if hierarchies start being edited heavily.
         updated.ParentAccountId = updated.ParentAccountId?.Trim() ?? string.Empty;
@@ -101,7 +104,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         if (updated.SlaPolicyId != existing.SlaPolicyId && updated.SlaPolicyId.Length > 0)
         {
             if (!updated.IsManagedService)
-                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service account can have an SLA policy. Tick Is Managed Service first."];
+                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service customer can have an SLA policy. Tick Is Managed Service first."];
             else if (!(await SlaPoliciesAsync(HttpContext.RequestServices, ct)).Any(p => p.Id.ToString() == updated.SlaPolicyId))
                 errors[nameof(Account.SlaPolicyId)] = ["Pick one of the SLA policies."];
         }
@@ -249,7 +252,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 {
     /// <summary>Issue #136: the owner must be a Sync user; #486: one who can be assigned work, unless already the owner.</summary>
     private async Task CheckOwnerAsync(Dictionary<string, string[]> errors, string? ownerUserId, string? savedOwnerUserId, CancellationToken ct)
-        => AccountFieldOptions.CheckAssignee(errors, nameof(AccountRenewal.OwnerUserId), ownerUserId, savedOwnerUserId, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)));
+        => AccountFieldOptions.CheckAssignee(errors, nameof(AccountRenewal.OwnerUserId), ownerUserId, savedOwnerUserId, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct), TeamWork.Renewals));
 
     [HttpGet]
     [Revalidate]
@@ -274,7 +277,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         if (months is < 1 or > 36) return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { ["months"] = ["months must be between 1 and 36."] }));
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
         return Ok(RenewalForecast.Compute(await repo.GetRenewalsAsync(accountId, ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings,
-            DateOnly.FromDateTime(DateTime.UtcNow), months));
+            LondonClock.Today(), months));
     }
 
     /// <summary>The services a renewal can be for. An admin sets them up in ORBIT.</summary>
@@ -355,6 +358,31 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         // Cached before Shown, which hides finance per caller
         => Ok((await lists.GetAsync("consultancy", () => repo.GetProjectsAsync(ct), ct)).Select(Shown).ToList());
 
+    /// <summary>
+    /// Issue #654: a case from a project or one of its tasks, for Consultants too (they can't otherwise raise cases).
+    /// The customer comes from the project. A Sync case only: nothing is sent to ServiceNow.
+    /// </summary>
+    [HttpPost("{id}/cases")]
+    [Authorize(Policy = AuthorizationPolicies.ProjectCasesCreate)]
+    public async Task<ActionResult<SupportCase>> CreateCase(string id, [FromBody] SupportCase request, CancellationToken ct)
+    {
+        var project = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
+        if (project is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(request.ShortDescription)) return BadRequest(new { error = "Give the case a short description." });
+        var created = await repo.CreateCaseAsync(new SupportCase
+        {
+            ConsultancyProjectId = project.Id,
+            AccountId = project.AccountId,
+            AccountName = project.AccountName,
+            ShortDescription = request.ShortDescription.Trim(),
+            Description = request.Description?.Trim(),
+            Priority = request.Priority is "P1" or "P2" or "P4" ? request.Priority : "P3",
+            State = "Open",
+            IsActive = true,
+        }, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
+    }
+
     /// <summary>Issue #547: the task lists Admins keep for each offering; the page adds a picked one's tasks to a new project. Empty without a database.</summary>
     [HttpGet("templates")]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
@@ -366,7 +394,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     public async Task<ActionResult<ConsultancyProject>> Create([FromBody] ConsultancyProject project, CancellationToken ct)
     {
         var errors = AccountFieldOptions.ValidateProject(project, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet());
-        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), project.ConsultantUserId, null, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)));
+        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), project.ConsultantUserId, null, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct), TeamWork.Projects));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         if (!CanSeeFinance)
         {
@@ -384,7 +412,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         var existing = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
         if (existing is null) return NotFound();
         var errors = AccountFieldOptions.ValidateProject(updated, existing);
-        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), updated.ConsultantUserId, existing.ConsultantUserId, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)));
+        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), updated.ConsultantUserId, existing.ConsultantUserId, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct), TeamWork.Projects));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         if (!CanSeeFinance)
         {
@@ -402,6 +430,9 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         => await repo.DeleteProjectAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
 }
 
+/// <summary>Body of POST /api/tasks/bulk. A field left out is not changed.</summary>
+public sealed record BulkTaskRequest(IReadOnlyList<string>? Ids, string? Status, string? AssignedUserId, string? BookedDate);
+
 [ApiController]
 [Route("api/tasks")]
 [Authorize]
@@ -417,7 +448,7 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.TasksWrite)]
     public async Task<ActionResult<ConsultancyTask>> Create([FromBody] ConsultancyTask task, CancellationToken ct)
     {
-        if (AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), task.AssignedUserId, null, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), task.AssignedUserId, null, await repo.GetUsersAsync(ct), TeamWork.Tasks) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
         var created = await repo.CreateTaskAsync(task, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
@@ -428,10 +459,59 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
     {
         var existing = (await repo.GetTasksAsync(ct)).FirstOrDefault(t => t.Id == id);
         if (existing is null) return NotFound();
-        if (AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct), TeamWork.Tasks) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
         if (AccountFieldOptions.ValidateTask(updated, existing) is { Count: > 0 } taskErrors) return ValidationProblem(new ValidationProblemDetails(taskErrors));
         var res = await repo.UpdateTaskAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
+    }
+
+    /// <summary>Issue #664: the same status, assignee or booked date on many tasks. The single edit's rules, all or nothing, audited per task.</summary>
+    [HttpPost("bulk")]
+    [Authorize(Policy = AuthorizationPolicies.TasksWrite)]
+    public async Task<ActionResult<IEnumerable<ConsultancyTask>>> BulkUpdate([FromBody] BulkTaskRequest request, CancellationToken ct)
+    {
+        var ids = (request.Ids ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Distinct().ToList();
+        if (ids.Count == 0 || ids.Count > BulkUpdateController.MaxRecords) return BadRequest(new { error = $"Pick between 1 and {BulkUpdateController.MaxRecords} tasks." });
+        // Blank means "leave as it is"
+        if (string.IsNullOrEmpty(request.Status) && string.IsNullOrEmpty(request.AssignedUserId) && string.IsNullOrEmpty(request.BookedDate))
+            return BadRequest(new { error = "Pick a change to make." });
+
+        var users = await repo.GetUsersAsync(ct);
+        var byId = (await repo.GetTasksAsync(ct)).ToDictionary(t => t.Id);
+        var writes = new List<ConsultancyTask>();
+        var failures = new List<string>();
+        foreach (var id in ids)
+        {
+            if (!byId.TryGetValue(id, out var existing))
+            {
+                failures.Add("A task was not found. It may have been deleted.");
+                continue;
+            }
+            // A copy, so nothing changes until every task has passed
+            var updated = JsonSerializer.Deserialize<ConsultancyTask>(JsonSerializer.Serialize(existing))!;
+            if (!string.IsNullOrEmpty(request.Status)) updated.Status = request.Status;
+            if (!string.IsNullOrEmpty(request.AssignedUserId)) updated.AssignedUserId = request.AssignedUserId;
+            if (!string.IsNullOrEmpty(request.BookedDate)) updated.BookedDate = request.BookedDate;
+            var errors = AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, users, TeamWork.Tasks)
+                .Concat(AccountFieldOptions.ValidateTask(updated, existing)).SelectMany(e => e.Value).ToList();
+            if (errors.Count > 0) failures.Add($"{existing.TaskName}: {string.Join(" ", errors)}");
+            else writes.Add(updated);
+        }
+        if (failures.Count > 0) return BadRequest(new { error = $"Nothing was saved. {string.Join(" ", failures.Distinct().Take(5))}" });
+
+        var actor = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+        var saved = new List<ConsultancyTask>();
+        var done = await repo.InTransactionAsync(async () =>
+        {
+            saved.Clear();
+            foreach (var task in writes)
+            {
+                if (await repo.UpdateTaskAsync(task.Id, task, actor, ct) is not { } result) return false;
+                saved.Add(result);
+            }
+            return true;
+        }, ct);
+        return done ? Ok(saved) : Conflict(new { error = "A task was removed while saving, so nothing was saved." });
     }
 
     [HttpDelete("{id}")]
@@ -456,17 +536,17 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
     public async Task<ActionResult<SamDocument>> Create([FromBody] SamDocument document, CancellationToken ct)
     {
         if (DocumentContentMapper.Validate(document) is { } createError) return BadRequest(new { error = createError });
-        if (AccountFieldOptions.AssigneeErrors(nameof(SamDocument.ConsultantUserId), document.ConsultantUserId, null, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (AccountFieldOptions.AssigneeErrors(nameof(SamDocument.ConsultantUserId), document.ConsultantUserId, null, await repo.GetUsersAsync(ct), TeamWork.Projects) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
         // Issue #410: the account is found by id, else by name, and never guessed.
         var accounts = await repo.GetAccountsAsync(ct);
         if (!accounts.Any(a => a.Id == document.AccountId || (string.IsNullOrEmpty(document.AccountId) && a.Name == document.AccountName)))
-            return BadRequest(new { error = "That account doesn't exist." });
+            return BadRequest(new { error = "That customer doesn't exist." });
         if (string.Equals(document.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
             await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, document.Format, document.TemplateId, ct))
         {
             var approvalSettings = await SowApprovalPolicy.ReadAsync(HttpContext?.RequestServices, null, ct);
-            if (approvalSettings.RequireApprovalForFinal)
-                return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+            // Only generating the Final PDF checks that nothing is left blank (#202), so a SOW is issued no other way.
+            return Conflict(new { error = approvalSettings.RequireApprovalForFinal ? SowApprovalPolicy.FinalRequiresApprovalError : SowApprovalPolicy.IssueByPdfError });
         }
         var created = await repo.CreateDocumentAsync(document, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
@@ -478,7 +558,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
     {
         if (DocumentContentMapper.Validate(updated) is { } updateError) return BadRequest(new { error = updateError });
         var saved = (await repo.GetDocumentsAsync(ct)).FirstOrDefault(d => d.Id == id);
-        if (AccountFieldOptions.AssigneeErrors(nameof(SamDocument.ConsultantUserId), updated.ConsultantUserId, saved?.ConsultantUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (AccountFieldOptions.AssigneeErrors(nameof(SamDocument.ConsultantUserId), updated.ConsultantUserId, saved?.ConsultantUserId, await repo.GetUsersAsync(ct), TeamWork.Projects) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
         if (string.Equals(updated.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
             saved is { FrozenSnapshotId: null } &&
             !string.Equals(saved.Status, "Final", StringComparison.OrdinalIgnoreCase) &&
@@ -486,8 +566,8 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
              await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, saved.Format, saved.TemplateId, ct)))
         {
             var approvalSettings = await SowApprovalPolicy.ReadAsync(HttpContext?.RequestServices, null, ct);
-            if (approvalSettings.RequireApprovalForFinal)
-                return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+            // Only generating the Final PDF checks that nothing is left blank (#202), so a SOW is issued no other way.
+            return Conflict(new { error = approvalSettings.RequireApprovalForFinal ? SowApprovalPolicy.FinalRequiresApprovalError : SowApprovalPolicy.IssueByPdfError });
         }
         var res = await repo.UpdateDocumentAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
@@ -576,11 +656,27 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
         return ToResult(res, created: false);
     }
 
+    [HttpDelete("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.ServersDelete)]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+        => await repo.DeleteServerAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+
     [HttpPost("heartbeat")]
     [Authorize(Policy = AuthorizationPolicies.ServersHeartbeat)]
     public async Task<ActionResult<MasterServer>> Heartbeat([FromBody] ServerHeartbeatRequest heartbeat, CancellationToken ct)
     {
-        if (ServerMonitorRules.Validate(heartbeat) is { } error) return BadRequest(new { error });
+        // A monitor's own sign-in reports for its server and no other. The refusal is kept on that server, not the one it named
+        if (User.FindFirstValue(ApiClientAuthService.ServerIdClaim) is { } bound
+            && !string.Equals(bound, heartbeat.ServerId?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            await repo.RecordHeartbeatRejectionAsync(new ServerHeartbeatRequest { ServerId = bound }, ServerMonitorRules.WrongServer, ct);
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ServerMonitorRules.WrongServer });
+        }
+        if (ServerMonitorRules.Validate(heartbeat) is { } error)
+        {
+            if (heartbeat is not null) await repo.RecordHeartbeatRejectionAsync(heartbeat, error, ct);
+            return BadRequest(new { error });
+        }
         var res = await repo.RecordServerHeartbeatAsync(heartbeat, ct);
         return ToResult(res, created: false);
     }
@@ -597,11 +693,52 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
         return Ok(ServerMonitorRules.BuildSetupBundle(server, baseUrl));
     }
 
+    private static readonly JsonSerializerOptions SetupFileJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    /// <summary>The agent config plus a new heartbeat-only sign-in for this server; any older one stops. The secret is in this file only.</summary>
+    [HttpPost("{id}/monitor-setup")]
+    [Authorize(Policy = AuthorizationPolicies.ServersWrite)]
+    public async Task<IActionResult> MonitorSetup(string id, CancellationToken ct)
+    {
+        if (User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Only a signed-in person can make a monitor setup file." });
+        // API clients are read from live data only, so a demo server's sign-in would never work
+        if (HttpContext.RequestServices.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true })
+            return Conflict(new { error = "Monitor setup files can only be made from live data." });
+        var server = await repo.GetServerAsync(id, ct);
+        if (server is null) return NotFound();
+        var baseUrl = AccountLinks.SiteUrl(config);
+        if (baseUrl is null) return Conflict(new { error = $"Sync's web address ({AccountLinks.SiteUrlSetting}) isn't set, so no setup file can be made." });
+
+        // The same shape of id and secret, and the same hash, as the admin console's API Access page
+        var secret = "sam_sec_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        var client = new SharedApiClient
+        {
+            Id = Guid.NewGuid(),
+            ServerId = server.Id,
+            Name = $"Monitor for {server.ServerName}",
+            Description = "Made in Estate health. Can only report for this server.",
+            ClientId = "sam_cli_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant(),
+            SecretPrefix = secret[..14],
+            SecretHash = PasswordHashing.HashPassword(secret),
+            PermissionsJson = UnifiedApiPermissionCatalog.SerializePermissions(new Dictionary<string, string> { ["servers_heartbeat"] = "read" }),
+            CreatedByEmail = User.FindFirstValue(ClaimTypes.Email),
+        };
+        await repo.ReplaceMonitorClientAsync(client, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+
+        var bundle = ServerMonitorRules.BuildSetupBundle(server, baseUrl);
+        bundle.Monitor.ClientId = client.ClientId;
+        bundle.Monitor.ClientSecret = secret;
+        var safeName = Regex.Replace(server.ServerName, "[^a-zA-Z0-9._-]+", "-");
+        Response.Headers.CacheControl = "no-store";
+        return File(JsonSerializer.SerializeToUtf8Bytes(bundle, SetupFileJson), "application/json", $"sync-monitor-{safeName}.json");
+    }
+
     private ActionResult<MasterServer> ToResult(ServerMutationResult res, bool created) => res.Status switch
     {
         ServerMutationStatus.NotFound => NotFound(),
         ServerMutationStatus.NameTaken => Conflict(new { error = "Another server already has that name." }),
-        ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+        ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
         _ when created => CreatedAtAction(nameof(GetAll), new { id = res.Server!.Id }, res.Server),
         _ => Ok(res.Server)
     };
@@ -638,7 +775,7 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
         var res = await repo.CreateContactAsync(contact, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
-            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
             _ => CreatedAtAction(nameof(GetAll), new { id = res.Contact!.Id }, res.Contact)
         };
     }
@@ -705,7 +842,7 @@ public sealed class AccountProductsController(ISamSyncRepository repo) : Control
         var res = await repo.CreateAccountProductAsync(product, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
-            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
             _ => CreatedAtAction(nameof(GetAll), new { id = res.Product!.Id }, res.Product)
         };
     }
@@ -765,7 +902,9 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
     public async Task<ActionResult<SupportCase>> Create([FromBody] SupportCase supportCase, CancellationToken ct)
     {
-        if (AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), supportCase.AssignedUserId, null, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), supportCase.AssignedUserId, null, await repo.GetUsersAsync(ct), TeamWork.Cases) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        // The project link is only set by POST /api/consultancy/{id}/cases, which has its own roles
+        supportCase.ConsultancyProjectId = null;
         var created = await repo.CreateCaseAsync(supportCase, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
@@ -783,7 +922,8 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         if (ValidateUpdate(updated) is { } error) return BadRequest(new { error });
         var existing = await repo.GetCaseAsync(id, ct);
         if (existing is null) return NotFound();
-        if (AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (CaseRules.SyncOwnedChange(existing, updated) is { } synced) return BadRequest(new { error = synced });
+        if (AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct), TeamWork.Cases) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
         var res = await repo.UpdateCaseAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }
@@ -802,6 +942,12 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         return res.Preview is { } preview ? Ok(preview)
             : res.StatusCode == 404 ? NotFound() : StatusCode(res.StatusCode, new { error = res.Error });
     }
+
+    /// <summary>Issue #703: the paused message while the daily AI spend limit is reached, else null.</summary>
+    [HttpGet("summary/paused")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> SummaryPaused(CancellationToken ct)
+        => Ok(new { message = await repo.IsAiPausedAsync(ct) ? AiSpend.PausedMessage : null });
 
     /// <summary>Issue #141: queue a new AI summary. Anyone who can see the case may ask; demo data is never summarised.</summary>
     [HttpPost("{id}/summary/refresh")]
@@ -865,6 +1011,18 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, await SlaPoliciesAsync(services, ct)) });
     }
 
+    /// <summary>Issue #655: cases past, or three quarters of the way to, their response limit, for Home's "My work". Only ids and hours: the cases themselves come from GET /cases.</summary>
+    [HttpGet("sla-watch")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> SlaWatch([FromServices] IServiceProvider services, CancellationToken ct)
+    {
+        var db = services.GetService<SamSyncDbContext>();
+        if (db is null) return Ok(Array.Empty<object>());
+        var thresholds = await EscalationThresholdsAsync(services, ct);
+        var items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, await SlaPoliciesAsync(services, ct), 0.75);
+        return Ok(items.Select(i => new { i.Id, i.HoursQuiet, i.LimitHours }));
+    }
+
     public sealed record AcknowledgeEscalationRequest(string? Note);
 
     /// <summary>Issue #150: a Lead acknowledges an escalated case, with a note. Audited; the Leads hear again only after another full limit with no response.</summary>
@@ -909,9 +1067,10 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]
     public async Task<IActionResult> CaseAnalytics(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? accountId,
-        [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category, CancellationToken ct)
+        [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category,
+        [FromServices] IServiceProvider services, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         // Default: the last 12 calendar months, this one included
         var end = today;
         var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-11);
@@ -923,7 +1082,21 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         if (end.DayNumber - start.DayNumber > MaxRangeDays) return BadRequest(new { error = "Pick a range of five years or less." });
 
         var cases = await repo.GetCasesAsync(ct: ct);
-        return Ok(Data.CaseAnalytics.Compute(cases, new Data.CaseAnalytics.Filters(start, end, accountId, owner, source, category), today));
+        var spikes = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
+        return Ok(Data.CaseAnalytics.Compute(cases, new Data.CaseAnalytics.Filters(start, end, accountId, owner, source, category), today,
+            spikes, await CaseProductsAsync(services.GetService<SamSyncDbContext>(), ct)));
+    }
+
+    // Case id to the product of the problem it's linked to (the first by name, when there are several). Empty without a database
+    [NonAction]
+    public static async Task<IReadOnlyDictionary<string, string>> CaseProductsAsync(SamSyncDbContext? db, CancellationToken ct)
+    {
+        if (db is null) return new Dictionary<string, string>();
+        var rows = await (from link in db.ProblemCases.AsNoTracking()
+                          join problem in db.Problems.AsNoTracking() on link.ProblemId equals problem.Id
+                          where problem.ArchivedAt == null && problem.Product != null && problem.Product != ""
+                          select new { link.CaseId, problem.Product }).ToListAsync(ct);
+        return rows.GroupBy(r => r.CaseId).ToDictionary(g => g.Key.ToString(), g => g.Select(r => r.Product!.Trim()).Order(StringComparer.OrdinalIgnoreCase).First());
     }
 }
 

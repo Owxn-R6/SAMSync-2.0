@@ -6,13 +6,13 @@ Includes a companion **Sync Service Monitor Configurator** desktop app (`Sync.Se
 
 ## Build the Windows Installer (`.msi`)
 
-On Windows with the .NET 10 SDK (or automatically via `.github/workflows/service-monitor-msi.yml`):
+On Windows with the .NET 11 SDK (or automatically via `.github/workflows/service-monitor-msi.yml`):
 
 ```powershell
 ./backend/Sync.ServiceMonitor.Installer/build-msi.ps1 -Configuration Release -Version 2.0.0
 ```
 
-Output: `backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi` (self-contained `win-x64` — target servers do **not** need .NET 10 pre-installed).
+Output: `backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi` (self-contained `win-x64` — target servers do **not** need .NET 11 pre-installed).
 
 ## Interactive Install
 
@@ -20,7 +20,7 @@ Download the installer from the admin console (**Connections > Server monitor**)
 
 Double-click `SyncServiceMonitor-win-x64.msi` (requires Administrator):
 1. Choose installation folder (`C:\Program Files\Sync Service Monitor\` by default).
-2. **Sync Connection & Server Identity**: Optionally point to a `.json` setup file downloaded from Sync, or enter `SyncBaseUrl`, `ClientId`, masked `ClientSecret` (give the client the `servers:heartbeat` scope, "Server Heartbeat"; `servers:write` also works), `ServerName`, `ServerId` (works for both **Dedicated** and shared **SPE** servers), and optional `AccountId`.
+2. **Sync Connection & Server Identity**: Recommended: in Sync, open the server in Estate health, choose **Monitor setup file**, and give the installer the file's full path. It holds the server's own sign-in (heartbeat only, this server only) and everything else, so nothing below needs typing. Delete the file afterwards. Or enter `SyncBaseUrl`, `ClientId`, masked `ClientSecret` (give the client the `servers:heartbeat` scope, "Server Heartbeat"; `servers:write` also works), `ServerName`, `ServerId` (works for both **Dedicated** and shared **SPE** servers), and optional `AccountId`.
 3. **Server Role & Monitoring Defaults**: Select the server type (`SLM`, `Snow Inventory Server`, `Snow DB`, `Snow Gateway`, `SIM`, `Snow Extender`), optionally auto-detect matching Snow/SQL services and queue folders, and optionally enable the SQL Server database probe.
 4. On completion, leave **Open Sync Service Monitor Configurator** checked to pick exact local Windows services, browse folders, test SQL connectivity, and send a live test heartbeat.
 
@@ -38,7 +38,7 @@ msiexec /i SyncServiceMonitor-win-x64.msi /qn `
   INTERVAL_SECONDS="300"
 ```
 
-Or pass `CONFIG_FILE="C:\temp\server-sync-monitor.json"` exported from Sync's **Download Agent Config** button on the Server drawer or Estate Health page.
+Or pass only `CONFIG_FILE="C:\temp\sync-monitor-SERVER.json"`, the file from Sync's **Monitor setup file** button. What the file says wins over the properties above. To import it after installing, use **Import setup file** in the Configurator.
 
 ## Configuration & Security
 

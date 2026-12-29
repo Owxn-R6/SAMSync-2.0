@@ -16,6 +16,9 @@ import { isMyCase, useMe } from '../data/mine';
 import { useShowVendorCases } from '../data/vendorCases';
 import { useRole } from '../auth/RoleContext';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
+import { CaseAssigneeCell, CaseStateCell } from '../components/CaseInline';
+import { caseSync } from '../data/caseSync';
+import { useDrill } from '../hooks/useDrill';
 
 export const CasesPage: React.FC = () => {
   const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
@@ -26,8 +29,15 @@ export const CasesPage: React.FC = () => {
   const [mineOnly, setMineOnly] = useListState('cases.mineOnly', false);
   const { can, role, user } = useRole();
   const bulk = can('bulk:data');
+  const canWrite = can('cases:write');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
+  // Issue #693: one synced case in the selection is enough to lock a field its sync owns.
+  const owned = cases.filter((c) => selected.has(c.id)).map(caseSync);
+  const lockedFields = {
+    state: owned.some((o) => o.state) ? (owned.some((o) => o.assignee) ? 'Managed in ServiceNow' : 'Managed by Flexera') : undefined,
+    assignedUserId: owned.some((o) => o.assignee) ? 'Managed in ServiceNow' : undefined,
+  };
 
   useEffect(() => {
     if (showClosed) void loadClosedCases().catch(() => {});
@@ -61,6 +71,14 @@ export const CasesPage: React.FC = () => {
     table.restore({}, table.sort);
     notMappedTable.restore({}, notMappedTable.sort);
   };
+  // Home's "Open support cases": open, mapped, not vendor
+  useDrill((mine) => {
+    setSearch('');
+    setShowClosed(false);
+    setShowVendor(false, false);
+    setMineOnly(mine);
+    table.restore({}, table.sort);
+  });
   const mappedTotal = cases.filter((c) => !isUnmappedServiceNowCase(c)).length;
   const showClosedRow = (unmapped: boolean) => (
     <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={table.columns.length + (bulk ? 1 : 0)} onShow={() => setShowClosed(true)} />
@@ -98,11 +116,15 @@ export const CasesPage: React.FC = () => {
       case 'description':
         return <td key={key}>{c.shortDescription}</td>;
       case 'assigned':
-        return <td key={key}>{c.assignedUser}</td>;
+        return (
+          <td key={key}>
+            <CaseAssigneeCell supportCase={c} canWrite={canWrite} />
+          </td>
+        );
       case 'state':
         return (
           <td key={key}>
-            {c.state}
+            <CaseStateCell supportCase={c} canWrite={canWrite} />
             {!c.isActive && !isClosedState(c.state) && (
               <span className="badge badge-gray" style={{ marginLeft: 6 }}>
                 Closed
@@ -210,8 +232,14 @@ export const CasesPage: React.FC = () => {
             </span>
           </div>
 
+          {canWrite && filtered.some((c) => caseSync(c).state) && (
+            <p className="page-desc" style={{ margin: '0 0 8px' }}>
+              State and assignee of ServiceNow cases, and state of Flexera cases, come from those systems, so they can't be edited here.
+            </p>
+          )}
+
           {bulk && (
-            <BulkEditBar recordType="cases" noun="cases" shownIds={table.rows.map((c) => c.id)} selected={selected} onSelect={setSelected} />
+            <BulkEditBar recordType="cases" noun="cases" shownIds={table.rows.map((c) => c.id)} selected={selected} onSelect={setSelected} locked={lockedFields} />
           )}
           {mapped.length === 0 && closedHidden(false) === 0 ? (
             <div className="empty-state">

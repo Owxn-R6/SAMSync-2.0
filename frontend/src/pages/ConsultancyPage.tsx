@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useListState } from '../hooks/useListState';
+import { useDrill } from '../hooks/useDrill';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { TasksPage } from './TasksPage';
 import { Briefcase, Plus, Search, X } from 'lucide-react';
@@ -16,7 +17,7 @@ import { MineToggle } from '../components/MineToggle';
 import { isMyProject, useMe } from '../data/mine';
 import { LitBar } from '../components/LitBar';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { fetchWithFallback } from '../api/client';
 import { ProjectTemplate, templateTasks } from '../data/projectTemplates';
@@ -127,13 +128,22 @@ const ProjectsTab: React.FC = () => {
         p.accountName.toLowerCase().includes(search.toLowerCase()) ||
         p.consultant.toLowerCase().includes(search.toLowerCase()) ||
         p.orderReference.toLowerCase().includes(search.toLowerCase());
-      const matchesStatus = statusFilter === 'All' || p.status === statusFilter;
+      const matchesStatus =
+        statusFilter === 'All' || (statusFilter === 'Active' ? p.status !== 'Completed' : p.status === statusFilter);
       return matchesText && matchesStatus && (!mineOnly || isMyProject(me, p));
     });
 
 
   const columns = useMemo(() => projectColumns(showFinance), [showFinance]);
   const table = useTableControls(filtered, columns, { key: 'bookedDate', direction: 'desc' }, 'consultancy', { viewKey: 'consultancy', userKey: user?.id ?? role });
+
+  // Home's "Active projects"
+  useDrill((mine) => {
+    setSearch('');
+    setStatusFilter('Active');
+    setMineOnly(mine);
+    table.restore({}, table.sort);
+  });
 
   const projectCell = (key: string, p: ConsultancyProject): React.ReactNode => {
     switch (key) {
@@ -158,7 +168,7 @@ const ProjectsTab: React.FC = () => {
           </td>
         );
       case 'bookedDate':
-        return <td key={key}>{p.bookedDate}</td>;
+        return <td key={key}>{formatDate(p.bookedDate)}</td>;
       case 'invoiced':
         return (
           <td key={key}>
@@ -307,6 +317,7 @@ const ProjectsTab: React.FC = () => {
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="All">Status: All</option>
+                <option value="Active">Not completed</option>
                 <option value="New">New</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>

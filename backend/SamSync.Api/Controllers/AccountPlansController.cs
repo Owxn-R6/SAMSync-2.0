@@ -26,7 +26,7 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
     private const int MaxNotes = 4000;
     private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Account plans need the database." });
 
     /// <summary>Overdue QBRs and plan reviews; only the signed-in person's with mine=true (Home).</summary>
@@ -149,13 +149,15 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
         if (input.Notes is { Length: > MaxNotes }) return $"Notes must be {MaxNotes} characters or fewer.";
         if (input.ConsultancyProjectId is Guid project && project != saved?.ConsultancyProjectId
             && !await db.ConsultancyProjects.AnyAsync(p => p.Id == project && p.AccountId == accountId, ct))
-            return "That consultancy project wasn't found on this account.";
+            return "That consultancy project wasn't found for this customer.";
         return await OwnerErrorAsync(db, input.OwnerUserId, saved?.OwnerUserId, ct);
     }
 
     // Issue #486: someone who can be assigned work; the one already saved may stay even if they no longer can
     private static async Task<string?> OwnerErrorAsync(SamSyncDbContext db, Guid? owner, Guid? saved, CancellationToken ct)
-        => owner is Guid o && o != saved && !await db.Users.AnyAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct)
+        => owner is Guid o && o != saved
+           && !(await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct) is { } person
+                && TeamWork.Allows(person.TeamName, TeamWork.AccountPlans))
             ? "The owner must be someone who can be assigned work."
             : null;
 

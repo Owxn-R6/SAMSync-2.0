@@ -48,6 +48,10 @@ public sealed class EscalationAcknowledgeTests(WebApplicationFactory<Program> fa
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Ack(As("Support"), overdue, "x")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await As("Support").GetAsync("/api/reports/escalations")).StatusCode);
+        // Issue #655: everyone who reads cases gets the SLA watch, ids and hours only
+        var watch = (await (await As("Support").GetAsync("/api/reports/sla-watch")).Content.ReadFromJsonAsync<JsonArray>())!.Single()!.AsObject();
+        Assert.Equal(overdue, (Guid)watch["id"]!);
+        Assert.Equal(["hoursQuiet", "id", "limitHours"], watch.Select(p => p.Key).Order());
         Assert.Equal(HttpStatusCode.BadRequest, (await Ack(lead, overdue, "  ")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Ack(lead, overdue, new string('x', 1001))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Ack(lead, fresh, "Not escalated")).StatusCode);

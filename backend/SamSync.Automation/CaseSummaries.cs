@@ -1,15 +1,12 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Azure.Core;
 using Azure.Identity;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.Connectors;
-using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -37,7 +34,11 @@ public interface ICaseSummarizer
     Task<CaseSummaryResult> SummariseAsync(string caseText, CancellationToken ct);
 }
 
-public sealed class CaseSummaryException(string safeMessage) : Exception(safeMessage);
+/// <summary><paramref name="billed"/>: set when the model answered but the reply was unusable, so it is still paid for.</summary>
+public sealed class CaseSummaryException(string safeMessage, CaseSummaryResult? billed = null) : Exception(safeMessage)
+{
+    public CaseSummaryResult? Billed { get; } = billed;
+}
 
 /// <summary>Turns a case's description and ServiceNow notes into the text sent to the model.</summary>
 public static partial class CaseText
@@ -202,9 +203,7 @@ public sealed class AzureOpenAiCaseSummarizer(
     IServiceScopeFactory? scopes = null,
     ILogger<AzureOpenAiCaseSummarizer>? logger = null) : ICaseSummarizer
 {
-    private const string ApiVersion = "2024-10-21";
-    private static readonly TokenCredential Credential = new DefaultAzureCredential();
-    private bool _warned;
+    private readonly AzureOpenAiClient _client = new(httpClientFactory, configuration, scopes, logger);
 
     public const string SystemPrompt = """
         You summarise IT support cases for Softcat's Software Asset Management team.
@@ -228,33 +227,7 @@ public sealed class AzureOpenAiCaseSummarizer(
 
     public async Task<bool> IsConfiguredAsync(CancellationToken ct = default) => await TargetAsync(ct) is not null;
 
-    /// <summary>The Admin console connection; the AzureOpenAI__* settings only while none has been added there.</summary>
-    public async Task<(string Endpoint, string Deployment)?> TargetAsync(CancellationToken ct = default)
-    {
-        if (scopes is not null)
-        {
-            using var scope = scopes.CreateScope();
-            var admin = await AdminConnections.FindAsync(scope.ServiceProvider, AzureOpenAiConnectorAdapter.Platform, ct: ct);
-            if (admin is not null)
-            {
-                var c = admin.Connection;
-                // The managed identity's token is sent here, so only Azure's own hosts
-                return c.IsEnabled && AzureOpenAiConnectorAdapter.IsAllowedEndpoint(c.BaseUrl) && !string.IsNullOrWhiteSpace(c.TenantOrSiteKey)
-                    ? (c.BaseUrl!.Trim().TrimEnd('/'), c.TenantOrSiteKey.Trim())
-                    : null;
-            }
-        }
-
-        var endpoint = configuration["AzureOpenAI:Endpoint"]?.Trim().TrimEnd('/');
-        var deployment = configuration["AzureOpenAI:Deployment"]?.Trim();
-        if (string.IsNullOrEmpty(endpoint) || string.IsNullOrEmpty(deployment)) return null;
-        if (!_warned)
-        {
-            _warned = true;
-            logger?.LogWarning("The AzureOpenAI__* settings are deprecated: add Azure OpenAI in the Admin console (Connections).");
-        }
-        return (endpoint, deployment);
-    }
+    public Task<(string Endpoint, string Deployment)?> TargetAsync(CancellationToken ct = default) => _client.TargetAsync(ct);
 
     public async Task<CaseSummaryResult> SummariseAsync(string caseText, CancellationToken ct)
     {
@@ -266,52 +239,36 @@ public sealed class AzureOpenAiCaseSummarizer(
                 new JsonObject { ["role"] = "user", ["content"] = $"<case_history>\n{caseText}\n</case_history>" }),
             ["temperature"] = 0.2,
             ["max_tokens"] = 800,
-            ["response_format"] = new JsonObject
-            {
-                ["type"] = "json_schema",
-                ["json_schema"] = new JsonObject { ["name"] = "case_summary", ["strict"] = true, ["schema"] = CaseSummaryJson.Schema() },
-            },
+            ["response_format"] = AzureOpenAiClient.StrictFormat("case_summary", CaseSummaryJson.Schema()),
         }.ToJsonString();
 
-        var url = $"{endpoint}/openai/deployments/{Uri.EscapeDataString(deployment)}/chat/completions?api-version={ApiVersion}";
-        var client = httpClientFactory.CreateClient("azure-openai");
-        for (var attempt = 1; ; attempt++)
-        {
-            var token = await Credential.GetTokenAsync(new TokenRequestContext(["https://cognitiveservices.azure.com/.default"]), ct);
-            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
-            using var res = await client.SendAsync(req, ct);
-            var status = (int)res.StatusCode;
-            if ((status == 429 || status >= 500) && attempt < 3)
-            {
-                await Task.Delay(res.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5 * attempt), ct);
-                continue;
-            }
-            // Never put the response body in the message: it may echo case text.
-            if (!res.IsSuccessStatusCode) throw new CaseSummaryException($"The AI service returned HTTP {status}.");
+        using var res = await _client.PostAsync(endpoint, deployment, "chat/completions", body, ct);
+        // Never put the response body in the message: it may echo case text.
+        if (!res.IsSuccessStatusCode) throw new CaseSummaryException($"The AI service returned HTTP {(int)res.StatusCode}.");
 
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
-            var choice = doc.RootElement.GetProperty("choices")[0];
-            var message = choice.GetProperty("message");
-            if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String)
-                throw new CaseSummaryException("The AI service declined to summarise this case.");
-            if (choice.GetProperty("finish_reason").GetString() != "stop")
-                throw new CaseSummaryException("The AI reply was cut short.");
-            var summary = CaseSummaryJson.Normalise(message.GetProperty("content").GetString())
-                ?? throw new CaseSummaryException("The AI reply wasn't a valid summary.");
-            var usage = doc.RootElement.GetProperty("usage");
-            return new CaseSummaryResult(
-                summary,
-                doc.RootElement.TryGetProperty("model", out var m) ? m.GetString() ?? deployment : deployment,
-                usage.GetProperty("prompt_tokens").GetInt32(),
-                usage.GetProperty("completion_tokens").GetInt32());
-        }
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+        var usage = doc.RootElement.GetProperty("usage");
+        var billed = new CaseSummaryResult(
+            "",
+            doc.RootElement.TryGetProperty("model", out var m) ? m.GetString() ?? deployment : deployment,
+            usage.GetProperty("prompt_tokens").GetInt32(),
+            usage.GetProperty("completion_tokens").GetInt32());
+        var choice = doc.RootElement.GetProperty("choices")[0];
+        var message = choice.GetProperty("message");
+        if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String)
+            throw new CaseSummaryException("The AI service declined to summarise this case.", billed);
+        if (choice.GetProperty("finish_reason").GetString() != "stop")
+            throw new CaseSummaryException("The AI reply was cut short.", billed);
+        var summary = CaseSummaryJson.Normalise(message.GetProperty("content").GetString())
+            ?? throw new CaseSummaryException("The AI reply wasn't a valid summary.", billed);
+        return billed with { SummaryJson = summary };
     }
 }
 
 /// <summary>
 /// Summarises ServiceNow cases every minute: cases someone asked for, and in automatic mode every open case of a
-/// mapped customer whose ServiceNow history changed. Stops for the day at the daily limit. Never logs case text.
+/// mapped customer whose ServiceNow history changed. Stops for the day at the daily call limit or the AI spend limit
+/// (<see cref="AiSpend"/>). Never logs case text.
 /// </summary>
 public sealed class CaseSummaryWorker(
     IServiceScopeFactory scopeFactory,
@@ -319,7 +276,8 @@ public sealed class CaseSummaryWorker(
     ICaseSummarizer summarizer,
     ILogger<CaseSummaryWorker> logger,
     TimeProvider? timeProvider = null,
-    IJobLock? jobLock = null) : BackgroundService
+    IJobLock? jobLock = null,
+    IConfiguration? configuration = null) : BackgroundService
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly IJobLock _jobLock = jobLock ?? new LocalJobLock();
@@ -357,9 +315,10 @@ public sealed class CaseSummaryWorker(
 
         var now = _time.GetUtcNow();
         var limit = int.TryParse(settings.GetValueOrDefault(AiSummaries.DailyLimitKey), out var l) ? l : 0;
-        var usedToday = await db.AuditLogs.CountAsync(a => a.Action == AiSummaries.AuditAction && a.OccurredAt >= now.UtcDateTime.Date, ct);
+        var startOfDay = LondonClock.StartOfDay(now);
+        var usedToday = await db.AuditLogs.CountAsync(a => a.Action == AiSummaries.AuditAction && a.OccurredAt >= startOfDay, ct);
         var remaining = limit - usedToday;
-        if (remaining <= 0) return 0;
+        if (remaining <= 0 || await AiSpend.IsPausedAsync(db, now, ct)) return 0;
 
         var summaries = await db.CaseSummaries.ToDictionaryAsync(s => s.CaseId, ct);
         var requested = summaries.Values
@@ -385,7 +344,8 @@ public sealed class CaseSummaryWorker(
         var calls = 0;
         foreach (var caseId in candidateIds)
         {
-            if (calls >= remaining) break;
+            // Asked again before each call: the one just made may have reached the spend limit
+            if (calls >= remaining || await AiSpend.IsPausedAsync(db, _time.GetUtcNow(), ct)) break;
             var c = await db.Cases.FirstOrDefaultAsync(x => x.Id == caseId, ct);
             if (c?.ServicenowCaseId is null || c.CaseSource != "ServiceNow") continue;
             if (!summaries.TryGetValue(caseId, out var summary))
@@ -432,7 +392,7 @@ public sealed class CaseSummaryWorker(
             summary.GeneratedAt = now;
             summary.Error = null;
             SetCategory(c, result.SummaryJson);
-            audit = new { outcome = "Ready", model = result.Model, promptTokens = result.PromptTokens, completionTokens = result.CompletionTokens };
+            audit = new { outcome = "Ready", model = result.Model, promptTokens = result.PromptTokens, completionTokens = result.CompletionTokens, costGbp = Cost(result) };
             logger.LogInformation("Summarised case {CaseId}: {PromptTokens}+{CompletionTokens} tokens in {Ms} ms.",
                 c.Id, result.PromptTokens, result.CompletionTokens, (int)_time.GetElapsedTime(started).TotalMilliseconds);
         }
@@ -440,7 +400,13 @@ public sealed class CaseSummaryWorker(
         {
             var message = ex is CaseSummaryException ? ex.Message : "The AI service couldn't be reached.";
             Fail(summary, message);
-            audit = new { outcome = "Failed", error = message };
+            // shortcut: a call that times out or loses the connection has no token count, so it is recorded as free
+            var billed = (ex as CaseSummaryException)?.Billed;
+            audit = new
+            {
+                outcome = "Failed", error = message, model = billed?.Model, promptTokens = billed?.PromptTokens,
+                completionTokens = billed?.CompletionTokens, costGbp = billed is null ? 0 : Cost(billed),
+            };
             logger.LogWarning("Couldn't summarise case {CaseId}: {Error}", c.Id, message);
         }
 
@@ -457,6 +423,8 @@ public sealed class CaseSummaryWorker(
         });
         return true;
     }
+
+    private decimal Cost(CaseSummaryResult r) => AiPricing.CostGbp(configuration, r.Model, r.PromptTokens, r.CompletionTokens);
 
     /// <summary>The AI's category goes on the case, unless a user has chosen one.</summary>
     private static void SetCategory(SharedCase c, string summaryJson)

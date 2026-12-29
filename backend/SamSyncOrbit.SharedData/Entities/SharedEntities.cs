@@ -64,6 +64,8 @@ public sealed class SharedUserPreference
     public string? LastSeenWhatsNewVersion { get; set; }
     public string ChannelsJson { get; set; } = "{\"inApp\": true, \"email\": true, \"teams\": false}";
     public string DashboardPrefsJson { get; set; } = "{}";
+    /// <summary>Issue #660 (db/151): a JSON list of event types this person has switched off.</summary>
+    public string MutedNotificationTypes { get; set; } = "[]";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -331,6 +333,26 @@ public sealed class SharedLicencePosition
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>Issue #682: an unusual change in a customer's device or licence shortfall count (db/156).</summary>
+public sealed class SharedUsageAnomaly
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string Source { get; set; } = string.Empty;
+    public string Metric { get; set; } = string.Empty;
+    public int Value { get; set; }
+    public int Usual { get; set; }
+    public int Low { get; set; }
+    public int High { get; set; }
+    public DateOnly ReadingDate { get; set; }
+    public DateOnly DetectedOn { get; set; }
+    public DateTimeOffset? EndedAt { get; set; }
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+    public Guid? AcknowledgedBy { get; set; }
+    public DateOnly? SnoozedUntil { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public sealed class SharedCase
 {
     /// <summary>A Resolved or Closed case is inactive whatever its source says; otherwise the source's flag stands. See db/044.</summary>
@@ -348,6 +370,8 @@ public sealed class SharedCase
     /// <summary>The assignee's name in ServiceNow.</summary>
     public string? ServicenowAssignedToName { get; set; }
     public Guid? ParentCaseId { get; set; }
+    /// <summary>Issue #654: the consultancy project the case came from (db/150).</summary>
+    public Guid? ConsultancyProjectId { get; set; }
     public string CaseSource { get; set; } = "ServiceNow";
     public bool IsHotCase { get; set; }
     public string? CaseNumber { get; set; }
@@ -430,6 +454,9 @@ public sealed class SamAccountActivity
     public Guid AccountId { get; set; }
     public string ActivityType { get; set; } = "Call";
     public DateOnly ActivityDate { get; set; }
+    /// <summary>Issue #663: the case or project it was logged from (db/150).</summary>
+    public Guid? CaseId { get; set; }
+    public Guid? ConsultancyProjectId { get; set; }
     public string Attendees { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
     public string Outcome { get; set; } = string.Empty;
@@ -646,7 +673,7 @@ public sealed class SamDocumentEntity
     public Guid? ConsultantUserId { get; set; }
     public Guid? GeneratedFileId { get; set; }
     public string DocumentName { get; set; } = string.Empty;
-    public DateOnly DocumentDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public DateOnly DocumentDate { get; set; } = LondonClock.Today();
     public string Status { get; set; } = "Draft";
     public string DocumentFormat { get; set; } = "Classic Snow Healthcheck";
     public decimal InHoursDays { get; set; }
@@ -738,6 +765,9 @@ public sealed class SamMasterServer
     public string? SpeEnvironment { get; set; }
     public string? LastAlertedRag { get; set; }
     public DateTimeOffset? LastTelemetryAt { get; set; }
+    /// <summary>The last heartbeat Sync refused from this server's monitor (db/157).</summary>
+    public DateTimeOffset? LastRejectedAt { get; set; }
+    public string? LastRejectedReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -947,6 +977,8 @@ public sealed class PlatformNotification
     public bool IsRead { get; set; }
     public DateTimeOffset? ReadAt { get; set; }
     public string DeliveryLogsJson { get; set; } = "[]";
+    /// <summary>Issue #703: its email was held for the daily digest and hasn't gone in one yet.</summary>
+    public bool DigestPending { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -1022,6 +1054,8 @@ public sealed class PlatformAutomationRule
 public sealed class SharedApiClient
 {
     public Guid Id { get; set; }
+    /// <summary>A server monitor's sign-in (db/158): the one server it may report for. Null for every other client.</summary>
+    public string? ServerId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string ClientId { get; set; } = string.Empty;
@@ -1344,4 +1378,24 @@ public sealed class SamCustomReport
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+/// <summary>Issue #682: the view shared.licence_position_drift (db/128): where a publisher's shortfall has grown.</summary>
+public sealed class SharedLicenceDrift
+{
+    public Guid AccountId { get; set; }
+    public string Publisher { get; set; } = string.Empty;
+    public int Shortfall { get; set; }
+    public int WasShortfall { get; set; }
+}
+
+/// <summary>Issue #682: a renewal risk factor somebody marked as known (db/155). It stays hidden while Facts are unchanged.</summary>
+public sealed class SharedRiskFactorKnown
+{
+    public Guid AccountId { get; set; }
+    public string Factor { get; set; } = string.Empty;
+    public string Facts { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public Guid? MarkedByUserId { get; set; }
+    public DateTimeOffset MarkedAt { get; set; }
 }

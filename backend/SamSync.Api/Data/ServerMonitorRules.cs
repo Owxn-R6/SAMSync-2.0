@@ -15,6 +15,9 @@ public static partial class ServerMonitorRules
     private const int MaxPathLength = 500;
     private const int MaxErrorLength = 200;
 
+    public const string UnknownServerId = "The heartbeat sent a server ID that Sync doesn't know. Download the agent config again.";
+    public const string WrongServer = "This monitor's sign-in is for one server, and it reported as another. Make a new setup file for this server.";
+
     public sealed record EvaluationResult(
         string MonitorRag,
         List<ServerFolderStatus> Folders,

@@ -28,7 +28,7 @@ describe('ContactDrawer', () => {
 
   it('shows last spoke to and removes a saved contact', () => {
     const { container, root, remove, onRemove } = render(saved, true);
-    expect(container.textContent).toContain('Last spoke to: 2026-12-01');
+    expect(container.textContent).toContain('Last spoke to: 1 Dec 2026');
     act(() => remove!.click());
     expect(onRemove).toHaveBeenCalledOnce();
     act(() => root.unmount());

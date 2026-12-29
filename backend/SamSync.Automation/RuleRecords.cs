@@ -13,7 +13,7 @@ public static class RuleRecords
 
     public static async Task<List<SharedAccountRenewal>> DueRenewalsAsync(SamSyncDbContext db, string conditionsJson, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var due = await db.AccountRenewals
             .Where(r => !r.IsExpired && r.ArchivedAt == null && r.EndDate < today)
             .ToListAsync(ct);
@@ -55,7 +55,7 @@ public static class RuleRecords
 
     public static (List<SamConsultancyProject> Overdue, List<SamConsultancyProject> Uninvoiced) Chase(
         IReadOnlyList<SamConsultancyProject> projects, bool onlyChargeable, DateTimeOffset now)
-        => (projects.Where(p => p.StatusCode != "Completed" && p.BookedAt <= now).ToList(),
+        => (projects.Where(p => p.StatusCode != "Completed" && p.BookedAt is { } b && LondonClock.BookedDate(b) <= LondonClock.Date(now)).ToList(),
             projects.Where(p => p.StatusCode == "Completed" && !p.IsInvoiced && (!onlyChargeable || p.IsChargeable)).ToList());
 
     public static IEnumerable<SamConsultancyProject> ReadyToClose(IEnumerable<SamConsultancyProject> projects)

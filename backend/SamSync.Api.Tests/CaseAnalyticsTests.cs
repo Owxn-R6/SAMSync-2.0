@@ -1,3 +1,8 @@
+using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData;
+using SamSync.Api.Controllers;
+using Npgsql;
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -9,6 +14,7 @@ using Xunit;
 namespace SamSync.Api.Tests;
 
 /// <summary>Issue #174: the Case analytics figures.</summary>
+[Collection("Real PostgreSQL")]
 public sealed class CaseAnalyticsTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     private static readonly DateOnly Today = new(2026, 6, 30);
@@ -168,6 +174,88 @@ public sealed class CaseAnalyticsTests(WebApplicationFactory<Program> factory) :
         var contoso = Assert.Single(r.CustomerMonthly);
         Assert.Equal(("Contoso", 2), (contoso.Name, contoso.Total));
         Assert.Equal([1, 0, 1], contoso.Counts);
+    }
+
+    // Today is 30 June: "this month" is June, and the usual month is a third of 2 March to 31 May
+    private static SupportCase Numbered(int n, string opened, string? category = "Licensing", string accountId = "acc-1", string account = "Contoso")
+    {
+        var c = Case(opened, category: category, accountId: accountId, account: account);
+        (c.Id, c.CaseNumber) = ($"c{n}", $"CS{n}");
+        return c;
+    }
+
+    [Fact]
+    public void Drivers_flag_spikes_by_the_health_settings_and_list_this_months_cases()
+    {
+        SupportCase[] cases =
+        [
+            Numbered(1, "2026-06-01"), Numbered(2, "2026-06-10"), Numbered(3, "2026-06-30"),
+            Numbered(4, "2026-04-01"),
+            // Fell: two in the 90 days before and none this month
+            Numbered(5, "2026-05-01", "Access", "acc-2", "Fabrikam"), Numbered(6, "2026-05-02", "Access", "acc-2", "Fabrikam"),
+            Numbered(7, "2026-03-01", "Access"), // older than the 90 days: not counted
+        ];
+        var d = CaseAnalytics.Compute(cases, new CaseAnalytics.Filters(Today, Today, null, null, null, null), Today,
+            products: new Dictionary<string, string> { ["c1"] = "Snow Atlas" }).Drivers;
+
+        Assert.Equal(("2026-06", 3, 1.0, true), (d.Month, d.ThisMonth, d.Average, d.Spike));
+        Assert.Equal((150, 3), (d.SpikePercent, d.SpikeMinCases));
+        var licensing = d.Rows.Single(r => r.Kind == "Category" && r.Name == "Licensing");
+        Assert.True(licensing.Spike);
+        Assert.Equal(["CS1", "CS2", "CS3"], licensing.Cases.Select(c => c.CaseNumber).Order());
+        var access = d.Rows.Single(r => r.Kind == "Category" && r.Name == "Access");
+        Assert.Equal((0, false), (access.ThisMonth, access.Spike));
+        Assert.Equal(2 / 3.0, access.Average);
+        Assert.Equal("Fabrikam", d.Rows.Single(r => r.Kind == "Customer" && r.Id == "acc-2").Name);
+        Assert.Equal(("Snow Atlas", 1), d.Rows.Where(r => r.Kind == "Product").Select(r => (r.Name, r.ThisMonth)).Single());
+
+        // The minimum count is the setting's
+        var strict = CaseAnalytics.Compute(cases, new CaseAnalytics.Filters(Today, Today, null, null, null, null), Today, new HealthScoreSettings { SpikeMinCases = 4 }).Drivers;
+        Assert.False(strict.Spike);
+        Assert.DoesNotContain(strict.Rows, r => r.Spike);
+    }
+
+    [Fact]
+    public void Drivers_keep_every_spike_and_only_the_biggest_other_changes()
+    {
+        var cases = Enumerable.Range(0, 8).Select(i => Numbered(i, "2026-06-01", $"Category {i}")).ToList();
+        var d = CaseAnalytics.Compute(cases, new CaseAnalytics.Filters(Today, Today, null, null, null, null), Today).Drivers;
+        Assert.Equal(CaseAnalytics.DriversPerKind, d.Rows.Count(r => r.Kind == "Category"));
+    }
+
+    [Fact]
+    public async Task Case_products_come_from_live_problems_on_real_postgres()
+    {
+        var server = TestEnvironment.Postgres;
+        var name = $"samsync_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(server) { Database = name, Pooling = false }.ConnectionString;
+        await Execute(server, $"CREATE DATABASE {name}");
+        try
+        {
+            await Execute(connection, "CREATE EXTENSION citext");
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
+            await db.Database.EnsureCreatedAsync();
+            var (linked, gone) = (new SharedCase { Id = Guid.NewGuid() }, new SharedCase { Id = Guid.NewGuid() });
+            var (live, archived) = (new SamProblem { Id = Guid.NewGuid(), Title = "a", Product = "Snow Atlas" }, new SamProblem { Id = Guid.NewGuid(), Title = "b", Product = "Old", ArchivedAt = DateTimeOffset.UtcNow });
+            db.AddRange(linked, gone, live, archived,
+                new SamProblemCase { ProblemId = live.Id, CaseId = linked.Id }, new SamProblemCase { ProblemId = archived.Id, CaseId = gone.Id });
+            await db.SaveChangesAsync();
+
+            var products = await ReportsController.CaseProductsAsync(db, default);
+            Assert.Equal((linked.Id.ToString(), "Snow Atlas"), products.Select(p => (p.Key, p.Value)).Single());
+        }
+        finally
+        {
+            await Execute(server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
+    private static async Task Execute(string connection, string sql)
+    {
+        await using var db = new NpgsqlConnection(connection);
+        await db.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, db);
+        await command.ExecuteNonQueryAsync();
     }
 
     [Fact]

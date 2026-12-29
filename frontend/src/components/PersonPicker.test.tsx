@@ -16,7 +16,7 @@ async function show(props: { userId?: string; name?: string }) {
   const onChange = vi.fn();
   const container = document.createElement('div');
   const root = createRoot(container);
-  const render = (p: { userId?: string; name?: string }) => act(async () => root.render(<PersonPicker id="p" {...p} onChange={onChange} />));
+  const render = (p: { userId?: string; name?: string }) => act(async () => root.render(<PersonPicker kind="tasks" id="p" {...p} onChange={onChange} />));
   await render(props);
   const choose = (value: string) => act(async () => chooseOption(container, value));
   const options = () => [...container.querySelectorAll('[role="option"]')].map((o) => o.textContent);

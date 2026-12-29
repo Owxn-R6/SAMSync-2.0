@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -51,6 +52,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
 
         var actor = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var failures = new List<BulkUpdateFailure>();
+        var syncOwned = false;
         var writes = new List<(string Id, object Diff, Func<Task<bool>> Write)>();
 
         // Builds each record as the edit form would send it, checks it with the single edit's rules and queues its write.
@@ -80,9 +82,9 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
             switch (type)
             {
                 case "accounts":
-                    var assignable = AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct));
+                    var people = await repo.GetUsersAsync(ct);
                     Plan(await repo.GetAccountsAsync(ct), a => a.Id, a => a.Name,
-                        (u, e) => AccountFieldOptions.Validate(u, e, assignable, lists).SelectMany(x => x.Value),
+                        (u, e) => AccountFieldOptions.Validate(u, e, people, lists).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateAccountAsync(id, u, actor, ct) is not null);
                     break;
                 case "contacts":
@@ -99,8 +101,13 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                 case "cases":
                     var users = await repo.GetUsersAsync(ct);
                     Plan(await repo.GetCasesAsync(null, null, ct), c => c.Id, c => c.CaseNumber,
-                        (u, e) => (CasesController.ValidateUpdate(u) is { } error ? [error] : Array.Empty<string>())
-                            .Concat(AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), u.AssignedUserId, e.AssignedUserId, users).SelectMany(x => x.Value)),
+                        (u, e) =>
+                        {
+                            var synced = CaseRules.SyncOwnedChange(e, u);
+                            syncOwned |= synced is not null;
+                            return new[] { synced, CasesController.ValidateUpdate(u) }.OfType<string>()
+                                .Concat(AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), u.AssignedUserId, e.AssignedUserId, users, TeamWork.Cases).SelectMany(x => x.Value));
+                        },
                         async (id, u) => await repo.UpdateCaseAsync(id, u, actor, ct) is not null);
                     break;
             }
@@ -111,6 +118,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
         }
 
         // All or nothing: one bad record and nothing is written.
+        if (syncOwned) return BadRequest(new { error = "Some of these fields are managed by a sync and can't be changed here.", failures });
         if (failures.Count > 0) return UnprocessableEntity(new { failures });
 
         string? lost = null;

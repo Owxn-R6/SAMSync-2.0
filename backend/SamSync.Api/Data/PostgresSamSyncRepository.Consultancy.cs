@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.SharedData;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -57,7 +58,7 @@ public sealed partial class PostgresSamSyncRepository
             Id = id,
             AccountId = accountId,
             // Whoever creates it, unless they pick someone
-            ConsultantUserId = UserIdOf(project.ConsultantUserId) ?? actor?.Id,
+            ConsultantUserId = UserIdOf(project.ConsultantUserId) ?? (TeamWork.Allows(actor?.TeamName, TeamWork.Projects) ? actor?.Id : null),
             ProjectName = project.ProjectName,
             StatusCode = string.IsNullOrWhiteSpace(project.Status) ? "New" : project.Status,
             WorkTypeCode = string.IsNullOrWhiteSpace(project.WorkType) ? "Healthcheck" : project.WorkType,
@@ -69,7 +70,7 @@ public sealed partial class PostgresSamSyncRepository
             OrderRef = project.OrderReference,
             PoRef = project.PurchaseOrderReference,
             SowName = project.StatementOfWorkName,
-            BookedAt = DateTimeOffset.TryParse(project.BookedDate, out var bd) ? bd.ToUniversalTime() : null,
+            BookedAt = LondonClock.ParseBooked(project.BookedDate),
             DueOn = DateOnly.TryParseExact(project.DueDate, "yyyy-MM-dd", out var due) ? due : null,
             WaitingOn = (project.WaitingOn ?? string.Empty).Trim(),
             Description = project.Description,
@@ -122,7 +123,7 @@ public sealed partial class PostgresSamSyncRepository
         entity.OrderRef = updated.OrderReference;
         entity.PoRef = updated.PurchaseOrderReference;
         entity.SowName = updated.StatementOfWorkName;
-        entity.BookedAt = DateTimeOffset.TryParse(updated.BookedDate, out var bd) ? bd.ToUniversalTime() : entity.BookedAt;
+        entity.BookedAt = LondonClock.ParseBooked(updated.BookedDate) ?? entity.BookedAt;
         entity.DueOn = DateOnly.TryParseExact(updated.DueDate, "yyyy-MM-dd", out var due) ? due : null;
         entity.WaitingOn = (updated.WaitingOn ?? string.Empty).Trim();
         entity.Description = updated.Description;
@@ -199,7 +200,7 @@ public sealed partial class PostgresSamSyncRepository
             TaskName = task.TaskName,
             StatusCode = string.IsNullOrWhiteSpace(task.Status) ? "New" : task.Status,
             EstimatedHours = task.EstimatedHours,
-            BookedAt = DateTimeOffset.TryParse(task.BookedDate, out var bd) ? bd.ToUniversalTime() : null,
+            BookedAt = LondonClock.ParseBooked(task.BookedDate),
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
             UpdatedAt = now,
@@ -235,7 +236,7 @@ public sealed partial class PostgresSamSyncRepository
         entity.StatusCode = string.IsNullOrWhiteSpace(updated.Status) ? entity.StatusCode : updated.Status;
         entity.EstimatedHours = updated.EstimatedHours;
         if (string.IsNullOrEmpty(updated.BookedDate)) entity.BookedAt = null;
-        else if (DateTimeOffset.TryParse(updated.BookedDate, out var bd)) entity.BookedAt = bd.ToUniversalTime();
+        else if (LondonClock.ParseBooked(updated.BookedDate) is { } bd) entity.BookedAt = bd;
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 

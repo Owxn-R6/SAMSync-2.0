@@ -7,11 +7,12 @@ import { Combobox } from '../../components/Combobox';
 
 interface Props extends DocTabProps {
   templates: PublishedTemplateSummary[];
-  sowApprovalRequired?: boolean;
+  /** A SOW becomes Final only through Generate Final PDF or approval, which check nothing is blank. */
+  isSow?: boolean;
 }
 
 /** Document details, the template's questions and custom fields, and the module switches. */
-export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates, sowApprovalRequired = false }) => {
+export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates, isSow = false }) => {
   const selectedTemplate = templates.find((t) => t.id === draft.templateId);
   const questions = selectedTemplate?.customFields.filter((f) => f.answer) ?? [];
   const plainFields = selectedTemplate?.customFields.filter((f) => !f.answer) ?? [];
@@ -43,12 +44,12 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates, 
                 value={draft.status}
                 onChange={(e) => {
                   const next = e.target.value as SamDocument['status'];
-                  if (sowApprovalRequired && next === 'Final') return;
+                  if (isSow && next === 'Final') return;
                   patch({ status: next });
                 }}
               >
                 <option value="Draft">Draft</option>
-                <option value="Final" disabled={sowApprovalRequired}>Final</option>
+                <option value="Final" disabled={isSow}>Final</option>
               </Combobox>
             </div>
             <div className="form-group">
@@ -66,7 +67,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates, 
             </div>
             <div className="form-group">
               <label htmlFor="doc-consultant">Consultant</label>
-              <PersonPicker id="doc-consultant"
+              <PersonPicker kind="projects" id="doc-consultant"
                 disabled={!canEdit}
                 userId={draft.consultantUserId}
                 name={draft.consultant}

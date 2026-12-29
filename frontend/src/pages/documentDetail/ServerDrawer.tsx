@@ -1,16 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Download, Flame, X } from 'lucide-react';
+import { Copy, Download, Flame, Trash2, X } from 'lucide-react';
 import { useRole } from '../../auth/RoleContext';
 import { ApplicationVersionSelect } from '../../components/ApplicationVersionSelect';
 import { Combobox } from '../../components/Combobox';
+import { MonitorSetupButton } from '../../components/MonitorSetupButton';
+import { TypeNameToDeleteDialog } from '../../components/AccountLifecycleDialogs';
+import { useToast } from '../../context/ToastContext';
+import { ServerPanel } from './ServerPanel';
 import type { Account, HealthStatus, MasterServer } from '../../types';
 import {
   SPE_ENVIRONMENTS,
-  describeServerIssues,
+  agentConfigJson,
   downloadAgentConfig,
-  formatCheckInAge,
-  ragBadgeClass,
 } from '../../utils/serverHealth';
 import { SERVER_PURPOSES } from './shared';
 
@@ -21,6 +23,8 @@ interface Props {
   savingServer: boolean;
   handleSaveServer: (e: React.FormEvent) => Promise<void>;
   accounts?: Account[];
+  /** Offered to Admins only. */
+  onDelete?: () => Promise<void>;
 }
 
 /** Adds or edits a Dedicated or shared SPE server. Servers save straight away, not with the document. */
@@ -31,13 +35,26 @@ export const ServerDrawer: React.FC<Props> = ({
   savingServer,
   handleSaveServer,
   accounts,
+  onDelete,
 }) => {
   const { role } = useRole();
+  const [savedAccountId] = useState(editingServer.accountId);
+  const [savedName] = useState(editingServer.serverName);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const linkedIds = editingServer.linkedAccountIds ?? [];
   const isSpe = editingServer.hostingType === 'SPE';
-  const issues = editingServer.id ? describeServerIssues(editingServer) : [];
-  const checkIn = formatCheckInAge(editingServer.lastTelemetryAt);
+  const { showToast } = useToast();
+  const copyConfig = async () => {
+    try {
+      await navigator.clipboard.writeText(await agentConfigJson(editingServer, role));
+      showToast('Agent config copied');
+    } catch {
+      showToast('Could not copy. Download the file instead.', 'error');
+    }
+  };
 
   return (
+    <>
     <div className="overlay" data-dismiss onClick={() => setEditingServer(null)}>
       <div className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
@@ -55,94 +72,42 @@ export const ServerDrawer: React.FC<Props> = ({
             <X size={18} />
           </button>
         </div>
+        {editingServer.id && (
+          <div className="srv-actions" role="group" aria-label="Agent config">
+            <span className="srv-meta">Agent config</span>
+            <button type="button" className="btn btn-sm" onClick={() => void downloadAgentConfig(editingServer, role)}>
+              <Download size={14} aria-hidden="true" /> Download Agent Config (.json)
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => void copyConfig()}>
+              <Copy size={14} aria-hidden="true" /> Copy
+            </button>
+            {canEdit && <MonitorSetupButton serverId={editingServer.id} serverName={editingServer.serverName} />}
+          </div>
+        )}
         <form onSubmit={handleSaveServer} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <div className="drawer-body">
             {editingServer.id && (
-              <div
-                className="card"
-                style={{
-                  marginBottom: 16,
-                  borderColor: issues.length > 0 ? 'var(--red-fg, #dc2626)' : undefined,
-                }}
-              >
-                <div className="card-header" style={{ padding: '10px 12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {issues.length > 0 && <AlertTriangle size={15} color="var(--red-fg, #dc2626)" aria-hidden="true" />}
-                    <strong>Active Alerts &amp; Live Telemetry</strong>
-                  </div>
-                  <span className={`badge ${ragBadgeClass(editingServer.monitorRag)}`}>
-                    {editingServer.monitorRag ? `${editingServer.monitorRag} · ${checkIn.text}` : 'Not monitored'}
-                  </span>
-                </div>
-                <div className="card-body" style={{ padding: '10px 12px', display: 'grid', gap: 8 }}>
-                  {issues.length > 0 ? (
-                    <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
-                      {issues.map((issue) => (
-                        <li key={issue}>{issue}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                      No active server alerts reported.
-                    </div>
-                  )}
-
-                  {editingServer.services.length > 0 && (
+              <>
+                <ServerPanel server={editingServer} />
+                {editingServer.impactedAccounts && editingServer.impactedAccounts.length > 0 && (
+                  <section className="srv-section" aria-labelledby="srv-impacted">
+                    <h4 id="srv-impacted">Impacted customers ({editingServer.impactedAccounts.length})</h4>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {editingServer.services.map((svc) => (
-                        <span
-                          key={svc.serviceName}
-                          className={`badge ${svc.status.toLowerCase() === 'running' ? 'badge-green' : 'badge-red'}`}
+                      {editingServer.impactedAccounts.map((acc) => (
+                        <Link
+                          key={acc.id}
+                          to={`/accounts/${encodeURIComponent(acc.id)}`}
+                          className={`badge ${acc.isHotCustomer ? 'badge-red' : 'badge-blue'}`}
+                          onClick={() => setEditingServer(null)}
                         >
-                          {svc.serviceName}: {svc.status}
-                        </span>
+                          {acc.isHotCustomer && <Flame size={11} aria-label="Hot customer" />} {acc.name}
+                        </Link>
                       ))}
                     </div>
-                  )}
-
-                  {editingServer.folders && editingServer.folders.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {editingServer.folders.map((f) => (
-                        <span key={f.path} className={`badge ${ragBadgeClass(f.status)}`}>
-                          {f.isErrorFolder ? 'Error' : 'Queue'}: {f.fileCount} files
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {editingServer.database && (
-                    <div style={{ fontSize: 12.5 }}>
-                      <span className={`badge ${ragBadgeClass(editingServer.database.status)}`}>
-                        DB: {editingServer.database.reachable ? 'Reachable' : 'Unreachable'}
-                        {editingServer.database.latencyMs != null ? ` (${editingServer.database.latencyMs} ms)` : ''}
-                      </span>
-                      {editingServer.database.error && (
-                        <span style={{ marginLeft: 8, color: 'var(--text-secondary)' }}>{editingServer.database.error}</span>
-                      )}
-                    </div>
-                  )}
-
-                  {editingServer.impactedAccounts && editingServer.impactedAccounts.length > 0 && (
-                    <div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                        Impacted customers ({editingServer.impactedAccounts.length}):
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {editingServer.impactedAccounts.map((acc) => (
-                          <Link
-                            key={acc.id}
-                            to={`/accounts/${encodeURIComponent(acc.id)}`}
-                            className={`badge ${acc.isHotCustomer ? 'badge-red' : 'badge-blue'}`}
-                            onClick={() => setEditingServer(null)}
-                          >
-                            {acc.isHotCustomer && <Flame size={11} aria-hidden="true" />} {acc.name}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+                  </section>
+                )}
+                <h4 className="srv-form-title">Server details</h4>
+              </>
             )}
 
             <div className="form-grid">
@@ -181,7 +146,7 @@ export const ServerDrawer: React.FC<Props> = ({
                 </Combobox>
               </div>
 
-              {isSpe ? (
+              {isSpe && (
                 <div className="form-group">
                   <label htmlFor="doc-spe-env">SPE Environment</label>
                   <Combobox
@@ -200,30 +165,37 @@ export const ServerDrawer: React.FC<Props> = ({
                     ))}
                   </Combobox>
                 </div>
-              ) : accounts ? (
+              )}
+              {accounts ? (
                 <div className="form-group">
                   <label htmlFor="doc-account-link">Customer</label>
                   <Combobox
                     id="doc-account-link"
                     className="select"
-                    disabled={!canEdit || Boolean(editingServer.id)}
+                    disabled={!canEdit}
                     value={editingServer.accountId}
                     onChange={(e) => {
                       const selected = accounts.find((a) => a.id === e.target.value);
+                      // The customer being replaced was wrong, so its link goes too
+                      const links = linkedIds.filter((id) => id !== editingServer.accountId);
                       setEditingServer({
                         ...editingServer,
                         accountId: e.target.value,
                         accountName: selected?.name ?? '',
+                        linkedAccountIds: links,
                       });
                     }}
                   >
-                    <option value="">Unassigned</option>
+                    {!savedAccountId && <option value="">Unassigned</option>}
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
                         {acc.name}
                       </option>
                     ))}
                   </Combobox>
+                  {!editingServer.accountId && !isSpe && (
+                    <span className="badge badge-amber">No customer set</span>
+                  )}
                 </div>
               ) : (
                 <div className="form-group">
@@ -234,6 +206,52 @@ export const ServerDrawer: React.FC<Props> = ({
                     disabled
                     value={editingServer.accountName || 'Unassigned'}
                   />
+                </div>
+              )}
+              {isSpe && accounts && (
+                <div className="form-group full">
+                  <label htmlFor="doc-linked-accounts">Linked customers</label>
+                  <Combobox
+                    id="doc-linked-accounts"
+                    className="select"
+                    disabled={!canEdit}
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setEditingServer({ ...editingServer, linkedAccountIds: [...linkedIds, e.target.value] });
+                      }
+                    }}
+                  >
+                    <option value="">Add a customer…</option>
+                    {accounts
+                      .filter((a) => !linkedIds.includes(a.id))
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                  </Combobox>
+                  {linkedIds.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                      {linkedIds.map((id) => {
+                        const name = accounts.find((a) => a.id === id)?.name ?? 'Archived customer';
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={!canEdit}
+                            aria-label={`Remove ${name}`}
+                            onClick={() =>
+                              setEditingServer({ ...editingServer, linkedAccountIds: linkedIds.filter((x) => x !== id) })
+                            }
+                          >
+                            {name} <X size={12} aria-hidden="true" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -437,14 +455,10 @@ export const ServerDrawer: React.FC<Props> = ({
             </div>
           </div>
           <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-            <div>
-              {editingServer.id && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void downloadAgentConfig(editingServer, role)}
-                >
-                  <Download size={14} aria-hidden="true" /> Download Agent Config (.json)
+            <div style={{ display: 'flex', gap: 8 }}>
+              {editingServer.id && onDelete && role === 'Admin' && (
+                <button type="button" className="btn btn-danger" onClick={() => setConfirmingDelete(true)}>
+                  <Trash2 size={14} aria-hidden="true" /> Delete server
                 </button>
               )}
             </div>
@@ -462,5 +476,18 @@ export const ServerDrawer: React.FC<Props> = ({
         </form>
       </div>
     </div>
+    {confirmingDelete && onDelete && (
+      <TypeNameToDeleteDialog
+        name={savedName}
+        confirmLabel="Delete server"
+        onConfirm={onDelete}
+        onClose={() => setConfirmingDelete(false)}
+      >
+        The server, its check-in history and its customer links are deleted for good. A monitor still installed that
+        is set up with a customer&apos;s account ID and no server ID will register it again on its next check-in. One set
+        up with this server ID is refused instead. To stop it for good, uninstall the monitor or revoke its API client.
+      </TypeNameToDeleteDialog>
+    )}
+    </>
   );
 };

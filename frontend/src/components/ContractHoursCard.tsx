@@ -4,6 +4,7 @@ import { useReconnectCount } from "../api/connection";
 import { useRole } from "../auth/RoleContext";
 import { useToast } from "../context/ToastContext";
 import { Combobox } from "./Combobox";
+import { formatDate } from '../utils/localDate';
 
 // Issue #552: GET /api/contract-hours/{accountId}
 export interface ContractHoursData {
@@ -82,7 +83,7 @@ function BurnDown({ data }: { data: ContractHoursData }) {
       viewBox={`0 0 ${w} ${h}`}
       style={{ width: "100%", maxWidth: w, height: "auto", display: "block" }}
       role="img"
-      aria-label={`Burn-down: ${b.remaining} of ${b.hours} hours left, period ends ${lastDay(b.periodEnd)}`}
+      aria-label={`Burn-down: ${b.remaining} of ${b.hours} hours left, period ends ${formatDate(lastDay(b.periodEnd))}`}
     >
       <line x1={pad} x2={w - pad} y1={y(0)} y2={y(0)} stroke="var(--border)" />
       <line
@@ -340,7 +341,7 @@ export const ContractHoursCard: React.FC<{ accountId: string }> = ({
             <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
               {b.used} used,{" "}
               {periods[data.contract!.periodMonths].toLowerCase()} period{" "}
-              {b.periodStart} to {lastDay(b.periodEnd)}. Unused hours
+              {formatDate(b.periodStart)} to {formatDate(lastDay(b.periodEnd))}. Unused hours
               don&rsquo;t carry over.
             </div>
             <BurnDown data={data} />
@@ -462,7 +463,7 @@ export const ContractHoursCard: React.FC<{ accountId: string }> = ({
             <tbody>
               {data.entries.map((t) => (
                 <tr key={t.id}>
-                  <td>{t.date}</td>
+                  <td>{formatDate(t.date)}</td>
                   <td>{t.userName ?? "Unknown"}</td>
                   <td>{t.hours}</td>
                   <td>
@@ -475,7 +476,7 @@ export const ContractHoursCard: React.FC<{ accountId: string }> = ({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          aria-label={`Edit ${t.hours} hours on ${t.date}`}
+                          aria-label={`Edit ${t.hours} hours on ${formatDate(t.date)}`}
                           onClick={() =>
                             setEntry({
                               id: t.id,
@@ -496,7 +497,7 @@ export const ContractHoursCard: React.FC<{ accountId: string }> = ({
                             className="btn btn-ghost btn-sm"
                             style={{ marginLeft: 4 }}
                             disabled={saving}
-                            aria-label={`Remove ${t.hours} hours on ${t.date}`}
+                            aria-label={`Remove ${t.hours} hours on ${formatDate(t.date)}`}
                             onClick={() =>
                               void send(
                                 `/entries/${t.id}`,

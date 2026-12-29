@@ -41,7 +41,7 @@ function engPath(g) {
 function engHero(T, p, b) {
   const f = S.lf || 'all';
   const seg = (k, v) => (v ? `<i class="fill ${k}" style="flex:${v}" title="${v} ${bandWord(k).toLowerCase()}"></i>` : '');
-  const move = (list, up) => (list.length ? `<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${up ? 'up' : 'down'} a band</span>` : '');
+  const move = (list, up) => { const k = up ? 'up' : 'down'; return list.length ? `<button class="${k}" data-lf="${k}" aria-pressed="${f === k}" aria-label="${list.length} moved ${k} a band — show ${list.length === 1 ? 'it' : 'them'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${k} a band</button>` : ''; };
   return `<section class="card bh eh reveal" style="--i:1">
     <div class="bh-main">
       <div class="eyebrow tc">${E(p)} engagement · ${plural(b.rows.length, 'customer')} scored${smp('sample history')}</div>
@@ -128,7 +128,7 @@ const engMid = (g) => `<span class="emid">${engBars(g)}${g.todo.length ? `<span 
 function engView(T, p) {
   const all = CUST.filter((c) => c.plats.includes(p)), rows = engRows(p).sort((a, b) => a.g.score - b.g.score), wait = all.length - rows.length, b = engSums(rows), wins = engWinList(rows);
   if (S.lf && S.lf.startsWith('win:') && !wins.some((w) => w.key === S.lf)) S.lf = null;   // a win from another platform
-  const row = (r) => ({ n: r.c.n, show: r.g.score, band: r.g.band, tags: r.g.parts.filter((x) => x.got / x.max < 0.5).map((x) => x.name), mid: engMid(r.g), also: wins.filter((w) => w.names.includes(r.c.n)).map((w) => w.key),
+  const row = (r) => ({ n: r.c.n, show: r.g.score, band: r.g.band, tags: r.g.parts.filter((x) => x.got / x.max < 0.5).map((x) => x.name), mid: engMid(r.g), also: wins.filter((w) => w.names.includes(r.c.n)).map((w) => w.key).concat(engMove(r) > 0 ? 'up' : engMove(r) < 0 ? 'down' : []),
     side: r.c.ren <= 90 ? `renews in <b class="${r.c.ren <= 30 ? 'low' : ''}">${plural(r.c.ren, 'day')}</b>` : '', open: 'data-eng' });
   return `${engHero(T, p, b)}${rows.length ? engRadar(rows) : ''}${engWins(wins)}
     <p class="engnote reveal" style="--i:4">Sample numbers until ORBIT is connected.${wait ? ` ${plural(wait, 'customer')} still being set up ${wait === 1 ? "isn't" : "aren't"} scored yet.` : ''}</p>

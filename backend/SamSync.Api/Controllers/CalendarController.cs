@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +22,7 @@ public sealed class CalendarController(ICalendarService calendar) : ControllerBa
         [FromQuery] string? eventType,
         CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var fromDate = DateOnly.TryParse(from, out var parsedFrom) ? parsedFrom : today.AddDays(-7);
         var toDate = DateOnly.TryParse(to, out var parsedTo) ? parsedTo : fromDate.AddMonths(3);
         if (toDate < fromDate)

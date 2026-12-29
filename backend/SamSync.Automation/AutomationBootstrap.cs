@@ -154,6 +154,29 @@ public static class AutomationBootstrap
             new PlatformAutomationRule
             {
                 Id = Guid.NewGuid(),
+                Name = "Daily Digest",
+                Description = "Emails each person, on weekday mornings, the notification emails held since the last digest, with what My work has for them today. Off until an admin turns it on.",
+                TargetApp = "samsync",
+                JobKey = NotificationTypes.DailyDigestJob,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Email each person their digest", deepLinkUrl = "/" }
+                }, JsonOptions),
+                // Issue #703: no new email until an admin turns it on
+                IsEnabled = false,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
                 Name = "Problem Suggestions",
                 Description = "Looks for open cases from the last 30 days across two or more customers with similar short descriptions, the same category or the same error, and lists them on the Problems page to accept or dismiss.",
                 TargetApp = "samsync",
@@ -293,6 +316,29 @@ public static class AutomationBootstrap
                     new { type = "notify", label = "Remind the account's SAM Support person, else the Leads", deepLinkUrl = "/accounts" }
                 }, JsonOptions),
                 // Issue #555: off by default, like #549's
+                IsEnabled = false,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Licence and Device Anomaly Alerts",
+                Description = "Compares each customer's newest device and licence shortfall counts with their own recent readings and, when a change is unusual, tells the account's owner (the Leads when it has none) in the app what changed and by how much. Once per change; stale or failed reads are ignored. Off until an admin turns it on.",
+                TargetApp = "samsync",
+                JobKey = UsageAnomalies.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 08:00 UK, after the morning's readings
+                ScheduleCron = "0 8 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Tell the account's owner, else the Leads", deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                // Issue #682: every new feature of this kind is off until an admin turns it on
                 IsEnabled = false,
                 IsBuiltIn = true,
                 CreatedByEmail = "system@samsync",

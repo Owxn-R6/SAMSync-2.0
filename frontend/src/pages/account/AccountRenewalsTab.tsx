@@ -1,11 +1,13 @@
 import { CalendarClock, Pencil, Plus } from 'lucide-react';
 import { CommentThread } from '../../components/CommentThread';
+import { RiskSignals } from '../../components/RiskSignals';
+import { useRiskFactors } from '../../components/useRiskFactors';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { AccountProduct, AccountRenewal } from '../../types';
-import { localDate } from '../../utils/localDate';
+import { formatDate, localDate } from '../../utils/localDate';
 import { decisionLabel, pounds } from '../../utils/renewals';
 import { useRenewalForecast } from '../../components/useRenewalForecast';
-import { OUTCOME_BADGE } from './accountTables';
+import { AccountTab, OUTCOME_BADGE } from './accountTables';
 
 interface Props {
   accountId: string;
@@ -14,13 +16,15 @@ interface Props {
   canWrite: boolean;
   onNew: () => void;
   onEdit: (renewal: AccountRenewal) => void;
+  onOpenTab: (tab: AccountTab) => void;
 }
 
 /** Renewals, each with its per-product license allocations and follow-ups. */
-export function AccountRenewalsTab({ accountId, renewals, products, canWrite, onNew, onEdit }: Props) {
+export function AccountRenewalsTab({ accountId, renewals, products, canWrite, onNew, onEdit, onOpenTab }: Props) {
   const { notes, addNote, deleteNote } = useSamSyncData();
   // Issue #549: value at risk by ORBIT's band, for finance roles only (null for the rest)
   const forecast = useRenewalForecast(accountId);
+  const risk = useRiskFactors(accountId, renewals);
   return (
     <div className="card">
       <div className="card-header">
@@ -63,7 +67,7 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
                       <strong style={{ fontSize: 15 }}>
                         {ren.dealLength} ({ren.billingSchedule})
                       </strong>{' '}
-                      &bull; {ren.startDate} &rarr; {ren.endDate}
+                      &bull; {formatDate(ren.startDate)} &rarr; {formatDate(ren.endDate)}
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       <span className="badge badge-blue">
@@ -94,7 +98,7 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
                     {ren.decideBy && !ren.expired && (
                       <span>
                         Must decide by{' '}
-                        <span className={!ren.answer && ren.decideBy < localDate() ? 'badge badge-red' : 'mono-id'}>{ren.decideBy}</span>
+                        <span className={!ren.answer && ren.decideBy < localDate() ? 'badge badge-red' : 'mono-id'}>{formatDate(ren.decideBy)}</span>
                       </span>
                     )}
                     {decisionLabel(ren, localDate()) && <span className="badge badge-gray">{decisionLabel(ren, localDate())}</span>}
@@ -118,13 +122,16 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
                           <>
                             {' '}by{' '}
                             <span className={ren.nextActionDue < localDate() ? 'badge badge-red' : 'mono-id'}>
-                              {ren.nextActionDue}
+                              {formatDate(ren.nextActionDue)}
                             </span>
                           </>
                         )}
                       </span>
                     )}
                   </div>
+                  {!ren.expired && ren.outcome !== 'Renewed' && ren.outcome !== 'Lost' && (
+                    <RiskSignals factors={risk.factors} canWrite={canWrite} onOpenTab={onOpenTab} onKnown={risk.markKnown} />
+                  )}
                   <details style={{ marginBottom: 8 }}>
                     <summary style={{ cursor: 'pointer', fontSize: 12.5 }}>
                       Follow-ups ({notes.filter((n) => n.entityType === 'Renewal' && n.entityId === ren.id).length})

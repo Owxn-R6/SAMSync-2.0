@@ -158,15 +158,24 @@ const hpWith = (c) => (ticked(c).length ? custScore(c).score : reachOf(c.th).sco
 const hpWithSay = (c) => (ticked(c).length ? 'With what you ticked' : "Once it's all fixed");
 function hpNow(c) {
   const x = c.th, to = hpWith(c), up = to - x.score, more = reachOf(x).score > x.score, ring = (v, cls) => `<div class="cl-ring ${cls}" data-v="${v}"><svg viewBox="0 0 200 200" aria-hidden="true">${ringArt(v)}</svg><div><b class="display">${v}</b></div></div>`;
-  return `<section class="card hp-now ${thBand(x)}"><div class="hp-r"><div>${ring(x.score, '')}<b>Now</b><small>${hpWeek(x)}</small><button class="btn sm q why-btn" data-why aria-haspopup="dialog">Why this score?</button></div>${more ? `<div class="hp-gain"><em>${up ? '+' + up : 'Same'}</em><svg viewBox="0 0 50 14" aria-hidden="true"><path d="M2 7h44M40 2l6 5-6 5"/></svg></div><div>${ring(to, 'with')}<b>With our help</b><small id="hpwith">${hpWithSay(c)}</small></div>` : ''}</div>${x.capped ? `<p class="hp-cap">Stays at 74 until ${x.target}% of devices check in</p>` : ''}<div id="hpsoon">${soonLine(c)}</div></section>`;
+  return `<section class="card hp-now ${thBand(x)}"><div class="hp-r"><div>${ring(x.score, '')}<b>Now</b><small>${hpWeek(x)}</small><button class="btn sm q why-btn" data-why aria-haspopup="dialog">Why this score?</button>${helpTip('the health score', HEALTH_HELP)} ${riskBtn(c)}</div>${more ? `<div class="hp-gain"><em>${up ? '+' + up : 'Same'}</em><svg viewBox="0 0 50 14" aria-hidden="true"><path d="M2 7h44M40 2l6 5-6 5"/></svg></div><div>${ring(to, 'with')}<b>With our help</b><small id="hpwith">${hpWithSay(c)}</small></div>` : ''}</div>${x.capped ? `<p class="hp-cap">Stays at 74 until ${x.target}% of devices check in</p>` : ''}<div id="hpsoon">${soonLine(c)}</div></section>`;
 }
+/* ---------- "what is this" (issue #678). KEEP IN STEP with the weights and bands in TechHealth.cs ---------- */
+const HEALTH_HELP = 'Out of 100: green is 75 or more, amber 50 to 74, red under 50. It stays below green while reporting is under target. "Why this score?" shows each check.';
+const CHECK_HELP = {
+  coverage: 'The share of active devices that scanned in the reporting window, compared with the customer\'s check-in target.',
+  arriving: 'Whether new scans are still coming in. Full points within 24 hours, half within 72.',
+  extenders: 'Whether the customer\'s Snow Extenders are running properly. Left out if they have none.',
+  connectors: 'Whether their SaaS and cloud connectors are working and syncing. Left out if they have none.',
+  agents: 'The share of devices on a current Snow agent version.',
+};
 /* ---------- why this score: each check's points, and what moved it since last week. It only reads what TechHealth.cs worked out ---------- */
 // The section of their page behind each check: [which of the four, what the link says]
 const WHY_AT = { coverage: ['dev', 'See their devices'], arriving: ['dev', 'See their devices'], extenders: ['ext', 'See their Extenders'], connectors: ['con', 'See their connectors'], agents: ['ag', 'See their agents'] };
 // From the same day as the arrow under the ring: the last score saved before this Monday (past.week in OrbitStore.cs)
-function whyWeek(c) {
-  const v = custView(); if (!v.hist) return v.miss || 'Reading their saved scores…';
-  const l = trailDays(c), today = dayNo(ukDate.format(new Date())), monday = dayOn(today - ((new Date(dayOn(today)).getUTCDay() + 6) % 7));
+function whyWeek(c, v = custView()) {
+  if (!v.hist) return v.miss || 'Reading their saved scores…';
+  const l = trailDays(c, v.hist), today = dayNo(ukDate.format(new Date())), monday = dayOn(today - ((new Date(dayOn(today)).getUTCDay() + 6) % 7));
   let a = l.length - 1, b = a; while (a >= 0 && l[a].d >= monday) a--; while (b > a && !l[b].p) b--;
   if (a < 0) return 'Nothing saved from before this week to compare with.';
   const by = l[l.length - 1].s - l[a].s, why = b > a ? trailWhy(l, a, b, c.th.parts) : '', moved = by ? `${by > 0 ? 'Up' : 'Down'} ${Math.abs(by)} since last week` : 'Same score as last week';
@@ -177,7 +186,7 @@ function whyBody(c) {
   const x = c.th, parts = x.parts || [], on = parts.filter((p) => p.got != null), max = on.reduce((s, p) => s + p.max, 0), got = +on.reduce((s, p) => s + p.got, 0).toFixed(1);
   const row = (p) => {
     const no = p.got == null, met = !no && p.got >= p.max, at = WHY_AT[p.key];
-    return `<li class="${no ? 'no' : met ? 'g' : p.got ? 'a' : 'r'}"><div><b>${E(p.name)}</b><em>${no ? 'Not counted' : met ? 'Met' : 'Not met'}</em></div>
+    return `<li class="${no ? 'no' : met ? 'g' : p.got ? 'a' : 'r'}"><div><b>${E(p.name)}</b>${CHECK_HELP[p.key] ? helpTip(p.name, CHECK_HELP[p.key]) : ''}<em>${no ? 'Not counted' : met ? 'Met' : 'Not met'}</em></div>
       <p>${no ? `Worth ${p.max} points, left out of this score` : `${+p.got} of ${p.max} points · ${Math.round((100 * p.max) / max)}% of the score`}</p>${p.note ? `<small>${E(p.note)}</small>` : ''}${at ? `<button data-why-at="${at[0]}">${at[1]}<span aria-hidden="true"> ›</span></button>` : ''}</li>`;
   };
   return `<header><h2 id="why-h">Why ${E(c.n)} scores ${x.score}</h2><button class="btn sm q" data-why-x autofocus>Close</button></header>

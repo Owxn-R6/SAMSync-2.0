@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
@@ -49,6 +50,17 @@ public sealed partial class PostgresSamSyncRepository
         var total = await query.CountAsync(ct);
         var unread = await query.CountAsync(n => !n.IsRead, ct);
         return new NotificationSummaryDto(unread, total);
+    }
+
+    public async Task<(int Unread, string? LatestId)> GetNotificationStateAsync(Guid? recipientUserId, CancellationToken ct = default)
+    {
+        if (!recipientUserId.HasValue) return (0, null);
+        var mine = db.Notifications.AsNoTracking().Where(n => n.RecipientUserId == recipientUserId.Value);
+        var latest = await mine
+            .OrderByDescending(n => n.CreatedAt)
+            .Select(n => new { n.Id, Unread = mine.Count(x => !x.IsRead) })
+            .FirstOrDefaultAsync(ct);
+        return (latest?.Unread ?? 0, latest?.Id.ToString());
     }
 
     public async Task<bool> MarkNotificationReadAsync(
@@ -111,7 +123,8 @@ public sealed partial class PostgresSamSyncRepository
         }
 
         var (inApp, email, teams) = ParseChannelPreferences(pref.ChannelsJson);
-        return new NotificationPreferencesDto(inApp, email, teams, pref.IsMorningSummaryEnabled);
+        return new NotificationPreferencesDto(inApp, email, teams, pref.IsMorningSummaryEnabled,
+            NotificationTypes.ParseMuted(pref.MutedNotificationTypes));
     }
 
     public async Task<NotificationPreferencesDto> UpdateNotificationPreferencesAsync(
@@ -150,8 +163,13 @@ public sealed partial class PostgresSamSyncRepository
             pref.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
+        if (preferences.MutedTypes is not null)
+        {
+            pref.MutedNotificationTypes = JsonSerializer.Serialize(preferences.MutedTypes);
+        }
+
         await db.SaveChangesAsync(ct);
-        return preferences;
+        return preferences with { MutedTypes = NotificationTypes.ParseMuted(pref.MutedNotificationTypes) };
     }
 
     public async Task<int> DispatchDirectNotificationsAsync(
@@ -183,6 +201,11 @@ public sealed partial class PostgresSamSyncRepository
         var eventType = string.Equals(dispatch.Audience, "all", StringComparison.OrdinalIgnoreCase)
             ? "samsync.admin.announcement"
             : "samsync.admin.direct";
+        var muted = (await db.UserPreferences.AsNoTracking().Where(p => recipients.Contains(p.UserId)).ToListAsync(ct))
+            .Where(p => NotificationTypes.IsMuted(p.MutedNotificationTypes, eventType))
+            .Select(p => p.UserId)
+            .ToHashSet();
+        recipients.RemoveAll(muted.Contains);
         var logsJson = JsonSerializer.Serialize(new[]
         {
             new { channel = "in_app", status = "Delivered", at = now, sentBy = dispatch.SentByEmail }

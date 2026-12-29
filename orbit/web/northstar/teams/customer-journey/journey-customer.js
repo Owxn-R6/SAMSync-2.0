@@ -14,7 +14,7 @@ function jnTop(c) {
   return `<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}${linkBtn(c)}</div>${signedNote(c)}
     <div class="jn-top reveal"><div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}</div>
       <div class="jn-pp">${jnPers(jnCjAv(c), 'Looks after them', pick)}${m ? jnPers(jnAv(m[0]), E(m[1] || 'Main contact'), `<b>${E(m[0])}</b>`) : ''}${jnPers(`<span class="jn-av none">${jnDot(w.k)}</span>`, 'Who has them now', `<b>${E(w.k === 'none' ? 'Nobody yet' : w.k === 'them' ? `Waiting on ${w.n}` : w.n)}</b>`)}</div>
-      <div class="acts">${jnSwap(c, true)}${ssOpen(c)}${q ? `<a class="btn q" href="${E(q)}" target="_blank" rel="noopener noreferrer">View full case queue in ServiceNow ↗</a>` : ''}</div></div>
+      <div class="acts">${jnSwap(c, true)}${ssOpen(c)}${briefBtn(c)}${q ? `<a class="btn q" href="${E(q)}" target="_blank" rel="noopener noreferrer">View full case queue in ServiceNow ↗</a>` : ''}</div></div>
       ${scored(c) || g ? `<div class="jn-rs">${scored(c) ? r(c.th.score, 'Health') : ''}${g ? r(g.score, 'Engagement') : ''}</div>` : ''}</div>`;
 }
 
@@ -63,7 +63,7 @@ const jnPacks = (c) => (jnOn() && c.ss ? `<section class="card jn-rp reveal" sty
 
 function jnCustPage(c) {
   const l = jnLine(c), nx = l.find((s) => s.e) || null, at = l.find((s) => s.id === jnV().stop) || nx;
-  return `${emberTop(c)}<div class="jn jn-one" style="--tc:${teamOf('cjt').c}">${jnTop(c)}${jnTrack(l, at, nx)}<div class="jn-gr reveal" style="--i:2"><div>${jnStop(c, at, at === nx)}${inSetup(c) ? jnProj(c) : jnGave(c)}</div><div>${jnTeams(c)}${jnSaid(c)}</div></div>${jnPacks(c)}</div>`;
+  return `${emberTop(c)}<div class="jn jn-one" style="--tc:${teamOf('cjt').c}">${jnTop(c)}${riskBtn(c)}${jnTrack(l, at, nx)}<div class="jn-gr reveal" style="--i:2"><div>${jnStop(c, at, at === nx)}${inSetup(c) ? jnProj(c) : jnGave(c)}</div><div>${jnTeams(c)}${jnSaid(c)}</div></div>${jnPacks(c)}</div>`;
 }
 document.addEventListener('click', (e) => {
   const s = e.target.closest('[data-jnstop]'), w = e.target.closest('[data-jnswap]'), more = e.target.closest('.jn-one [data-jnmore]');

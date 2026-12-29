@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
@@ -142,6 +143,68 @@ public sealed class CaseSummaryTests
     }
 
     [Fact]
+    public async Task The_spend_limit_records_each_call_blocks_once_reached_and_resets_on_a_new_London_day()
+    {
+        await using var db = NewDb();
+        foreach (var id in new[] { "sn-1", "sn-2", "sn-3" }) AddCase(db, id);
+        Settings(db, "automatic", 20);
+        // One fake call is 100 in + 50 out of gpt-4o-mini at these prices: £0.20
+        db.AppSettings.Add(new SharedAppSetting { Key = AiSpend.LimitKey, Value = "0.30" });
+        await db.SaveChangesAsync();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AiPricing:gpt-4o:InputPerMillionGbp"] = "9999",
+            ["AiPricing:gpt-4o-mini:InputPerMillionGbp"] = "1000",
+            ["AiPricing:gpt-4o-mini:OutputPerMillionGbp"] = "2000",
+        }).Build();
+        // 23:30 UTC in summer is 00:30 the next day in London
+        var clock = new Clock { Now = new DateTimeOffset(2026, 6, 10, 12, 0, 0, TimeSpan.Zero) };
+        var worker = new CaseSummaryWorker(null!, new FakeNotes(), new FakeSummarizer(ValidSummary),
+            NullLogger<CaseSummaryWorker>.Instance, clock, configuration: config);
+
+        Assert.Equal(2, await worker.RunOnceAsync(db, default)); // £0.40: the call that crosses £0.30 still runs
+        Assert.Equal(0.40m, await AiSpend.SpentTodayAsync(db, clock.Now));
+        Assert.True(await AiSpend.IsPausedAsync(db, clock.Now));
+        Assert.Equal(0, await worker.RunOnceAsync(db, default));
+
+        clock.Now = new DateTimeOffset(2026, 6, 10, 23, 30, 0, TimeSpan.Zero);
+        Assert.False(await AiSpend.IsPausedAsync(db, clock.Now));
+        Assert.Equal(1, await worker.RunOnceAsync(db, default));
+    }
+
+    [Fact]
+    public async Task A_paid_reply_that_is_unusable_still_counts()
+    {
+        await using var db = NewDb();
+        var c = AddCase(db, "sn-1");
+        db.CaseSummaries.Add(new SharedCaseSummary { CaseId = c.Id, RequestedAt = DateTimeOffset.UtcNow });
+        Settings(db, "manual", 20);
+        await db.SaveChangesAsync();
+        var (worker, _, _) = NewWorker(reply: null);
+
+        await worker.RunOnceAsync(db, default);
+
+        // No price configured: the deliberately high £5 / £20 per million
+        Assert.Equal(0.0015m, await AiSpend.SpentTodayAsync(db, DateTimeOffset.UtcNow));
+    }
+
+    [Theory]
+    [InlineData("gpt-4o-2024-11-20", 2.30)]
+    [InlineData("gpt-4o-mini-2024-07-18", 0.13)]
+    [InlineData("something-new", 5)]
+    public void The_shipped_prices_match_the_longest_model_name(string model, double inputPerMillion)
+    {
+        var config = new ConfigurationBuilder().AddJsonFile(Path.Combine(AppContext.BaseDirectory, "ai-pricing.json")).Build();
+        Assert.Equal(inputPerMillion, (double)AiPricing.CostGbp(config, model, 1_000_000, 0));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public async Task A_failure_keeps_the_previous_summary_and_says_why()
     {
         await using var db = NewDb();
@@ -255,7 +318,8 @@ public sealed class CaseSummaryTests
         public Task<CaseSummaryResult> SummariseAsync(string caseText, CancellationToken ct)
         {
             Texts.Add(caseText);
-            var json = CaseSummaryJson.Normalise(reply) ?? throw new CaseSummaryException("The AI reply wasn't a valid summary.");
+            var json = CaseSummaryJson.Normalise(reply) ?? throw new CaseSummaryException("The AI reply wasn't a valid summary.",
+                new CaseSummaryResult("", "gpt-4o-mini", 100, 50));
             return Task.FromResult(new CaseSummaryResult(json, "gpt-4o-mini", 100, 50));
         }
     }

@@ -39,6 +39,8 @@ public sealed partial class PostgresSamSyncRepository
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
         var entity = new SamAccountActivity { Id = Guid.NewGuid(), AccountId = accountId, CreatedAt = now, CreatedByUserId = actor?.Id };
+        entity.CaseId = Guid.TryParse(activity.CaseId, out var caseId) ? caseId : null;
+        entity.ConsultancyProjectId = Guid.TryParse(activity.ConsultancyProjectId, out var projectId) ? projectId : null;
         await ApplyActivityFieldsAsync(entity, activity, actor?.Id, now, ct);
         db.AccountActivities.Add(entity);
         AuditActivity(actor?.Id, actorEmail, "ActivityCreated", entity, now);
@@ -128,6 +130,8 @@ public sealed partial class PostgresSamSyncRepository
             {
                 Id = r.Id.ToString(),
                 AccountId = r.AccountId.ToString(),
+                CaseId = r.CaseId?.ToString(),
+                ConsultancyProjectId = r.ConsultancyProjectId?.ToString(),
                 Type = r.ActivityType,
                 Date = r.ActivityDate.ToString("yyyy-MM-dd"),
                 Attendees = r.Attendees,

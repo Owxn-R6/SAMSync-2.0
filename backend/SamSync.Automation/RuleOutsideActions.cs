@@ -95,6 +95,7 @@ public static class RuleOutsideActions
             string? error = null;
             try
             {
+                if (ServiceNowHosts.IsServiceNow(url)) throw new InvalidOperationException(ServiceNowHosts.Refused);
                 // https only, no private addresses, no redirects (OutboundUrlValidator), and a short timeout
                 var validated = await services.GetRequiredService<OutboundUrlValidator>().ValidateAsync(url, ct);
                 using var http = services.GetRequiredService<IConnectorHttpClientFactory>().CreateClient(validated, OutgoingWebhookConnectorAdapter.Timeout);

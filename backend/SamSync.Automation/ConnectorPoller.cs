@@ -127,11 +127,11 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 0, 0, 0, 0, 0, 0, 0, [], "Connection is disabled.", now);
         }
 
-        if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+        if (ConnectorSyncSupport.IsCircuitBlocking(conn, now))
         {
             return new ConnectionPollResponse(
                 conn.Id, conn.ConnectionName, conn.PlatformType, false, "Blocked", conn.CircuitState,
-                0, 0, 0, 0, 0, 0, 0, [], "Connection circuit is Open; run Force Test to verify recovery.", now);
+                0, 0, 0, 0, 0, 0, 0, [], "Connection circuit is Open; it retries after 30 minutes, or run Force Test to verify recovery.", now);
         }
 
         var datasets = await db.ConnectionDatasets
@@ -147,9 +147,10 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         }
 
         var datasetResults = new List<DatasetPollResultDto>(datasets.Count);
+        var countedFailures = new HashSet<Guid>();
         foreach (var ds in datasets)
         {
-            if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+            if (ConnectorSyncSupport.IsCircuitBlocking(conn, support.Time.GetUtcNow()))
             {
                 datasetResults.Add(new DatasetPollResultDto(
                     ds.Id, conn.Id, conn.PlatformType, ds.DatasetKey,
@@ -158,7 +159,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 continue;
             }
 
-            var res = await PollDatasetInternalAsync(db, secretStore, bus, conn, ds, triggeredBy, ct);
+            var res = await PollDatasetInternalAsync(db, secretStore, bus, conn, ds, triggeredBy, ct, countedFailures);
             datasetResults.Add(res);
         }
 
@@ -217,12 +218,12 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 conn.CircuitState, false, false, "Connection or dataset is disabled.", support.Time.GetUtcNow());
         }
 
-        if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+        if (ConnectorSyncSupport.IsCircuitBlocking(conn, support.Time.GetUtcNow()))
         {
             return new DatasetPollResultDto(
                 dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
                 false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
-                conn.CircuitState, false, false, "Connection circuit is Open; run Force Test to verify recovery.", support.Time.GetUtcNow());
+                conn.CircuitState, false, false, "Connection circuit is Open; it retries after 30 minutes, or run Force Test to verify recovery.", support.Time.GetUtcNow());
         }
 
         return await PollDatasetInternalAsync(db, secretStore, bus, conn, dataset, triggeredBy, ct);
@@ -269,6 +270,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
             .ToListAsync(ct);
 
         var results = new List<DatasetPollResultDto>();
+        var countedFailures = new HashSet<Guid>();
 
         foreach (var ds in datasets)
         {
@@ -279,7 +281,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
             var isDue = !ds.LastPolledAt.HasValue || ds.LastPolledAt.Value.AddMinutes(intervalMinutes) <= now;
             if (!isDue) continue;
 
-            if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+            if (ConnectorSyncSupport.IsCircuitBlocking(conn, support.Time.GetUtcNow()))
             {
                 results.Add(new DatasetPollResultDto(
                     ds.Id, conn.Id, conn.PlatformType, ds.DatasetKey,
@@ -288,7 +290,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 continue;
             }
 
-            var res = await PollDatasetInternalAsync(db, secretStore, bus, conn, ds, triggeredBy ?? "ScheduledPoller", ct);
+            var res = await PollDatasetInternalAsync(db, secretStore, bus, conn, ds, triggeredBy ?? "ScheduledPoller", ct, countedFailures);
             results.Add(res);
         }
 
@@ -308,7 +310,8 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         SharedPlatformConnection conn,
         SharedConnectionDataset dataset,
         string? triggeredBy,
-        CancellationToken ct)
+        CancellationToken ct,
+        HashSet<Guid>? countedFailures = null)
     {
         var now = support.Time.GetUtcNow();
 
@@ -336,7 +339,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         if (adapter is null)
         {
             var err = $"No connector adapter registered for platform '{conn.PlatformType}'.";
-            await FailDatasetPollAsync(db, bus, conn, dataset, err, blockedBySsrf: false, creds: null, now, ct);
+            await FailDatasetPollAsync(db, bus, conn, dataset, err, blockedBySsrf: false, creds: null, now, ct, countedFailures);
             return new DatasetPollResultDto(
                 dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
                 false, "Failed", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
@@ -351,7 +354,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             var err = support.ScrubMessage($"Failed to load connector credentials: {ex.Message}", null);
-            await FailDatasetPollAsync(db, bus, conn, dataset, err, blockedBySsrf: false, creds: null, now, ct);
+            await FailDatasetPollAsync(db, bus, conn, dataset, err, blockedBySsrf: false, creds: null, now, ct, countedFailures);
             return new DatasetPollResultDto(
                 dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
                 false, "Failed", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
@@ -398,13 +401,13 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         {
             var missed = new List<string>();
             pollResult = await AddOriginBackfillAsync(db, adapter, ctx, pollRequest, conn, pollResult, missed, ct);
-            var completed = await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
+            var completed = await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct, countedFailures);
             // After the poll is saved, so this save writes only the markers
             await ServiceNowCaseScope.MarkOriginRereadMissedAsync(db, conn.Id, missed, ct);
             return completed;
         }
 
-        return await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
+        return await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct, countedFailures);
     }
 
     /// <summary>Most cases one poll re-reads for issue #468; the rest wait for the next poll.</summary>
@@ -484,12 +487,13 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         ConnectorCredentials? creds,
         string? triggeredBy,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        HashSet<Guid>? countedFailures = null)
     {
         var scrubbedMsg = support.ScrubMessage(pollResult.Message, creds);
         if (!pollResult.Succeeded)
         {
-            await FailDatasetPollAsync(db, bus, conn, dataset, scrubbedMsg, pollResult.BlockedBySsrf, creds, now, ct);
+            await FailDatasetPollAsync(db, bus, conn, dataset, scrubbedMsg, pollResult.BlockedBySsrf, creds, now, ct, countedFailures);
             return new DatasetPollResultDto(
                 dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
                 Succeeded: false,
@@ -569,7 +573,8 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         bool blockedBySsrf,
         ConnectorCredentials? creds,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        HashSet<Guid>? countedFailures)
     {
         var finalMsg = support.ScrubMessage(scrubbedError, creds);
         var status = blockedBySsrf ? "Blocked" : "Failed";
@@ -580,7 +585,9 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         dataset.UpdatedAt = now;
 
         conn.UpdatedAt = now;
-        var opened = await ConnectorSyncSupport.RecordFailureAsync(db, bus, conn, finalMsg, now, ct);
+        // One failure per connection per run, however many of its data sets fail
+        var opened = countedFailures?.Add(conn.Id) != false
+            && await ConnectorSyncSupport.RecordFailureAsync(db, bus, conn, finalMsg, now, ct);
 
         await db.SaveChangesAsync(ct);
 
@@ -597,7 +604,8 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     public async Task<string?> ReadServiceNowCaseNotesAsync(SamSyncDbContext db, string caseSysId, CancellationToken ct)
     {
         var connectionId = await db.ConnectorRecords.AsNoTracking()
-            .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "cases" && r.ExternalId == caseSysId)
+            .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "cases" && r.ExternalId == caseSysId
+                        && db.PlatformConnections.Any(c => c.Id == r.ConnectionId && c.ArchivedAt == null))
             .Select(r => (Guid?)r.ConnectionId)
             .FirstOrDefaultAsync(ct);
         var conn = connectionId is null ? null : await db.PlatformConnections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == connectionId, ct);

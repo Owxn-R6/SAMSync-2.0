@@ -28,7 +28,7 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
     private const decimal MaxValue = 9_999_999_999.99m;   // numeric(12,2)
     private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "The savings ledger needs the database." });
 
     /// <summary>
@@ -144,7 +144,8 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
         if (input.SourceNote is { Length: > MaxNote }) return $"The source note must be {MaxNote} characters or fewer.";
         // Issue #486: someone who can be assigned work; the one already saved may stay even if they no longer can
         return input.OwnerUserId is Guid o && o != saved?.OwnerUserId
-            && !await db.Users.AnyAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct)
+            && !(await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct) is { } person
+                 && TeamWork.Allows(person.TeamName, TeamWork.AccountPlans))
             ? "The owner must be someone who can be assigned work."
             : null;
     }

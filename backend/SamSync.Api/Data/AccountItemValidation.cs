@@ -29,8 +29,8 @@ public static class AccountItemValidation
         var name = contact.FullName?.Trim() ?? string.Empty;
         if (name.Length == 0) return "Full name is required.";
         if (name.Length > MaxNameLength) return $"Full name must be {MaxNameLength} characters or fewer.";
-        if (string.IsNullOrWhiteSpace(contact.AccountId)) return "Account is required.";
-        if (!Permissions.Contains(contact.AccountPermission)) return $"Account permission must be one of: {string.Join(", ", Permissions)}.";
+        if (string.IsNullOrWhiteSpace(contact.AccountId)) return "Customer is required.";
+        if (!Permissions.Contains(contact.AccountPermission)) return $"Customer permission must be one of: {string.Join(", ", Permissions)}.";
         if (!string.IsNullOrEmpty(contact.StakeholderRole) && !StakeholderRoles.Contains(contact.StakeholderRole))
             return $"Stakeholder role must be one of: {string.Join(", ", StakeholderRoles)}.";
         if (!string.IsNullOrEmpty(contact.Influence) && !InfluenceLevels.Contains(contact.Influence))
@@ -49,7 +49,7 @@ public static class AccountItemValidation
         var name = product.ProductName?.Trim() ?? string.Empty;
         if (name.Length == 0) return "Product name is required.";
         if (name.Length > MaxNameLength) return $"Product name must be {MaxNameLength} characters or fewer.";
-        if (string.IsNullOrWhiteSpace(product.AccountId)) return "Account is required.";
+        if (string.IsNullOrWhiteSpace(product.AccountId)) return "Customer is required.";
         string?[] shortTexts = [product.ProductSet, product.ProductVendor, product.OrderReference, product.Schedule];
         if (shortTexts.Any(t => (t?.Length ?? 0) > MaxNameLength)) return $"Text fields must be {MaxNameLength} characters or fewer.";
         if ((product.TestingNote?.Length ?? 0) > MaxTextLength) return $"Testing note must be {MaxTextLength} characters or fewer.";
@@ -61,7 +61,7 @@ public static class AccountItemValidation
     public static string? ValidateRenewalProducts(AccountRenewal renewal, IReadOnlySet<string> allowedProductIds)
     {
         var ids = renewal.ApplicableProductIds;
-        if (!ids.All(allowedProductIds.Contains)) return "Applicable products must be products on this account.";
+        if (!ids.All(allowedProductIds.Contains)) return "Applicable products must be products of this customer.";
         var allocations = renewal.ProductAllocations;
         if (allocations.Any(a => a is null || !ids.Contains(a.ProductId))) return "Allocations must be for applicable products.";
         if (allocations.DistinctBy(a => a.ProductId).Count() != allocations.Count) return "Each product can only have one allocation.";
@@ -76,7 +76,7 @@ public static class AccountItemValidation
     public static string? ValidateActivity(AccountActivity activity, DateTimeOffset now, IReadOnlyList<string>? types = null, string? existingType = null)
     {
         types ??= SamSyncOrbit.SharedData.OptionLists.Seeded[SamSyncOrbit.SharedData.OptionLists.ActivityType];
-        if (string.IsNullOrWhiteSpace(activity.AccountId)) return "Account is required.";
+        if (string.IsNullOrWhiteSpace(activity.AccountId)) return "Customer is required.";
         if (!types.Contains(activity.Type) && activity.Type != existingType) return $"Type must be one of: {string.Join(", ", types)}.";
         var date = ParseDate(activity.Date);
         if (date is null) return "Date must be a date (yyyy-MM-dd).";

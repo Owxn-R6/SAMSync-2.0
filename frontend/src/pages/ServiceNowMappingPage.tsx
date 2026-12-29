@@ -8,6 +8,7 @@ import { TableColumn } from '../utils/tableControls';
 import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
+import { formatDate } from '../utils/localDate';
 
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
@@ -90,7 +91,7 @@ export const ServiceNowMappingPage: React.FC = () => {
                         {m.status}
                       </span>
                     </td>
-                    <td>{m.lastSeen}</td>
+                    <td>{formatDate(m.lastSeen)}</td>
                   </tr>
                 ))}
               </tbody>

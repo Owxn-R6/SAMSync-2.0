@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   ChevronDown,
@@ -247,7 +247,9 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
           {apiDown && <ConnectionBanner />}
           <KeptTextNotice />
           <ErrorBoundary resetKey={location.pathname}>
-            <Outlet />
+            <Suspense fallback={<div style={{ color: 'var(--muted)' }}>Loading...</div>}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>

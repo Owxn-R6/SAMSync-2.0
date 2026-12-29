@@ -42,7 +42,7 @@ describe('NPS and CSAT card', () => {
     expect(text).toContain('+25');
     expect(text).toContain('4 answers: 2 promoters, 1 detractor');
     expect(text).toContain('4.3 of 5');
-    expect(text).toContain('10 on 2026-12-20');
+    expect(text).toContain('10 on 20 Dec 2026');
     expect(text).toContain('Opted out');
     expect(text).not.toContain('Sam Roe'); // no answers, not opted out
     expect(text).toContain('imported');

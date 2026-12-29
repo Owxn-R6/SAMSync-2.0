@@ -84,6 +84,9 @@ public sealed class EscalationTests
         var item = Assert.Single(await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None));
         Assert.Equal(("CS-Contoso", true, 4.25, 6.0), (item.Title, item.IsHot, item.LimitHours, item.HoursQuiet));
         Assert.Equal("Not yet notified", item.State);
+        // Issue #655: Fabrikam is 6 of 8.5 hours in, so it shows once "near" reaches that far
+        Assert.Single(await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None, atShare: 0.75));
+        Assert.Equal(2, (await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None, atShare: 0.7)).Count);
     }
 
     // Issue #547: a managed service contract's SLA policy replaces the rule's limits, HOT still halves, anything else changes nothing

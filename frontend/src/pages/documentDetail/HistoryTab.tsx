@@ -5,6 +5,7 @@ import { VersionCompare } from '../../components/VersionCompare';
 import { useToast } from '../../context/ToastContext';
 import type { DocumentSnapshotSummary, RoleName, SamDocument } from '../../types';
 import { formatBytes } from './shared';
+import { formatDateTime } from '../../utils/localDate';
 
 interface Props {
   draft: SamDocument;
@@ -98,7 +99,7 @@ export const HistoryTab: React.FC<Props> = ({ draft, role, snapshots, snapshotsL
                           <span className="badge badge-gray">Draft Snapshot</span>
                         )}
                       </td>
-                      <td>{new Date(snap.createdAt).toLocaleString()}</td>
+                      <td>{formatDateTime(snap.createdAt)}</td>
                       <td>{snap.createdByEmail || '—'}</td>
                       <td>{formatBytes(snap.pdfSizeBytes)}</td>
                       <td>

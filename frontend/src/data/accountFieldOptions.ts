@@ -1,7 +1,7 @@
 // The fixed choices for the account screen's dropdowns.
 // KEEP IN STEP with backend/SamSync.Api/Models/AccountFieldOptions.cs, which rejects anything else.
 
-export const PLATFORMS = ['Snow Atlas', 'SPE', 'SLM', 'Flexera One', 'Xensam'] as const;
+export const PLATFORMS = ['Snow Atlas', 'SPE', 'SLM', 'Flexera One', 'Xensam', 'Dex', 'Zluri'] as const;
 
 /** Only these platforms have a location. For every other platform the box is disabled and left empty. */
 export const PLATFORM_LOCATIONS: Readonly<Record<string, readonly string[]>> = {

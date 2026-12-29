@@ -1,4 +1,4 @@
-import { fetchWithFallback } from '../api/client';
+import { fetchWithFallback, postBlob } from '../api/client';
 import type {
   Account,
   EstateHealthResponse,
@@ -57,73 +57,143 @@ export function serversForAccount(
   );
 }
 
-export function describeServerIssues(server: MasterServer, nowMs = Date.now()): string[] {
-  if (server.activeIssues && server.activeIssues.length > 0) {
-    return server.activeIssues;
-  }
+export type Severity = 'Red' | 'Amber';
 
-  const issues: string[] = [];
+export interface ServerAlert {
+  severity: Severity;
+  /** What is wrong, in plain words. */
+  what: string;
+  where: string;
+  /** The one-line form used in tables and matched to the API's activeIssues. */
+  issue: string;
+  /** Sync doesn't record when a problem started, so this is the best time the check-in gives us (null if none). */
+  at: string | null;
+  atLabel: 'Last check-in' | 'Oldest file from' | 'Seen at check-in' | 'Start time not recorded';
+}
+
+// KEEP IN STEP: the thresholds and wording below with ServerMonitorRules.cs (Evaluate and DescribeIssues)
+export function serviceRag(status: string): HealthStatus {
+  const s = status.trim().toLowerCase();
+  if (s === 'running') return 'Green';
+  return s === 'startpending' || s === 'stoppending' ? 'Amber' : 'Red';
+}
+
+export function loadRag(pct: number): HealthStatus {
+  return pct >= 95 ? 'Red' : pct >= 85 ? 'Amber' : 'Green';
+}
+
+export function diskRag(d: { totalGb: number; freeGb: number }): HealthStatus {
+  if (d.totalGb <= 0) return 'Green';
+  const freePct = (d.freeGb * 100) / d.totalGb;
+  return freePct <= 10 ? 'Red' : freePct <= 15 ? 'Amber' : 'Green';
+}
+
+/** Every open alert on a server, worked out from what its monitor last sent and its RAG fields. */
+export function serverAlerts(server: MasterServer, nowMs = Date.now()): ServerAlert[] {
+  const alerts: ServerAlert[] = [];
+  const seen = server.lastTelemetryAt ?? null;
+  const add = (
+    severity: Severity,
+    what: string,
+    where: string,
+    issue: string,
+    at: string | null = seen,
+    atLabel: ServerAlert['atLabel'] = 'Seen at check-in',
+  ) => alerts.push({ severity, what, where, issue, at, atLabel: at ? atLabel : 'Start time not recorded' });
+
   const checkIn = formatCheckInAge(server.lastTelemetryAt, nowMs);
   if (checkIn.state === 'Offline') {
-    issues.push(`Monitor offline (${checkIn.text})`);
+    add('Red', 'The monitor has stopped checking in', 'Monitor', `Monitor offline (${checkIn.text})`, seen, 'Last check-in');
   } else if (checkIn.state === 'Stale') {
-    issues.push(`Monitor check-in stale (${checkIn.text})`);
+    add('Amber', 'The monitor is late checking in', 'Monitor', `Monitor check-in stale (${checkIn.text})`, seen, 'Last check-in');
   }
 
   for (const svc of server.services ?? []) {
-    if (svc.status.toLowerCase() !== 'running') {
-      issues.push(`Service ${svc.serviceName}: ${svc.status}`);
+    const rag = serviceRag(svc.status);
+    if (rag !== 'Green') {
+      add(rag as Severity, `Windows service is ${svc.status}`, svc.serviceName, `Service ${svc.serviceName}: ${svc.status}`);
     }
   }
 
   for (const folder of server.folders ?? []) {
-    if (folder.status === 'Red' || folder.status === 'Amber') {
-      const kind = folder.isErrorFolder ? 'Error' : 'Queue';
-      issues.push(`${kind} folder ${folder.path}: ${folder.fileCount} files (${folder.status})`);
-    }
+    if (folder.status !== 'Red' && folder.status !== 'Amber') continue;
+    const kind = folder.isErrorFolder ? 'Error' : 'Queue';
+    const age = folder.oldestFileAgeMinutes;
+    const from = age != null && seen ? new Date(Date.parse(seen) - age * 60_000).toISOString() : null;
+    add(
+      folder.status,
+      `${kind} folder has ${folder.fileCount} files${age != null ? `, the oldest ${age} minutes old` : ''}`,
+      folder.path,
+      `${kind} folder ${folder.path}: ${folder.fileCount} files (${folder.status})`,
+      from ?? seen,
+      from ? 'Oldest file from' : 'Seen at check-in',
+    );
   }
 
-  if (server.database) {
-    if (!server.database.reachable) {
-      issues.push(
-        server.database.error
-          ? `Database probe unreachable: ${server.database.error}`
-          : 'Database probe unreachable'
+  const db = server.database;
+  if (db) {
+    if (!db.reachable) {
+      add(
+        'Red',
+        db.error ? `The database could not be reached: ${db.error}` : 'The database could not be reached',
+        'SQL probe',
+        db.error ? `Database probe unreachable: ${db.error}` : 'Database probe unreachable',
       );
     } else {
-      for (const db of server.database.databases ?? []) {
-        if (db.state.toUpperCase() !== 'ONLINE') {
-          issues.push(`Database ${db.name}: ${db.state}`);
-        }
+      for (const d of db.databases ?? []) {
+        if (d.state.toUpperCase() !== 'ONLINE') add('Red', `Database is ${d.state}`, d.name, `Database ${d.name}: ${d.state}`);
       }
-      if ((server.database.latencyMs ?? 0) >= 1000) {
-        issues.push(`Database latency ${server.database.latencyMs} ms`);
+      if ((db.latencyMs ?? 0) >= 1000) {
+        add('Amber', `The database is slow to answer (${db.latencyMs} ms)`, 'SQL probe', `Database latency ${db.latencyMs} ms`);
       }
     }
   }
 
   if (server.lastTelemetryAt || server.cpuUsagePercent > 0 || server.ramUsageGb > 0) {
-    if (server.cpuUsagePercent >= 85) {
-      issues.push(`High CPU usage (${server.cpuUsagePercent}%)`);
+    const cpu = loadRag(server.cpuUsagePercent);
+    if (cpu !== 'Green') {
+      add(cpu as Severity, `CPU is at ${server.cpuUsagePercent}%`, 'CPU', `High CPU usage (${server.cpuUsagePercent}%)`);
     }
-    if (server.ramGb > 0 && (server.ramUsageGb / server.ramGb) * 100 >= 85) {
-      issues.push(`High RAM usage (${server.ramUsageGb}/${server.ramGb} GB)`);
+    const ram = server.ramGb > 0 ? loadRag((server.ramUsageGb / server.ramGb) * 100) : 'Green';
+    if (ram !== 'Green') {
+      const used = `${server.ramUsageGb}/${server.ramGb} GB`;
+      add(ram as Severity, `Memory is nearly full (${used} used)`, 'RAM', `High RAM usage (${used})`);
     }
     for (const d of server.drives ?? []) {
-      if (d.totalGb > 0 && (d.freeGb * 100) / d.totalGb <= 15) {
-        issues.push(`Low disk space on ${d.driveName} (${d.freeGb} GB / ${d.totalGb} GB free)`);
-      }
+      const rag = diskRag(d);
+      if (rag === 'Green') continue;
+      add(
+        rag as Severity,
+        `Disk is nearly full (${d.freeGb} GB of ${d.totalGb} GB free)`,
+        d.driveName,
+        `Low disk space on ${d.driveName} (${d.freeGb} GB / ${d.totalGb} GB free)`,
+      );
     }
   }
 
-  if (server.hardwareSpecStatus === 'Red' || server.hardwareSpecStatus === 'Amber') {
-    issues.push(`Hardware spec RAG: ${server.hardwareSpecStatus}`);
-  }
-  if (server.applicationVersionStatus === 'Red' || server.applicationVersionStatus === 'Amber') {
-    issues.push(`Application version RAG: ${server.applicationVersionStatus}`);
+  for (const [label, rag, comment] of [
+    ['Hardware spec', server.hardwareSpecStatus, server.hardwareSpecComment],
+    ['Application version', server.applicationVersionStatus, server.applicationVersionComment],
+  ] as const) {
+    if (rag === 'Red' || rag === 'Amber') {
+      add(rag, comment || `${label} is rated ${rag}`, label, `${label} RAG: ${rag}`, null);
+    }
   }
 
-  return issues;
+  return alerts;
+}
+
+/** Worst first, then newest; alerts with no time go last within their severity. */
+export function sortAlerts(alerts: ServerAlert[]): ServerAlert[] {
+  const time = (a: ServerAlert) => (a.at ? Date.parse(a.at) || 0 : 0);
+  return [...alerts].sort((a, b) => (a.severity === b.severity ? time(b) - time(a) : a.severity === 'Red' ? -1 : 1));
+}
+
+export function describeServerIssues(server: MasterServer, nowMs = Date.now()): string[] {
+  if (server.activeIssues && server.activeIssues.length > 0) {
+    return server.activeIssues;
+  }
+  return serverAlerts(server, nowMs).map((a) => a.issue);
 }
 
 export function worstServerStatus(server: MasterServer, nowMs = Date.now()): HealthStatus {
@@ -198,14 +268,18 @@ export function buildAgentConfigBundle(server: MasterServer, origin = window.loc
   };
 }
 
-export async function downloadAgentConfig(server: MasterServer, role: RoleName): Promise<void> {
+export async function agentConfigJson(server: MasterServer, role: RoleName): Promise<string> {
   const fallback = buildAgentConfigBundle(server);
   const res = server.id
     ? await fetchWithFallback(`/servers/${encodeURIComponent(server.id)}/agent-config`, role, fallback)
     : { data: fallback, fromApi: false };
+  return JSON.stringify(res.data, null, 2);
+}
 
+export async function downloadAgentConfig(server: MasterServer, role: RoleName): Promise<void> {
+  const json = await agentConfigJson(server, role);
   const safeName = (server.serverName || 'server').replace(/[^a-zA-Z0-9._-]+/g, '-');
-  const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+  const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   try {
     const a = document.createElement('a');
@@ -217,6 +291,19 @@ export async function downloadAgentConfig(server: MasterServer, role: RoleName):
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** A new sign-in for this server's monitor, downloaded inside its setup file. There is no local fallback: only Sync can make one. */
+export async function downloadMonitorSetup(serverId: string, serverName: string, role: RoleName): Promise<void> {
+  const { blob, filename } = await postBlob(`/servers/${encodeURIComponent(serverId)}/monitor-setup`, role, {});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename || `sync-monitor-${serverName.replace(/[^a-zA-Z0-9._-]+/g, '-')}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function buildFallbackEstateHealth(servers: MasterServer[], accounts: Account[]): EstateHealthResponse {

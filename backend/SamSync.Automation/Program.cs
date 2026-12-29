@@ -47,6 +47,10 @@ if (dbConfigured)
     builder.Services.AddSingleton<ICaseSummarizer, AzureOpenAiCaseSummarizer>();
     builder.Services.AddSingleton<ICaseNotesReader, ServiceNowCaseNotesReader>();
     builder.Services.AddHostedService<CaseSummaryWorker>();
+    // Issue #682: meaning-based problem matching, through the shared AI wrapper. Off until an Admin turns it on.
+    builder.Services.AddSingleton<IEmbeddingModel, AzureOpenAiEmbeddingModel>();
+    builder.Services.AddSingleton<AiService>();
+    builder.Services.AddSingleton<ProblemMatching>();
     // Issue #561: made-up readings for the demo customers. Used by nothing else here, so real data never reaches the demo database
     var demoConnection = builder.Configuration.GetConnectionString("Demo");
     if (!string.IsNullOrWhiteSpace(demoConnection))

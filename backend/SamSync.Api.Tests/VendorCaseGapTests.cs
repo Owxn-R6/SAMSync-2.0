@@ -124,7 +124,7 @@ public sealed class VendorCaseGapTests(WebApplicationFactory<Program> factory) :
         var put = await client.PutAsJsonAsync("/api/cases/cas-001", new
         {
             caseNumber = "CS0482910", serviceNowId = "changed", accountName = "Northbridge Financial Group", isActive = true,
-            priority = "P2", state = "Open", shortDescription = "x", openedAt = "2026-12-01",
+            priority = "P2", state = "Open", assignedUserId = "usr-003", shortDescription = "x", openedAt = "2026-12-01",
             isVendorCase = true, caseSource = "Flexera", updatedOnSn = "1999-01-01 00:00",
         });
         put.EnsureSuccessStatusCode();

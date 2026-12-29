@@ -1,3 +1,4 @@
+import { HelpTip } from './HelpTip';
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { confirmDialog } from '../utils/confirmDialog';
@@ -50,7 +51,7 @@ export const DataModeCard: React.FC = () => {
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header" style={{ marginBottom: 8 }}>
-        <h2 className="card-title">Data shown in Sync and ORBIT</h2>
+        <div className="label-row"><h2 className="card-title">Data shown in Sync and ORBIT</h2><HelpTip field="dataMode" /></div>
         {state && (
           <span className={`pill ${mode === 'live' ? 'pill-green' : mode === 'demo' ? 'pill-amber' : 'pill-red'}`}>
             {mode === 'live' ? 'Live data' : mode === 'demo' ? 'Demo data' : 'Not set: Sync and ORBIT show nothing'}

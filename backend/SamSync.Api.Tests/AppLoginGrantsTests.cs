@@ -6,6 +6,9 @@ using Microsoft.Extensions.Configuration;
 using Npgsql;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Documents;
+using SamSync.Api.Data;
+using SamSync.Api.Models;
+using SamSyncOrbit.SharedData.Messaging;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
@@ -44,12 +47,12 @@ public sealed class AppLoginGrantsTests
         ("samsync.account_profiles", "SIU"), ("samsync.hot_customer_periods", "SI"), ("samsync.consultancy_tasks", "SI"),
         ("samsync.consultancy_projects", "S"), ("samsync.documents", "S"), ("samsync.lookup_catalog", "S"),
         ("samsync.master_servers", "SIU"), ("samsync.server_accounts", "SID"), ("samsync.account_activities", "SI U(attendees,summary,follow_up_owner,updated_at)"),
-        ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("samsync.problem_suggestions", "SIUD"),
+        ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("samsync.problem_suggestions", "SIUD"), ("samsync.case_vectors", "SIUD"),
         ("samsync.account_plans", "S U(qbr_reminded_due,qbr_pack_sent_due)"), ("samsync.account_plan_items", "S U(reminded_due)"), ("shared.document_snapshots", "S"),
         ("samsync.account_playbooks", "SI U(closed_at)"), ("samsync.contract_hours", "S U(alerted_period)"), ("samsync.time_entries", "S U(note,updated_at)"),
         ("samsync.vendor_audits", "S"), ("samsync.vendor_audit_milestones", "S U(reminded_for)"),
         ("orbit.platform_checks", "SIU"), ("orbit.signals", "SIU"), ("orbit.account_metrics_daily", "SIUD"),
-        ("platform.record_servicenow_case_request", "X"), ("shared.licence_positions", "SIU"),
+        ("platform.record_servicenow_case_request", "X"), ("shared.licence_positions", "SIU"), ("shared.usage_anomalies", "SIU"),
         // Issue #580: the nightly retention job (db/140)
         ("shared.contact_survey_responses", "S U(account_id,contact_id,comment,updated_at)"), ("samsync.activity_contacts", "SD"),
         ("samsync.calendar_events", "S U(attendees,notes,join_url,updated_at)"), ("shared.contact_suppressions", "SID"),
@@ -71,12 +74,12 @@ public sealed class AppLoginGrantsTests
             ("shared.document_themes", "S"), ("shared.document_assets", "S"), ("shared.document_section_blocks", "S"),
             ("shared.document_snapshots", "SI"), ("shared.impersonation_handoffs", "S U(consumed_at)"), ("shared.password_links", "SIUD"), ("shared.page_overrides", "S"),
             ("shared.contact_suppressions", "SID"), ("shared.contact_survey_responses", "SIU"),
-            ("shared.custom_pages", "S"), ("shared.api_clients", "S"),
+            ("shared.custom_pages", "S"), ("shared.api_clients", "SID"),
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"), ("samsync.sow_lines", "SI"),
-            ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"), ("samsync.server_accounts", "SID"),
+            ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIUD"), ("samsync.server_accounts", "SID"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
             ("samsync.calendar_events", "SIUD"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"), ("samsync.services", "S"),
-            ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"), ("samsync.activity_contacts", "SID"),
+            ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"), ("samsync.case_vectors", "SD"), ("samsync.activity_contacts", "SID"),
             ("samsync.account_plans", "SIU"), ("samsync.account_plan_items", "SIU"), ("samsync.account_playbooks", "SIU"), ("samsync.account_savings", "SIU"),
             ("samsync.contract_hours", "SIUD"), ("samsync.time_entries", "SIU"),
             ("samsync.vendor_audits", "SIU"), ("samsync.vendor_audit_milestones", "SIUD"),
@@ -85,7 +88,7 @@ public sealed class AppLoginGrantsTests
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
             ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"), ("platform.scheduled_job_state", "SIU"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
-            ("orbit.account_indicators", "S"), ("orbit.account_score_history", "S"), ("shared.licence_positions", "S"),
+            ("orbit.account_indicators", "S"), ("orbit.account_score_history", "S"), ("shared.licence_positions", "S"), ("shared.licence_position_drift", "S"), ("shared.risk_factors_known", "SIU"),
         ],
         ["app_admin_api"] =
         [
@@ -95,7 +98,7 @@ public sealed class AppLoginGrantsTests
             ("shared.connector_records", "S"), ("shared.document_assets", "SIUD"), ("shared.document_themes", "SIUD"),
             ("shared.document_section_blocks", "SIUD"), ("shared.document_templates", "SIUD"), ("shared.document_snapshots", "S"),
             ("shared.page_overrides", "SIUD"), ("shared.custom_pages", "SIUD"), ("shared.api_clients", "SIUD"),
-            ("shared.impersonation_handoffs", "SID"), ("shared.password_links", "SIUD"), ("shared.app_settings", "SIU"), ("shared.audit_log", "SI U(diff_json)"), ("shared.cases", "S"),
+            ("shared.impersonation_handoffs", "SID"), ("shared.password_links", "SIUD"), ("shared.app_settings", "SIU"), ("shared.audit_log", "SI U(diff_json)"), ("shared.cases", "S U(assigned_user_id,updated_at,updated_by_user_id)"),
             ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "SIU"), ("shared.products", "S"),
             ("samsync.custom_reports", "S"),
             ("platform.connection_secrets", "SIUD"), ("platform.servicenow_code_mappings", "SIUD"), ("platform.servicenow_auto_raise", "SIU"),
@@ -109,7 +112,9 @@ public sealed class AppLoginGrantsTests
             ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"),
             ("samsync.email_templates", "SIUD"),
             // Issue #580: the retention Preview and the staff Export and Anonymise now (db/140)
-            ("shared.user_preferences", "SD"), ("samsync.account_activities", "S"), ("samsync.activity_contacts", "S"), ("samsync.calendar_events", "S"),
+            ("shared.user_preferences", "SD"), ("samsync.account_activities", "S U(follow_up_owner_user_id,follow_up_owner,updated_at,updated_by_user_id)"),
+            ("samsync.account_plans", "S U(qbr_owner_user_id,updated_at,updated_by_user_id)"), ("samsync.account_plan_items", "S U(owner_user_id,updated_at,updated_by_user_id)"),
+            ("samsync.account_savings", "S U(owner_user_id,updated_at,updated_by_user_id)"), ("samsync.problems", "S U(owner_user_id,updated_at,updated_by_user_id)"), ("samsync.activity_contacts", "S"), ("samsync.calendar_events", "S"),
             ("samsync.time_entries", "S"), ("shared.timeline_notes", "S"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
         ],
@@ -123,12 +128,12 @@ public sealed class AppLoginGrantsTests
         ["app_orbit_api"] =
         [
             ("orbit.configurations", "SIUD"), ("orbit.account_settings", "SIU"), ("orbit.intel_service", "SIUD"),
-            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"), ("samsync.account_savings_totals", "S"),
-            ("shared.account_survey_summary", "S"), ("samsync.vendor_audit_open_counts", "S"),
+            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"), ("shared.usage_anomalies", "S U(acknowledged_at,acknowledged_by,snoozed_until,updated_at)"), ("samsync.account_savings_totals", "S"),
+            ("shared.account_survey_summary", "S"), ("samsync.vendor_audit_open_counts", "S"), ("shared.risk_factors_known", "SIU"),
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
             ("shared.document_snapshots", "SI"), ("shared.platform_connections", "SIU"), ("shared.account_products", "SIU"),
-            ("shared.products", "S"), ("shared.contacts", "S"), ("shared.cases", "S"), ("shared.vendor_case_links", "S"), ("shared.connector_records", "S"),
+            ("shared.products", "S"), ("shared.contacts", "S"), ("shared.cases", "S"), ("shared.vendor_case_links", "S"), ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("shared.connector_records", "S"),
             ("shared.connection_datasets", "S"), ("shared.app_settings", "S"),
             ("samsync.account_profiles", "S I(account_id,created_by_user_id,updated_by_user_id) U(is_managed_service,intel_analyst_lookup_id,intel_analyst_user_id,cjt_contact_user_id,updated_at,updated_by_user_id)"),
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
@@ -254,6 +259,33 @@ public sealed class AppLoginGrantsTests
                 await new DocumentDataResolver().ResolveAsync(db, new DocumentResolveRequest { AccountId = accountId, DocumentId = Guid.NewGuid() });
             }
 
+            // Sync: a server's customer is changed, then an Admin deletes it; its check-ins and links go with it (db/157)
+            await using (var db = Open(As(live, "app_samsync_api")))
+            {
+                var other = Guid.NewGuid();
+                db.Accounts.Add(new SharedAccount { Id = other, Name = "Fabrikam", IsActive = true });
+                await db.SaveChangesAsync();
+                var repo = new PostgresSamSyncRepository(db, new NoBus(), new NoOpOutboundSyncDispatcher());
+                var server = (await repo.CreateServerAsync(new MasterServer { ServerName = "SC-GONE01", AccountId = accountId.ToString() }, "admin@example.test")).Server!;
+                await repo.RecordServerHeartbeatAsync(new ServerHeartbeatRequest { ServerId = server.Id });
+                server.AccountId = other.ToString();
+                server = (await repo.UpdateServerAsync(server.Id, server, "admin@example.test")).Server!;
+                Assert.Equal(other.ToString(), Assert.Single(server.LinkedAccountIds!));
+
+                // db/158: the monitor's sign-in is replaced, not added to, and goes with its server
+                foreach (var client in new[] { "cli-old", "cli-new" })
+                    await repo.ReplaceMonitorClientAsync(new SharedApiClient { Id = Guid.NewGuid(), ServerId = server.Id, Name = "Monitor for SC-GONE01", ClientId = client, SecretPrefix = "x", SecretHash = "x" }, "admin@example.test");
+                Assert.Equal("cli-new", (await db.ApiClients.SingleAsync(c => c.ServerId == server.Id)).ClientId);
+
+                Assert.True(await repo.DeleteServerAsync(server.Id, "admin@example.test"));
+                Assert.False(await db.ApiClients.AsNoTracking().AnyAsync(c => c.ClientId == "cli-new"));
+                var id = Guid.Parse(server.Id);
+                Assert.False(await db.MasterServers.AnyAsync(s => s.Id == id));
+                Assert.False(await db.ServerAccounts.AnyAsync(l => l.ServerId == id));
+                Assert.False(await db.ServerPerformanceLogs.AnyAsync(l => l.ServerId == id));
+                Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == id && a.Action == "ServerDeleted"));
+            }
+
             // Automation engine: an OAuth sign-in saves the refresh token
             await using (var db = Open(As(live, "app_auto_engine")))
             {
@@ -305,6 +337,11 @@ public sealed class AppLoginGrantsTests
             Assert.NotEqual(seededLookup, (await check.AccountProfiles.SingleAsync()).PlatformLookupId);
             Assert.Equal(1, await check.DocumentAssets.CountAsync());
         });
+    }
+
+    private sealed class NoBus : IMessageBus
+    {
+        public Task PublishAsync(string sourceApp, string eventType, object payload, string? correlationId = null, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     // What the login lacks of "SIUD", "X" or "U(a,b)"

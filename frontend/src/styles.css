@@ -1351,6 +1351,24 @@ a.kpi-card:has(.kpi-value):hover {
   box-shadow: var(--card-shadow);
 }
 
+/* Issue #664: the bulk bar sticks to the bottom of the screen; "hidden" would stop it, "clip" doesn't */
+.card:has(.task-bulk-bar) {
+  overflow: clip;
+}
+
+.task-bulk-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+  background: var(--card-bg);
+  border-top: 1px solid var(--border);
+}
+
 .card-header {
   padding: 18px 20px 12px;
   display: flex;
@@ -1919,6 +1937,95 @@ table.data-table tbody tr:focus-within {
   padding: 20px 22px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+}
+
+/* A form inside a side panel takes the height left over, so its body scrolls rather than running off the screen */
+.drawer > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Server panel (Estate health) */
+.srv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--border);
+}
+.srv-panel,
+.srv-section {
+  font-size: 13px;
+}
+.srv-section {
+  margin-bottom: 18px;
+}
+.srv-section h4,
+.srv-form-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.srv-section .summary-strip {
+  margin-bottom: 8px;
+}
+.srv-section summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.srv-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.srv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.srv-row.is-red {
+  border-left-color: var(--red-fg);
+  background: var(--red-bg);
+}
+.srv-row.is-amber {
+  border-left-color: var(--amber-fg);
+  background: var(--amber-bg);
+}
+.srv-name {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.srv-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.srv-value {
+  font-variant-numeric: tabular-nums;
+}
+.srv-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0 0 6px;
+}
+.srv-facts dt {
+  color: var(--text-secondary);
+}
+.srv-facts dd {
+  margin: 0;
 }
 
 .modal-footer {
@@ -3809,11 +3916,73 @@ table.data-table tbody tr:focus-within {
   min-width: 0;
 }
 
-/* Home panels flow down columns, so a short card doesn't leave a hole beside a tall one */
-.home-mine > .card {
+/* Home's "My work" list and the customer page's summary strip (issue #655) */
+.my-work {
   margin-bottom: 20px;
 }
+.my-work h3 {
+  margin: 12px 10px 4px;
+}
+.my-work ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.my-work li + li > .triage-item {
+  border-top-color: var(--border);
+}
+.my-work-empty {
+  margin: 0 10px;
+  color: var(--muted);
+}
+.my-work-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.my-work-group {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.my-work-group.is-empty {
+  flex: 0 1 200px;
+}
+.my-work-group.is-empty .my-work-empty {
+  font-size: 0.85em;
+}
+.my-work-count {
+  color: var(--muted);
+  font-weight: normal;
+}
+.my-work-clear {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.my-work-more {
+  margin: 4px 10px 0;
+}
+.my-work summary {
+  cursor: pointer;
+  margin: 12px 10px 4px;
+}
 
+.summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  font-size: 13px;
+}
+.summary-strip .summary-label {
+  color: var(--muted);
+  margin-right: 6px;
+}
+
+/* Home panels flow down columns, so a short card doesn't leave a hole beside a tall one */
 .home-panels {
   columns: 380px;
   column-gap: 20px;
@@ -5124,4 +5293,55 @@ table.data-table th.num, table.data-table td.num { text-align: right; font-varia
   .leaving {
     display: none;
   }
+}
+
+/* Issue #660: per-type switches and the bell's type filter */
+.notif-pref-types {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.notif-type-filter {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 160px;
+  font-size: 12px;
+}
+
+/* Issue #678: "what is this" help beside a field's name (components/HelpTip.tsx) */
+.label-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.help-tip { position: relative; display: inline-flex; vertical-align: middle; }
+.help-tip-btn { width: 24px; height: 24px; flex: none; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-alt); color: var(--text); font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; }
+.help-tip-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.help-tip-text { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: max-content; max-width: min(280px, 80vw); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); color: var(--text); font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; }
+.help-tip-text[hidden] { display: none; }
+
+/* Issue #677: numbers that open their records */
+button.kpi-card {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+button.kpi-card:hover {
+  border-color: var(--accent);
+}
+.count-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+button.badge {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
 }

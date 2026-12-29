@@ -12,7 +12,8 @@ public sealed partial class ScheduledAutomationWorker(
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<ScheduledAutomationWorker> logger,
-    IJobLock jobLock) : BackgroundService
+    IJobLock jobLock,
+    ProblemMatching? matching = null) : BackgroundService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     // Every rule run holds this, on whichever replica: rules share handlers, so two must not overlap
@@ -284,9 +285,45 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { digests = digests.Count }, digests.Count > 0);
     }
 
-    /// <summary>Issue #485: finds groups of open cases across customers that may be one problem. People accept or dismiss them in Sync.</summary>
-    private static async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(SamSyncDbContext db, CancellationToken ct)
+    /// <summary>Issue #665: one email per person each morning. Nothing is added to the bell.</summary>
+    private async Task<(object Summary, bool PublishedNotification)> RunDailyDigestAsync(SamSyncDbContext db, CancellationToken ct)
     {
+        var dealtWith = new List<PlatformNotification>();
+        var digests = await DailyDigest.BuildAsync(db, DateTimeOffset.UtcNow, ct, dealtWith);
+
+        var siteUrl = configuration["SAMSYNC_SITE_URL"];
+        foreach (var digest in digests)
+        {
+            var (text, html) = WeeklyDigest.Render(digest, siteUrl);
+            db.OutboxEvents.Add(PostgresOutboxMessageBus.NewEvent("samsync", "samsync.digest.daily", new
+            {
+                recipientUserId = digest.UserId,
+                title = "Your daily digest",
+                message = WeeklyDigest.Summary(digest),
+                emailOnly = true,
+                emailText = text,
+                emailHtml = html
+            }));
+        }
+
+        // One save, so one transaction: the emails are queued and their items marked as sent, or neither
+        foreach (var n in dealtWith) n.DigestPending = false;
+        await db.SaveChangesAsync(ct);
+        return (new { digests = digests.Count }, digests.Count > 0);
+    }
+
+    /// <summary>Issue #485: finds groups of open cases across customers that may be one problem. People accept or dismiss them in Sync.</summary>
+    private async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(SamSyncDbContext db, CancellationToken ct)
+    {
+        // Issue #682: vectors first, so this run can match by meaning. A model failure never stops the rules.
+        if (matching is not null)
+        {
+            try { await matching.UpdateVectorsAsync(db, DateTimeOffset.UtcNow, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning("AI problem matching failed: {Error}", ex.GetType().Name);
+            }
+        }
         var (open, added) = await ProblemSuggestions.RefreshAsync(db, DateTimeOffset.UtcNow, ct);
         return (new { open, added }, false);
     }
@@ -337,7 +374,7 @@ public sealed partial class ScheduledAutomationWorker(
     /// </summary>
     private static async Task<(object Summary, bool PublishedNotification)> RunAccountPlanRemindersAsync(SamSyncDbContext db, IMessageBus bus, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var dueBy = today.AddDays(AccountPlans.ReminderDays);
         var due = await AccountPlans.QbrsDueByAsync(db, dueBy, today, null, ct);
         due.AddRange(await AccountPlans.ReviewsDueByAsync(db, dueBy, null, ct));
@@ -404,13 +441,15 @@ public sealed partial class ScheduledAutomationWorker(
             "consultancy.project_closer" => await RunConsultancyCloserAsync(conditionsJson, db, ct),
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
+            NotificationTypes.DailyDigestJob => await RunDailyDigestAsync(db, ct),
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
             StakeholderAlerts.JobKey => await RunStakeholderAlertsAsync(db, bus, ct),
             AccountPlans.JobKey => await RunAccountPlanRemindersAsync(db, bus, ct),
-            RenewalDecisions.JobKey => await RenewalDecisions.RunAsync(conditionsJson, db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
-            QbrPacks.JobKey => await QbrPacks.RunAsync(conditionsJson, db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
-            ContractHoursAlerts.JobKey => await ContractHoursAlerts.RunAsync(conditionsJson, db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
-            VendorAuditReminders.JobKey => await VendorAuditReminders.RunAsync(db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
+            RenewalDecisions.JobKey => await RenewalDecisions.RunAsync(conditionsJson, db, bus, LondonClock.Today(), ct),
+            QbrPacks.JobKey => await QbrPacks.RunAsync(conditionsJson, db, bus, LondonClock.Today(), ct),
+            ContractHoursAlerts.JobKey => await ContractHoursAlerts.RunAsync(conditionsJson, db, bus, LondonClock.Today(), ct),
+            UsageAnomalies.JobKey => await UsageAnomalies.RunAsync(db, bus, LondonClock.Today(), ct),
+            VendorAuditReminders.JobKey => await VendorAuditReminders.RunAsync(db, bus, LondonClock.Today(), ct),
             Retention.JobKey => await RetentionJob.RunAsync(db, configuration.GetConnectionString("Demo"), DateTimeOffset.UtcNow, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
@@ -422,7 +461,7 @@ public sealed partial class ScheduledAutomationWorker(
         IMessageBus bus,
         CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var now = DateTimeOffset.UtcNow;
 
         var due = await RuleRecords.DueRenewalsAsync(db, conditionsJson, ct);

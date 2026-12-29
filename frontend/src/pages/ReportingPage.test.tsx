@@ -5,14 +5,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseOption } from '../components/chooseOption';
+import { localDate } from '../utils/localDate';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const today = new Date().toISOString().slice(0, 10);
-const addDays = (days: number) => {
-  const d = new Date(Date.now() + days * 86_400_000);
-  return d.toISOString().slice(0, 10);
-};
+// The page's own local dates: a UTC date is yesterday or tomorrow around midnight
+const today = localDate();
+const addDays = (days: number) => localDate(new Date(Date.now() + days * 86_400_000));
 
 const data = {
   accounts: [
@@ -102,7 +101,7 @@ describe('ReportingPage', () => {
     expect(details).not.toBeNull();
 
     const kpis = [...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent);
-    expect(kpis).toEqual(['Customers3', 'Active2', 'Due ≤90 days1', 'Expired1']);
+    expect(kpis).toEqual(['Customers3 — show them', 'Active2 — show them', 'Due ≤90 days1 — show it', 'Expired1 — show it']);
     expect(details.querySelector('.table-wrap table.data-table')).not.toBeNull();
   });
 

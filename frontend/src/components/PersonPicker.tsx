@@ -1,8 +1,10 @@
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { KEEP_OLD_NAME, personOptions } from '../data/people';
+import { KEEP_OLD_NAME, personOptions, type WorkKind } from '../data/people';
 import { Combobox } from './Combobox';
 
 interface Props {
+  /** Only people whose team does this kind of work are offered. */
+  kind: WorkKind;
   id?: string;
   /** For a picker with no visible label, such as one in a table row. */
   ariaLabel?: string;
@@ -15,9 +17,9 @@ interface Props {
 }
 
 /** Issue #486: picks a person from Sync's users who can be assigned work, instead of typing a name. */
-export function PersonPicker({ id, ariaLabel, userId, name, disabled, emptyLabel = 'Not assigned', onChange }: Props) {
+export function PersonPicker({ kind, id, ariaLabel, userId, name, disabled, emptyLabel = 'Not assigned', onChange }: Props) {
   const { users } = useSamSyncData();
-  const options = personOptions(users, userId, name);
+  const options = personOptions(users, kind, userId, name);
   return (
     <Combobox
       id={id}

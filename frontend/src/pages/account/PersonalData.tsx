@@ -1,3 +1,4 @@
+import { HelpTip } from '../../components/HelpTip';
 import { useEffect, useState } from 'react';
 import { apiJson } from '../../api/client';
 import { useRole } from '../../auth/RoleContext';
@@ -107,7 +108,7 @@ export function AccountPersonalData({ accountId }: { accountId: string }) {
   if (role !== 'Admin' || hold === null) return null;
   return (
     <div className="card" style={{ marginBottom: 12 }}>
-      <h3 className="card-title">Personal data</h3>
+      <div className="label-row"><h3 className="card-title">Personal data</h3><HelpTip field="dataPrivacy" /></div>
       <p>
         {hold
           ? 'Under legal hold: the retention schedule and the anonymise actions leave this customer alone.'

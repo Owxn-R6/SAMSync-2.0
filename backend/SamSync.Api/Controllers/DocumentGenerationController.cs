@@ -204,6 +204,8 @@ public sealed partial class DocumentGenerationController(
                 renderedHtml = bundle.CombinedPreviewHtml,
                 tocEntries = bundle.TocEntries,
                 missingFields,
+                issueBlockers = IsSow(template, docEntity.DocumentFormat) ? SowIssueCheck.Blockers(schema, ctx, bundle.IndexHtml) : [],
+                legalReview = LegalReviewNotes(schema, ctx),
                 templateId = template.Id,
                 templateName = template.Name
             });
@@ -234,6 +236,8 @@ public sealed partial class DocumentGenerationController(
                 renderedHtml = bundle.CombinedPreviewHtml,
                 tocEntries = bundle.TocEntries,
                 missingFields,
+                issueBlockers = IsSow(template, doc.Format) ? SowIssueCheck.Blockers(schema, ctx, bundle.IndexHtml) : [],
+                legalReview = LegalReviewNotes(schema, ctx),
                 templateId = template.Id,
                 templateName = template.Name
             });
@@ -310,7 +314,7 @@ public sealed partial class DocumentGenerationController(
                 return NotFound(new { error = "Requested document template was not found." });
             }
 
-            if (isFinal && (SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(docEntity.DocumentFormat)))
+            if (isFinal && IsSow(template, docEntity.DocumentFormat))
             {
                 var approvalSettings = await SowApprovalPolicy.ReadAsync(serviceProvider, db, ct);
                 if (approvalSettings.RequireApprovalForFinal)
@@ -345,6 +349,10 @@ public sealed partial class DocumentGenerationController(
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
             var bundle = htmlRenderer.Render(schema, theme, ctx);
+            if (isFinal && IsSow(template, docEntity.DocumentFormat) && SowIssueCheck.Error(schema, ctx, bundle.IndexHtml) is { } blocked)
+            {
+                return Conflict(new { error = blocked });
+            }
             var pdfBytes = await pdfRenderer.RenderHtmlToPdfAsync(bundle, BuildPdfOptions(schema.PageSettings), ct);
 
             var actor = string.IsNullOrWhiteSpace(actorEmail)
@@ -543,7 +551,7 @@ public sealed partial class DocumentGenerationController(
                 return NotFound(new { error = "Requested document template was not found." });
             }
 
-            if (isFinal && (SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(doc.Format)))
+            if (isFinal && IsSow(template, doc.Format))
             {
                 var approvalSettings = await SowApprovalPolicy.ReadAsync(serviceProvider, null, ct);
                 if (approvalSettings.RequireApprovalForFinal)
@@ -571,6 +579,10 @@ public sealed partial class DocumentGenerationController(
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
             var bundle = htmlRenderer.Render(schema, theme, ctx);
+            if (isFinal && IsSow(template, doc.Format) && SowIssueCheck.Error(schema, ctx, bundle.IndexHtml) is { } blocked)
+            {
+                return Conflict(new { error = blocked });
+            }
             var pdfBytes = await pdfRenderer.RenderHtmlToPdfAsync(bundle, BuildPdfOptions(schema.PageSettings), ct);
 
             var htmlSha256 = ComputeSha256Hex(bundle.IndexHtml);
@@ -1009,7 +1021,7 @@ public sealed partial class DocumentGenerationController(
             Connectors: connectors.Select(c => c.Key).ToList(),
             LocalComponents: localComponents.Select(c => c.Key).ToList(),
             ConsultantName: consultantName,
-            PreparedOn: DateOnly.FromDateTime(DateTime.UtcNow),
+            PreparedOn: LondonClock.Today(),
             ThemePrimaryColor: themeColor));
 
         byte[] pdfBytes;
@@ -1081,6 +1093,7 @@ public sealed partial class DocumentGenerationController(
             .Where(t => t.Status == "Published" && t.ArchivedAt == null)
             .OrderByDescending(t => t.IsDefault)
             .ToListAsync(ct);
+        published = published.OrderByDescending(t => t.IsDefault).ThenBy(t => t.TemplateKey == SowClauseLibrary.TemplateKey).ToList();
 
         if (published.Count == 0 && !await db.DocumentTemplates.AsNoTracking().AnyAsync(ct))
         {
@@ -1115,6 +1128,7 @@ public sealed partial class DocumentGenerationController(
         var published = store.DocumentTemplates
             .Where(t => t.Status == "Published" && t.ArchivedAt == null)
             .OrderByDescending(t => t.IsDefault)
+            .ThenBy(t => t.TemplateKey == SowClauseLibrary.TemplateKey)
             .ToList();
 
         if (!string.IsNullOrWhiteSpace(documentFormat))
@@ -1179,7 +1193,7 @@ public sealed partial class DocumentGenerationController(
             AccountId = Guid.TryParse(doc.AccountId, out var parsedAid) ? parsedAid : null,
             DocumentTitle = doc.DocumentName,
             DocumentDate = string.IsNullOrWhiteSpace(doc.DocumentDate)
-                ? DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                ? LondonClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : doc.DocumentDate,
             DocumentStatus = string.IsNullOrWhiteSpace(doc.Status) ? "Draft" : doc.Status,
             DocumentFormat = string.IsNullOrWhiteSpace(doc.Format) ? "Classic Snow Healthcheck" : doc.Format,
@@ -1372,6 +1386,20 @@ public sealed partial class DocumentGenerationController(
         return flags;
     }
 
+    private static bool IsSow(DocumentTemplate template, string? documentFormat)
+        => SowApprovalPolicy.IsSowFormat(template.DocumentType) || SowApprovalPolicy.IsSowFormat(documentFormat);
+
+    // Library clauses the author should have checked. For the editor only: the renderer never prints this.
+    private static List<object> LegalReviewNotes(DocumentTemplateSchema schema, DocumentRenderContext ctx)
+        => schema.Sections.Where(s => ShowWhenRule.Matches(s.ShowWhen, ctx.Answers))
+            .SelectMany(s => s.Blocks.Where(b => b.IsShown(ctx.Answers)).SelectMany(b =>
+                (b.StaticRows ?? [])
+                    .Where(r => r.LegalReview && ShowWhenRule.Matches(r.ShowWhen, ctx.Answers))
+                    .Select(r => (Id: r.ClauseId, Text: string.Join(" | ", r.Cells.OrderBy(c => c.Key).Select(c => c.Value))))
+                    .Concat(b.LegalReview ? [(Id: b.ClauseId, Text: b.BodyTemplate ?? "Signature blocks")] : [])
+                    .Select(c => (object)new { id = c.Id, section = s.Title, text = c.Text })))
+            .ToList();
+
     private static List<string> ComputeMissingFields(DocumentTemplateSchema schema, DocumentRenderContext ctx)
     {
         var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1379,7 +1407,7 @@ public sealed partial class DocumentGenerationController(
         foreach (var cf in schema.CustomFields)
         {
             var key = cf.Answer ? $"answers.{cf.Key}" : $"custom.{cf.Key}";
-            if (cf.Required && string.IsNullOrWhiteSpace(ctx.ResolveScalar(key)))
+            if (cf.Required && ShowWhenRule.Matches(cf.ShowWhen, ctx.Answers) && string.IsNullOrWhiteSpace(ctx.ResolveScalar(key)))
             {
                 missing.Add(key);
             }

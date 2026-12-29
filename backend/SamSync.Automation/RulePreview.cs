@@ -43,6 +43,15 @@ public static class RulePreview
             return steps;
         }
 
+        if (rule.IsBuiltIn && rule.JobKey == NotificationTypes.DailyDigestJob)
+        {
+            var digests = await DailyDigest.BuildAsync(db, DateTimeOffset.UtcNow, ct);
+            var people = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+            Add("digest", $"{digests.Count} person(s) have something for today's digest.",
+                digests.Select(d => $"{people[d.UserId]}: {WeeklyDigest.Summary(d)}").Order());
+            return steps;
+        }
+
         if (rule.IsBuiltIn && rule.JobKey == StakeholderAlerts.JobKey)
         {
             var alerts = await StakeholderAlerts.FindAsync(db, DateTimeOffset.UtcNow, ct);

@@ -1,5 +1,6 @@
 using SamSyncOrbit.SharedData;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
 
@@ -20,7 +21,10 @@ public sealed record NotificationPreferencesDto(
     bool InApp = true,
     bool Email = false,
     bool Teams = false,
-    bool MorningSummaryEnabled = true);
+    bool MorningSummaryEnabled = true,
+    // Issue #660: null on a save leaves what is saved. Types is filled in by the API, for the settings list
+    IReadOnlyList<string>? MutedTypes = null,
+    IReadOnlyList<NotificationType>? Types = null);
 
 public sealed record NotificationSummaryDto(
     int UnreadCount,
@@ -144,6 +148,12 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default);
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
+    /// <summary>False when there is no such server. Its check-ins and customer links go with it.</summary>
+    Task<bool> DeleteServerAsync(string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>Saves a server monitor's new sign-in and removes the server's old one.</summary>
+    Task ReplaceMonitorClientAsync(SharedApiClient client, string actorEmail, CancellationToken ct = default);
+    /// <summary>Notes why a heartbeat was refused on the server it names, if there is one.</summary>
+    Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default);
     Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default);
     Task<EstateHealthResponse> GetEstateHealthAsync(CancellationToken ct = default);
 
@@ -165,6 +175,8 @@ public interface ISamSyncRepository
     /// <summary>Issue #141: queues a new AI summary of a ServiceNow case.</summary>
     /// <summary>Issue #21: stores the ServiceNow "raise case" request for a case. Nothing is sent.</summary>
     Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default);
+    /// <summary>Issue #703: the daily AI spend limit is reached, so no summary is made until tomorrow.</summary>
+    Task<bool> IsAiPausedAsync(CancellationToken ct = default);
     Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default);
     /// <summary>Issue #484: link a vendor case and a customer case by hand, or unlink them. Either may be given first. Audited; nothing is sent anywhere.</summary>
     Task<SummaryRequestResult> SetVendorCaseLinkAsync(string id, string otherId, bool linked, string actorEmail, CancellationToken ct = default);
@@ -198,6 +210,8 @@ public interface ISamSyncRepository
 
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid? recipientUserId, bool unreadOnly = false, CancellationToken ct = default);
     Task<NotificationSummaryDto> GetNotificationSummaryAsync(Guid? recipientUserId, CancellationToken ct = default);
+    /// <summary>What the stream watches: the unread count and the newest notification, in one query.</summary>
+    Task<(int Unread, string? LatestId)> GetNotificationStateAsync(Guid? recipientUserId, CancellationToken ct = default);
     Task<bool> MarkNotificationReadAsync(string id, Guid? recipientUserId, CancellationToken ct = default);
     Task<int> MarkAllNotificationsReadAsync(Guid? recipientUserId, CancellationToken ct = default);
     Task<NotificationPreferencesDto> GetNotificationPreferencesAsync(Guid? userId, CancellationToken ct = default);

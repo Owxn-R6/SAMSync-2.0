@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { SortFilterHead } from '../../components/TableControls';
 import type { TableControls } from '../../components/useTableControls';
 import { SamDocument } from '../../types';
+import { formatDate } from '../../utils/localDate';
 
 /** The account's healthchecks and buildsheets. */
 export function AccountDocumentsTab({ table, newHref }: { table: TableControls<SamDocument>; newHref?: string }) {
@@ -35,7 +36,7 @@ export function AccountDocumentsTab({ table, newHref }: { table: TableControls<S
                     {d.status}
                   </span>
                 </td>
-                <td>{d.documentDate}</td>
+                <td>{formatDate(d.documentDate)}</td>
               </tr>
             ))}
           </tbody>

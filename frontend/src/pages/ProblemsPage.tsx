@@ -1,3 +1,4 @@
+import { doesWork } from '../data/people';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Search, Trash2, Layers } from 'lucide-react';
@@ -14,9 +15,10 @@ import { useTableControls } from '../components/useTableControls';
 import { isMyProblem, useMe } from '../data/mine';
 import { useListState } from '../hooks/useListState';
 import { TableColumn } from '../utils/tableControls';
-import { localDate } from '../utils/localDate';
+import { formatDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
+import { showThem } from '../utils/drill';
 
 // Issue #485: problems (one issue hitting several customers) and the suggested groupings to accept or dismiss
 // (GET/POST /api/problems...). Problems live in Sync only; nothing here is sent to ServiceNow.
@@ -37,6 +39,9 @@ export interface ProblemSuggestion {
   label: string;
   customerCount: number;
   cases: SuggestionCase[];
+  /** Set when the suggestion is to link a case to this problem, instead of making a new one. */
+  problemId?: string | null;
+  alsoSeenAt?: number;
 }
 
 interface LinkedCase extends SuggestionCase {
@@ -118,7 +123,7 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
         <p className="page-desc">
           Open cases from the last 30 days, across two or more customers, with similar short descriptions, the same category or the same
           error. The automation engine looks every hour. Accept one to make it a problem, or dismiss it: a dismissed group comes back only if a
-          new case joins it.
+          new case joins it. A single case that looks like an existing problem, or like a resolved one coming back, is listed too.
         </p>
         {items === null ? (
           <p>Loading suggestions…</p>
@@ -129,7 +134,7 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
             <div key={s.id} className="card" style={{ marginBottom: 8 }}>
               <div className="card-body">
                 <p style={{ margin: '0 0 6px' }}>
-                  <span className="badge badge-gray">{s.rule}</span> <strong>{s.label}</strong> · {s.customerCount} customers
+                  <span className="badge badge-gray">{s.rule}</span> <strong>{s.label}</strong> · {s.customerCount} customer{s.customerCount === 1 ? '' : 's'}
                 </p>
                 <ul style={{ margin: '0 0 8px', paddingLeft: 18 }}>
                   {s.cases.map((c) => (
@@ -140,6 +145,8 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
                 </ul>
                 {canWrite && (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {!s.problemId && (
+                    <>
                     <label htmlFor={`target-${s.id}`}>Accept as</label>
                     <Combobox id={`target-${s.id}`} value={target[s.id] ?? ''} onChange={(e) => setTarget({ ...target, [s.id]: e.target.value })}>
                       <option value="">A new problem</option>
@@ -147,7 +154,9 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
                         <option key={p.id} value={p.id}>Add to: {p.title}</option>
                       ))}
                     </Combobox>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void accept(s)}>Accept</button>
+                    </>
+                    )}
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void accept(s)}>{s.problemId ? 'Link to this problem' : 'Accept'}</button>
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -285,9 +294,21 @@ export const ProblemsPage: React.FC = () => {
                           <td>{p.status}</td>
                           <td>{p.ownerName ?? ''}</td>
                           <td>{p.product ?? ''}</td>
-                          <td>{p.customerCount}</td>
-                          <td>{p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}</td>
-                          <td className="mono-id">{localDate(new Date(p.updatedAt))}</td>
+                          <td>
+                            {p.customerCount > 0 ? (
+                              <Link className="table-link" to={`/problems/${p.id}`} aria-label={showThem(p.customerCount, `customers affected by ${p.title}`)}>
+                                {p.customerCount}
+                              </Link>
+                            ) : 0}
+                          </td>
+                          <td>
+                            {p.caseCount + p.vendorCaseCount > 0 ? (
+                              <Link className="table-link" to={`/problems/${p.id}`} aria-label={`${p.caseCount}${p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''} — ${showThem(p.caseCount + p.vendorCaseCount, `cases linked to ${p.title}`)}`}>
+                                {p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}
+                              </Link>
+                            ) : 0}
+                          </td>
+                          <td className="mono-id">{formatDate(p.updatedAt)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -449,7 +470,7 @@ export const ProblemDetailPage: React.FC = () => {
               <label htmlFor="problem-owner">Owner</label>
               <Combobox id="problem-owner" value={draft.ownerUserId ?? ''} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, ownerUserId: e.target.value })}>
                 <option value="">No owner</option>
-                {users.filter((u) => u.isActive || u.id === draft.ownerUserId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+                {users.filter((u) => (u.isActive && doesWork(u, 'problems')) || u.id === draft.ownerUserId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
               </Combobox>
             </div>
             <div className="form-group">

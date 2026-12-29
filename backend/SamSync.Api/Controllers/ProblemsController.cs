@@ -83,7 +83,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
     public async Task<IActionResult> Create([FromBody] ProblemInput input, CancellationToken ct)
     {
         if (Db is not { } db) return NoDatabase();
-        if (await ValidateAsync(db, input, ct) is { } error) return BadRequest(new { error });
+        if (await ValidateAsync(db, input, null, ct) is { } error) return BadRequest(new { error });
         var caseIds = input.CaseIds?.Distinct().ToList() ?? [];
         if (await MissingCaseAsync(db, caseIds, ct)) return BadRequest(new { error = "One of the cases wasn't found." });
 
@@ -104,7 +104,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         if (Db is not { } db) return NoDatabase();
         var problem = await db.Problems.FirstOrDefaultAsync(p => p.Id == id && p.ArchivedAt == null, ct);
         if (problem is null) return NotFound();
-        if (await ValidateAsync(db, input, ct) is { } error) return BadRequest(new { error });
+        if (await ValidateAsync(db, input, problem.OwnerUserId, ct) is { } error) return BadRequest(new { error });
 
         var (actorId, now) = (await ActorIdAsync(db, ct), DateTimeOffset.UtcNow);
         var before = Fields(problem);
@@ -164,14 +164,23 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         return Ok(await DetailAsync(db, problem, ct));
     }
 
-    /// <summary>The open suggestions with their cases, biggest spread of customers first.</summary>
+    /// <summary>
+    /// The open suggestions with their cases, biggest spread of customers first. With a case, only the problems that
+    /// case looks like. Every role that can read cases reads all of them, so the customer counts show nothing new.
+    /// </summary>
     [HttpGet("suggestions")]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]
-    public async Task<IActionResult> Suggestions(CancellationToken ct)
+    public async Task<IActionResult> Suggestions([FromQuery] Guid? caseId, CancellationToken ct)
     {
         if (Db is not { } db) return Ok(Array.Empty<object>());
         var open = await db.ProblemSuggestions.AsNoTracking().Where(s => s.Status == "Open").ToListAsync(ct);
         var idsOf = open.ToDictionary(s => s.Id, s => CaseIds(s.CaseIdsJson));
+        if (caseId is Guid wanted)
+            open = open.Where(s => s.ProblemId != null && idsOf[s.Id].Contains(wanted)).ToList();
+        var problemIds = open.Select(s => s.ProblemId).OfType<Guid>().Distinct().ToList();
+        var titles = await db.Problems.AsNoTracking().Where(p => problemIds.Contains(p.Id) && p.ArchivedAt == null)
+            .ToDictionaryAsync(p => p.Id, p => p.Title, ct);
+        var linked = await LinkedCasesAsync(db, problemIds, ct);
         var allIds = idsOf.Values.SelectMany(x => x).Distinct().ToList();
         var cases = await db.Cases.AsNoTracking().Where(c => allIds.Contains(c.Id) && c.ArchivedAt == null)
             .Select(c => new { c.Id, c.CaseNumber, c.AccountId, c.ShortDescription, c.Category, c.Subcategory, c.OpenedAt })
@@ -180,11 +189,17 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         return Ok(open.Select(s =>
             {
                 var mine = idsOf[s.Id].Where(cases.ContainsKey).Select(i => cases[i]).OrderBy(c => c.OpenedAt).ToList();
+                // A link to a problem: gone once the case is linked or the problem deleted
+                var forProblem = s.ProblemId is Guid p && titles.ContainsKey(p);
+                if (s.ProblemId is Guid pid) mine = forProblem ? mine.Where(c => !linked.Any(l => l.ProblemId == pid && l.Id == c.Id)).ToList() : [];
                 return new
                 {
                     id = s.Id,
                     rule = s.Rule,
-                    label = s.Label,
+                    label = forProblem ? titles[s.ProblemId!.Value] : s.Label,
+                    problemId = s.ProblemId,
+                    alsoSeenAt = linked.Where(l => l.ProblemId == s.ProblemId && !l.IsVendorCase && l.AccountId != null && !mine.Any(c => c.AccountId == l.AccountId))
+                        .Select(l => l.AccountId).Distinct().Count(),
                     createdAt = s.CreatedAt,
                     customerCount = mine.Select(c => c.AccountId).Distinct().Count(),
                     cases = mine.Select(c => new
@@ -197,7 +212,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
                     }),
                 };
             })
-            .Where(s => s.customerCount >= 2)
+            .Where(s => s.problemId == null ? s.customerCount >= 2 : s.customerCount >= 1)
             .OrderByDescending(s => s.customerCount).ThenByDescending(s => s.createdAt));
     }
 
@@ -221,7 +236,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         var (actorId, now) = (await ActorIdAsync(db, ct), DateTimeOffset.UtcNow);
 
         SamProblem? problem;
-        if (input.ProblemId is Guid pid)
+        if ((input.ProblemId ?? suggestion.ProblemId) is Guid pid)
         {
             problem = await db.Problems.FirstOrDefaultAsync(p => p.Id == pid && p.ArchivedAt == null, ct);
             if (problem is null) return BadRequest(new { error = "That problem wasn't found." });
@@ -265,14 +280,19 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         return NoContent();
     }
 
-    private static async Task<string?> ValidateAsync(SamSyncDbContext db, ProblemInput input, CancellationToken ct)
+    private static async Task<string?> ValidateAsync(SamSyncDbContext db, ProblemInput input, Guid? savedOwner, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length > 200) return "Give the problem a title of 200 characters or fewer.";
         if (input.Status is not null && !SamProblem.Statuses.Contains(input.Status)) return $"Status must be one of: {string.Join(", ", SamProblem.Statuses)}.";
         if (input.Product is { Length: > 200 }) return "The product or platform must be 200 characters or fewer.";
         if (new[] { input.Description, input.RootCause, input.Workaround }.Any(t => t is { Length: > MaxText }))
             return $"The description, root cause and workaround must each be {MaxText} characters or fewer.";
-        if (input.OwnerUserId is Guid owner && !await db.Users.AnyAsync(u => u.Id == owner, ct)) return "The owner wasn't found.";
+        if (input.OwnerUserId is Guid owner)
+        {
+            var person = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == owner, ct);
+            if (person is null) return "The owner wasn't found.";
+            if (owner != savedOwner && !TeamWork.Allows(person.TeamName, TeamWork.Problems)) return "The owner's team doesn't own problems.";
+        }
         return null;
     }
 
@@ -281,6 +301,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         p.Title = input.Title!.Trim();
         p.Description = input.Description?.Trim() ?? string.Empty;
         p.Status = input.Status ?? p.Status;
+        p.ResolvedAt = p.Status == "Resolved" ? p.ResolvedAt ?? now : null;
         p.OwnerUserId = input.OwnerUserId;
         p.Product = string.IsNullOrWhiteSpace(input.Product) ? null : input.Product.Trim();
         p.RootCause = input.RootCause?.Trim() ?? string.Empty;

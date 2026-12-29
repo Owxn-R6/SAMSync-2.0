@@ -12,6 +12,8 @@ namespace SamSync.Automation;
 public sealed class ConnectorSyncWorker
 {
     public const int CircuitOpenFailureThreshold = 5;
+    /// <summary>How long an open circuit waits before the poller tries the connection again.</summary>
+    public static readonly TimeSpan CircuitRetryAfter = TimeSpan.FromMinutes(30);
     public const int MaxPushedRecords = 5000;
     public const int MaxPushedPayloadChars = 256 * 1024;
 

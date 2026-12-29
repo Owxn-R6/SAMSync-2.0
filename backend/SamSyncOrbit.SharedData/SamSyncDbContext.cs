@@ -11,6 +11,7 @@ public sealed class SamSyncDbContext(DbContextOptions<SamSyncDbContext> options)
     public DbSet<SamProblem> Problems => Set<SamProblem>();
     public DbSet<SamProblemCase> ProblemCases => Set<SamProblemCase>();
     public DbSet<SamProblemSuggestion> ProblemSuggestions => Set<SamProblemSuggestion>();
+    public DbSet<SamCaseVector> CaseVectors => Set<SamCaseVector>();
     public DbSet<SamAccountPlan> AccountPlans => Set<SamAccountPlan>();
     public DbSet<SamAccountPlanItem> AccountPlanItems => Set<SamAccountPlanItem>();
     public DbSet<SamAccountPlaybook> AccountPlaybooks => Set<SamAccountPlaybook>();
@@ -118,6 +119,12 @@ public sealed class SamSyncDbContext(DbContextOptions<SamSyncDbContext> options)
         {
             e.ToTable("problem_cases", "samsync");
             e.HasKey(x => new { x.ProblemId, x.CaseId });
+        });
+
+        modelBuilder.Entity<SamCaseVector>(e =>
+        {
+            e.ToTable("case_vectors", "samsync");
+            e.HasKey(x => x.CaseId);
         });
 
         modelBuilder.Entity<SamProblemSuggestion>(e =>

@@ -134,7 +134,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Equal("Contoso", (string)rows[0]!["changes"]!["name"]!["from"]!); // renamed, matched by ServiceNow ID
         Assert.Null(rows[0]!["changes"]!["accountManager"]); // "pat" is the saved "Pat"
         Assert.Contains("same record", (string)rows[2]!["errors"]![0]!);
-        Assert.Contains("Account name is required.", rows[4]!["errors"]!.AsArray().Select(e => (string)e!));
+        Assert.Contains("Customer name is required.", rows[4]!["errors"]!.AsArray().Select(e => (string)e!));
 
         await using var db = Db();
         Assert.Equal("Contoso", (await db.Accounts.SingleAsync(a => a.Id == Contoso)).Name);
@@ -153,7 +153,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Equal("update", (string)rows[0]!["action"]!); // matched by email, any case
         Assert.Equal("Email must be a valid address.", (string)rows[1]!["errors"]![0]!);
         Assert.Equal("No customer matches Nobody.", (string)rows[2]!["errors"]![0]!);
-        Assert.StartsWith("Account permission must be one of", (string)rows[3]!["errors"]![0]!);
+        Assert.StartsWith("Customer permission must be one of", (string)rows[3]!["errors"]![0]!);
 
         await using var db = Db();
         Assert.Equal("User", (await db.Contacts.SingleAsync()).AccountPermission);
@@ -272,6 +272,68 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         {
             var a = await db.Accounts.SingleAsync(x => x.Id == Contoso);
             Assert.Equal(("Pat", null, null), (a.AccountManager, a.BillingSchedule, a.AccountManagerSetLocallyAt));
+        }
+    }
+
+    [Fact]
+    public async Task Retired_rows_retire_as_the_app_does_never_un_retire_and_undo_restores()
+    {
+        await SeedAsync();
+        var earlier = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await using (var db = Db())
+        {
+            db.Accounts.Add(new SharedAccount { Id = Guid.NewGuid(), Name = "Northwind", RetiredAt = earlier, RetiredReason = "Left", IsActive = false });
+            await db.SaveChangesAsync();
+        }
+        var client = Client();
+        // Contoso is retired, Fabrikam is left alone (blank), Northwind is not un-retired, Tailspin is created retired
+        const string csv = "Name,Status,Reason\nContoso,Inactive,\nFabrikam,,Ignored\nNorthwind,Active,\nTailspin,yes,Contract ended\n";
+
+        var rows = (await (await client.PostAsync("/api/bulk-import/preview", Csv("customers", csv))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
+        Assert.Equal(["update", "skip", "skip", "create"], rows.Select(r => (string)r!["action"]!));
+        Assert.Equal(("No", "Yes"), ((string)rows[0]!["changes"]!["retired"]!["from"]!, (string)rows[0]!["changes"]!["retired"]!["to"]!));
+        Assert.Equal("Inactive in Power Platform", (string)rows[0]!["changes"]!["retiredReason"]!["to"]!);
+
+        var res = await client.PostAsync("/api/bulk-import/apply", Csv("customers", csv));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var batchId = (Guid)(await res.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
+        await using (var db = Db())
+        {
+            var a = await db.Accounts.SingleAsync(x => x.Id == Contoso);
+            Assert.NotNull(a.RetiredAt);
+            Assert.Equal((AdminDemoAuthHandler.DemoAdminId, "Inactive in Power Platform", false), (a.RetiredByUserId!.Value, a.RetiredReason, a.IsActive));
+            Assert.Null((await db.Accounts.SingleAsync(x => x.Id == Fabrikam)).RetiredAt);
+            Assert.Equal(earlier, (await db.Accounts.SingleAsync(x => x.Name == "Northwind")).RetiredAt);
+            var t = await db.Accounts.SingleAsync(x => x.Name == "Tailspin");
+            Assert.Equal((true, "Contract ended", false), (t.RetiredAt is not null, t.RetiredReason, t.IsActive));
+            Assert.Equal(2, await db.AuditLogs.CountAsync(x => x.Action == "AccountRetired"));
+        }
+
+        // A retired customer is still found by name: no duplicate, and its records import
+        res = await client.PostAsync("/api/bulk-import/preview", Csv("customers", csv));
+        Assert.All((await res.Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray(), r => Assert.Equal("skip", (string)r!["action"]!));
+        foreach (var (kind, file) in new[]
+        {
+            ("contacts", "Customer,Full name\nNorthwind,Sam Reed\n"),
+            ("consultancy", "Customer,Project name\nNorthwind,Review\n"),
+            ("tasks", "Customer,Project name,Task name\nNorthwind,Review,Kick off\n"),
+            ("renewals", "Customer,Start date,End date\nNorthwind,2025-01-01,2026-01-01\n"),
+        })
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/bulk-import/apply", Csv(kind, file))).StatusCode);
+        await using (var db = Db())
+        {
+            db.Products.Add(new SharedProduct { Id = Guid.NewGuid(), ProductName = "Widget" });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/bulk-import/apply", Csv("products", "Customer,Product\nNorthwind,Widget\n"))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/bulk-import/batches/{batchId}/undo", null)).StatusCode);
+        await using (var db = Db())
+        {
+            var a = await db.Accounts.SingleAsync(x => x.Id == Contoso);
+            Assert.Equal((null, null, null, true), (a.RetiredAt, a.RetiredByUserId, a.RetiredReason, a.IsActive));
+            Assert.NotNull((await db.Accounts.SingleAsync(x => x.Name == "Tailspin")).ArchivedAt);
+            Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "AccountReinstated"));
         }
     }
 
@@ -564,6 +626,13 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                 Assert.True(await r.ReadAsync());
                 Assert.Equal((100, 4.0m), (r.GetInt32(0), r.GetDecimal(1)));
             }
+            // Retiring and its undo survive the round trip through timestamptz
+            res = await client.PostAsync("/api/bulk-import/apply", Csv("customers", "Name,Status\nNorthwind Traders,Inactive\n"));
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            batchId = (Guid)(await res.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
+            await using (var db = Pg()) Assert.NotNull((await db.Accounts.SingleAsync(a => a.Id == northwind)).RetiredAt);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/bulk-import/batches/{batchId}/undo", null)).StatusCode);
+            await using (var db = Pg()) Assert.Null((await db.Accounts.SingleAsync(a => a.Id == northwind)).RetiredAt);
         }
         finally
         {

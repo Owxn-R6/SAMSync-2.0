@@ -18,6 +18,7 @@ public sealed partial class ServiceNowConnectorAdapter(
 {
     public const string SyncOriginTag = "SAMSyncOrbit";
     private const string DefaultTokenPath = "/oauth_token.do";
+    private static readonly TimeSpan WatermarkOverlap = TimeSpan.FromMinutes(2);
 
     public string AuthorizePath => "/oauth_auth.do";
 
@@ -91,17 +92,15 @@ public sealed partial class ServiceNowConnectorAdapter(
             queryParts.Add(customQuery);
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Watermark))
+        var since = TryParseDateTimeOffset(request.Watermark);
+        if (since.HasValue)
         {
-            var utcWatermark = FormatServiceNowUtcWatermark(request.Watermark);
-            if (!string.IsNullOrEmpty(utcWatermark))
-            {
-                queryParts.Add($"sys_updated_on>{utcWatermark}");
-            }
+            // sys_updated_on has 1-second precision: re-read a little before the watermark (the upsert skips unchanged records)
+            queryParts.Add($"sys_updated_on>={FormatUtcWatermarkOrNull(since.Value - WatermarkOverlap)}");
         }
 
         // A query with its own order keeps it (sys_journal_field has no sys_updated_on)
-        if (customQuery?.Contains("ORDERBY", StringComparison.Ordinal) != true) queryParts.Add("ORDERBYsys_updated_on");
+        if (customQuery?.Contains("ORDERBY", StringComparison.Ordinal) != true) queryParts.Add("ORDERBYsys_updated_on^ORDERBYsys_id");   // sys_id keeps same-second rows in place between pages
         var sysparmQuery = string.Join("^", queryParts);
 
         // display_value=all returns every field as {"value", "display_value"}: references keep their sys_id in "value"
@@ -111,13 +110,16 @@ public sealed partial class ServiceNowConnectorAdapter(
         var offset = 0;
 
         var records = new List<ConnectorPolledRecord>();
+        var recordIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+        DateTimeOffset? rereadFrom = null;
         var skippedEchoCount = 0;
-        DateTimeOffset? maxUpdatedAt = TryParseDateTimeOffset(request.Watermark);
+        DateTimeOffset? maxUpdatedAt = since;
         string? nextWatermark = FormatUtcWatermarkOrNull(maxUpdatedAt) ?? request.Watermark;
         int? lastStatusCode = null;
         string? explicitNextUrl = null;
 
-        for (var page = 0; page < maxPages; page++)
+        // Carry on past maxPages until past the old watermark, or an overlap holding more than maxPages of records would never move on
+        for (var page = 0; page < maxPages || (page < 1000 && maxUpdatedAt <= since); page++)
         {
             string url;
             if (!string.IsNullOrWhiteSpace(explicitNextUrl))
@@ -178,10 +180,22 @@ public sealed partial class ServiceNowConnectorAdapter(
                     continue;
                 }
 
-                records.Add(new ConnectorPolledRecord(
+                var record = new ConnectorPolledRecord(
                     ExternalId: sysId,
                     PayloadJson: item.GetRawText(),
-                    SourceUpdatedAt: updatedAt));
+                    SourceUpdatedAt: updatedAt);
+                if (recordIndex.TryGetValue(sysId, out var seenAt))
+                {
+                    // Seen twice: it moved while we paged, so another record slid back a page unread. Start the next poll from where it was
+                    // shortcut: not seen if maxPages ends the read before the record turns up again; page by keyset if that ever bites
+                    var was = records[seenAt].SourceUpdatedAt;
+                    if (was.HasValue && (!rereadFrom.HasValue || was < rereadFrom)) rereadFrom = was;
+                    records[seenAt] = record;
+                    continue;
+                }
+
+                recordIndex[sysId] = records.Count;
+                records.Add(record);
             }
 
             var headerNext = ExtractNextLinkHeader(headers);
@@ -205,6 +219,8 @@ public sealed partial class ServiceNowConnectorAdapter(
 
             offset += pageSize;
         }
+
+        if (rereadFrom < maxUpdatedAt) nextWatermark = FormatUtcWatermarkOrNull(rereadFrom);
 
         return new ConnectorPollResult(
             Succeeded: true,
