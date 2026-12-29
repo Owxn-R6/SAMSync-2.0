@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminApi, ApiError } from '../api/adminApi';
@@ -18,7 +18,7 @@ const SECRET = 'Sup3r-Secret-Passw0rd!';
 let host: HTMLElement;
 let root: Root;
 const logs: unknown[] = [];
-const render = (page: JSX.Element) => act(async () => root.render(page));
+const render = (page: ReactElement) => act(async () => root.render(page));
 const type = (id: string, value: string) => {
   const el = host.querySelector<HTMLInputElement>(`#${id}`)!;
   act(() => {
