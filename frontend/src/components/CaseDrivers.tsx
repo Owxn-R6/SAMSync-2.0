@@ -36,7 +36,7 @@ export const CaseDriversTable: React.FC<{ drivers: CaseDriverSummary; customers?
   return (
     <>
       <p>
-        {drivers.thisMonth} {drivers.thisMonth === 1 ? 'case' : 'cases'} so far in {drivers.month}, against {usual(drivers.average)} a month over the 90 days before. {drivers.spike && <SpikeBadge />}
+        {drivers.thisMonth} {drivers.thisMonth === 1 ? 'case' : 'cases'} so far in {new Date(`${drivers.month}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}, against {usual(drivers.average)} a month over the 90 days before. {drivers.spike && <SpikeBadge />}
       </p>
       <p className="page-desc">
         A spike is at least {drivers.spikeMinCases} cases and {drivers.spikePercent}% of the usual month. Product is known only for cases linked to a problem.

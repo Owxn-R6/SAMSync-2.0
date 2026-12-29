@@ -43,7 +43,7 @@ describe('CaseDriversCard', () => {
   it("asks for one customer's figures, flags the spike and lists the cases with links", async () => {
     await render();
     expect(fetchMock.mock.calls[0][0]).toBe('/reports/case-analytics?accountId=a1');
-    expect(container.textContent).toContain('4 cases so far in 2026-03, against 1.3 a month');
+    expect(container.textContent).toContain('4 cases so far in March 2026, against 1.3 a month');
     expect(container.textContent).toContain('Spike');
     expect(container.textContent).not.toContain('Customer: ');
     await act(async () => container.querySelector<HTMLButtonElement>('button')!.click());
