@@ -39,6 +39,8 @@ vi.mock('../api/client', async (importOriginal) => ({
 }));
 
 const { DocumentDetailPage } = await import('./DocumentDetailPage');
+// Tabs and drawers load on first use: fetched up front so one act() is enough to show them
+await Promise.all(Object.values(import.meta.glob(['./documentDetail/*{Tab,Drawer}.tsx'])).map((load) => load()));
 
 const Address = () => <output>{`${useNavigationType()} ${useLocation().search}`}</output>;
 
@@ -96,12 +98,12 @@ describe('DocumentDetailPage', () => {
     type(name(), 'Edited name');
     expect(container.textContent).toContain('Unsaved Changes');
 
-    act(() => button('Sign-Off').click());
+    await act(async () => button('Sign-Off').click());
     expect(name()).toBeNull();
-    act(() => button('Document Details').click());
+    await act(async () => button('Document Details').click());
     expect(name().value).toBe('Edited name');
 
-    act(() => button('Sign-Off').click());
+    await act(async () => button('Sign-Off').click());
     type(container.querySelector('#doc-number-of-days-in-hours') as HTMLInputElement, '5');
     expect((container.querySelector('#doc-consultancy-days-computed') as HTMLInputElement).value).toBe(
       String(5 + doc.daysOutOfHours)
@@ -122,8 +124,8 @@ describe('DocumentDetailPage', () => {
     const asked = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
     const answer = (text: string) =>
       act(async () => [...asked()!.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
-    act(() => button('Healthcheck Advice').click());
-    act(() => button('New Recommendation').click());
+    await act(async () => button('Healthcheck Advice').click());
+    await act(async () => button('New Recommendation').click());
     await tick();
     const comment = container.querySelector('#doc-comment') as HTMLTextAreaElement;
     expect(container.querySelector('.drawer')).not.toBeNull();
@@ -135,12 +137,12 @@ describe('DocumentDetailPage', () => {
     expect(container.querySelector('.drawer')).not.toBeNull();
     expect(comment.value).toBe('Check the agents');
 
-    act(() => button('Save Recommendation').click());
+    await act(async () => button('Save Recommendation').click());
     expect(container.querySelector('.drawer')).toBeNull();
     expect(container.textContent).toContain('Check the agents');
     expect(container.textContent).toContain('Unsaved Changes');
 
-    act(() => button('New Recommendation').click());
+    await act(async () => button('New Recommendation').click());
     await tick();
     type(container.querySelector('#doc-comment') as HTMLTextAreaElement, 'Throw away');
     escape();
@@ -150,10 +152,10 @@ describe('DocumentDetailPage', () => {
     expect(container.textContent).not.toContain('Throw away');
   });
 
-  it('writes the tab to the URL without adding history', () => {
-    act(() => button('Sign-Off').click());
+  it('writes the tab to the URL without adding history', async () => {
+    await act(async () => button('Sign-Off').click());
     expect(container.querySelector('output')!.textContent).toBe('REPLACE ?tab=signoff');
-    act(() => button('Document Details').click());
+    await act(async () => button('Document Details').click());
     expect(container.querySelector('output')!.textContent).toBe('REPLACE ');
   });
 

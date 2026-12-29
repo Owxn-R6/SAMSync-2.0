@@ -96,15 +96,13 @@ public sealed class NotificationsController(
 
             while (!ct.IsCancellationRequested)
             {
-                var summary = await repo.GetNotificationSummaryAsync(userId, ct);
-                var items = await repo.GetNotificationsAsync(userId, false, ct);
-                var latestId = items.FirstOrDefault()?.Id;
+                var (unread, latestId) = await repo.GetNotificationStateAsync(userId, ct);
 
                 if (firstTick)
                 {
                     var syncJson = JsonSerializer.Serialize(new
                     {
-                        unreadCount = summary.UnreadCount,
+                        unreadCount = unread,
                         latestNotificationId = latestId,
                         timestamp = DateTimeOffset.UtcNow
                     });
@@ -113,11 +111,11 @@ public sealed class NotificationsController(
                     firstTick = false;
                     lastHeartbeatAt = DateTimeOffset.UtcNow;
                 }
-                else if (summary.UnreadCount != lastUnread || latestId != lastLatestId)
+                else if (unread != lastUnread || latestId != lastLatestId)
                 {
                     var createdJson = JsonSerializer.Serialize(new
                     {
-                        unreadCount = summary.UnreadCount,
+                        unreadCount = unread,
                         latestNotificationId = latestId,
                         timestamp = DateTimeOffset.UtcNow
                     });
@@ -129,7 +127,7 @@ public sealed class NotificationsController(
                 {
                     var hbJson = JsonSerializer.Serialize(new
                     {
-                        unreadCount = summary.UnreadCount,
+                        unreadCount = unread,
                         timestamp = DateTimeOffset.UtcNow
                     });
                     await Response.WriteAsync($"event: notification-heartbeat\ndata: {hbJson}\n\n", ct);
@@ -137,7 +135,7 @@ public sealed class NotificationsController(
                     lastHeartbeatAt = DateTimeOffset.UtcNow;
                 }
 
-                lastUnread = summary.UnreadCount;
+                lastUnread = unread;
                 lastLatestId = latestId;
                 await Task.Delay(TimeSpan.FromSeconds(4), ct);
             }
