@@ -45,4 +45,17 @@ public sealed class OutboundServiceConnectionTests(WebApplicationFactory<Program
         Assert.Equal(expected, response.StatusCode);
         Assert.DoesNotContain("sekret-token", await response.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task A_new_webhook_address_cant_be_ServiceNow()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Demo-Role", "Admin");
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+
+        var response = await client.PutAsJsonAsync($"/api/connections/{Guid.NewGuid()}/credentials", new { apiKey = "https://acme.service-now.com/api/x" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("ServiceNow", await response.Content.ReadAsStringAsync());
+    }
 }
