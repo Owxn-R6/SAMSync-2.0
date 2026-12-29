@@ -31,6 +31,12 @@ export const CasesPage: React.FC = () => {
   const canWrite = can('cases:write');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
+  // Issue #693: one synced case in the selection is enough to lock a field its sync owns.
+  const owned = cases.filter((c) => selected.has(c.id)).map(caseSync);
+  const lockedFields = {
+    state: owned.some((o) => o.state) ? (owned.some((o) => o.assignee) ? 'Managed in ServiceNow' : 'Managed by Flexera') : undefined,
+    assignedUserId: owned.some((o) => o.assignee) ? 'Managed in ServiceNow' : undefined,
+  };
 
   useEffect(() => {
     if (showClosed) void loadClosedCases().catch(() => {});
@@ -224,7 +230,7 @@ export const CasesPage: React.FC = () => {
           )}
 
           {bulk && (
-            <BulkEditBar recordType="cases" noun="cases" shownIds={table.rows.map((c) => c.id)} selected={selected} onSelect={setSelected} />
+            <BulkEditBar recordType="cases" noun="cases" shownIds={table.rows.map((c) => c.id)} selected={selected} onSelect={setSelected} locked={lockedFields} />
           )}
           {mapped.length === 0 && closedHidden(false) === 0 ? (
             <div className="empty-state">

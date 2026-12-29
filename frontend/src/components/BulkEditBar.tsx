@@ -24,10 +24,12 @@ interface Props {
   shownIds: readonly string[];
   selected: ReadonlySet<string>;
   onSelect: (ids: Set<string>) => void;
+  /** Issue #693: fields the selected rows can't change, by key, with why. Only honoured for fields picked from a list. */
+  locked?: Readonly<Record<string, string | undefined>>;
 }
 
 /** Issue #403: set fields on every ticked row at once. Only rendered for users with the Bulk data permission. */
-export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: Props) {
+export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect, locked = {} }: Props) {
   const { role } = useRole();
   const { retryLoad, users } = useSamSyncData();
   const { showToast } = useToast();
@@ -41,7 +43,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
 
   const allShown = shownIds.length > 0 && shownIds.every((id) => selected.has(id));
   // Blank means "leave as it is"
-  const picked = fields.filter((f) => (values[f.key] ?? '') !== '');
+  const picked = fields.filter((f) => !locked[f.key] && (values[f.key] ?? '') !== '');
   const choices = (f: BulkField) =>
     f.options === 'people' ? personOptions(users) : (f.options === 'yesno' ? ['Yes', 'No'] : (f.options as readonly string[])).map((o) => ({ value: o, label: o }));
   const changes = Object.fromEntries(picked.map((f) => [f.key, f.options === 'yesno' ? values[f.key] === 'Yes' : values[f.key]]));
@@ -106,10 +108,11 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
                 key={f.key}
                 className="input"
                 aria-label={f.label}
-                value={values[f.key] ?? ''}
+                disabled={!!locked[f.key]}
+                value={locked[f.key] ? '' : (values[f.key] ?? '')}
                 onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
               >
-                <option value="">{f.label}: no change</option>
+                <option value="">{f.label}: {locked[f.key] ?? 'no change'}</option>
                 {choices(f).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}

@@ -862,6 +862,7 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         if (ValidateUpdate(updated) is { } error) return BadRequest(new { error });
         var existing = await repo.GetCaseAsync(id, ct);
         if (existing is null) return NotFound();
+        if (CaseRules.SyncOwnedChange(existing, updated) is { } synced) return BadRequest(new { error = synced });
         if (AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
         var res = await repo.UpdateCaseAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);

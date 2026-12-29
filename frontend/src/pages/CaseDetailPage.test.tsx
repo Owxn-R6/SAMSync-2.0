@@ -75,6 +75,18 @@ describe('CaseDetailPage customer', () => {
     expect(label?.textContent).toBe('Priority');
     expect(container.querySelector('#case-priority')?.getAttribute('role')).toBe('combobox');
   });
+  it.each([
+    ['mapped', 'Managed in ServiceNow', true],
+    ['vendor', 'Managed by Flexera', false],
+  ])('makes what the sync owns read-only on the %s case (#693)', (id, hint, assigneeToo) => {
+    open(id);
+    const field = (name: string) => container.querySelector(name) as HTMLInputElement;
+    expect(field('#case-state').disabled).toBe(true);
+    expect(field('#case-assigned-user').disabled).toBe(assigneeToo);
+    expect(field('#case-priority').disabled).toBe(false);
+    expect(container.textContent).toContain(hint);
+  });
+
   describe('linked cases (#484)', () => {
     const buttons = (label: string) => [...container.querySelectorAll('button')].filter((b) => b.textContent?.includes(label));
     afterEach(() => {
