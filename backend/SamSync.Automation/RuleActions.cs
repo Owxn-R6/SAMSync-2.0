@@ -66,7 +66,20 @@ public static class RuleActions
                     ? (await Playbook.ReadAsync(db, ct)).FirstOrDefault(p => p.Id == playbookId) : null;
                 if (playbook is null) return ("Skipped: that playbook no longer exists.", false);
                 var (summary, started) = await Playbooks.StartAsync(db, target.Account, playbook, null, rule.Id, Source, dryRun, ct);
-                return (started || dryRun ? summary : $"Nothing to do: {summary}", false);
+                if (!started) return (dryRun ? summary : $"Nothing to do: {summary}", false);
+                // Owner decision (#656): a task goes to the SAM Support owner; with nobody to give it to, the Leads are told
+                var runs = db.AccountPlaybooks.Where(r => r.AccountId == target.Account.Id && r.PlaybookId == playbook.Id && r.ClosedAt == null).Select(r => (Guid?)r.Id);
+                var unowned = await db.ConsultancyTasks.CountAsync(t => t.AssignedUserId == null && runs.Contains(t.PlaybookRunId), ct);
+                if (unowned == 0) return (summary, false);
+                await bus.PublishAsync(rule.TargetApp, "samsync.automation.playbook_unowned", new
+                {
+                    recipientRoles = new[] { "Lead" },
+                    title = $"Playbook tasks need an owner: {target.Account.Name}",
+                    message = $"The rule '{rule.Name}' started \"{playbook.Name}\". {unowned} of its tasks have no owner because the customer has no SAM Support owner who can take them.",
+                    deepLinkUrl = $"/accounts/{target.Account.Id}",
+                    causedByRuleId = rule.Id
+                }, ct: ct);
+                return ($"{summary} Told the Leads that {unowned} have no owner.", true);
             }
             case "set_field":
             {
