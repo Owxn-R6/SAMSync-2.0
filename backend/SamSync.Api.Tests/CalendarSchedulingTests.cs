@@ -13,7 +13,7 @@ namespace SamSync.Api.Tests;
 public sealed class CalendarSchedulingTests
 {
     private const string Actor = "lead@example.test";
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
+    private static readonly DateOnly Today = LondonClock.Today();
 
     [Theory]
     [InlineData("", "Healthcheck", "Annual", null, "RenewalDate", 24)]

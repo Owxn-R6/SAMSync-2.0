@@ -1009,7 +1009,7 @@ public sealed partial class DocumentGenerationController(
             Connectors: connectors.Select(c => c.Key).ToList(),
             LocalComponents: localComponents.Select(c => c.Key).ToList(),
             ConsultantName: consultantName,
-            PreparedOn: DateOnly.FromDateTime(DateTime.UtcNow),
+            PreparedOn: LondonClock.Today(),
             ThemePrimaryColor: themeColor));
 
         byte[] pdfBytes;
@@ -1179,7 +1179,7 @@ public sealed partial class DocumentGenerationController(
             AccountId = Guid.TryParse(doc.AccountId, out var parsedAid) ? parsedAid : null,
             DocumentTitle = doc.DocumentName,
             DocumentDate = string.IsNullOrWhiteSpace(doc.DocumentDate)
-                ? DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                ? LondonClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : doc.DocumentDate,
             DocumentStatus = string.IsNullOrWhiteSpace(doc.Status) ? "Draft" : doc.Status,
             DocumentFormat = string.IsNullOrWhiteSpace(doc.Format) ? "Classic Snow Healthcheck" : doc.Format,

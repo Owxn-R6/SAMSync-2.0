@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
 using SamSync.Api.Services;
@@ -70,7 +71,7 @@ public sealed partial class PostgresSamSyncRepository
         var told = DateOnly.TryParseExact(from.ToldOn, "yyyy-MM-dd", out var day) ? day : (DateOnly?)null;
         if (told != entity.ToldOn) (entity.ToldOn, entity.ToldByUserId) = (told, told is null ? null : actor?.Id);
         var answer = string.IsNullOrEmpty(from.Answer) ? null : from.Answer;
-        if (answer != entity.Answer) (entity.Answer, entity.AnsweredOn) = (answer, answer is null ? null : DateOnly.FromDateTime(DateTime.UtcNow));
+        if (answer != entity.Answer) (entity.Answer, entity.AnsweredOn) = (answer, answer is null ? null : LondonClock.Today());
     }
 
     public async Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default)
@@ -87,8 +88,8 @@ public sealed partial class PostgresSamSyncRepository
             AccountId = accountId,
             BillingSchedule = renewal.BillingSchedule,
             DealLength = renewal.DealLength,
-            StartDate = DateOnly.TryParse(renewal.StartDate, out var sd) ? sd : DateOnly.FromDateTime(DateTime.UtcNow),
-            EndDate = DateOnly.TryParse(renewal.EndDate, out var ed) ? ed : DateOnly.FromDateTime(DateTime.UtcNow.AddYears(1)),
+            StartDate = DateOnly.TryParse(renewal.StartDate, out var sd) ? sd : LondonClock.Today(),
+            EndDate = DateOnly.TryParse(renewal.EndDate, out var ed) ? ed : LondonClock.Today().AddYears(1),
             LicenseCount = renewal.LicenseCount,
             IsExpired = renewal.Expired,
             IsNoticeServed = renewal.NoticeServed,

@@ -28,7 +28,7 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
     private const decimal MaxValue = 9_999_999_999.99m;   // numeric(12,2)
     private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "The savings ledger needs the database." });
 
     /// <summary>

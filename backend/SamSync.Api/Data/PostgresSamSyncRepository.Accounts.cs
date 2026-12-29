@@ -517,7 +517,7 @@ public sealed partial class PostgresSamSyncRepository
     // Issue #548: the last LicenceDays days of licence positions. Empty, not a failure, until db/128 has been run
     private async Task<List<SharedLicencePosition>> LicencePositionsAsync(Guid id, CancellationToken ct)
     {
-        var from = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-SnowAtlasReader.LicenceDays);
+        var from = LondonClock.Today().AddDays(-SnowAtlasReader.LicenceDays);
         try
         {
             return await db.LicencePositions.AsNoTracking().Where(p => p.AccountId == id && p.SnapshotDate >= from).ToListAsync(ct);

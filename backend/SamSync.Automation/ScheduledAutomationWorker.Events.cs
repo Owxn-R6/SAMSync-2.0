@@ -31,7 +31,7 @@ public sealed partial class ScheduledAutomationWorker
         var listened = rules.Keys.ToHashSet();
         if (now < _nextOrbitScan) listened.Remove(AppEvents.OrbitHealthChanged);
         else if (listened.Contains(AppEvents.OrbitHealthChanged)) _nextOrbitScan = now.AddMinutes(10);
-        await AppEventRecords.RaiseTimeEventsAsync(db, listened, DateOnly.FromDateTime(now.UtcDateTime), ct);
+        await AppEventRecords.RaiseTimeEventsAsync(db, listened, LondonClock.Date(now), ct);
 
         var pending = await db.AppEvents.Where(e => e.ProcessedAt == null).OrderBy(e => e.CreatedAt).Take(EventBatch).ToListAsync(ct);
         var work = new List<(PlatformAppEvent Event, List<PlatformAutomationRule> Rules)>();

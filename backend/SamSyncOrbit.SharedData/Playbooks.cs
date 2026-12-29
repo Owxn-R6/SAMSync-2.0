@@ -63,7 +63,7 @@ public static class Playbooks
             return ($"Would start the playbook \"{playbook.Name}\" for {account.Name}: {string.Join("; ", playbook.Tasks.Select(t => t.Name.Trim()))}.", false);
 
         var now = DateTimeOffset.UtcNow;
-        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        var today = new DateTimeOffset(LondonClock.Date(now).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);   // booked dates are saved as midnight UTC
         if (open is not null) open.ClosedAt = now;
         var run = new SamAccountPlaybook
         {
