@@ -447,6 +447,12 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             return BadRequest(new { error = "At least one credential field is required." });
         }
 
+        // Only a webhook connection keeps an address as its key, and it may never be a ServiceNow one
+        if (ServiceNowHosts.IsServiceNow(creds.ApiKey))
+        {
+            return BadRequest(new { error = "Sync never sends to ServiceNow, so a webhook can't point at a ServiceNow address." });
+        }
+
         var secretStore = services.GetService<IConnectorSecretStore>();
         if (secretStore is null)
         {

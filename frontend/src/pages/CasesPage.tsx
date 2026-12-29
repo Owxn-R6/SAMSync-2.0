@@ -16,6 +16,8 @@ import { isMyCase, useMe } from '../data/mine';
 import { useShowVendorCases } from '../data/vendorCases';
 import { useRole } from '../auth/RoleContext';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
+import { CaseAssigneeCell, CaseStateCell } from '../components/CaseInline';
+import { caseSync } from '../data/caseSync';
 
 export const CasesPage: React.FC = () => {
   const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
@@ -26,6 +28,7 @@ export const CasesPage: React.FC = () => {
   const [mineOnly, setMineOnly] = useListState('cases.mineOnly', false);
   const { can, role, user } = useRole();
   const bulk = can('bulk:data');
+  const canWrite = can('cases:write');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
 
@@ -98,11 +101,15 @@ export const CasesPage: React.FC = () => {
       case 'description':
         return <td key={key}>{c.shortDescription}</td>;
       case 'assigned':
-        return <td key={key}>{c.assignedUser}</td>;
+        return (
+          <td key={key}>
+            <CaseAssigneeCell supportCase={c} canWrite={canWrite} />
+          </td>
+        );
       case 'state':
         return (
           <td key={key}>
-            {c.state}
+            <CaseStateCell supportCase={c} canWrite={canWrite} />
             {!c.isActive && !isClosedState(c.state) && (
               <span className="badge badge-gray" style={{ marginLeft: 6 }}>
                 Closed
@@ -209,6 +216,12 @@ export const CasesPage: React.FC = () => {
               )}
             </span>
           </div>
+
+          {canWrite && filtered.some((c) => caseSync(c).state) && (
+            <p className="page-desc" style={{ margin: '0 0 8px' }}>
+              State and assignee of ServiceNow cases, and state of Flexera cases, come from those systems, so they can't be edited here.
+            </p>
+          )}
 
           {bulk && (
             <BulkEditBar recordType="cases" noun="cases" shownIds={table.rows.map((c) => c.id)} selected={selected} onSelect={setSelected} />

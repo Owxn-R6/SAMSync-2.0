@@ -184,10 +184,14 @@ public static class AccountFieldOptions
         return errors;
     }
 
+    /// <summary>KEEP IN STEP with ConsultancyTask in frontend/src/types.ts.</summary>
+    public static readonly IReadOnlyList<string> TaskStatuses = ["New", "In Progress", "Completed"];
+
     /// <summary>Only changed values are checked, so an older task still saves. An empty booked date clears it.</summary>
     public static Dictionary<string, string[]> ValidateTask(ConsultancyTask task, ConsultancyTask existing)
     {
         var errors = new Dictionary<string, string[]>();
+        Check(errors, nameof(ConsultancyTask.Status), task.Status, existing.Status, TaskStatuses);
         if (task.EstimatedHours != existing.EstimatedHours && task.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours)
             errors[nameof(ConsultancyTask.EstimatedHours)] = [$"Hours must be from 0 to {ProjectTemplateTask.MaxHours}."];
         if (!string.IsNullOrEmpty(task.BookedDate) && task.BookedDate != existing.BookedDate

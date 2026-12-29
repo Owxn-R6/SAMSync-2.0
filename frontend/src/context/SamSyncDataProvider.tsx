@@ -39,7 +39,7 @@ import {
   SupportCase,
   TimelineNote,
 } from '../types';
-import { SamSyncDataContext, type DataState } from './SamSyncDataContext';
+import { SamSyncDataContext, type DataState, type SamSyncDataContextValue } from './SamSyncDataContext';
 
 const STORAGE_KEY = 'samsync_workspace_data_v2';
 
@@ -530,6 +530,17 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
+  const bulkUpdateTasks: SamSyncDataContextValue['bulkUpdateTasks'] = async (ids, changes) => {
+    const res = await postWithFallback<object, ConsultancyTask[]>('/tasks/bulk', role, { ids, ...changes }, () =>
+      data.tasks.filter((t) => ids.includes(t.id)).map((t) => ({
+        ...t,
+        ...changes,
+        assignedTo: data.users.find((u) => u.id === changes.assignedUserId)?.fullName ?? t.assignedTo,
+      }))
+    );
+    setData((prev) => ({ ...prev, tasks: prev.tasks.map((t) => res.data.find((u) => u.id === t.id) ?? t) }));
+  };
+
   const deleteTask = async (taskId: string) => {
     await deleteWithFallback<{ removed?: boolean }>(
       `/tasks/${encodeURIComponent(taskId)}`,
@@ -866,6 +877,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         addProject,
         updateProject,
         upsertTask,
+        bulkUpdateTasks,
         deleteTask,
         addDocument,
         updateDocument,
