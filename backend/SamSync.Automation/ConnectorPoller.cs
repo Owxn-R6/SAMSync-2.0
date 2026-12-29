@@ -536,7 +536,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
 
         support.Logger.LogInformation(
             "Polled {Platform}/{Dataset} for connection {ConnectionId} ({TriggeredBy}): {Count} polled ({Inserted} new, {Updated} updated, {Unchanged} unchanged).",
-            conn.PlatformType, dataset.DatasetKey, conn.Id, triggeredBy ?? "Manual",
+            OneLine(conn.PlatformType), OneLine(dataset.DatasetKey), conn.Id, OneLine(triggeredBy ?? "Manual"),
             pollResult.Records.Count, summary.InsertedCount, summary.UpdatedCount, summary.UnchangedCount);
 
         return new DatasetPollResultDto(
@@ -729,4 +729,6 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
             return null;
         }
     }
+    // Log values can come from a job's request: keep each log entry on one line
+    private static string OneLine(string? value) => (value ?? "").Replace("\r", " ").Replace("\n", " ");
 }
