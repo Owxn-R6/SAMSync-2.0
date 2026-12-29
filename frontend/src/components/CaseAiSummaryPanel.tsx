@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RefreshCw, Sparkles } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
@@ -22,7 +22,15 @@ export const CaseAiSummaryPanel: React.FC<{ supportCase: SupportCase }> = ({ sup
   const ai = supportCase.aiSummary;
   const [queued, setQueued] = useState(false);
   const [error, setError] = useState('');
+  const [paused, setPaused] = useState<string | null>(null);
   const s = ai?.summary;
+
+  // Issue #703: over the daily AI limit nothing queued is made until tomorrow
+  useEffect(() => {
+    apiJson<{ message: string | null }>('/cases/summary/paused', role)
+      .then((r) => setPaused(r.message ?? null))
+      .catch(() => {});
+  }, [role, supportCase.id]);
 
   const refresh = async () => {
     setError('');
@@ -44,8 +52,8 @@ export const CaseAiSummaryPanel: React.FC<{ supportCase: SupportCase }> = ({ sup
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {ai?.stale && <span className="badge badge-amber">Out of date</span>}
           {ai?.status === 'Failed' && <span className="badge badge-red">Last attempt failed</span>}
-          {isQueued && <span className="badge badge-blue">Queued</span>}
-          <button className="btn" onClick={() => void refresh()} disabled={isQueued}>
+          {paused ? <span className="badge badge-amber">Paused</span> : isQueued && <span className="badge badge-blue">Queued</span>}
+          <button className="btn" onClick={() => void refresh()} disabled={isQueued || !!paused} title={paused ?? undefined}>
             <RefreshCw size={14} /> {s ? 'Refresh' : 'Summarise'}
           </button>
         </div>
@@ -57,9 +65,14 @@ export const CaseAiSummaryPanel: React.FC<{ supportCase: SupportCase }> = ({ sup
           </p>
         )}
         {ai?.status === 'Failed' && ai.error && <p style={{ color: 'var(--red-fg)' }}>{ai.error}</p>}
+        {paused && (
+          <p role="status">
+            {paused}. {isQueued ? 'The summary asked for will be made after that.' : 'No new summaries can be asked for until then.'}
+          </p>
+        )}
         {!s ? (
           <p style={{ color: 'var(--muted)' }}>
-            {isQueued ? 'A summary has been asked for. It usually appears within a few minutes.' : 'No summary yet.'}
+            {isQueued && !paused ? 'A summary has been asked for. It usually appears within a few minutes.' : 'No summary yet.'}
           </p>
         ) : (
           <>

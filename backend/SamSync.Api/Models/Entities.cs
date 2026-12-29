@@ -734,7 +734,12 @@ public sealed class SupportCase
     /// Links from the Vendor Reference are worked out by the page. Read-only: changed through /api/cases/{id}/links.
     /// </summary>
     public List<string> LinkedCaseIds { get; set; } = [];
+    /// <summary>Issue #703: on a save only, what the page held before the edit, to tell a stale value from a change.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LoadedCaseFields? Loaded { get; set; }
 }
+
+public sealed record LoadedCaseFields(string? State, bool IsActive, string? AssignedUserId);
 
 /// <summary>Issue #21: what would go to ServiceNow. It is stored, not sent. Missing: fields SAMSync had no value for. GroupNote: where a defaulted assignment_group came from, or that none is configured.</summary>
 public sealed record ServiceNowPreview(string Status, string Operation, IReadOnlyDictionary<string, string> Payload, IReadOnlyList<string> Missing, IReadOnlyList<string> Unmapped, string? GroupNote = null);

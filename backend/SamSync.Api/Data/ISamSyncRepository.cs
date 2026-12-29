@@ -168,6 +168,8 @@ public interface ISamSyncRepository
     /// <summary>Issue #141: queues a new AI summary of a ServiceNow case.</summary>
     /// <summary>Issue #21: stores the ServiceNow "raise case" request for a case. Nothing is sent.</summary>
     Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default);
+    /// <summary>Issue #703: the daily AI spend limit is reached, so no summary is made until tomorrow.</summary>
+    Task<bool> IsAiPausedAsync(CancellationToken ct = default);
     Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default);
     /// <summary>Issue #484: link a vendor case and a customer case by hand, or unlink them. Either may be given first. Audited; nothing is sent anywhere.</summary>
     Task<SummaryRequestResult> SetVendorCaseLinkAsync(string id, string otherId, bool linked, string actorEmail, CancellationToken ct = default);

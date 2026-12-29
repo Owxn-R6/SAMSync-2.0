@@ -4,9 +4,11 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles.css';
 import { installDialogFocus } from './utils/dialogFocus';
+import { reloadOnChunkError } from './utils/reloadOnChunkError';
 import { installSoftClose } from './utils/softClose';
 
 installDialogFocus();
+reloadOnChunkError();
 installSoftClose();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

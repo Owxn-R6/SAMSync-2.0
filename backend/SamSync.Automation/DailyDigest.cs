@@ -1,20 +1,24 @@
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Automation;
 
 /// <summary>
-/// Issue #665: per person, the non-urgent notifications still unread since yesterday's 07:00 (London), and what "My work"
+/// Issue #665: per person, the notifications whose email was held for the digest (#703), and what "My work"
 /// (frontend/src/data/myWork.ts) has for them today: tasks, follow-ups, renewal follow-ups and meetings. ORBIT raises no notifications of its own yet, so there are none of ORBIT's to list.
 /// </summary>
 public static class DailyDigest
 {
     private const int LineLength = 200;
 
-    public static async Task<IReadOnlyList<OwnerDigest>> BuildAsync(SamSyncDbContext db, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Nothing on a Saturday or Sunday (London): held items wait for Monday.</summary>
+    /// <param name="dealtWith">Filled with the held notifications this digest settles, tracked, for the sender to unmark.</param>
+    public static async Task<IReadOnlyList<OwnerDigest>> BuildAsync(
+        SamSyncDbContext db, DateTimeOffset now, CancellationToken ct, List<PlatformNotification>? dealtWith = null)
     {
         var today = LondonClock.Date(now);
-        var since = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(today.AddDays(-1).ToDateTime(new TimeOnly(7, 0)), LondonClock.Zone), TimeSpan.Zero);
+        if (today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return [];
 
         var users = await db.Users.AsNoTracking()
             .Where(u => u.IsActive && u.ArchivedAt == null)
@@ -22,24 +26,27 @@ public static class DailyDigest
         var prefs = await db.UserPreferences.AsNoTracking().ToDictionaryAsync(p => p.UserId, ct);
 
         var found = new Dictionary<Guid, Dictionary<string, List<DigestLine>>>();
-        void Add(Guid? userId, string section, string text, string link)
+        bool Add(Guid? userId, string section, string text, string link)
         {
-            if (userId is not { } id || !users.ContainsKey(id) || prefs.GetValueOrDefault(id)?.IsMorningSummaryEnabled == false) return;
+            if (userId is not { } id || !users.ContainsKey(id) || prefs.GetValueOrDefault(id)?.IsMorningSummaryEnabled == false) return false;
             if (!found.TryGetValue(id, out var sections)) found[id] = sections = [];
             if (!sections.TryGetValue(section, out var lines)) sections[section] = lines = [];
             lines.Add(new(text.Length <= LineLength ? text : text[..LineLength] + "...", link));
+            return true;
         }
 
-        var unread = await db.Notifications.AsNoTracking()
-            .Where(n => !n.IsRead && n.CreatedAt >= since && n.EventType != "samsync.digest.weekly")
+        // Everything held, however old or already read: its email has not gone
+        var held = await db.Notifications
+            .Where(n => n.DigestPending)
             .OrderBy(n => n.CreatedAt)
             .ToListAsync(ct);
-        foreach (var n in unread)
+        foreach (var n in held)
         {
-            if (NotificationTypes.IsUrgent(n.EventType)
-                || NotificationTypes.IsMuted(prefs.GetValueOrDefault(n.RecipientUserId)?.MutedNotificationTypes, n.EventType)) continue;
-            Add(n.RecipientUserId, "Unread notifications", $"{n.Title}: {n.Message}",
-                n.DeepLinkUrl is { } link && link.StartsWith('/') && !link.StartsWith("//", StringComparison.Ordinal) ? link : "/");
+            // Switched off since it was held: dropped, not saved up
+            if (NotificationTypes.IsMuted(prefs.GetValueOrDefault(n.RecipientUserId)?.MutedNotificationTypes, n.EventType)
+                || Add(n.RecipientUserId, "Notifications", $"{n.Title}: {n.Message}",
+                    n.DeepLinkUrl is { } link && link.StartsWith('/') && !link.StartsWith("//", StringComparison.Ordinal) ? link : "/"))
+                dealtWith?.Add(n);
         }
 
         var tasks = await db.ConsultancyTasks.AsNoTracking()
@@ -88,7 +95,7 @@ public static class DailyDigest
         foreach (var e in meetings.Where(e => accounts.ContainsKey(e.AccountId)))
         {
             var invited = users.Where(u => u.Key == e.OrganiserUserId
-                || (u.Value.Length > 0 && e.Attendees.Contains(u.Value, StringComparison.OrdinalIgnoreCase))).Select(u => u.Key);
+                || e.Attendees.Split([',', ';', '\n'], StringSplitOptions.TrimEntries).Contains(u.Value, StringComparer.OrdinalIgnoreCase)).Select(u => u.Key);
             var at = e.StartsAt is { } start ? $" at {TimeZoneInfo.ConvertTime(start, LondonClock.Zone):HH:mm}" : "";
             foreach (var id in invited.Union(PeopleOn(e.AccountId)))
                 Add(id, "Due today", $"{accounts[e.AccountId].Name}: {e.Title}{at}", "/calendar");

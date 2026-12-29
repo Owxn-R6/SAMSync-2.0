@@ -189,6 +189,7 @@ export const Layout: React.FC = () => {
   const apiDown = useApiDown() && isAuthenticatedMode;
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
+  const panelFailed = () => showToast("That didn't open. Reload the page and try again.", 'error');
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -562,16 +563,21 @@ export const Layout: React.FC = () => {
         </div>
       </div>
 
+      {/* Issue #703: a panel that can't load must not take the page with it */}
       {paletteOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette onClose={() => setPaletteOpen(false)} />
-        </Suspense>
+        <ErrorBoundary fallback={null} onError={panelFailed}>
+          <Suspense fallback={null}>
+            <CommandPalette onClose={() => setPaletteOpen(false)} />
+          </Suspense>
+        </ErrorBoundary>
       )}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       {helpOpen && (
-        <Suspense fallback={null}>
-          <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} onShortcuts={openShortcuts} />
-        </Suspense>
+        <ErrorBoundary fallback={null} onError={panelFailed}>
+          <Suspense fallback={null}>
+            <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} onShortcuts={openShortcuts} />
+          </Suspense>
+        </ErrorBoundary>
       )}
       {shortcutsOpen && (
         <ShortcutHelp

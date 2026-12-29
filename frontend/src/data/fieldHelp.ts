@@ -20,7 +20,7 @@ export const HELP = {
   bookedDate: ['Project Booked Date', 'The day the work is booked for. A project still open after this date can be picked up by automation rules.'],
   projectHours: ['Total Time Required (Hours)', 'The estimate for the whole project. The contract hours card on the customer page shows it beside the time logged.'],
   projectStatus: ['Consultancy Status', 'How far the project has got. Set it to Completed when the work is finished and signed off.'],
-  taskFields: ['task status, booked date and hours', 'Booked date: the day the task is due, shown in the digests until the status is Completed. Hours: your estimate, compared with time logged.'],
+  taskFields: ['task status, booked date and hours', 'Booked date: the day the task is due. The daily digest lists it on that day; the weekly digest until the status is Completed. Hours: your estimate, compared with time logged.'],
 } satisfies Record<string, [string, string]>;
 
 export type HelpKey = keyof typeof HELP;

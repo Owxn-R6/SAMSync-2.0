@@ -28,6 +28,14 @@ public static class CaseRules
             !string.IsNullOrWhiteSpace(existing.ServiceNowId);
         var owner = serviceNow ? "in ServiceNow" : string.Equals(existing.CaseSource, "Flexera", StringComparison.OrdinalIgnoreCase) ? "by Flexera" : null;
         if (owner is null) return null;
+        // Issue #703: a value the user didn't change may be older than the sync's: keep the stored one
+        if (updated.Loaded is { } loaded)
+        {
+            if (updated.State == loaded.State && updated.IsActive == loaded.IsActive)
+                (updated.State, updated.IsActive) = (existing.State!, existing.IsActive);
+            if (serviceNow && updated.AssignedUserId == loaded.AssignedUserId)
+                updated.AssignedUserId = existing.AssignedUserId;
+        }
         // A blank state means unchanged. IsActive follows the state, so it can't be used to close or reopen either.
         if ((!string.IsNullOrWhiteSpace(updated.State) && updated.State.Trim() != existing.State?.Trim()) || updated.IsActive != existing.IsActive)
             return $"State is managed {owner} and can't be changed here.";

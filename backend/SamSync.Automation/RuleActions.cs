@@ -75,7 +75,7 @@ public static class RuleActions
                 {
                     recipientRoles = new[] { "Lead" },
                     title = $"Playbook tasks need an owner: {target.Account.Name}",
-                    message = $"The rule '{rule.Name}' started \"{playbook.Name}\". {unowned} of its tasks have no owner because the customer has no SAM Support owner who can take them.",
+                    message = $"The rule '{rule.Name}' started \"{playbook.Name}\". {unowned} of its tasks have no owner because nobody in the role each task is for can take them.",
                     deepLinkUrl = $"/accounts/{target.Account.Id}",
                     causedByRuleId = rule.Id
                 }, ct: ct);

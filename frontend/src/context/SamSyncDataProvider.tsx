@@ -704,10 +704,13 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const updateCase = async (supportCase: SupportCase) => {
-    const res = await putWithFallback<SupportCase, SupportCase>(
+    // Issue #703: lets the server keep what a sync changed since this copy was loaded
+    const before = data.cases.find((c) => c.id === supportCase.id);
+    const loaded = before && { state: before.state, isActive: before.isActive, assignedUserId: before.assignedUserId };
+    const res = await putWithFallback<SupportCase & { loaded?: object }, SupportCase>(
       `/cases/${encodeURIComponent(supportCase.id)}`,
       role,
-      supportCase,
+      { ...supportCase, loaded },
       () => supportCase
     );
     setData((prev) => ({

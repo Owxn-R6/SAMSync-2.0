@@ -1,3 +1,4 @@
+import { localDate } from './localDate';
 import type { SupportCase } from '../types';
 
 // Issue #677: the cases behind a Case analytics figure. KEEP IN STEP with CaseAnalytics.cs, which counts them.
@@ -25,7 +26,7 @@ const date = (v?: string) => (/^\d{4}-\d{2}-\d{2}/.test(v ?? '') ? v!.slice(0, 1
 export const caseOwner = (c: SupportCase) => c.assignedUser?.trim() || 'Unassigned';
 export const caseCategoryName = (c: SupportCase) => c.category ?? 'Uncategorised';
 
-export function analyticsCases(cases: SupportCase[], f: AnalyticsFilters, pick: (x: AnalyticsCase) => boolean, today = new Date().toISOString().slice(0, 10)): AnalyticsCase[] {
+export function analyticsCases(cases: SupportCase[], f: AnalyticsFilters, pick: (x: AnalyticsCase) => boolean, today = localDate()): AnalyticsCase[] {
   const matches = (value: string | null | undefined, filter: string) => !filter.trim() || same(value, filter);
   return cases.flatMap((c) => {
     const opened = date(c.openedAt);
