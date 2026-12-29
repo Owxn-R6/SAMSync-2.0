@@ -1,3 +1,5 @@
+using SamSyncOrbit.Connectors;
+
 namespace SamSync.FlexeraCases;
 
 /// <summary>
@@ -16,7 +18,8 @@ public sealed record JobSettings(
     TimeSpan Timeout,
     int MaxScrolls,
     string? CaseTab = JobSettings.DefaultCaseTab,
-    bool AllCompanyCases = true)
+    bool AllCompanyCases = true,
+    string? JobKey = null)
 {
     /// <summary>The case list's tab that holds every case, open and closed ("Open Cases" is the site's default).</summary>
     public const string DefaultCaseTab = "All Cases";
@@ -25,7 +28,7 @@ public sealed record JobSettings(
     public const string DefaultSignInHosts = "community.flexera.com,flexerasoftware.my.site.com";
 
     public static (JobSettings? Settings, string? Error) FromEnvironment(
-        Func<string, string?> env, AdminSignIn? admin)
+        Func<string, string?> env, FlexeraCommunitySignIn? admin)
     {
         if (admin is null)
         {
@@ -71,7 +74,8 @@ public sealed record JobSettings(
             TimeSpan.FromMinutes(timeoutMinutes),
             maxScrolls,
             caseTab,
-            allCompany), null);
+            allCompany,
+            string.IsNullOrWhiteSpace(env("FLEXERA_JOB_KEY")) ? null : env("FLEXERA_JOB_KEY")!.Trim()), null);
     }
 
     /// <summary>True only for an https page on one of the Flexera sign-in hosts: the only place the password may be typed.</summary>

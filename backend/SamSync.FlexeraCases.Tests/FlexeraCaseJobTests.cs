@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Playwright;
+using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 using Xunit;
 
@@ -10,7 +11,7 @@ public sealed class FlexeraCaseJobTests
     private static Func<string, string?> Env(Dictionary<string, string?> values)
         => name => values.TryGetValue(name, out var v) ? v : null;
 
-    private static readonly AdminSignIn Bot = new(Guid.NewGuid(), "bot@example.com", "pa55-word");
+    private static readonly FlexeraCommunitySignIn Bot = new(Guid.NewGuid(), "bot@example.com", "pa55-word");
 
     private static Dictionary<string, string?> Good() => new()
     {

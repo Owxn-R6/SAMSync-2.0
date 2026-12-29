@@ -157,6 +157,9 @@ try {
         Set-DeployVariable AI_SUMMARIES_DEPLOYMENT (Get-AppSetting $autoName 'AzureOpenAI__Deployment')
         Set-DeployVariable CONNECTOR_ALLOWED_PRIVATE_HOSTS (Get-AppSetting $autoName 'CONNECTOR_ALLOWED_PRIVATE_HOSTS')
         Set-DeployVariable ORBIT_FIRST_ADMIN (Get-AppSetting "ca-orbit-api-$Environment" 'ORBIT_FIRST_ADMIN')
+        # Issue #666: keeps the running key; the first time, makes one
+        Set-DeployVariable FLEXERA_JOB_KEY (Get-AppSecret $autoName 'flexera-job-key')
+        if (-not $env:FLEXERA_JOB_KEY) { $env:FLEXERA_JOB_KEY = New-DbPassword; $setByUs.Add('FLEXERA_JOB_KEY') }
         Set-DeployVariable ALLOWED_CLIENT_IP ($apps["ca-samsync-site-$Environment"].properties.configuration.ingress.ipSecurityRestrictions | Select-Object -First 1).ipAddressRange
         Set-DeployVariable ADMIN_ALLOWED_CLIENT_IP ($apps["ca-admin-$Environment"].properties.configuration.ingress.ipSecurityRestrictions | Select-Object -First 1).ipAddressRange
         $groups = Get-AzJson resource list -g $rg --resource-type Microsoft.Insights/actionGroups

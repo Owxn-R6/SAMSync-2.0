@@ -72,7 +72,9 @@ app.UseExceptionHandler();
 // Issue #38: the Container Apps probes answer before anything that could need the database or a sign-in
 app.UseHealthProbes();
 
-app.UseInternalKey(builder.Configuration);
+// Issue #666: the Flexera case job's routes take its own key instead (FlexeraJobEndpoints)
+app.UseWhen(c => !c.Request.Path.StartsWithSegments(FlexeraJobEndpoints.Prefix), b => b.UseInternalKey(builder.Configuration));
+app.MapFlexeraJob();
 
 app.MapGet("/health", async (IServiceProvider sp, CancellationToken ct) =>
 {

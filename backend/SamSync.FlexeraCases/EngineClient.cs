@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 
 namespace SamSync.FlexeraCases;
@@ -8,14 +9,38 @@ namespace SamSync.FlexeraCases;
 public sealed record PushedRecord(string ExternalId, string PayloadJson, DateTimeOffset? SourceUpdatedAt);
 
 /// <summary>Sends a run's result to the automation engine (POST /api/connectors/ingest), which saves the records.</summary>
-public sealed class EngineClient(HttpClient http, Uri engineUrl, string? internalKey)
+public sealed class EngineClient(HttpClient http, Uri engineUrl, string? internalKey, string? jobKey = null)
 {
     public const string DatasetKey = "cases";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public EngineClient(HttpClient http, JobSettings settings)
-        : this(http, settings.EngineUrl, settings.InternalKey)
+        : this(http, settings.EngineUrl, settings.InternalKey, settings.JobKey)
     {
+    }
+
+    /// <summary>Asks the engine for the sign-in (issue #666). Both null: the connection has none yet.</summary>
+    public static async Task<(FlexeraCommunitySignIn? SignIn, string? Error)> GetSignInAsync(
+        HttpClient http, Uri engineUrl, string jobKey, Guid? connectionId, CancellationToken ct)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(engineUrl, $"/api/flexera-job/sign-in?connectionId={connectionId}"));
+            req.Headers.Add("X-Job-Key", jobKey);
+            using var resp = await http.SendAsync(req, ct);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NoContent) return (null, null);
+            if (resp.IsSuccessStatusCode) return (await resp.Content.ReadFromJsonAsync<FlexeraCommunitySignIn>(Json, ct), null);
+            // 409 is the engine's own explanation (such as "switched off"); anything else is just its status
+            var error = resp.StatusCode == System.Net.HttpStatusCode.Conflict
+                ? (await resp.Content.ReadFromJsonAsync<JsonElement>(Json, ct)).GetProperty("error").GetString()
+                : $"The automation engine wouldn't give the Flexera sign-in: HTTP {(int)resp.StatusCode}.";
+            return (null, error);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            // The type only: a JSON error's text can quote the response
+            return (null, $"Couldn't get the Flexera sign-in from the automation engine: {ex.GetType().Name}.");
+        }
     }
 
     internal static object BuildRequest(JobSettings settings, bool succeeded, string message, IReadOnlyList<FlexeraCase> cases)
@@ -54,11 +79,15 @@ public sealed class EngineClient(HttpClient http, Uri engineUrl, string? interna
 
     public async Task<(bool Ok, string Detail)> PostAsync(object request, CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(engineUrl, "/api/connectors/ingest"))
+        using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(engineUrl, jobKey is null ? "/api/connectors/ingest" : "/api/flexera-job/cases"))
         {
             Content = JsonContent.Create(request, options: Json),
         };
-        if (internalKey is not null)
+        if (jobKey is not null)
+        {
+            req.Headers.Add("X-Job-Key", jobKey);
+        }
+        else if (internalKey is not null)
         {
             req.Headers.Add("X-Internal-Key", internalKey);
         }
