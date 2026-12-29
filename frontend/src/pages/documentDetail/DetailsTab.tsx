@@ -67,7 +67,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates, 
             </div>
             <div className="form-group">
               <label htmlFor="doc-consultant">Consultant</label>
-              <PersonPicker id="doc-consultant"
+              <PersonPicker kind="projects" id="doc-consultant"
                 disabled={!canEdit}
                 userId={draft.consultantUserId}
                 name={draft.consultant}

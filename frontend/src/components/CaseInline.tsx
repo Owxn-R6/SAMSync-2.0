@@ -43,7 +43,7 @@ export const CaseAssigneeCell: React.FC<{ supportCase: SupportCase; canWrite: bo
 
   return (
     <>
-      <PersonPicker
+      <PersonPicker kind="cases"
         ariaLabel={`Assigned to for ${c.caseNumber}`}
         userId={c.assignedUserId}
         name={c.assignedUser}

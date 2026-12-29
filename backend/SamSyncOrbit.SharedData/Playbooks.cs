@@ -115,10 +115,12 @@ public static class Playbooks
     {
         var p = await db.AccountProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.AccountId == accountId, ct);
         if (p is null) return [];
-        var users = await db.Users.AsNoTracking().Where(u => u.IsActive && u.ArchivedAt == null && u.CanBeAssigned).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var users = await db.Users.AsNoTracking().Where(u => u.IsActive && u.ArchivedAt == null && u.CanBeAssigned).Select(u => new { u.Id, u.FullName, u.TeamName }).ToListAsync(ct);
         var lookups = await db.LookupCatalog.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
+        var names = users.ToDictionary(u => u.Id, u => u.FullName);
+        var takesTasks = users.Where(u => TeamWork.Allows(u.TeamName, TeamWork.Tasks)).Select(u => u.Id).ToHashSet();
         Guid? Pick(Guid? lookupId, Guid? userId)
-            => Escalations.PersonOf(lookupId, userId, lookups, users).Id is { } id && users.ContainsKey(id) ? id : null;
+            => Escalations.PersonOf(lookupId, userId, lookups, names).Id is { } id && takesTasks.Contains(id) ? id : null;
         return new()
         {
             ["SamSupport"] = Pick(p.SamSupportLookupId, p.SamSupportUserId),

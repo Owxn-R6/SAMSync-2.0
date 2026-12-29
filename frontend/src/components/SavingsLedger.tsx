@@ -263,7 +263,7 @@ export const SavingsLedgerCard: React.FC<{ accountId: string }> = ({ accountId }
               </div>
               <div className="form-group">
                 <label htmlFor="saving-owner">Owner</label>
-                <PersonPicker id="saving-owner" emptyLabel="Nobody" userId={draft.ownerUserId} name={draft.ownerName}
+                <PersonPicker kind="accountPlans" id="saving-owner" emptyLabel="Nobody" userId={draft.ownerUserId} name={draft.ownerName}
                   onChange={(ownerUserId, ownerName) => patch({ ownerUserId, ownerName })} />
               </div>
               <div className="form-group full">

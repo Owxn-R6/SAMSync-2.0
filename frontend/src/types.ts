@@ -772,6 +772,8 @@ export interface AppUser {
   isActive: boolean;
   /** Issue #486: whether work can be given to them (admin console). */
   canBeAssigned?: boolean;
+  /** The kinds of work their team does (the API's TeamWork map). Missing means all of them. */
+  workKinds?: string[];
 }
 
 export interface NoteAttachment {

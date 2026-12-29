@@ -49,7 +49,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
           <div className="form-grid">
             <div className="form-group">
               <div className="label-row"><label htmlFor="acc-analyst">Analyst Aligned</label><HelpTip field="analyst" /></div>
-              <PersonPicker id="acc-analyst"
+              <PersonPicker kind="intelAnalyst" id="acc-analyst"
                 disabled={!canWrite}
                 userId={draft.intelligenceAnalystUserId}
                 name={draft.intelligenceAnalyst}
@@ -58,7 +58,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
             </div>
             <div className="form-group">
               <div className="label-row"><label htmlFor="acc-sam-support">SAM Support</label><HelpTip field="samSupport" /></div>
-              <PersonPicker id="acc-sam-support"
+              <PersonPicker kind="samSupport" id="acc-sam-support"
                 disabled={!canWrite}
                 userId={draft.samSupportOwnerUserId}
                 name={draft.samSupportOwner}
@@ -67,7 +67,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
             </div>
             <div className="form-group">
               <div className="label-row"><label htmlFor="acc-l3">L3 Escalation</label><HelpTip field="l3" /></div>
-              <PersonPicker id="acc-l3"
+              <PersonPicker kind="l3" id="acc-l3"
                 disabled={!canWrite}
                 userId={draft.l3EscalationUserId}
                 name={draft.l3Escalation}

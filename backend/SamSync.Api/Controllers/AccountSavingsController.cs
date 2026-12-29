@@ -144,7 +144,8 @@ public sealed class AccountSavingsController(IServiceProvider services) : Contro
         if (input.SourceNote is { Length: > MaxNote }) return $"The source note must be {MaxNote} characters or fewer.";
         // Issue #486: someone who can be assigned work; the one already saved may stay even if they no longer can
         return input.OwnerUserId is Guid o && o != saved?.OwnerUserId
-            && !await db.Users.AnyAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct)
+            && !(await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct) is { } person
+                 && TeamWork.Allows(person.TeamName, TeamWork.AccountPlans))
             ? "The owner must be someone who can be assigned work."
             : null;
     }

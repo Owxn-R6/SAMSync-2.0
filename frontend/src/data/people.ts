@@ -3,13 +3,20 @@ import type { AppUser } from '../types';
 /** Picked to leave a name from before people were users (issue #486) as it is. */
 export const KEEP_OLD_NAME = '__old__';
 
+/** KEEP IN STEP with TeamWork in backend/SamSyncOrbit.SharedData/TeamWork.cs. */
+export type WorkKind =
+  | 'projects' | 'tasks' | 'samSupport' | 'intelAnalyst' | 'l3' | 'cjtContact'
+  | 'renewals' | 'cases' | 'accountPlans' | 'problems' | 'followUps';
+
+export const doesWork = (user: AppUser, kind: WorkKind) => user.workKinds?.includes(kind) ?? true;
+
 /**
- * Issue #486: who a person field offers. Active users who can be assigned work, by name, then whoever the record
+ * Issue #486: who a person field offers. Active users who can be assigned this kind of work, by name, then whoever the record
  * already has when they're not one of those (they've left, can't be assigned, or are an old typed name), so it still shows.
  */
-export function personOptions(users: readonly AppUser[], userId?: string | null, name?: string | null) {
+export function personOptions(users: readonly AppUser[], kind: WorkKind, userId?: string | null, name?: string | null) {
   const list = users
-    .filter((u) => u.isActive && u.canBeAssigned !== false)
+    .filter((u) => u.isActive && u.canBeAssigned !== false && doesWork(u, kind))
     .sort((a, b) => a.fullName.localeCompare(b.fullName))
     .map((u) => ({ value: u.id, label: u.fullName }));
   if (userId && !list.some((o) => o.value === userId)) {

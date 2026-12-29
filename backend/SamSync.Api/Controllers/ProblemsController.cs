@@ -83,7 +83,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
     public async Task<IActionResult> Create([FromBody] ProblemInput input, CancellationToken ct)
     {
         if (Db is not { } db) return NoDatabase();
-        if (await ValidateAsync(db, input, ct) is { } error) return BadRequest(new { error });
+        if (await ValidateAsync(db, input, null, ct) is { } error) return BadRequest(new { error });
         var caseIds = input.CaseIds?.Distinct().ToList() ?? [];
         if (await MissingCaseAsync(db, caseIds, ct)) return BadRequest(new { error = "One of the cases wasn't found." });
 
@@ -104,7 +104,7 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         if (Db is not { } db) return NoDatabase();
         var problem = await db.Problems.FirstOrDefaultAsync(p => p.Id == id && p.ArchivedAt == null, ct);
         if (problem is null) return NotFound();
-        if (await ValidateAsync(db, input, ct) is { } error) return BadRequest(new { error });
+        if (await ValidateAsync(db, input, problem.OwnerUserId, ct) is { } error) return BadRequest(new { error });
 
         var (actorId, now) = (await ActorIdAsync(db, ct), DateTimeOffset.UtcNow);
         var before = Fields(problem);
@@ -280,14 +280,19 @@ public sealed class ProblemsController(IServiceProvider services) : ControllerBa
         return NoContent();
     }
 
-    private static async Task<string?> ValidateAsync(SamSyncDbContext db, ProblemInput input, CancellationToken ct)
+    private static async Task<string?> ValidateAsync(SamSyncDbContext db, ProblemInput input, Guid? savedOwner, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Trim().Length > 200) return "Give the problem a title of 200 characters or fewer.";
         if (input.Status is not null && !SamProblem.Statuses.Contains(input.Status)) return $"Status must be one of: {string.Join(", ", SamProblem.Statuses)}.";
         if (input.Product is { Length: > 200 }) return "The product or platform must be 200 characters or fewer.";
         if (new[] { input.Description, input.RootCause, input.Workaround }.Any(t => t is { Length: > MaxText }))
             return $"The description, root cause and workaround must each be {MaxText} characters or fewer.";
-        if (input.OwnerUserId is Guid owner && !await db.Users.AnyAsync(u => u.Id == owner, ct)) return "The owner wasn't found.";
+        if (input.OwnerUserId is Guid owner)
+        {
+            var person = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == owner, ct);
+            if (person is null) return "The owner wasn't found.";
+            if (owner != savedOwner && !TeamWork.Allows(person.TeamName, TeamWork.Problems)) return "The owner's team doesn't own problems.";
+        }
         return null;
     }
 

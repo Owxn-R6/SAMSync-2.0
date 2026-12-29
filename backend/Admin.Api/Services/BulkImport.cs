@@ -66,6 +66,19 @@ public static class BulkImport
         public int Count(string action) => Rows.Count(r => r.Action == action);
     }
 
+    /// <summary>The kind of work each person column gives (see TeamWork).</summary>
+    private static string WorkKindOf(string key) => key switch
+    {
+        "samSupport" => TeamWork.SamSupport,
+        "intelligenceAnalyst" => TeamWork.IntelAnalyst,
+        "l3Escalation" => TeamWork.L3,
+        "cjtContact" => TeamWork.CjtContact,
+        "consultant" => TeamWork.Projects,
+        "assignedTo" => TeamWork.Tasks,
+        "owner" => TeamWork.Renewals,
+        _ => throw new InvalidOperationException($"No kind of work for the '{key}' column.")
+    };
+
     private static ImportField F(string key, string label, string? property, params string[] aliases) => new(key, label, property, aliases);
 
     private static readonly ImportField CustomerName = F("customer", "Customer", null, "customer name", "account", "account name", "company");
@@ -502,13 +515,13 @@ public static class BulkImport
         var mapped = mapping.Values.Select(k => type.Fields.First(f => f.Key == k)).ToList();
         var lookups = mapped.Select(f => f.Lookup).OfType<string>().ToHashSet();
         var users = new List<SharedUser>();
-        var assignable = new HashSet<Guid>();
+        var assignable = new List<SharedUser>();
         if (lookups.Contains(UserLookup))
         {
             users = await db.Users.AsNoTracking().ToListAsync(ct);
             users.ForEach(u => names[u.Id] = u.FullName);
             users = users.Where(u => u.ArchivedAt == null).ToList();
-            assignable.UnionWith(users.Where(u => u.IsActive && u.CanBeAssigned).Select(u => u.Id));
+            assignable = users.Where(u => u.IsActive && u.CanBeAssigned).ToList();
         }
         // The account rules check the platform location against the platform, so a customer import always knows both
         if (type.Key == "customers") lookups.UnionWith(["Platform", "PlatformLocation"]);
@@ -688,7 +701,7 @@ public static class BulkImport
                 {
                     var (value, display, error) = await ResolveAsync(field, text, accountId);
                     // Issue #486: only someone who can be assigned work, unless it's the person already saved
-                    if (error is null && field.Lookup == UserLookup && value is Guid person && !assignable.Contains(person)
+                    if (error is null && field.Lookup == UserLookup && value is Guid person && !assignable.Any(u => u.Id == person && TeamWork.Allows(u.TeamName, WorkKindOf(field.Key)))
                         && (existing is null || !Equals(db.Entry(field.Profile ? profile! : entity).Property(field.Property!).CurrentValue, person)))
                         error = $"{field.Label}: {display} can't be assigned work in Sync.";
                     if (error is not null) errors.Add(error);

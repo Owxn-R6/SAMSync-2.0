@@ -394,7 +394,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                 <div className="form-grid">
                   <div className="form-group">
                     <label htmlFor="prj-consultant">Consultant</label>
-                    <PersonPicker id="prj-consultant"
+                    <PersonPicker kind="projects" id="prj-consultant"
                       disabled={!canWrite}
                       userId={activeDraft.consultantUserId}
                       name={activeDraft.consultant}

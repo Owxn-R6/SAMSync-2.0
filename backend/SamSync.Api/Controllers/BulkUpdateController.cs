@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -81,9 +82,9 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
             switch (type)
             {
                 case "accounts":
-                    var assignable = AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct));
+                    var people = await repo.GetUsersAsync(ct);
                     Plan(await repo.GetAccountsAsync(ct), a => a.Id, a => a.Name,
-                        (u, e) => AccountFieldOptions.Validate(u, e, assignable, lists).SelectMany(x => x.Value),
+                        (u, e) => AccountFieldOptions.Validate(u, e, people, lists).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateAccountAsync(id, u, actor, ct) is not null);
                     break;
                 case "contacts":
@@ -105,7 +106,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                             var synced = CaseRules.SyncOwnedChange(e, u);
                             syncOwned |= synced is not null;
                             return new[] { synced, CasesController.ValidateUpdate(u) }.OfType<string>()
-                                .Concat(AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), u.AssignedUserId, e.AssignedUserId, users).SelectMany(x => x.Value));
+                                .Concat(AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), u.AssignedUserId, e.AssignedUserId, users, TeamWork.Cases).SelectMany(x => x.Value));
                         },
                         async (id, u) => await repo.UpdateCaseAsync(id, u, actor, ct) is not null);
                     break;

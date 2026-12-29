@@ -45,7 +45,8 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect, lo
   // Blank means "leave as it is"
   const picked = fields.filter((f) => !locked[f.key] && (values[f.key] ?? '') !== '');
   const choices = (f: BulkField) =>
-    f.options === 'people' ? personOptions(users) : (f.options === 'yesno' ? ['Yes', 'No'] : (f.options as readonly string[])).map((o) => ({ value: o, label: o }));
+    // The only people field is a case's assignee
+    f.options === 'people' ? personOptions(users, 'cases') : (f.options === 'yesno' ? ['Yes', 'No'] : (f.options as readonly string[])).map((o) => ({ value: o, label: o }));
   const changes = Object.fromEntries(picked.map((f) => [f.key, f.options === 'yesno' ? values[f.key] === 'Yes' : values[f.key]]));
 
   const apply = async () => {

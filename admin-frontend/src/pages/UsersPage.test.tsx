@@ -3,6 +3,7 @@ import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UsersPage } from './UsersPage';
+import { chooseOption } from '../components/chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -14,11 +15,11 @@ const user = (over: object) => ({
 let root: Root;
 let puts: unknown[];
 
-function serve(users: object[]) {
+function serve(users: object[], handover?: object) {
   puts = [];
   vi.stubGlobal('fetch', vi.fn((path: string, init: RequestInit = {}) => {
     if (init.method === 'PUT') puts.push(JSON.parse(init.body as string));
-    const body = path.endsWith('/access-requests') ? { requests: [] } : path.endsWith('/api/users') ? users : [];
+    const body = path.includes('/handover') ? handover : path.endsWith('/access-requests') ? { requests: [] } : path.endsWith('/api/users') ? users : [];
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
   }));
 }
@@ -50,3 +51,35 @@ describe('Can be assigned to (issue #486)', () => {
     expect(puts).toEqual([expect.objectContaining({ canBeAssigned: false })]);
   });
 });
+
+describe('Team move', () => {
+  it('asks who takes the open work, only from people who can, and saves the choices with the new team', async () => {
+    serve([user({ teamName: 'SAM Technical' })], {
+      items: [
+        { type: 'project', id: 'p1', kind: 'projects', label: 'Project: Alpha', canKeep: false },
+        { type: 'renewal', id: 'r1', kind: 'renewals', label: 'Renewal: Beta', canKeep: true },
+      ],
+      people: [
+        { id: 'u2', fullName: 'Bob Day', kinds: ['projects', 'renewals'] },
+        { id: 'u3', fullName: 'Cat Fox', kinds: ['renewals'] },
+      ],
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root.render(<MemoryRouter><UsersPage currentUserId="admin" onToast={() => {}} onRequestsChanged={async () => {}} /></MemoryRouter>));
+    await act(async () => host.querySelector<HTMLButtonElement>('button[title="Edit user"]')!.click());
+    await chooseOption(host.querySelector<HTMLElement>('#user-team')!, 'Delivery');
+    const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+    await act(async () => button('Save Changes').click());
+
+    expect(puts).toEqual([]);
+    expect(host.textContent).toContain('Project: Alpha');
+    expect(button('Move and hand over').disabled).toBe(true);
+    await chooseOption(host.querySelector<HTMLElement>('[id="project:p1"]')!, 'u2');
+    await act(async () => button('Move and hand over').click());
+
+    expect(puts).toEqual([expect.objectContaining({ teamName: 'Delivery', handovers: [{ type: 'project', id: 'p1', toUserId: 'u2' }] })]);
+  });
+});
+

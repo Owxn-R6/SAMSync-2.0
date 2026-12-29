@@ -325,7 +325,7 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <div className="label-row"><label htmlFor="case-assigned-user">Assigned User</label><HelpTip field="snowAssignee" /></div>
-              <PersonPicker id="case-assigned-user"
+              <PersonPicker kind="cases" id="case-assigned-user"
                 disabled={!canWrite || synced.assignee}
                 userId={(synced.assignee ? source : draft).assignedUserId}
                 name={(synced.assignee ? source : draft).assignedUser}
