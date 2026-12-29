@@ -24,13 +24,23 @@ public static class AccountItemValidation
     private const int MaxNameLength = 200;
     private const int MaxTextLength = 2000;
 
-    public static string? ValidateContact(AccountContact contact)
+    /// <summary>The allowed spelling of a permission typed with different case or spacing, or null. db/162 does the same to saved rows.</summary>
+    public static string? CanonicalPermission(string? value)
+    {
+        static string Key(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
+        return value is null ? null : Permissions.FirstOrDefault(p => string.Equals(Key(p), Key(value), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary><paramref name="savedPermission"/> is the value already saved, which is kept even if it isn't on the list
+    /// (issue #726: ServiceNow sync saves none). Normalises the contact's permission.</summary>
+    public static string? ValidateContact(AccountContact contact, string? savedPermission = null)
     {
         var name = contact.FullName?.Trim() ?? string.Empty;
         if (name.Length == 0) return "Full name is required.";
         if (name.Length > MaxNameLength) return $"Full name must be {MaxNameLength} characters or fewer.";
         if (string.IsNullOrWhiteSpace(contact.AccountId)) return "Customer is required.";
-        if (!Permissions.Contains(contact.AccountPermission)) return $"Customer permission must be one of: {string.Join(", ", Permissions)}.";
+        if (CanonicalPermission(contact.AccountPermission) is { } permission) contact.AccountPermission = permission;
+        else if (savedPermission is null || contact.AccountPermission != savedPermission) return $"Customer permission must be one of: {string.Join(", ", Permissions)}.";
         if (!string.IsNullOrEmpty(contact.StakeholderRole) && !StakeholderRoles.Contains(contact.StakeholderRole))
             return $"Stakeholder role must be one of: {string.Join(", ", StakeholderRoles)}.";
         if (!string.IsNullOrEmpty(contact.Influence) && !InfluenceLevels.Contains(contact.Influence))

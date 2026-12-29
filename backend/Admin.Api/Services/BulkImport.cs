@@ -754,6 +754,7 @@ public static class BulkImport
             foreach (var field in mapped.Where(f => f.Property is not null && cells.ContainsKey(f.Key)))
             {
                 var text = field.List is null ? cells[field.Key] : ListValue(field, cells[field.Key]);
+                if (field.Key == "accountPermission") text = AccountItemValidation.CanonicalPermission(text) ?? text;
                 if (field.Lookup is null)
                 {
                     var (value, error) = Convert(db.Entry(field.Profile ? profile! : entity).Property(field.Property!).Metadata.ClrType, field.Label, text);
@@ -1074,7 +1075,7 @@ public static class BulkImport
                 return errors;
             }
             case SharedContact c:
-                return AccountItemValidation.ValidateContact(ToContact(c)) is { } contactError ? [contactError] : [];
+                return AccountItemValidation.ValidateContact(ToContact(c), (before as AccountContact)?.AccountPermission) is { } contactError ? [contactError] : [];
             case SharedAccountRenewal r:
             {
                 var errors = AccountFieldOptions.ValidateRenewal(ToRenewal(r), (AccountRenewal?)before, lists: lists).SelectMany(e => e.Value).ToList();

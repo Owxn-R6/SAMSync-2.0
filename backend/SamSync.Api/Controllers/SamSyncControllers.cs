@@ -786,7 +786,8 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<AccountContact>> Update(string id, [FromBody] AccountContact updated, CancellationToken ct)
     {
-        if (AccountItemValidation.ValidateContact(updated) is { } error) return BadRequest(new { error });
+        var saved = (await repo.GetContactsAsync(ct)).FirstOrDefault(c => c.Id == id)?.AccountPermission;
+        if (AccountItemValidation.ValidateContact(updated, saved) is { } error) return BadRequest(new { error });
         if (await ReportsToErrorAsync(id, updated, ct) is { } reportsToError) return BadRequest(new { error = reportsToError });
         var res = await repo.UpdateContactAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Contact);
