@@ -71,7 +71,7 @@ public sealed class SowTests
 
     private static async Task Scenario(SamSyncDbContext db, string? connection)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var (signed, later) = (today.AddDays(-200), today.AddDays(-100));
         var ada = new SharedUser { Id = Guid.NewGuid(), FullName = "Ada Consultant", Email = "ada@example.test" };
         var (contoso, fabrikam) = (new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" }, new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" });

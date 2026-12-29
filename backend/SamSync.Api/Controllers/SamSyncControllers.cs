@@ -274,7 +274,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         if (months is < 1 or > 36) return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { ["months"] = ["months must be between 1 and 36."] }));
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
         return Ok(RenewalForecast.Compute(await repo.GetRenewalsAsync(accountId, ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings,
-            DateOnly.FromDateTime(DateTime.UtcNow), months));
+            LondonClock.Today(), months));
     }
 
     /// <summary>The services a renewal can be for. An admin sets them up in ORBIT.</summary>
@@ -911,7 +911,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? accountId,
         [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         // Default: the last 12 calendar months, this one included
         var end = today;
         var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-11);

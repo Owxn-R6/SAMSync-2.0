@@ -54,7 +54,7 @@ public static class WeeklyDigest
     public static async Task<IReadOnlyList<OwnerDigest>> BuildAsync(
         SamSyncDbContext db, DigestSettings settings, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Uk).DateTime);
+        var today = LondonClock.Date(now);
         var weekEnd = today.AddDays(7);
 
         var accounts = await db.Accounts.AsNoTracking()
@@ -130,7 +130,7 @@ public static class WeeklyDigest
             // Only recorded champions, unlike the account page, which also flags having none
             var list = champions[accountId].ToList();
             if (list.Count > 0 && list.All(c => c.ApplicationLastActiveAt is { } at
-                    && today.DayNumber - DateOnly.FromDateTime(at.UtcDateTime).DayNumber >= signs.ChampionQuietDays))
+                    && today.DayNumber - LondonClock.Date(at).DayNumber >= signs.ChampionQuietDays))
                 Add(owner, "Warning signs",
                     $"{accounts[accountId]}: champion at risk ({string.Join(", ", list.Select(c => c.FullName))})", $"/accounts/{accountId}");
         }

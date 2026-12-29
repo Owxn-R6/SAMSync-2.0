@@ -646,7 +646,7 @@ public sealed class SamDocumentEntity
     public Guid? ConsultantUserId { get; set; }
     public Guid? GeneratedFileId { get; set; }
     public string DocumentName { get; set; } = string.Empty;
-    public DateOnly DocumentDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public DateOnly DocumentDate { get; set; } = LondonClock.Today();
     public string Status { get; set; } = "Draft";
     public string DocumentFormat { get; set; } = "Classic Snow Healthcheck";
     public decimal InHoursDays { get; set; }

@@ -35,7 +35,7 @@ internal sealed class PostgresCalendarRulePlanner(SamSyncDbContext db, SamSyncDb
             .Where(e => e.RuleId != null && e.ArchivedAt == null)
             .ToListAsync(ct);
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var result = new List<CalendarRuleWithAccountsDto>(rules.Count);
 
         foreach (var rule in rules)
@@ -125,7 +125,7 @@ internal sealed class PostgresCalendarRulePlanner(SamSyncDbContext db, SamSyncDb
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var windowStart = today.AddDays(-30);
         var windowEnd = today.AddMonths(rule.HorizonMonths);
 

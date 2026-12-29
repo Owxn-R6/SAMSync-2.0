@@ -59,7 +59,7 @@ public static class StakeholderAlerts
             .Where(r => IsInactive(r.PayloadJson))
             .ToDictionary(r => r.ExternalId, r => r.SourceUpdatedAt ?? r.SyncedAt);
 
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var today = LondonClock.Date(now);
         var found = new List<StakeholderAlert>();
         foreach (var c in contacts)
         {
@@ -76,7 +76,7 @@ public static class StakeholderAlerts
             if (c.ServicenowContactId is { } sn && snInactive.TryGetValue(sn, out var changed))
                 Add(ServiceNowInactive, changed, "is inactive in ServiceNow");
             if (c.ApplicationLastActiveAt is { } last
-                && today.DayNumber - DateOnly.FromDateTime(last.UtcDateTime).DayNumber is var days && days >= settings.ChampionQuietDays)
+                && today.DayNumber - LondonClock.Date(last).DayNumber is var days && days >= settings.ChampionQuietDays)
                 Add(Quiet, last, $"hasn't used the application for {days} days");
         }
 
