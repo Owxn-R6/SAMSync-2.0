@@ -38,6 +38,9 @@ export interface ProblemSuggestion {
   label: string;
   customerCount: number;
   cases: SuggestionCase[];
+  /** Set when the suggestion is to link a case to this problem, instead of making a new one. */
+  problemId?: string | null;
+  alsoSeenAt?: number;
 }
 
 interface LinkedCase extends SuggestionCase {
@@ -119,7 +122,7 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
         <p className="page-desc">
           Open cases from the last 30 days, across two or more customers, with similar short descriptions, the same category or the same
           error. The automation engine looks every hour. Accept one to make it a problem, or dismiss it: a dismissed group comes back only if a
-          new case joins it.
+          new case joins it. A single case that looks like an existing problem, or like a resolved one coming back, is listed too.
         </p>
         {items === null ? (
           <p>Loading suggestions…</p>
@@ -130,7 +133,7 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
             <div key={s.id} className="card" style={{ marginBottom: 8 }}>
               <div className="card-body">
                 <p style={{ margin: '0 0 6px' }}>
-                  <span className="badge badge-gray">{s.rule}</span> <strong>{s.label}</strong> · {s.customerCount} customers
+                  <span className="badge badge-gray">{s.rule}</span> <strong>{s.label}</strong> · {s.customerCount} customer{s.customerCount === 1 ? '' : 's'}
                 </p>
                 <ul style={{ margin: '0 0 8px', paddingLeft: 18 }}>
                   {s.cases.map((c) => (
@@ -141,6 +144,8 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
                 </ul>
                 {canWrite && (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {!s.problemId && (
+                    <>
                     <label htmlFor={`target-${s.id}`}>Accept as</label>
                     <Combobox id={`target-${s.id}`} value={target[s.id] ?? ''} onChange={(e) => setTarget({ ...target, [s.id]: e.target.value })}>
                       <option value="">A new problem</option>
@@ -148,7 +153,9 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
                         <option key={p.id} value={p.id}>Add to: {p.title}</option>
                       ))}
                     </Combobox>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void accept(s)}>Accept</button>
+                    </>
+                    )}
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void accept(s)}>{s.problemId ? 'Link to this problem' : 'Accept'}</button>
                     <button
                       type="button"
                       className="btn btn-sm"

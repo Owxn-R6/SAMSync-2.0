@@ -12,7 +12,8 @@ public sealed partial class ScheduledAutomationWorker(
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<ScheduledAutomationWorker> logger,
-    IJobLock jobLock) : BackgroundService
+    IJobLock jobLock,
+    ProblemMatching? matching = null) : BackgroundService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     // Every rule run holds this, on whichever replica: rules share handlers, so two must not overlap
@@ -312,8 +313,17 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     /// <summary>Issue #485: finds groups of open cases across customers that may be one problem. People accept or dismiss them in Sync.</summary>
-    private static async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(SamSyncDbContext db, CancellationToken ct)
+    private async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(SamSyncDbContext db, CancellationToken ct)
     {
+        // Issue #682: vectors first, so this run can match by meaning. A model failure never stops the rules.
+        if (matching is not null)
+        {
+            try { await matching.UpdateVectorsAsync(db, DateTimeOffset.UtcNow, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning("AI problem matching failed: {Error}", ex.GetType().Name);
+            }
+        }
         var (open, added) = await ProblemSuggestions.RefreshAsync(db, DateTimeOffset.UtcNow, ct);
         return (new { open, added }, false);
     }

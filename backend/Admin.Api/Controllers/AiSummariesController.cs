@@ -10,13 +10,13 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace Admin.Api.Controllers;
 
-/// <summary>Issue #141: pause or limit AI case summaries, and (#694) the daily AI spend limit. Admins only; every change is audited.</summary>
+/// <summary>Issue #141: pause or limit AI case summaries, (#694) the daily AI spend limit, and (#682) the problem matching switch. Admins only; every change is audited.</summary>
 [ApiController]
 [Route("api/ai-summaries")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
 public sealed class AiSummariesController(IServiceProvider services) : ControllerBase
 {
-    public sealed record AiSummarySettingsPayload(string Mode, int DailyLimit, decimal? SpendLimitGbp = null);
+    public sealed record AiSummarySettingsPayload(string Mode, int DailyLimit, decimal? SpendLimitGbp = null, bool? ProblemMatching = null);
 
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
@@ -37,6 +37,7 @@ public sealed class AiSummariesController(IServiceProvider services) : Controlle
             summaries = await db.CaseSummaries.CountAsync(s => s.SummaryJson != null, ct),
             spendLimitGbp = await AiSpend.LimitAsync(db, ct),
             spentTodayGbp = await AiSpend.SpentTodayAsync(db, now, ct),
+            problemMatching = await AiMatching.IsOnAsync(db, ct),
         });
     }
 
@@ -56,6 +57,7 @@ public sealed class AiSummariesController(IServiceProvider services) : Controlle
         var before = new Dictionary<string, string?>();
         var changes = new List<(string Key, string Value)> { (AiSummaries.ModeKey, mode!), (AiSummaries.DailyLimitKey, payload.DailyLimit.ToString()) };
         if (payload.SpendLimitGbp is { } newSpend) changes.Add((AiSpend.LimitKey, newSpend.ToString(CultureInfo.InvariantCulture)));
+        if (payload.ProblemMatching is { } matching) changes.Add((AiMatching.SwitchKey, matching ? "true" : "false"));
         foreach (var (key, value) in changes)
         {
             var row = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == key, ct);
@@ -73,10 +75,10 @@ public sealed class AiSummariesController(IServiceProvider services) : Controlle
             Action = "AiSummarySettingsChanged",
             EntitySchema = "shared",
             EntityTable = "app_settings",
-            DiffJson = JsonSerializer.Serialize(new { from = before, to = new { mode, payload.DailyLimit, payload.SpendLimitGbp } }),
+            DiffJson = JsonSerializer.Serialize(new { from = before, to = new { mode, payload.DailyLimit, payload.SpendLimitGbp, payload.ProblemMatching } }),
             OccurredAt = now,
         });
         await db.SaveChangesAsync(ct);
-        return Ok(new { mode, dailyLimit = payload.DailyLimit, spendLimitGbp = await AiSpend.LimitAsync(db, ct) });
+        return Ok(new { mode, dailyLimit = payload.DailyLimit, spendLimitGbp = await AiSpend.LimitAsync(db, ct), problemMatching = await AiMatching.IsOnAsync(db, ct) });
     }
 }
