@@ -398,7 +398,18 @@ public abstract class ConnectorAdapterBase(
 
         ApplyAuthHeaders(req, ctx, oauthToken);
 
-        using var resp = await client.SendAsync(req, ct);
+        HttpResponseMessage response;
+        try
+        {
+            response = await client.SendAsync(req, ct);
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
+        {
+            return (false, 0, string.Empty, null, null,
+                $"The response from {validated.Uri.Host} was larger than {client.MaxResponseContentBufferSize / (1024 * 1024)} MB, so none of it was read.");
+        }
+
+        using var resp = response;
         var body = await resp.Content.ReadAsStringAsync(ct);
         var statusCode = (int)resp.StatusCode;
 

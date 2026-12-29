@@ -45,8 +45,8 @@ public sealed class ConnectorAdaptersTests
             if (req.Method == HttpMethod.Get && path.StartsWith("/api/now/table/sn_customerservice_case", StringComparison.Ordinal))
             {
                 var decoded = Uri.UnescapeDataString(path);
-                // Non-UTC watermark "2026-12-01T11:30:00+02:00" must normalize to UTC "2026-12-01 09:30:00"
-                Assert.Contains("sys_updated_on>2026-12-01 09:30:00^ORDERBYsys_updated_on", decoded);
+                // Non-UTC watermark "2026-12-01T11:30:00+02:00" must normalize to UTC "2026-12-01 09:30:00", less the 2 minute overlap
+                Assert.Contains("sys_updated_on>=2026-12-01 09:28:00^ORDERBYsys_updated_on^ORDERBYsys_id", decoded);
                 Assert.Contains("sysparm_fields=sys_id,number,short_description,sys_updated_on,u_samsync_sync_origin", decoded);
                 Assert.Contains("sysparm_display_value=all", decoded);
                 Assert.Contains("sysparm_exclude_reference_link=true", decoded);

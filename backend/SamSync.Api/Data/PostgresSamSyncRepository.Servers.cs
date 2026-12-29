@@ -447,7 +447,7 @@ public sealed partial class PostgresSamSyncRepository
         try
         {
             connections = await db.PlatformConnections.AsNoTracking()
-                .Where(c => c.PlatformType == "SnowAtlas" || c.PlatformType == "SnowSLM")
+                .Where(c => c.ArchivedAt == null && (c.PlatformType == "SnowAtlas" || c.PlatformType == "SnowSLM"))
                 .ToListAsync(ct);
             var checks = await OrbitDbContext.On(db).PlatformChecks.AsNoTracking()
                 .Where(c => c.SourcePlatform == "SnowAtlas" || c.SourcePlatform == "SnowSLM")
