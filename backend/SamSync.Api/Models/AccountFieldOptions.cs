@@ -13,7 +13,7 @@ public static class AccountFieldOptions
     public static string AccountManagerKey(string? name)
         => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 
-    public static readonly IReadOnlyList<string> Platforms = ["Snow Atlas", "SPE", "SLM", "Flexera One", "Xensam"];
+    public static readonly IReadOnlyList<string> Platforms = ["Snow Atlas", "SPE", "SLM", "Flexera One", "Xensam", "Dex", "Zluri"];
 
     /// <summary>Only these platforms have a location. Every other platform must have none.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> PlatformLocations =
