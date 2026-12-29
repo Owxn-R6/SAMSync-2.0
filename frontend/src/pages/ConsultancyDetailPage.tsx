@@ -1,3 +1,4 @@
+import { HelpTip } from '../components/HelpTip';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -309,7 +310,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     </Combobox>
                   </div>
                   <div className="form-group">
-                    <label htmlFor="prj-consultancy-status">Consultancy Status</label>
+                    <div className="label-row"><label htmlFor="prj-consultancy-status">Consultancy Status</label><HelpTip field="projectStatus" /></div>
                     <Combobox id="prj-consultancy-status"
                       className="select"
                       disabled={!canWrite}
@@ -401,7 +402,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="prj-total-time-required-hours">Total Time Required (Hours)</label>
+                    <div className="label-row"><label htmlFor="prj-total-time-required-hours">Total Time Required (Hours)</label><HelpTip field="projectHours" /></div>
                     <input id="prj-total-time-required-hours"
                       className="input"
                       type="number"
@@ -411,7 +412,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="prj-project-booked-date">Project Booked Date</label>
+                    <div className="label-row"><label htmlFor="prj-project-booked-date">Project Booked Date</label><HelpTip field="bookedDate" /></div>
                     <input id="prj-project-booked-date"
                       className="input"
                       type="date"
@@ -555,6 +556,7 @@ export const ConsultancyDetailPage: React.FC = () => {
               </div>
             ) : (
               <>
+              <div className="label-row">Status, booked date and hours<HelpTip field="taskFields" /></div>
               {canWriteTasks && <TaskSelectAll shownIds={taskTable.rows.map((t) => t.id)} selected={selectedTasks} onSelect={setSelectedTasks} />}
               <div className="table-wrap">
                 <table className="data-table">

@@ -1,3 +1,4 @@
+import { HelpTip } from '../../components/HelpTip';
 import { AccountManagerInput } from '../../components/AccountManagerInput';
 import { ActivitiesCard } from '../../components/ActivitiesCard';
 import { AccountContactsCard } from '../../components/AccountContactsCard';
@@ -106,6 +107,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
               </Combobox>
             </div>
             <div className="form-group">
+              <div className="label-row">
               <label htmlFor="acc-account-manager">
                 Account Manager
                 {account.accountManagerSetLocallyAt && (
@@ -115,6 +117,8 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                   </span>
                 )}
               </label>
+              <HelpTip field="accountManager" />
+              </div>
               <AccountManagerInput id="acc-account-manager"
                 disabled={!canWrite}
                 value={draft.accountManager}
@@ -139,12 +143,12 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             </div>
             {account.cjtContact && (
               <div className="form-group">
-                <label htmlFor="acc-cjt-contact">CJT Contact</label>
+                <div className="label-row"><label htmlFor="acc-cjt-contact">CJT Contact</label><HelpTip field="cjtContact" /></div>
                 <input id="acc-cjt-contact" className="input" disabled value={account.cjtContact} title="Set in ORBIT" />
               </div>
             )}
             <div className="form-group">
-              <label htmlFor="acc-itxm">ITXM Specialist</label>
+              <div className="label-row"><label htmlFor="acc-itxm">ITXM Specialist</label><HelpTip field="itxm" /></div>
               <AccountManagerInput id="acc-itxm"
                 namesUrl="/accounts/itxm-specialists"
                 disabled={!canWrite}
@@ -153,7 +157,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-renewal-date">Renewal Date</label>
+              <div className="label-row"><label htmlFor="acc-renewal-date">Renewal Date</label><HelpTip field="renewalDate" /></div>
               <input id="acc-renewal-date"
                 className="input"
                 type="date"

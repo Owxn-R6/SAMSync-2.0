@@ -8,10 +8,10 @@ const page = {
   document: { querySelector: (s) => (s === 'meta[name="orbit-signin"]' ? { content: 'samsync' } : null), querySelectorAll: () => [], addEventListener() {}, getElementById: () => null },
   fetch: () => new Promise(() => {}), setTimeout() {}, applyAlign() {}, CSET: {}, ALIGN: {}, SYNCC: [], TEAMS: [], HEALTH: {}, START: new Map(), S: {}, copy: (o) => JSON.parse(JSON.stringify(o)), linkEng() {},
   custBadge: () => '', avCol: () => '#fff', PR: {}, canRaise: () => false, softcatTeam: () => '', custPeople: () => '', draw() {}, outsideEnter() {}, api: () => new Promise(() => {}),
-  menuHead: (T, k, line) => `<h1>${line}</h1>`, bar: (v) => String(v),
+  menuHead: (T, k, line) => `<h1>${line}</h1>`, bar: (v) => String(v), window: { addEventListener() {} },
 };
 vm.createContext(page);
-for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/in-setup.js', 'pages/customer/fixes.js', 'shared/platforms.js', 'teams/sam-technical/technical-health.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/customer/cases.js', 'pages/team-actions.js', 'teams/sam-technical/raise-case.js', 'teams/sam-technical/book-health.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/sow.js', 'teams/sam-technical/team-page.js', 'start.js'])
+for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'shared/help-tip.js', 'pages/customer/in-setup.js', 'pages/customer/fixes.js', 'shared/platforms.js', 'teams/sam-technical/technical-health.js', 'teams/sam-technical/projects.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/customer/cases.js', 'pages/team-actions.js', 'teams/sam-technical/raise-case.js', 'teams/sam-technical/book-health.js', 'teams/sam-technical/present-customer.js', 'teams/sam-technical/health-parts.js', 'teams/sam-technical/sow.js', 'teams/sam-technical/team-page.js', 'start.js'])
   vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
 const run = (code, more) => { Object.assign(page, more); return vm.runInContext(code, page); };
 
@@ -112,4 +112,7 @@ page.view.hist = [{ d: dayAgo(9), s: 82 }]; assert.strictEqual(week(), 'Same sco
 const body = run('whyBody(w0)', { w0: scored });
 assert(body.includes('53 of the 65 points measured, scaled up to 100') && body.includes('40 of 40 points · 62% of the score') && body.includes('Worth 10 points, left out'), 'points and weight of each check');
 assert(/>Met<[^]*>Not met<[^]*>Not counted</.test(body) && body.includes('data-why-at="con"') && body.includes('1 of 2 &lt;broken&gt;') && !body.includes('<b></b>') && !body.includes('Why <b>'), 'met or not, a link to the section behind it, written safely');
+// Issue #678: the score and each check say what they are
+assert(body.includes('aria-label="What is Inventory coverage?"') && body.includes('check-in target'), 'each check has its help');
+assert(run('hpNow.toString()').includes("helpTip('the health score', HEALTH_HELP)"), 'and so do the score bands');
 console.log('Customer health checks passed');
