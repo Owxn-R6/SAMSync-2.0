@@ -713,7 +713,10 @@ export interface SupportCase {
   /** Who set the category: the AI summary or a user (whose choice the AI never changes). */
   categorySetBy?: 'AI' | 'User' | null;
   shortDescription: string;
+  /** Kept for cases raised in Sync only. */
   description: string;
+  /** Issue #654: the consultancy project it was raised from. Read-only. */
+  consultancyProjectId?: string | null;
   closeNotes: string;
   openedBySnId: string;
   openedAt: string;
@@ -785,6 +788,9 @@ export interface AccountActivity {
   followUpDone: boolean;
   /** The account's contacts it was with. */
   contactIds: string[];
+  /** Issue #663: the case or project it was logged from. */
+  caseId?: string | null;
+  consultancyProjectId?: string | null;
   authorName: string;
   canEdit: boolean;
   /** 'orbit' for the summary ORBIT writes when it makes a document for the customer (issue #533). */

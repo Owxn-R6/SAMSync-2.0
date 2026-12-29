@@ -3809,11 +3809,46 @@ table.data-table tbody tr:focus-within {
   min-width: 0;
 }
 
-/* Home panels flow down columns, so a short card doesn't leave a hole beside a tall one */
-.home-mine > .card {
+/* Home's "My work" list and the customer page's summary strip (issue #655) */
+.my-work {
   margin-bottom: 20px;
 }
+.my-work h3 {
+  margin: 12px 10px 4px;
+}
+.my-work ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.my-work li + li > .triage-item {
+  border-top-color: var(--border);
+}
+.my-work-empty {
+  margin: 0 10px;
+  color: var(--muted);
+}
+.my-work summary {
+  cursor: pointer;
+  margin: 12px 10px 4px;
+}
 
+.summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  font-size: 13px;
+}
+.summary-strip .summary-label {
+  color: var(--muted);
+  margin-right: 6px;
+}
+
+/* Home panels flow down columns, so a short card doesn't leave a hole beside a tall one */
 .home-panels {
   columns: 380px;
   column-gap: 20px;

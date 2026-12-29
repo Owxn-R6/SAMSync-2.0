@@ -665,80 +665,54 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         return Ok(new { id = entity.Id, isEnabled = entity.IsEnabled });
     }
 
+    // Archived, not removed: deleting the row would cascade away everything it polled (db/012). Its data and sign-in are kept
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var secretStore = services.GetService<IConnectorSecretStore>();
         var db = services.GetService<SamSyncDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
-            SharedPlatformConnection? removedConn;
             lock (store.SyncRoot)
             {
-                removedConn = store.Connections.FirstOrDefault(c => c.Id == id);
-                if (removedConn is null) return NotFound(new { error = "Platform connection not found." });
-                store.Connections.Remove(removedConn);
-                store.ConnectionDatasets.RemoveAll(d => d.ConnectionId == id);
-                store.ConnectorTestLogs.RemoveAll(l => l.ConnectionId == id);
-                store.OutboundSyncJobs.RemoveAll(j => j.ConnectionId == id);
-                store.AuditLogs.Insert(0, new SharedAuditLog
-                {
-                    Id = Guid.NewGuid(),
-                    ActorUserId = CurrentAdminId(),
-                    SourceApp = "admin",
-                    Action = "PlatformConnectionDeleted",
-                    EntitySchema = "shared",
-                    EntityTable = "platform_connections",
-                    EntityId = id,
-                    DiffJson = JsonSerializer.Serialize(new { removedConn.PlatformType, displayName = removedConn.ConnectionName }, JsonOptions),
-                    OccurredAt = now,
-                });
-            }
-
-            if (secretStore is not null)
-            {
-                await secretStore.DeleteAsync(id, removedConn.KeyVaultSecretRef, ct);
+                var mem = store.Connections.FirstOrDefault(c => c.Id == id && c.ArchivedAt == null);
+                if (mem is null) return NotFound(new { error = "Platform connection not found." });
+                Archive(mem, now);
+                store.AuditLogs.Insert(0, ArchivedAudit(mem, now));
             }
 
             return Ok(new { removed = true, id });
         }
 
-        var entity = await db.PlatformConnections.FirstOrDefaultAsync(c => c.Id == id, ct);
+        var entity = await db.PlatformConnections.FirstOrDefaultAsync(c => c.Id == id && c.ArchivedAt == null, ct);
         if (entity is null) return NotFound(new { error = "Platform connection not found." });
 
-        var secretRef = entity.KeyVaultSecretRef;
-        db.PlatformConnections.Remove(entity);
-        db.AuditLogs.Add(new SharedAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = CurrentAdminId(),
-            SourceApp = "admin",
-            Action = "PlatformConnectionDeleted",
-            EntitySchema = "shared",
-            EntityTable = "platform_connections",
-            EntityId = entity.Id,
-            DiffJson = JsonSerializer.Serialize(new { entity.PlatformType, displayName = entity.ConnectionName }, JsonOptions),
-            OccurredAt = now,
-        });
-
+        Archive(entity, now);
+        db.AuditLogs.Add(ArchivedAudit(entity, now));
         await db.SaveChangesAsync(ct);
-
-        if (secretStore is not null)
-        {
-            try
-            {
-                await secretStore.DeleteAsync(id, secretRef, ct);
-            }
-            catch
-            {
-                // Best-effort cleanup for Key Vault when DB row is already deleted.
-            }
-        }
-
         return Ok(new { removed = true, id });
     }
+
+    private static void Archive(SharedPlatformConnection conn, DateTimeOffset now)
+    {
+        conn.ArchivedAt = now;
+        conn.IsEnabled = false;
+        conn.UpdatedAt = now;
+    }
+
+    private SharedAuditLog ArchivedAudit(SharedPlatformConnection conn, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        ActorUserId = CurrentAdminId(),
+        SourceApp = "admin",
+        Action = "PlatformConnectionArchived",
+        EntitySchema = "shared",
+        EntityTable = "platform_connections",
+        EntityId = conn.Id,
+        DiffJson = JsonSerializer.Serialize(new { conn.PlatformType, displayName = conn.ConnectionName }, JsonOptions),
+        OccurredAt = now,
+    };
 
     private static bool TryValidate(
         SaveConnectionPayload payload,

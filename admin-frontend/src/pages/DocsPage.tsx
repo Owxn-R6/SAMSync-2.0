@@ -700,7 +700,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card">
                       <h3 className="card-title" style={{ marginBottom: 8 }}>Rate Limiter &amp; Circuit Breaker</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Per-connection <code>rate_limit_rpm</code> (1..6000) is counted per minute in <code>platform.connector_rate_windows</code>, shared by every engine replica, and <code>Retry-After</code> is honoured. At 5 consecutive failures, the circuit transitions to <code>Open</code>, wakes <code>ca-notify-engine</code>, and waits for cooldown or an admin pressing <strong>Try again</strong>.
+                        Per-connection <code>rate_limit_rpm</code> (1..6000) is counted per minute in <code>platform.connector_rate_windows</code>, shared by every engine replica, and <code>Retry-After</code> is honoured. At 5 consecutive failures (at most one per poll run), the circuit transitions to <code>Open</code>, wakes <code>ca-notify-engine</code>, and is tried again after 30 minutes, or when an admin presses <strong>Try again</strong>.
                       </p>
                     </div>
                     <div className="card">

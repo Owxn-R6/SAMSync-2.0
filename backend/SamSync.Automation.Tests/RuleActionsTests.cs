@@ -183,4 +183,27 @@ public sealed class RuleActionsTests
         var (skipped, _) = await RuleActions.RunAsync(db, bus, gone, JsonDocument.Parse(gone.ActionsJson).RootElement[0], subject, false, CancellationToken.None);
         Assert.Equal("Skipped: that playbook no longer exists.", skipped);
     }
+
+    // Issue #656: no SAM Support owner, so the tasks have nobody and the Leads are told, once
+    [Fact]
+    public async Task Start_playbook_tells_the_Leads_when_there_is_no_SAM_Support_owner()
+    {
+        await using var factory = await SeededAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        var recovery = new Playbook(Guid.NewGuid(), "Recovery", [new("Call the customer", 3, "SamSupport")]);
+        db.AppSettings.Add(new SharedAppSetting { Key = Playbook.Key, Value = JsonSerializer.Serialize(new[] { recovery }, JsonSerializerOptions.Web) });
+        await db.SaveChangesAsync();
+        var rule = Rule($$"""[{"type":"start_playbook","playbookId":"{{recovery.Id}}"}]""");
+        var action = JsonDocument.Parse(rule.ActionsJson).RootElement[0];
+        var subject = new RuleSubject("Account", AccountId, AccountId);
+
+        var (first, told) = await RuleActions.RunAsync(db, bus, rule, action, subject, false, CancellationToken.None);
+        Assert.True(told);
+        Assert.EndsWith("Told the Leads that 1 have no owner.", first);
+        var (_, again) = await RuleActions.RunAsync(db, bus, rule, action, subject, false, CancellationToken.None);
+        Assert.False(again);
+        Assert.Null((await db.ConsultancyTasks.SingleAsync()).AssignedUserId);
+    }
 }
