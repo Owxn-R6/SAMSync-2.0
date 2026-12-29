@@ -97,7 +97,7 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
 
     private async Task<object> DetailAsync(SamSyncDbContext db, Guid accountId, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         // Open runs, and the five latest closed ones so a finished playbook doesn't vanish the moment it's done
         var runs = await db.AccountPlaybooks.AsNoTracking().Where(r => r.AccountId == accountId && r.ClosedAt == null).ToListAsync(ct);
         runs.AddRange(await db.AccountPlaybooks.AsNoTracking().Where(r => r.AccountId == accountId && r.ClosedAt != null)

@@ -100,7 +100,7 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
 
         var all = await db.SowLines.AsNoTracking().Where(l => l.ProjectId == projectId).ToListAsync(ct);
         var contacts = await db.Contacts.AsNoTracking().Where(c => c.AccountId == accountId && c.ArchivedAt == null).Select(c => c.Id).ToListAsync(ct);
-        var (now, today, added) = (DateTimeOffset.UtcNow, DateOnly.FromDateTime(DateTime.UtcNow), new List<SamSowLine>());
+        var (now, today, added) = (DateTimeOffset.UtcNow, LondonClock.Today(), new List<SamSowLine>());
         foreach (var i in sent)
         {
             var kind = i.Kind ?? string.Empty;

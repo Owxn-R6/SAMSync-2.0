@@ -69,7 +69,7 @@ public sealed class DemoFeed(
         }
         await db.SaveChangesAsync(ct);
 
-        var day = DateOnly.FromDateTime(now.UtcDateTime);
+        var day = LondonClock.Date(now);
         var adapter = new SnowAtlasHealthAdapter(urlValidator, new SnowAtlasHealthOptions { SpacingMs = 0 }, MadeUp(due, day));
         var read = 0;
         foreach (var id in due)

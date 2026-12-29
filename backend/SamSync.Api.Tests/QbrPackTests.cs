@@ -40,7 +40,7 @@ public sealed class QbrPackTests
     public async Task Money_only_for_finance_roles_ORBIT_pack_sanitised_and_each_download_audited()
     {
         var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"qbr-{Guid.NewGuid():N}").Options);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso <b>" };
         db.Accounts.Add(account);
         db.AccountPlans.Add(new SamAccountPlan { AccountId = account.Id, QbrCadenceMonths = 3, QbrCadenceSetOn = today });

@@ -94,7 +94,7 @@ public sealed class AccountPlansTests
 
     private static async Task Scenario(SamSyncDbContext db)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
         var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Cjt", Email = "cjt@example.test" };
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Olive Owner", Email = "owner@example.test" };
         var unassignable = new SharedUser { Id = Guid.NewGuid(), FullName = "Nora Notme", Email = "nora@example.test", CanBeAssigned = false };

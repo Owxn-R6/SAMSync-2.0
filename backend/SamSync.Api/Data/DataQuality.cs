@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using SamSync.Api.Models;
 
 namespace SamSync.Api.Data;
@@ -30,7 +31,7 @@ public static class DataQuality
         await repo.GetContactsAsync(ct),
         await repo.GetCasesAsync(ct: ct),
         await repo.GetMappingsAsync(ct),
-        DateOnly.FromDateTime(DateTime.UtcNow),
+        LondonClock.Today(),
         await repo.GetActivitiesAsync(null, null, ct));
 
     public static DataQualityReport Run(

@@ -46,7 +46,7 @@ public static class AccountPlans
         var last = logged.ToDictionary(x => x.Key, x => x.Date);
         foreach (var p in packs)
         {
-            var day = DateOnly.FromDateTime(p.At.UtcDateTime);
+            var day = LondonClock.Date(p.At);
             if (!last.TryGetValue(p.Key, out var seen) || day > seen) last[p.Key] = day;
         }
         return last;

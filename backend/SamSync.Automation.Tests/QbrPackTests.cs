@@ -29,7 +29,7 @@ public sealed class QbrPackTests
         Assert.False(rule.IsEnabled);
         Assert.Equal("{\"daysBefore\":14}", rule.ConditionsJson);
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LondonClock.Today();
 
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Olive Owner", Email = "olive@example.test", AppRole = "Consultant", IsActive = true };
         SharedAccount Account(string name) => new() { Id = Guid.NewGuid(), Name = name };

@@ -30,7 +30,7 @@ public sealed class VendorAuditsController(IServiceProvider services) : Controll
     private SamSyncDbContext? Db => services.GetService<SamSyncDbContext>();
     private string ActorEmail => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     private bool CanSeeMoney => FinanceAccess.Allowed(User);
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => LondonClock.Today();
     private ConflictObjectResult NoDatabase() => Conflict(new { error = "Vendor audits need the database." });
 
     /// <summary>Every open audit on an active customer, the soonest open milestone first (Reporting).</summary>
