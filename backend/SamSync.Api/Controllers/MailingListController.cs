@@ -71,6 +71,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
             .Where(p => p.ArchivedAt == null && activeIds.Contains(p.AccountId))
             .Select(p => new { p.PlatformLookupId, p.PlatformLocationLookupId, p.CustomerType })
             .ToListAsync(ct);
+        var others = await db.AccountPlatforms.AsNoTracking().Where(x => !x.IsMain && activeIds.Contains(x.AccountId)).ToListAsync(ct);
 
         var lookupIds = profiles.SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId }).OfType<Guid>().Distinct().ToList();
         var lookups = lookupIds.Count == 0
@@ -79,8 +80,10 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
                 .Where(l => lookupIds.Contains(l.Id))
                 .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
 
-        var platforms = DistinctSorted(profiles.Select(p => p.PlatformLookupId is Guid id && lookups.TryGetValue(id, out var v) ? v : null));
-        var platformLocations = DistinctSorted(profiles.Select(p => p.PlatformLocationLookupId is Guid id && lookups.TryGetValue(id, out var v) ? v : null));
+        var platforms = DistinctSorted(profiles.Select(p => p.PlatformLookupId is Guid id && lookups.TryGetValue(id, out var v) ? v : null)
+            .Concat(others.Select(x => x.Platform)));
+        var platformLocations = DistinctSorted(profiles.Select(p => p.PlatformLocationLookupId is Guid id && lookups.TryGetValue(id, out var v) ? v : null)
+            .Concat(others.Select(x => x.Location)));
         var customerTypes = DistinctSorted(profiles.Select(p => p.CustomerType));
         var agentVersions = DistinctSorted((await AgentVersionsByAccountAsync(db, activeIds, ct)).Values.SelectMany(v => v));
 
@@ -322,6 +325,9 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
                 .Where(l => lookupIds.Contains(l.Id))
                 .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
 
+        var others = (await db.AccountPlatforms.AsNoTracking().Where(x => !x.IsMain && accountIds.Contains(x.AccountId)).ToListAsync(ct))
+            .ToLookup(x => x.AccountId);
+
         var platformFilter = filter.Platform?.Trim();
         var locationFilter = filter.PlatformLocation?.Trim();
         var customerTypeFilter = filter.CustomerType?.Trim();
@@ -338,8 +344,10 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
             var location = profile?.PlatformLocationLookupId is Guid locId && lookups.TryGetValue(locId, out var loc) ? loc.Trim() : string.Empty;
             var customerType = profile?.CustomerType?.Trim() ?? string.Empty;
 
-            if (!string.IsNullOrEmpty(platformFilter) && !string.Equals(platform, platformFilter, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!string.IsNullOrEmpty(locationFilter) && !string.Equals(location, locationFilter, StringComparison.OrdinalIgnoreCase)) continue;
+            // Any of the customer's platforms; with both filters, the same one must match both
+            var on = others[item.AccountId].Select(x => (x.Platform, Location: x.Location ?? "")).Prepend((platform, location));
+            if (!on.Any(x => (string.IsNullOrEmpty(platformFilter) || string.Equals(x.Item1, platformFilter, StringComparison.OrdinalIgnoreCase))
+                && (string.IsNullOrEmpty(locationFilter) || string.Equals(x.Item2, locationFilter, StringComparison.OrdinalIgnoreCase)))) continue;
             if (!string.IsNullOrEmpty(customerTypeFilter) && !string.Equals(customerType, customerTypeFilter, StringComparison.OrdinalIgnoreCase)) continue;
             if (filter.ManagedServiceOnly && profile?.IsManagedService != true) continue;
             if (!string.IsNullOrEmpty(agentFilter) && (agentVersions is null || !agentVersions.TryGetValue(item.AccountId, out var versions) || !versions.Contains(agentFilter))) continue;

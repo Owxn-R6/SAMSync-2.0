@@ -33,7 +33,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task AuditBulkUpdateAsync(string recordType, string id, object diff, string actorEmail, CancellationToken ct = default) => Task.CompletedTask;
 
     public Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<Account>>(store.Accounts);
+    {
+        foreach (var a in store.Accounts) a.Platforms = a.AllPlatforms();
+        return Task.FromResult<IReadOnlyList<Account>>(store.Accounts);
+    }
 
     public Task<Account> CreateAccountAsync(Account account, string actorEmail, CancellationToken ct = default)
     {
@@ -41,6 +44,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         account.DeviceCountSource = null;
         account.DeviceCountSetAt = account.DeviceCount is null ? null : DateTimeOffset.UtcNow.ToString("o");
         ApplyPeople(account, new Account());
+        account.Platforms = account.AllPlatforms();
         store.Accounts.Insert(0, account);
         ApplyHotChange(account, actorEmail);
         return Task.FromResult(account);
@@ -66,6 +70,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.DeviceCountSetAt = updated.DeviceCount is null ? null : handEdited ? DateTimeOffset.UtcNow.ToString("o") : current.DeviceCountSetAt;
         ApplyHotChange(updated, actorEmail);
         ApplyPeople(updated, current);
+        // Same rule as PostgresSamSyncRepository: no list sent keeps the other platforms
+        updated.Platforms ??= current.AllPlatforms().Where(p => !p.IsMain).ToList();
+        updated.Platforms = updated.AllPlatforms();
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);
     }
@@ -394,7 +401,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public async Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default)
         => (await GetServersAsync(ct)).Where(s => s.AccountId == account.Id || (s.LinkedAccountIds?.Contains(account.Id) ?? false)
             || (s.ImpactedAccounts?.Any(i => i.Id == account.Id) ?? false)
-            || (s.HostingType == "SPE" && s.SpeEnvironment == account.PlatformLocation)).ToList();
+            || (s.HostingType == "SPE" && account.SpeEnvironmentsOf().Contains(s.SpeEnvironment))).ToList();
 
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
     {
@@ -635,7 +642,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             var orbit = OrbitIndicatorReader.Map(orbitById(account.Id)).TechnicalHealth;
 
             var hasAtlasData = store.SnowAtlas?.TryGetValue(account.Id, out _) == true;
-            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
+            var isAtlasPlatform = account.AllPlatforms().Any(p => string.Equals(p.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase));
             if (isAtlasPlatform || hasAtlasData)
             {
                 SnowAtlasSummary summary;
@@ -657,7 +664,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             }
 
             var hasSlmData = store.SnowSlm?.TryGetValue(account.Id, out _) == true;
-            var isSlmPlatform = ServerMonitorRules.IsSlmPlatform(account.Platform);
+            var isSlmPlatform = account.AllPlatforms().Any(p => ServerMonitorRules.IsSlmPlatform(p.Platform));
             if (isSlmPlatform || hasSlmData)
             {
                 SnowSlmSummary slmSummary;
@@ -721,7 +728,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         }
         if (hostingType == "SPE" && speEnv is not null)
         {
-            foreach (var acc in store.Accounts.Where(a => !a.IsRetired && a.Platform == "SPE" && a.PlatformLocation == speEnv))
+            foreach (var acc in store.Accounts.Where(a => !a.IsRetired && a.IsOnSpe(speEnv)))
             {
                 impactedMap[acc.Id] = new ServerImpactedAccount { Id = acc.Id, Name = acc.Name, IsHotCustomer = acc.IsHotCustomer };
             }

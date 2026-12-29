@@ -48,6 +48,9 @@ public static class BulkImport
 
     public sealed record RecordType(string Key, string Label, Type Entity, string Schema, string Table, ImportField[] Fields, string[] Required);
 
+    /// <summary>A customer's platforms besides the main one, to save after the profiles (db/161).</summary>
+    public sealed record PlatformRows(Guid AccountId, IReadOnlyCollection<(string Platform, string Location)> Extras);
+
     public sealed record FieldChange(string? From, string? To);
 
     public sealed record RowResult(int Row, string Action, string Key, IReadOnlyList<string> Errors, IReadOnlyDictionary<string, FieldChange> Changes);
@@ -60,7 +63,8 @@ public static class BulkImport
     /// <summary>Later holds new customer profiles: no relationship ties them to their account, so EF can't order the inserts
     /// and they are saved after the accounts.</summary>
     /// <param name="NewListValues">Values the import adds to a dropdown list, as "List: value" (issue #488).</param>
-    public sealed record Plan(IReadOnlyList<RowResult> Rows, IReadOnlyList<BatchChange> Changes, IReadOnlyList<object> Later, IReadOnlyList<string> NewListValues)
+    public sealed record Plan(IReadOnlyList<RowResult> Rows, IReadOnlyList<BatchChange> Changes, IReadOnlyList<object> Later, IReadOnlyList<string> NewListValues,
+        IReadOnlyList<PlatformRows> Platforms)
     {
         public bool HasErrors => Rows.Any(r => r.Errors.Count > 0);
         public int Count(string action) => Rows.Count(r => r.Action == action);
@@ -114,6 +118,9 @@ public static class BulkImport
             P("itxmSpecialist", "ITXM specialist", nameof(SamAccountProfile.ItxmSpecialist), "itxm"),
             P("cjtContact", "CJT contact", nameof(SamAccountProfile.CjtContactUserId), "cjt", "customer journey contact") with { Lookup = UserLookup },
             P("vendors", "Vendors", nameof(SamAccountProfile.IntelVendorsJson), "vendor") with { Lookup = CsvLookup },
+            // No Property: the other platforms are rows of samsync.account_platforms (db/161), see PlanPlatforms
+            new("platforms", "Platforms", null, ["all platforms", "other platforms"], Profile: true,
+                Help: "Every platform, such as \"Snow Atlas:UK South; Dex\". It replaces the customer's list. The Platform column, or else the current main platform, stays the main one."),
             // No Property: PlanAsync retires as the app's Retire does, through the hidden fields below
             F("retired", "Retired", null, "inactive", "is retired", "status") with
                 { Help = "Yes or Inactive retires the customer. No, Active or blank leaves retirement as it is: an import never un-retires." },
@@ -541,6 +548,10 @@ public static class BulkImport
         if (type.Key == "surveys")
             (await db.Contacts.AsNoTracking().Where(c => c.ArchivedAt == null).ToListAsync(ct)).ForEach(c => { accountContacts.Add(c); names[c.Id] = c.FullName; });
         var profiles = type.Key == "customers" ? await db.AccountProfiles.ToDictionaryAsync(p => p.AccountId, ct) : [];
+        var platformRows = type.Key == "customers"
+            ? (await db.AccountPlatforms.AsNoTracking().Where(x => !x.IsMain).ToListAsync(ct)).ToLookup(x => x.AccountId, x => (x.Platform, Location: x.Location ?? ""))
+            : null;
+        var platformChanges = new List<PlatformRows>();
         // Issue #488: the dropdown lists. A new value is added to the context, so it's saved with the rows or not at all
         var offered = (await OptionLists.OfferedAsync(db, ct)).ToDictionary(l => l.Key, l => l.Value.ToList());
         var listCategories = mapped.Select(f => f.List).OfType<string>().ToList();
@@ -688,6 +699,58 @@ public static class BulkImport
                 afterText[field.Key] = Text(value);
                 property.CurrentValue = value;
             }
+            // The main platform is the two profile columns; the "platforms" column, or a new main one, decides the others.
+            // Returns them when they change, having recorded the change.
+            async Task<(Guid, IReadOnlyCollection<(string, string)>)?> PlanPlatforms(Guid account)
+            {
+                string Name(Guid? id) => id is Guid g ? names.GetValueOrDefault(g, "") : "";
+                var saved = platformRows![account].ToList();
+                (string Platform, string Location) Main() => (Name(profile!.PlatformLookupId), Name(profile.PlatformLocationLookupId));
+                var listed = new List<(string Platform, string Location)>();
+                var given = cells.TryGetValue("platforms", out var cell);
+                if (given)
+                {
+                    var platformGiven = cells.ContainsKey("platform");
+                    var locationGiven = cells.ContainsKey("platformLocation");
+                    var current = Main();
+                    var original = db.Entry(profile!);
+                    var previous = (Name((Guid?)original.Property(p => p.PlatformLookupId).OriginalValue), Name((Guid?)original.Property(p => p.PlatformLocationLookupId).OriginalValue));
+                    foreach (var part in cell!.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        var pieces = part.Split(':', 2, StringSplitOptions.TrimEntries);
+                        var platform = AccountFieldOptions.Platforms.FirstOrDefault(p => Same(p, pieces[0])) ?? pieces[0];
+                        var text = pieces.Length > 1 ? pieces[1] : "";
+                        var location = AccountFieldOptions.LocationsFor(platform).FirstOrDefault(l => Same(l, text)) ?? text;
+                        var known = saved.Contains((platform, location)) || previous == (platform, location);
+                        if (!known && !AccountFieldOptions.Platforms.Contains(platform)) errors.Add($"Platforms: {pieces[0]} isn't a platform. Use one of: {string.Join(", ", AccountFieldOptions.Platforms)}.");
+                        else if (!known && location.Length > 0 && !AccountFieldOptions.LocationsFor(platform).Contains(location)) errors.Add($"Platforms: {platform} has no location {location}.");
+                        else if (!listed.Contains((platform, location))) listed.Add((platform, location));
+                    }
+                    (string Platform, string Location)? pick = listed.Contains(current) ? current
+                        : !locationGiven && listed.Any(x => x.Platform == current.Platform) ? listed.First(x => x.Platform == current.Platform)
+                        : !platformGiven && !locationGiven && listed.Count > 0 ? listed[0] : null;
+                    if (pick is { } main && main != current)
+                    {
+                        foreach (var (key, value) in new[] { ("platform", main.Platform), ("platformLocation", main.Location) })
+                        {
+                            var field = type.Fields.First(f => f.Key == key);
+                            if (value.Length == 0) { Set(field, null, ""); continue; }
+                            var (id, display, error) = await ResolveAsync(field, value, account);
+                            if (error is not null) errors.Add(error);
+                            else Set(field, id, display);
+                        }
+                    }
+                }
+                var now_ = Main();
+                var next = (given ? listed : saved).Where(x => x != now_).ToList();
+                if (next.ToHashSet().SetEquals(saved)) return null;
+                var (from, to) = (PlatformText(saved), PlatformText(next));
+                rowChanges["platforms"] = new(existing is null ? null : from, to);
+                beforeText["platforms"] = from;
+                afterText["platforms"] = to;
+                return (account, next);
+            }
+
             foreach (var field in mapped.Where(f => f.Property is not null && cells.ContainsKey(f.Key)))
             {
                 var text = field.List is null ? cells[field.Key] : ListValue(field, cells[field.Key]);
@@ -740,6 +803,10 @@ public static class BulkImport
                 Set(type.Fields.First(f => f.Key == "deviceCountSetAt"), now, Text(now));
             }
 
+            (Guid, IReadOnlyCollection<(string, string)>)? extras = null;
+            if (entity is SharedAccount onPlatforms && profile is not null)
+                extras = await PlanPlatforms(onPlatforms.Id);
+
             errors.AddRange(Validate(type.Key, entity, before, profile, names, offered.ToDictionary(l => l.Key, l => (IReadOnlyList<string>)l.Value)));
             var action = errors.Count > 0 ? "error" : existing is null ? "create" : rowChanges.Count == 0 ? "skip" : "update";
             results.Add(new(rowNumber, action, Describe(type.Key, entity, names), errors, rowChanges));
@@ -758,10 +825,11 @@ public static class BulkImport
                 profile.UpdatedByUserId = actorId;
                 if (newProfile) later.Add(profile);
             }
+            if (extras is var (platformAccount, others)) platformChanges.Add(new(platformAccount, others));
             changes.Add(new((Guid)entry.Property("Id").CurrentValue!, action, Describe(type.Key, entity, names),
                 action == "create" ? [] : beforeText, afterText, now, updatedAtBefore));
         }
-        return new Plan(results, changes, later, newListValues);
+        return new Plan(results, changes, later, newListValues, platformChanges);
 
         // The list's own spelling of a value, adding it (unsaved) when it's on neither the list nor its retired values
         string ListValue(ImportField field, string text)
@@ -901,6 +969,14 @@ public static class BulkImport
         }
     }
 
+    private static string PlatformText(IEnumerable<(string Platform, string Location)> rows) =>
+        string.Join("; ", rows.OrderBy(x => x.Platform, StringComparer.Ordinal).ThenBy(x => x.Location, StringComparer.Ordinal)
+            .Select(x => x.Location.Length == 0 ? x.Platform : $"{x.Platform}:{x.Location}"));
+
+    private static (string Platform, string Location)[] PlatformPairs(string? text) =>
+        (text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(part => part.Split(':', 2)).Select(p => (p[0], p.Length > 1 ? p[1] : "")).ToArray();
+
     private static SharedAuditLog RetirementAudit(string action, SharedAccount account, Guid? actorId, DateTimeOffset now) => new()
     {
         Id = Guid.NewGuid(),
@@ -1026,7 +1102,7 @@ public static class BulkImport
     /// Archives what a batch created and puts back what it changed, unless any of those records changed since. Returns the
     /// records that did, and changes nothing then.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> UndoAsync(SamSyncDbContext db, RecordType type, IReadOnlyList<BatchChange> changes,
+    public static async Task<(IReadOnlyList<string> Conflicts, IReadOnlyList<PlatformRows> Platforms)> UndoAsync(SamSyncDbContext db, RecordType type, IReadOnlyList<BatchChange> changes,
         Guid? actorId, DateTimeOffset now, CancellationToken ct)
     {
         var ids = changes.Select(c => c.Id).ToList();
@@ -1046,6 +1122,10 @@ public static class BulkImport
         Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry? Property(Guid id, ImportField field) =>
             field.Profile ? (profiles.TryGetValue(id, out var p) ? db.Entry(p).Property(field.Property!) : null) : db.Entry(byId[id]).Property(field.Property!);
 
+        var platformRows = type.Key == "customers"
+            ? (await db.AccountPlatforms.AsNoTracking().Where(x => ids.Contains(x.AccountId) && !x.IsMain).ToListAsync(ct)).ToLookup(x => x.AccountId, x => (x.Platform, x.Location ?? ""))
+            : null;
+        var platforms = new List<PlatformRows>();
         var conflicts = new List<string>();
         foreach (var change in changes)
         {
@@ -1054,10 +1134,11 @@ public static class BulkImport
             var fields = type.Fields.Where(f => change.After.ContainsKey(f.Key)).ToList();
             var changed = (DateTimeOffset)entry.Property("UpdatedAt").CurrentValue! != change.UpdatedAt
                 || entry.Property("ArchivedAt").CurrentValue is not null
-                || fields.Any(f => Property(change.Id, f) is not { } p ? change.Action == "update" : Canon(f, Text(p.CurrentValue)) != Canon(f, change.After[f.Key]));
+                || (change.After.TryGetValue("platforms", out var set) && PlatformText(platformRows![change.Id]) != set)
+                || fields.Where(f => f.Key != "platforms").Any(f => Property(change.Id, f) is not { } p ? change.Action == "update" : Canon(f, Text(p.CurrentValue)) != Canon(f, change.After[f.Key]));
             if (changed) conflicts.Add(change.Key);
         }
-        if (conflicts.Count > 0) return conflicts;
+        if (conflicts.Count > 0) return (conflicts, platforms);
 
         foreach (var change in changes)
         {
@@ -1069,7 +1150,8 @@ public static class BulkImport
                 entry.Property("UpdatedByUserId").CurrentValue = actorId;
                 continue;
             }
-            foreach (var field in type.Fields.Where(f => change.Before.ContainsKey(f.Key)))
+            if (change.Before.TryGetValue("platforms", out var others)) platforms.Add(new(change.Id, PlatformPairs(others)));
+            foreach (var field in type.Fields.Where(f => f.Key != "platforms" && change.Before.ContainsKey(f.Key)))
             {
                 var property = Property(change.Id, field)!;
                 property.CurrentValue = FromText(property.Metadata.ClrType, change.Before[field.Key]);
@@ -1085,7 +1167,7 @@ public static class BulkImport
             // The audit log keeps the undo.
             entry.Property("UpdatedAt").CurrentValue = change.UpdatedAtBefore ?? now;
         }
-        return [];
+        return ([], platforms);
     }
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

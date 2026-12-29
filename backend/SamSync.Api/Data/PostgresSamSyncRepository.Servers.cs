@@ -16,11 +16,10 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default)
     {
         if (!Guid.TryParse(account.Id, out var id)) return [];
-        var speEnv = string.Equals(account.Platform, "SPE", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(account.PlatformLocation)
-            ? account.PlatformLocation : null;
+        var speEnvs = account.SpeEnvironmentsOf().ToList();
         return await ListServersAsync(db.MasterServers.Where(s => s.AccountId == id
             || db.ServerAccounts.Any(l => l.ServerId == s.Id && l.AccountId == id)
-            || (speEnv != null && s.SpeEnvironment == speEnv)), ct);
+            || speEnvs.Contains(s.SpeEnvironment!)), ct);
     }
 
     private async Task<IReadOnlyList<MasterServer>> ListServersAsync(IQueryable<SamMasterServer> query, CancellationToken ct)
@@ -70,6 +69,14 @@ public sealed partial class PostgresSamSyncRepository
                 speCustomers[loc] = list;
             }
             list.Add(new ServerImpactedAccount { Id = acc.Id.ToString(), Name = acc.Name, IsHotCustomer = p.IsHotCustomer });
+        }
+        // Customers whose SPE environment isn't their main platform (db/161)
+        foreach (var x in await db.AccountPlatforms.AsNoTracking().Where(x => !x.IsMain && x.Platform == "SPE" && activeAccountIds.Contains(x.AccountId)).ToListAsync(ct))
+        {
+            if (x.Location is not { } loc || !ServerValidation.SpeEnvironments.Contains(loc) || !accountMap.TryGetValue(x.AccountId, out var acc)) continue;
+            if (!speCustomers.TryGetValue(loc, out var list)) speCustomers[loc] = list = [];
+            if (list.All(a => a.Id != acc.Id.ToString()))
+                list.Add(new ServerImpactedAccount { Id = acc.Id.ToString(), Name = acc.Name, IsHotCustomer = profileByAccount.GetValueOrDefault(acc.Id)?.IsHotCustomer == true });
         }
 
         var creatorIds = servers.Select(s => s.CreatedByUserId).OfType<Guid>().Distinct().ToList();
@@ -567,7 +574,7 @@ public sealed partial class PostgresSamSyncRepository
 
             var hasAtlasConn = atlasConnectionsByAccount.TryGetValue(aid, out var accAtlasConns);
             var hasAtlasCheck = latestAtlasChecks.TryGetValue(aid, out var latestAtlasCheck);
-            var isAtlasPlatform = string.Equals(account.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase);
+            var isAtlasPlatform = account.AllPlatforms().Any(p => string.Equals(p.Platform, "Snow Atlas", StringComparison.OrdinalIgnoreCase));
             if (isAtlasPlatform || hasAtlasConn || hasAtlasCheck)
             {
                 var summary = checksAvailable
@@ -578,7 +585,7 @@ public sealed partial class PostgresSamSyncRepository
 
             var hasOwnSlmConn = slmConnectionsByAccount.TryGetValue(aid, out var accSlmConns);
             var hasSlmCheck = latestSlmChecks.TryGetValue(aid, out var latestSlmCheck);
-            var isSlmPlatform = ServerMonitorRules.IsSlmPlatform(account.Platform);
+            var isSlmPlatform = account.AllPlatforms().Any(p => ServerMonitorRules.IsSlmPlatform(p.Platform));
             if (isSlmPlatform || hasOwnSlmConn || hasSlmCheck)
             {
                 var candidateSlmConns = new List<SharedPlatformConnection>();

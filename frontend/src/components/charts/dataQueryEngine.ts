@@ -1,3 +1,5 @@
+import { allPlatforms, isOnSpe } from '../../data/accountFieldOptions';
+import { customerPlatforms } from '../../data/productPlatforms';
 import type {
   Account,
   AccountRenewal,
@@ -380,9 +382,10 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
       if (rows.length === 0) {
         // Fallback when estate endpoint hasn't loaded yet: project accounts directly
         for (const a of (bundle.accounts ?? []).filter((x) => !x.isRetired)) {
-          const isAtlas = a.platform.toLowerCase() === 'snow atlas';
-          const isSpe = a.platform.toLowerCase() === 'spe';
-          const isSlm = a.platform.toLowerCase().includes('slm');
+          const on = customerPlatforms(a).map((p) => p.toLowerCase());
+          const isAtlas = on.includes('snow atlas');
+          const isSpe = on.includes('spe');
+          const isSlm = on.some((p) => p.includes('slm'));
           if (!isAtlas && !isSpe && !isSlm) continue;
           rows.push({
             record: { id: a.id, label: a.name, to: `/accounts/${a.id}` },
@@ -392,7 +395,7 @@ function buildRows(dataset: DatasetKey, bundle: DataBundle): NormalizedRow[] {
             accountHot: a.isHotCustomer,
             fields: {
               platformGroup: isAtlas ? 'Snow Atlas' : isSpe ? 'SPE (SLM)' : 'SLM Dedicated',
-              hostingBucket: isSpe ? `SPE ${a.platformLocation || '?'}` : a.platformLocation || (isAtlas ? 'Cloud' : 'Dedicated'),
+              hostingBucket: isSpe ? `SPE ${allPlatforms(a).find((p) => p.platform === 'SPE')?.location || '?'}` : a.platformLocation || (isAtlas ? 'Cloud' : 'Dedicated'),
               orbitRag: 'Unscored',
               attentionStatus: 'Healthy',
               readingStatus: 'no-reading',
@@ -435,11 +438,14 @@ export function runVisualQuery(
 
   // Global slicer bar (Power BI-style)
   if (slicers) {
+    const customers = new Map((bundle.accounts ?? []).map((a) => [a.id, a]));
     if (slicers.platform && slicers.platform.toLowerCase() !== 'all') {
       const target = slicers.platform.toLowerCase();
       rows = rows.filter((r) => {
-        if (!r.accountPlatform) return widget.dataset === 'servers';
-        return r.accountPlatform.toLowerCase() === target;
+        // Any of the customer's platforms (the row's own platform when it isn't a customer's)
+        const account = r.accountId ? customers.get(r.accountId) : undefined;
+        if (!r.accountPlatform && !account?.platform) return widget.dataset === 'servers';
+        return [r.accountPlatform ?? '', ...(account ? customerPlatforms(account) : [])].some((p) => p.toLowerCase() === target);
       });
     }
     if (slicers.managed === 'yes') {
@@ -602,7 +608,7 @@ export function buildEstateTopology(bundle: DataBundle): {
   const atlasCount =
     atlasTenants.length > 0
       ? atlasTenants.length
-      : accounts.filter((a) => a.platform.toLowerCase() === 'snow atlas').length;
+      : accounts.filter((a) => customerPlatforms(a).includes('Snow Atlas')).length;
 
   const cloud: TopologyGroupNode = {
     id: 'cloud-atlas',
@@ -621,7 +627,7 @@ export function buildEstateTopology(bundle: DataBundle): {
   for (const env of ['2', '3', '4', '5']) {
     const envServers = servers.filter((s) => s.hostingType === 'SPE' && s.speEnvironment === env);
     const envSummary = bundle.estate?.speEnvironments?.find((e) => e.speEnvironment === env);
-    const envAccounts = accounts.filter((a) => a.platform === 'SPE' && a.platformLocation === env);
+    const envAccounts = accounts.filter((a) => isOnSpe(a, env));
     if (envServers.length === 0 && !envSummary && envAccounts.length === 0) continue;
 
     const rag: TopologyGroupNode['rag'] = envSummary
@@ -679,7 +685,7 @@ export function buildEstateTopology(bundle: DataBundle): {
   const slmCount =
     slmTenants.length > 0
       ? slmTenants.length
-      : accounts.filter((a) => ['slm', 'spe'].includes(a.platform.toLowerCase())).length;
+      : accounts.filter((a) => customerPlatforms(a).some((p) => ['slm', 'spe'].includes(p.toLowerCase()))).length;
 
   const slmSummary: TopologyGroupNode = {
     id: 'slm-summary',

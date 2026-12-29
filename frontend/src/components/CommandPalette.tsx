@@ -1,3 +1,4 @@
+import { platformSummary } from '../data/accountFieldOptions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -98,7 +99,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
     const accItems: PaletteEntry[] = accounts.map((a) => ({
       id: `acc-${a.id}`,
       label: a.name,
-      subtitle: `${a.platform} • ${a.platformLocation}`,
+      subtitle: `${platformSummary(a)} • ${a.platformLocation}`,
       category: a.isHotCustomer ? 'HOT Customer' : 'Customer',
       to: `/accounts/${a.id}`,
       icon: <Building2 size={15} />,
