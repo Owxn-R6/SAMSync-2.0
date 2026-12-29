@@ -13,8 +13,8 @@ const packLast = (n) => (PACKS[n] || []).find((p) => ukDate.format(new Date(p.at
 
 // What happened to each job from the last review: { at, was, items: [{ what, state }] }. A job is done when ORBIT looked and the problem has gone.
 // If that part couldn't be read this time it's 'unknown', never 'done'
-function packSince(n, x) {
-  const last = packLast(n); if (!last) return null;
+function packSince(n, x, last = packLast(n)) {
+  if (!last) return null;
   const now = new Set((x.fixes || []).map((f) => f.key)), read = new Set((x.parts || []).filter((p) => p.got != null).map((p) => p.key));
   return { at: last.at, was: last.score, items: last.plan.map((p) => ({ what: p.what, state: now.has(p.key) ? 'open' : !p.part || read.has(p.part) ? 'done' : 'unknown' })) };
 }
