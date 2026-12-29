@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using SamSync.FlexeraCases;
+using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
@@ -51,6 +53,15 @@ public sealed class FlexeraJobEndpointsTests
 
         var signIn = await (await SignIn()).Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal(("user@example.com", "pass"), ((string?)signIn!["username"], (string?)signIn["password"]));
+
+        // Issue #735: the job's own client, with no connection id (production's settings), over both routes
+        var (mine, error) = await EngineClient.GetSignInAsync(client, client.BaseAddress!, JobKey, null, default);
+        Assert.Equal((connection.Id, (string?)null), (mine?.ConnectionId ?? Guid.Empty, error));
+        var engine = new EngineClient(client, client.BaseAddress!, InternalKey, JobKey);
+        var (settings, _) = JobSettings.FromEnvironment(n => n == "AUTO_ENGINE_URL" ? client.BaseAddress!.ToString() : null, mine);
+        var (ok, detail) = await engine.SendAsync(settings! with { ConnectionId = null }, true, "Read 1 Flexera case(s).",
+            [new FlexeraCase("00012345", null, "Subject", "Open", null, null, null, null, null, null, null, null, null, false, new Dictionary<string, string>())], default);
+        Assert.True(ok, detail);
 
         // Neither key opens the other's routes
         Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(key: "wrong")).StatusCode);

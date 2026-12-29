@@ -12,7 +12,7 @@ public sealed class EngineSignInTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Seen = $"{request.RequestUri!.AbsolutePath} {request.Headers.GetValues("X-Job-Key").Single()} {request.Headers.Contains("X-Internal-Key")}";
+            Seen = $"{request.RequestUri!.PathAndQuery} {request.Headers.GetValues("X-Job-Key").Single()} {request.Headers.Contains("X-Internal-Key")}";
             return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
         }
     }
