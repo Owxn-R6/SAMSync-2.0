@@ -31,7 +31,7 @@ Before you open a PR, run the checks for the parts you changed. CI (`.github/wor
 - **Authorization** is enforced in the API (policies in `backend/SamSync.Api/Auth`) and never only in the UI. There are six roles: Admin, Lead, Consultant, Support, CJT and ReadOnly.
 - **Outbound calls** from connectors go through `OutboundUrlValidator`, and connector secrets go through `IConnectorSecretStore`. Don't bypass either.
 - **Every fix or new rule gets a test.** The repo already has adversarial and security tests (`Adversarial*Tests.cs`), so add to them when you touch auth, connectors or document rendering.
-- **The frontends** are React 18 function components with hooks. Keep hooks above any early `return`.
+- **The frontends** are React 19 function components (Vite 8, TypeScript 7; the backend is .NET 11) with hooks. Keep hooks above any early `return`.
 
 ## Safety
 
