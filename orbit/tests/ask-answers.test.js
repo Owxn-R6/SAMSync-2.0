@@ -129,6 +129,16 @@ const clean = (r, q) => { assert(r && r.a, `no answer: ${q}`); assert(!/undefine
   run('askAnswer = askEverybody = askAbout = () => { throw Error("too slow"); }; 1'); for (const t of ['book a call w', 'who needs a call', 'Tickets for con', 'what do we owe', 'why is contoso ltd red']) assert(g(t).length, t);
 }
 
+/* ---------- unusual device and licence changes (usage-alerts.js) ---------- */
+{
+  const p = open(), { run, me } = p;
+  load(p, [cust('Contoso Ltd', { alerts: [{ id: 'a1', metric: 'devices_reporting', source: 'SnowAtlas', value: 60, usual: 100, day: wk(0) }] })], [], {}, { access: { journey: true } }); me({});
+  const says = 'Reporting devices (Snow Atlas) fell to 60 from a usual 100 (down 40, 40%).';
+  assert(all(ask(p, 'My day')).includes(says), 'My day lists it');
+  const note = run("usageNote(find('Contoso Ltd'))"); assert(note.includes(says) && /data-usage="alertack"/.test(note) && /data-days="7"/.test(note), 'the note beside the score has its buttons');
+  me({ view: true }); assert(!/data-usage/.test(run("usageNote(find('Contoso Ltd'))")), 'but not for somebody who can only look');
+}
+
 /* ---------- before Sync has been read, and with less shared ---------- */
 {
   const p = open(), { run } = p; for (const q of run('askAll().flatMap((g) => g[1])')) { const r = ask(p, q); if (r) clean(r, q); }

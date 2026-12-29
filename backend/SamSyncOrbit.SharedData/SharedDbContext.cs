@@ -27,6 +27,7 @@ public class SharedDbContext : DbContext
     public DbSet<SharedAccountRenewal> AccountRenewals => Set<SharedAccountRenewal>();
     public DbSet<SharedRenewalProduct> RenewalProducts => Set<SharedRenewalProduct>();
     public DbSet<SharedLicencePosition> LicencePositions => Set<SharedLicencePosition>();
+    public DbSet<SharedUsageAnomaly> UsageAnomalies => Set<SharedUsageAnomaly>();
     public DbSet<SharedCase> Cases => Set<SharedCase>();
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
@@ -152,6 +153,12 @@ public class SharedDbContext : DbContext
         {
             e.ToTable("licence_positions", "shared");
             e.HasKey(x => new { x.AccountId, x.Source, x.Publisher, x.SnapshotDate });
+        });
+
+        modelBuilder.Entity<SharedUsageAnomaly>(e =>
+        {
+            e.ToTable("usage_anomalies", "shared");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SharedRenewalProduct>(e =>

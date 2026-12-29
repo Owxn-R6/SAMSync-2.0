@@ -333,6 +333,26 @@ public sealed class SharedLicencePosition
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>Issue #682: an unusual change in a customer's device or licence shortfall count (db/156).</summary>
+public sealed class SharedUsageAnomaly
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string Source { get; set; } = string.Empty;
+    public string Metric { get; set; } = string.Empty;
+    public int Value { get; set; }
+    public int Usual { get; set; }
+    public int Low { get; set; }
+    public int High { get; set; }
+    public DateOnly ReadingDate { get; set; }
+    public DateOnly DetectedOn { get; set; }
+    public DateTimeOffset? EndedAt { get; set; }
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+    public Guid? AcknowledgedBy { get; set; }
+    public DateOnly? SnoozedUntil { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public sealed class SharedCase
 {
     /// <summary>A Resolved or Closed case is inactive whatever its source says; otherwise the source's flag stands. See db/044.</summary>

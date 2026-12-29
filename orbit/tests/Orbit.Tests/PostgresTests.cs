@@ -467,6 +467,14 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             Check("a report's numbers add up: open at the start, plus opened, less closed, is open at the end", Json.Int(now, "openStart") == 1 && Json.Int(now, "opened") == 2 && Json.Int(now, "closed") == 2 && Json.Int(now, "openEnd") == 1 && Json.Int(now, "byOrbit") == 1 && Json.Int(now, "byTeam") == 1);
             Check("the average and the middle time to fix, how long the open one has been open, and the same number of days before to compare", (double)now["mean"] == 8 && (double)now["median"] == 8 && (double)now["age"] == 14 && Json.Int(was, "opened") == 1 && Json.Int(was, "openStart") == 0);
             Check("how busy their tickets are, in days that count back from now", read(SamSyncCustomers.Tickets).All(x => x.Split('|').Length == 3));
+            // Issue #682: unusual changes (db/156, the real script): acknowledge and snooze are saved with a log line, and nothing else can be changed
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "156_usage_anomalies.sql")));
+            const string one = "aaaaaaaa-0000-4000-a000-000000000001", two = "aaaaaaaa-0000-4000-a000-000000000002";
+            Do(owner, "INSERT INTO shared.usage_anomalies (id, account_id, source, metric, value, usual, low, high, reading_date, detected_on) SELECT x.id::uuid, '" + fab + "', 'SnowAtlas', x.metric, 80, 190, 180, 200, current_date, current_date FROM (VALUES ('" + one + "', 'devices_reporting'), ('" + two + "', 'devices_total')) x(id, metric)");
+            Check("ORBIT reads the unusual changes nobody has dealt with", read(SamSyncCustomers.Alerts).Count == 2);
+            Check("acknowledging and snoozing put them away, once", save("alertack", new object[] { "account", fab, "id", one }) == "" && save("alertsnooze", new object[] { "account", fab, "id", two, "days", 7 }) == "" && read(SamSyncCustomers.Alerts).Count == 0 && save("alertack", new object[] { "account", fab, "id", one }) == "again");
+            Check("with who did it in the log", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action IN ('UsageAlertAcknowledged', 'UsageAlertSnoozed') AND actor_user_id IS NOT NULL") == 2);
+            Check("and ORBIT can't rewrite what was found", cannot("UPDATE shared.usage_anomalies SET value = 0", "42501"));
             Check("every change is in the log with who did it, and never what was said", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action LIKE 'Journey%' AND actor_user_id IS NOT NULL") >= 7 && (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE diff_json::text LIKE '%about the move%'") == 0);
         }
     }
