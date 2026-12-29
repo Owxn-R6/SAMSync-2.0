@@ -35,5 +35,5 @@ const esc = press('Escape'); assert(!box && esc.stopped && focused.at(-1) === 'o
 // Switched off: no "?", no jumps, and "/" in search.js looks at the same setting
 press('?'); listeners.click.forEach((f) => f({ target: { closest: (q) => (q === '[data-keyswitch]' ? {} : null) } })); assert.strictEqual(store['orbit-ns-keys'], '0'); press('Escape');
 assert.strictEqual(jump('c'), ''); press('?'); assert(!box);
-assert(read('pages/search.js').includes("localStorage.getItem('orbit-ns-keys') !== '0'") && read('shared/menu.js').includes('data-keys'), 'and the menu can still open the list');
+assert(read('pages/search.js').includes("e.key === '/' && keysOn()") && read('shared/menu.js').includes('data-keys'), 'and the menu can still open the list');
 console.log('keys: ok');
