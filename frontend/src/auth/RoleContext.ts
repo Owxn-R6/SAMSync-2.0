@@ -12,6 +12,8 @@ export type PermissionAction =
   | 'documents:write'
   | 'cases:write'
   | 'cases:delete'
+  /** Issue #654: raise a case from a consultancy project. */
+  | 'cases:fromProject'
   | 'mappings:write'
   | 'users:manage'
   /** Issue #403: mass update from the list pages. Admins only; the API enforces it (BulkData policy). */

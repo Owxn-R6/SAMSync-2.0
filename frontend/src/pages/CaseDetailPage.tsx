@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Link2, RotateCcw, Save, Send, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Link2, PhoneCall, RotateCcw, Save, Send, Trash2, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -9,6 +9,7 @@ import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
 import { useRecordDraft } from '../components/useRecordDraft';
+import { LogActivityDialog } from '../components/LogActivityDialog';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { ProblemBadges } from '../components/ProblemBadges';
@@ -48,7 +49,7 @@ export const CaseDetailPage: React.FC = () => {
   }, [role, reconnects]);
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { cases, accounts, updateCase, deleteCase, setCaseLink, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
+  const { cases, accounts, projects, updateCase, deleteCase, setCaseLink, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
     useSamSyncData();
   useRecordNotes('Case', [id]);
 
@@ -58,6 +59,7 @@ export const CaseDetailPage: React.FC = () => {
   const [savedNotice, setSavedNotice] = useState(false);
   const [lookedUp, setLookedUp] = useState(false);
   const [linkNumber, setLinkNumber] = useState('');
+  const [logging, setLogging] = useState(false);
   const [preview, setPreview] = useState<{ caseId: string; payload: Record<string, string>; missing: string[]; unmapped?: string[]; groupNote?: string | null }>();
 
   // A case closed long ago isn't in the regular load, so look through the older ones before saying it doesn't exist.
@@ -199,6 +201,11 @@ export const CaseDetailPage: React.FC = () => {
               <Send size={14} /> Preview ServiceNow case
             </button>
           )}
+          {can('accounts:write') && source.accountId && (
+            <button type="button" className="btn" onClick={() => setLogging(true)}>
+              <PhoneCall size={14} /> Log activity
+            </button>
+          )}
           {canDelete && (
             <button className="btn btn-danger" onClick={handleDelete} title="Delete this case. Admins and Leads only.">
               <Trash2 size={14} /> Delete
@@ -212,6 +219,8 @@ export const CaseDetailPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {logging && <LogActivityDialog accountId={source.accountId} link={{ caseId: source.id }} onClose={() => setLogging(false)} />}
 
       {preview?.caseId === source.id && (
         <div className="card" style={{ marginBottom: 16 }} role="status">
@@ -281,6 +290,14 @@ export const CaseDetailPage: React.FC = () => {
                 ))}
               </Combobox>
             </div>
+            {source.consultancyProjectId && (
+              <div className="form-group">
+                <span style={{ fontWeight: 600, fontSize: 13 }}>Consultancy Project</span>
+                <Link to={`/consultancy/${source.consultancyProjectId}`} className="table-link">
+                  {projects.find((p) => p.id === source.consultancyProjectId)?.projectName ?? 'Open project'}
+                </Link>
+              </div>
+            )}
             <div className="form-group">
               <label htmlFor="case-contact">Contact</label>
               <input id="case-contact"
@@ -396,7 +413,7 @@ export const CaseDetailPage: React.FC = () => {
                 className="textarea"
                 rows={3}
                 disabled={!canWrite}
-                value={draft.description}
+                value={draft.description ?? ''}
                 onChange={(e) => patch({ description: e.target.value })}
               />
             </div>
