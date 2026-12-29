@@ -673,6 +673,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return saved;
   };
 
+  const deleteServer = async (serverId: string) => {
+    await deleteWithFallback<void>(`/servers/${encodeURIComponent(serverId)}`, role, () => undefined);
+    setData((prev) => ({ ...prev, servers: prev.servers.filter((s) => s.id !== serverId) }));
+  };
+
   const loadClosedCases = async (accountId?: string) => {
     const path = accountId ? `/cases?accountId=${encodeURIComponent(accountId)}` : '/cases';
     const res = await fetchWithFallback<SupportCase[]>(path, role, []);
@@ -892,6 +897,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         loadServers,
         addServer,
         updateServer,
+        deleteServer,
         loadClosedCases,
         allCasesLoaded,
         addCase,

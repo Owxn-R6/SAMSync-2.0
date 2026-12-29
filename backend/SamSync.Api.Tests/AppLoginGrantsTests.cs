@@ -6,6 +6,9 @@ using Microsoft.Extensions.Configuration;
 using Npgsql;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Documents;
+using SamSync.Api.Data;
+using SamSync.Api.Models;
+using SamSyncOrbit.SharedData.Messaging;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
@@ -73,7 +76,7 @@ public sealed class AppLoginGrantsTests
             ("shared.contact_suppressions", "SID"), ("shared.contact_survey_responses", "SIU"),
             ("shared.custom_pages", "S"), ("shared.api_clients", "S"),
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"), ("samsync.sow_lines", "SI"),
-            ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"), ("samsync.server_accounts", "SID"),
+            ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIUD"), ("samsync.server_accounts", "SID"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
             ("samsync.calendar_events", "SIUD"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"), ("samsync.services", "S"),
             ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"), ("samsync.case_vectors", "SD"), ("samsync.activity_contacts", "SID"),
@@ -254,6 +257,27 @@ public sealed class AppLoginGrantsTests
                 await new DocumentDataResolver().ResolveAsync(db, new DocumentResolveRequest { AccountId = accountId, DocumentId = Guid.NewGuid() });
             }
 
+            // Sync: a server's customer is changed, then an Admin deletes it; its check-ins and links go with it (db/157)
+            await using (var db = Open(As(live, "app_samsync_api")))
+            {
+                var other = Guid.NewGuid();
+                db.Accounts.Add(new SharedAccount { Id = other, Name = "Fabrikam", IsActive = true });
+                await db.SaveChangesAsync();
+                var repo = new PostgresSamSyncRepository(db, new NoBus(), new NoOpOutboundSyncDispatcher());
+                var server = (await repo.CreateServerAsync(new MasterServer { ServerName = "SC-GONE01", AccountId = accountId.ToString() }, "admin@example.test")).Server!;
+                await repo.RecordServerHeartbeatAsync(new ServerHeartbeatRequest { ServerId = server.Id });
+                server.AccountId = other.ToString();
+                server = (await repo.UpdateServerAsync(server.Id, server, "admin@example.test")).Server!;
+                Assert.Equal(other.ToString(), Assert.Single(server.LinkedAccountIds!));
+
+                Assert.True(await repo.DeleteServerAsync(server.Id, "admin@example.test"));
+                var id = Guid.Parse(server.Id);
+                Assert.False(await db.MasterServers.AnyAsync(s => s.Id == id));
+                Assert.False(await db.ServerAccounts.AnyAsync(l => l.ServerId == id));
+                Assert.False(await db.ServerPerformanceLogs.AnyAsync(l => l.ServerId == id));
+                Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == id && a.Action == "ServerDeleted"));
+            }
+
             // Automation engine: an OAuth sign-in saves the refresh token
             await using (var db = Open(As(live, "app_auto_engine")))
             {
@@ -305,6 +329,11 @@ public sealed class AppLoginGrantsTests
             Assert.NotEqual(seededLookup, (await check.AccountProfiles.SingleAsync()).PlatformLookupId);
             Assert.Equal(1, await check.DocumentAssets.CountAsync());
         });
+    }
+
+    private sealed class NoBus : IMessageBus
+    {
+        public Task PublishAsync(string sourceApp, string eventType, object payload, string? correlationId = null, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     // What the login lacks of "SIUD", "X" or "U(a,b)"

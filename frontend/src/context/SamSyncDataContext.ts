@@ -49,6 +49,7 @@ export interface SamSyncDataContextValue extends DataState {
   loadServers: () => Promise<void>;
   addServer: (server: MasterServer) => Promise<MasterServer>;
   updateServer: (server: MasterServer) => Promise<MasterServer>;
+  deleteServer: (serverId: string) => Promise<void>;
   /** Fetch closed cases older than the regular load: one customer's, or everyone's when no account is given. */
   loadClosedCases: (accountId?: string) => Promise<void>;
   /** True once everyone's closed cases have been fetched. */

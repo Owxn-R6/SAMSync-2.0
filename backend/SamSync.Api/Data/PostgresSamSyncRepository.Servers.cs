@@ -72,6 +72,11 @@ public sealed partial class PostgresSamSyncRepository
             list.Add(new ServerImpactedAccount { Id = acc.Id.ToString(), Name = acc.Name, IsHotCustomer = p.IsHotCustomer });
         }
 
+        var creatorIds = servers.Select(s => s.CreatedByUserId).OfType<Guid>().Distinct().ToList();
+        var creators = await db.Users.AsNoTracking()
+            .Where(u => creatorIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+
         var now = DateTimeOffset.UtcNow;
         return servers.Select(s =>
         {
@@ -136,7 +141,11 @@ public sealed partial class PostgresSamSyncRepository
                     ? ServerMonitorRules.ApplyStaleness(s.MonitorRag, at, now)
                     : null,
                 Folders = folders.Count > 0 || s.LastTelemetryAt.HasValue ? folders : null,
-                Database = DeserializeObject<ServerDatabaseStatus>(s.DatabaseJson)
+                Database = DeserializeObject<ServerDatabaseStatus>(s.DatabaseJson),
+                CreatedAt = s.CreatedAt.ToString("O"),
+                CreatedByName = s.CreatedByUserId is Guid cb ? creators.GetValueOrDefault(cb) : null,
+                LastRejectedAt = s.LastRejectedAt?.ToString("O"),
+                LastRejectedReason = s.LastRejectedReason
             };
             dto.ActiveIssues = ServerMonitorRules.DescribeIssues(dto, now);
             return dto;
@@ -217,40 +226,88 @@ public sealed partial class PostgresSamSyncRepository
             entity.ServerName = name;
         }
 
+        // Blank means "not sent": a server's customer can be changed here, never removed
+        var previousAccountId = entity.AccountId;
+        if (!string.IsNullOrWhiteSpace(updated.AccountId) && updated.AccountId != previousAccountId?.ToString())
+        {
+            if (!Guid.TryParse(updated.AccountId, out var aid)
+                || !await db.Accounts.AnyAsync(a => a.Id == aid && a.ArchivedAt == null, ct))
+            {
+                return new ServerMutationResult(ServerMutationStatus.AccountNotFound);
+            }
+            entity.AccountId = aid;
+        }
+        var customerChanged = entity.AccountId != previousAccountId;
+
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
         ApplyServerFields(entity, updated, actor?.Id, now);
 
-        if (updated.LinkedAccountIds is not null && updated.LinkedAccountIds.Count > 0)
+        if (updated.LinkedAccountIds is not null || customerChanged)
         {
-            var desired = new HashSet<Guid>();
-            foreach (var raw in updated.LinkedAccountIds)
+            var existingLinks = await db.ServerAccounts.Where(sa => sa.ServerId == serverId).ToListAsync(ct);
+            var existingSet = existingLinks.Select(l => l.AccountId).ToHashSet();
+            var desired = updated.LinkedAccountIds is null ? [.. existingSet] : new HashSet<Guid>();
+            foreach (var raw in updated.LinkedAccountIds ?? [])
             {
-                if (!Guid.TryParse(raw, out var lid)
-                    || !await db.Accounts.AnyAsync(a => a.Id == lid && a.ArchivedAt == null, ct))
+                if (!Guid.TryParse(raw, out var lid)) return new ServerMutationResult(ServerMutationStatus.AccountNotFound);
+                desired.Add(lid);
+            }
+            // The customer being replaced was wrong, so its link goes too
+            if (customerChanged && previousAccountId is Guid old) desired.Remove(old);
+            if (entity.HostingType == "Dedicated" && entity.AccountId is Guid primary) desired.Add(primary);
+
+            // Only new links are checked: a customer archived since it was linked mustn't block every later save
+            foreach (var add in desired.Where(gid => !existingSet.Contains(gid)).ToList())
+            {
+                if (!await db.Accounts.AnyAsync(a => a.Id == add && a.ArchivedAt == null, ct))
                 {
                     return new ServerMutationResult(ServerMutationStatus.AccountNotFound);
                 }
-                desired.Add(lid);
-            }
-
-            var existingLinks = await db.ServerAccounts.Where(sa => sa.ServerId == serverId).ToListAsync(ct);
-            foreach (var remove in existingLinks.Where(l => !desired.Contains(l.AccountId)))
-            {
-                db.ServerAccounts.Remove(remove);
-            }
-            var existingSet = existingLinks.Select(l => l.AccountId).ToHashSet();
-            foreach (var add in desired.Where(gid => !existingSet.Contains(gid)))
-            {
                 db.ServerAccounts.Add(new SamServerAccount { ServerId = serverId, AccountId = add, CreatedAt = now });
             }
+            db.ServerAccounts.RemoveRange(existingLinks.Where(l => !desired.Contains(l.AccountId)));
         }
 
         AddAuditLog(actor?.Id, actorEmail, "ServerUpdated", "samsync", "master_servers", entity.Id,
-            new { entity.ServerName, entity.AppVersion, entity.HwSpecRag, entity.AppVersionRag, entity.HostingType, entity.SpeEnvironment }, now);
+            new { entity.ServerName, entity.AppVersion, entity.HwSpecRag, entity.AppVersionRag, entity.HostingType, entity.SpeEnvironment, entity.AccountId, PreviousAccountId = previousAccountId }, now);
         await db.SaveChangesAsync(ct);
 
         return new ServerMutationResult(ServerMutationStatus.Success, (await GetServerAsync(serverId.ToString(), ct))!);
+    }
+
+    public async Task<bool> DeleteServerAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var serverId)) return false;
+        var entity = await db.MasterServers.FirstOrDefaultAsync(s => s.Id == serverId && s.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        // server_accounts and server_performance_logs cascade in the database, in the same transaction
+        db.MasterServers.Remove(entity);
+        AddAuditLog(actor?.Id, actorEmail, "ServerDeleted", "samsync", "master_servers", entity.Id,
+            new { entity.ServerName, entity.AccountId }, DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default)
+    {
+        SamMasterServer? entity = null;
+        if (Guid.TryParse(heartbeat.ServerId, out var serverId))
+        {
+            entity = await db.MasterServers.FirstOrDefaultAsync(s => s.Id == serverId && s.ArchivedAt == null, ct);
+        }
+        var name = heartbeat.ServerName?.Trim().ToLowerInvariant();
+        if (entity is null && !string.IsNullOrEmpty(name))
+        {
+            entity = await db.MasterServers.FirstOrDefaultAsync(s => s.ArchivedAt == null && s.ServerName.ToLower() == name, ct);
+        }
+        if (entity is null) return;
+
+        entity.LastRejectedAt = DateTimeOffset.UtcNow;
+        entity.LastRejectedReason = reason;
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default)
@@ -260,18 +317,21 @@ public sealed partial class PostgresSamSyncRepository
         {
             if (!Guid.TryParse(heartbeat.ServerId, out var serverId)) return new ServerMutationResult(ServerMutationStatus.NotFound);
             entity = await db.MasterServers.FirstOrDefaultAsync(s => s.Id == serverId && s.ArchivedAt == null, ct);
-            if (entity is null) return new ServerMutationResult(ServerMutationStatus.NotFound);
+            if (entity is null)
+            {
+                await RecordHeartbeatRejectionAsync(heartbeat, ServerMonitorRules.UnknownServerId, ct);
+                return new ServerMutationResult(ServerMutationStatus.NotFound);
+            }
         }
         else
         {
             var name = heartbeat.ServerName.Trim();
             Guid? accountId = Guid.TryParse(heartbeat.AccountId, out var aid) ? aid : null;
             var lowered = name.ToLowerInvariant();
-            entity = accountId.HasValue
-                ? await db.MasterServers.FirstOrDefaultAsync(
-                    s => s.ArchivedAt == null && s.AccountId == accountId && s.ServerName.ToLower() == lowered, ct)
-                : await db.MasterServers.FirstOrDefaultAsync(
-                    s => s.ArchivedAt == null && s.ServerName.ToLower() == lowered, ct);
+            // By name alone, so changing a server's customer in Sync doesn't cut off a monitor still set up with the old one
+            entity = await db.MasterServers.Where(s => s.ArchivedAt == null && s.ServerName.ToLower() == lowered)
+                .OrderByDescending(s => s.AccountId == accountId)
+                .FirstOrDefaultAsync(ct);
 
             if (entity is null)
             {

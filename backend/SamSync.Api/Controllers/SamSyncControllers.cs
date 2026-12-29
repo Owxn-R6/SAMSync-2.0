@@ -653,11 +653,20 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
         return ToResult(res, created: false);
     }
 
+    [HttpDelete("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.ServersDelete)]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+        => await repo.DeleteServerAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+
     [HttpPost("heartbeat")]
     [Authorize(Policy = AuthorizationPolicies.ServersHeartbeat)]
     public async Task<ActionResult<MasterServer>> Heartbeat([FromBody] ServerHeartbeatRequest heartbeat, CancellationToken ct)
     {
-        if (ServerMonitorRules.Validate(heartbeat) is { } error) return BadRequest(new { error });
+        if (ServerMonitorRules.Validate(heartbeat) is { } error)
+        {
+            if (heartbeat is not null) await repo.RecordHeartbeatRejectionAsync(heartbeat, error, ct);
+            return BadRequest(new { error });
+        }
         var res = await repo.RecordServerHeartbeatAsync(heartbeat, ct);
         return ToResult(res, created: false);
     }
