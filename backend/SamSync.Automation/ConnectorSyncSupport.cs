@@ -67,6 +67,11 @@ public sealed class ConnectorSyncSupport(
         }
     }
 
+    /// <summary>Open, and not yet due another try. A poll let through closes the circuit if it works and restarts the wait if not.</summary>
+    public static bool IsCircuitBlocking(SharedPlatformConnection conn, DateTimeOffset now)
+        => string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase)
+            && !(conn.CircuitOpenedAt + ConnectorSyncWorker.CircuitRetryAfter <= now);
+
     /// <summary>Counts a failure; true when this one tripped the circuit to Open (the caller then wakes the notify engine).</summary>
     public static async Task<bool> RecordFailureAsync(
         SamSyncDbContext db,
@@ -80,8 +85,11 @@ public sealed class ConnectorSyncSupport(
         conn.LastError = scrubbedError;
         conn.UpdatedAt = now;
 
-        if (conn.ConsecutiveFailures >= ConnectorSyncWorker.CircuitOpenFailureThreshold &&
-            !string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+        {
+            conn.CircuitOpenedAt = now;   // the retry failed (or a Force Test did): wait again, without telling anyone twice
+        }
+        else if (conn.ConsecutiveFailures >= ConnectorSyncWorker.CircuitOpenFailureThreshold)
         {
             conn.CircuitState = "Open";
             conn.CircuitOpenedAt = now;

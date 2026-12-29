@@ -11,17 +11,15 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useOptionalPageOverride } from '../context/PageContentContext';
 import { useToast } from '../context/ToastContext';
-import { MyFollowUps } from '../components/MyFollowUps';
-import { MyPlanReviews } from '../components/MyPlanReviews';
+import { MyWork } from '../components/MyWork';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
-import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
+import { DataQualityReport, RoleName } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
 import { HealthDot } from '../components/HealthDot';
 import { byRisk, firedSignals, isAtRisk, useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
-import { localDate } from '../utils/localDate';
 import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
 import { parsePageLayout } from '../components/charts/dataQueryEngine';
 import type { VisualWidgetConfig } from '../components/charts/chartTypes';
@@ -74,9 +72,6 @@ export const HOME_RISK_LIMIT = 6;
 
 /** Open projects listed on Home. */
 export const HOME_PROJECT_LIMIT = 6;
-
-/** HOT escalations listed on Home. */
-export const HOME_HOT_LIMIT = 6;
 
 type Section = 'risk' | 'escalations' | 'renewals' | 'cases' | 'projects';
 
@@ -193,21 +188,10 @@ export const HomePage: React.FC = () => {
   const health = useAccountHealth(role);
 
   const now = new Date();
-  const today = localDate(now);
   const firstName = currentUserName.split(' ')[0];
 
   const hotAccounts = accounts.filter((a) => a.isHotCustomer);
   const flaggedRenewals = renewals.filter((r) => r.expired || r.noticeServed);
-  // The next renewals still to come, soonest first
-  const upcomingRenewals = renewals
-    .filter((r) => !r.expired && r.endDate >= today)
-    .sort((a, b) => a.endDate.localeCompare(b.endDate))
-    .slice(0, 4);
-  // Issue #136: renewal follow-ups due in the next 14 days or overdue, most overdue first
-  const soon = localDate(new Date(now.getTime() + 14 * 86_400_000));
-  const renewalActions = renewals
-    .filter((r) => renewalNeedsFollowUp(r) && r.nextActionDue! <= soon)
-    .sort((a, b) => a.nextActionDue!.localeCompare(b.nextActionDue!));
   // Most urgent first, then the longest open. Vendor cases are left out like on HOT (#419): they track our own case
   const openCases = cases
     .filter((c) => c.isActive && !c.isVendorCase && !isUnmappedServiceNowCase(c))
@@ -222,14 +206,6 @@ export const HomePage: React.FC = () => {
     .sort((x, y) => byRisk(x.health, y.health));
   const sections = HOME_SECTIONS[role] ?? HOME_SECTIONS.ReadOnly;
   const shows = (section: Section) => sections.includes(section);
-  const attention =
-    (shows('escalations') ? hotAccounts.length : 0) +
-    (shows('renewals') ? flaggedRenewals.length : 0) +
-    (shows('cases') ? openCases.length : 0);
-  const attentionAreas = sections
-    .flatMap((x) => (x === 'escalations' ? ['HOT escalations'] : x === 'renewals' ? ['renewals'] : x === 'cases' ? ['open cases'] : []))
-    .join(', ');
-
   const handleReset = async () => {
     if (!(await confirmDialog({ title: 'Reset sample data?', message: "All local browser edits will be replaced by the initial sample dataset. This can't be undone.", confirmLabel: 'Reset data', danger: true }))) return;
     resetDemoData();
@@ -265,10 +241,7 @@ export const HomePage: React.FC = () => {
           <h1>
             {greeting(now.getHours())}, {firstName}
           </h1>
-          <p className="page-desc">
-            {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} &bull;{' '}
-            {attention === 0 ? 'Nothing needs your attention right now.' : `${attention} item${attention === 1 ? '' : 's'} need attention across ${attentionAreas}.`}
-          </p>
+          <p className="page-desc">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           {seesDataQuality && dataIssues !== null && (
             <p className="page-desc">
               <Link className="table-link" to="/data-quality">
@@ -278,19 +251,6 @@ export const HomePage: React.FC = () => {
           )}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <div role="group" aria-label="Whose work to show" style={{ display: 'flex', gap: 4 }}>
-            {(['mine', 'team'] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={`btn${scope === s ? ' btn-primary' : ''}`}
-                aria-pressed={scope === s}
-                onClick={() => pickScope(s)}
-              >
-                {s === 'mine' ? 'Mine' : 'Team'}
-              </button>
-            ))}
-          </div>
           {!isAuthenticatedMode && (
             <button type="button" className="btn" onClick={handleReset} title="Reset local browser edits back to initial sample data">
               <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -298,6 +258,22 @@ export const HomePage: React.FC = () => {
             </button>
           )}
         </div>
+      </div>
+
+      <MyWork />
+
+      <div role="group" aria-label="Whose work to show" style={{ display: 'flex', gap: 4, marginBottom: 12 }}>
+        {(['mine', 'team'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={`btn${scope === s ? ' btn-primary' : ''}`}
+            aria-pressed={scope === s}
+            onClick={() => pickScope(s)}
+          >
+            {s === 'mine' ? 'Mine' : 'Team'}
+          </button>
+        ))}
       </div>
 
       <div className="kpi-grid">
@@ -312,11 +288,6 @@ export const HomePage: React.FC = () => {
             <div className="kpi-sub">{k.sub}</div>
           </Link>
         ))}
-      </div>
-
-      <div className="home-mine">
-        <MyFollowUps />
-        <MyPlanReviews />
       </div>
 
       {showVisuals && accounts.length > 0 && (
@@ -415,66 +386,7 @@ export const HomePage: React.FC = () => {
           </Panel>
         )}
 
-        {shows('escalations') && (
-          <Panel title="HOT escalations" to="/hot" linkText="HOT Customers" empty="No HOT customer escalations">
-            {hotAccounts.slice(0, HOME_HOT_LIMIT).map((acc) => (
-              <Link key={acc.id} to={`/accounts/${acc.id}`} className="triage-item">
-                <div>
-                  <div className="triage-item-title">{acc.name}</div>
-                  <div className="triage-item-meta">
-                    {acc.hotEscalationLevel ?? 'Priority Watch'} &bull; Support: {acc.samSupportOwner}
-                  </div>
-                </div>
-                <span className="status-inline">
-                  <span className="status-dot dot-red" aria-hidden="true" />
-                  <span>HOT</span>
-                </span>
-              </Link>
-            ))}
-            {hotAccounts.length > HOME_HOT_LIMIT && (
-              <Link key="all" to="/hot" className="table-link" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px' }}>
-                <span>See all {hotAccounts.length} HOT customers</span>
-                <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
-              </Link>
-            )}
-          </Panel>
-        )}
-
-        {shows('renewals') && (
-          <Panel title="Renewal follow-ups" to="/reporting" linkText="Full report" empty="No renewal follow-ups due">
-            {renewalActions.slice(0, 5).map((ren) => (
-              <Link key={ren.id} to={`/accounts/${ren.accountId}?tab=renewals`} className="triage-item">
-                <div>
-                  <div className="triage-item-title">{ren.accountName}</div>
-                  <div className="triage-item-meta">
-                    {ren.nextAction || 'Follow up'} &bull; {ren.ownerName || 'No owner'}
-                  </div>
-                </div>
-                <span className={`badge ${ren.nextActionDue! < today ? 'badge-red' : 'badge-amber'}`}>
-                  {ren.nextActionDue! < today ? 'Overdue' : 'Due'} {ren.nextActionDue}
-                </span>
-              </Link>
-            ))}
-          </Panel>
-        )}
-
-        {shows('renewals') && (
-          <Panel title="Upcoming renewals" to="/reporting" linkText="Full report" empty="No renewals coming up">
-            {upcomingRenewals.map((ren) => (
-              <Link key={ren.id} to={`/accounts/${ren.accountId}?tab=renewals`} className="triage-item">
-                <div>
-                  <div className="triage-item-title">{ren.accountName}</div>
-                  <div className="triage-item-meta">
-                    Ends <span className="mono-id">{ren.endDate}</span> &bull; {ren.licenseCount.toLocaleString()} licenses
-                  </div>
-                </div>
-                {ren.noticeServed && <span className="badge badge-amber">Notice served</span>}
-              </Link>
-            ))}
-          </Panel>
-        )}
       </div>
-
     </div>
   );
 };
