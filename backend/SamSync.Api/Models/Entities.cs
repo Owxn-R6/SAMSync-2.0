@@ -530,7 +530,8 @@ public sealed class MasterServer
     public string Purpose { get; set; } = "SLM";
     public string HostingType { get; set; } = "Dedicated";
     public string? SpeEnvironment { get; set; }
-    public List<string> LinkedAccountIds { get; set; } = [];
+    /// <summary>Null on an update leaves the links as they are; an empty list clears them.</summary>
+    public List<string>? LinkedAccountIds { get; set; }
     public List<ServerImpactedAccount> ImpactedAccounts { get; set; } = [];
     public List<string> ActiveIssues { get; set; } = [];
     public string ApplicationVersion { get; set; } = string.Empty;
@@ -554,6 +555,12 @@ public sealed class MasterServer
     public string? MonitorRag { get; set; }
     public List<ServerFolderStatus>? Folders { get; set; }
     public ServerDatabaseStatus? Database { get; set; }
+    // Set by Sync, ignored on save
+    public string? CreatedAt { get; set; }
+    /// <summary>Null when the server's monitor registered it.</summary>
+    public string? CreatedByName { get; set; }
+    public string? LastRejectedAt { get; set; }
+    public string? LastRejectedReason { get; set; }
 }
 
 public sealed class SyncMonitorSetupFolder

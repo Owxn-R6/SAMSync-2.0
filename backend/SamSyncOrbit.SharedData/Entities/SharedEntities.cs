@@ -765,6 +765,9 @@ public sealed class SamMasterServer
     public string? SpeEnvironment { get; set; }
     public string? LastAlertedRag { get; set; }
     public DateTimeOffset? LastTelemetryAt { get; set; }
+    /// <summary>The last heartbeat Sync refused from this server's monitor (db/157).</summary>
+    public DateTimeOffset? LastRejectedAt { get; set; }
+    public string? LastRejectedReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

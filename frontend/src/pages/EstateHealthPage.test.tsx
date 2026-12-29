@@ -138,8 +138,11 @@ const estateFixture: EstateHealthResponse = {
   ],
 };
 
+const auth = vi.hoisted(() => ({ role: 'Support', can: (): boolean => false }));
+const updateServer = vi.hoisted(() => vi.fn(async (s: unknown) => s));
+const deleteServer = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('../auth/RoleContext', () => ({
-  useRole: () => ({ role: 'Support', can: () => false, user: { id: 'usr-3', fullName: 'Samira Patel' } }),
+  useRole: () => ({ ...auth, user: { id: 'usr-3', fullName: 'Samira Patel' } }),
 }));
 vi.mock('../context/ToastContext', () => ({
   useToast: () => ({ showToast: vi.fn() }),
@@ -149,7 +152,8 @@ vi.mock('../context/SamSyncDataContext', () => ({
     accounts: [],
     servers: estateFixture.servers,
     addServer: vi.fn(),
-    updateServer: vi.fn(),
+    updateServer,
+    deleteServer,
     loadServers: vi.fn(async () => {}),
   }),
 }));
@@ -274,6 +278,55 @@ describe('EstateHealthPage', () => {
     expect(rows('atlas')[0]).toContain('Atlas Cloud Co');
     await press('1 customers affected by alerts — show it');
     expect([...container.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent)).toEqual(['Alpha SPE Co']);
+    act(() => root.unmount());
+  });
+
+  const openServer = async (id: string) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[`/estate-health?server=${id}`]}>
+          <EstateHealthPage />
+        </MemoryRouter>
+      )
+    );
+    const button = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+    return { container, root, button };
+  };
+
+  it('lets someone who can edit servers set a customer on a server that has none, and hides Delete from non-Admins', async () => {
+    auth.can = () => true;
+    estateFixture.servers.push({ ...estateFixture.servers[0], id: 'srv-none', serverName: 'SC-NEW01', hostingType: 'Dedicated', speEnvironment: null, accountId: '', accountName: '', linkedAccountIds: [], impactedAccounts: [], lastTelemetryAt: null, monitorRag: null });
+    const { container, root, button } = await openServer('srv-none');
+
+    expect(container.textContent).toContain('No customer set');
+    expect(container.textContent).toContain('Never reported: Sync has not had a check-in');
+    expect(container.querySelector<HTMLInputElement>('#doc-account-link')!.disabled).toBe(false);
+    expect(button('Delete server')).toBeUndefined();
+    await act(async () => button('Save Server')!.click());
+    expect(updateServer).toHaveBeenCalledWith(expect.objectContaining({ id: 'srv-none' }));
+    estateFixture.servers.pop();
+    act(() => root.unmount());
+  });
+
+  it('lets an Admin delete a server only after typing its name', async () => {
+    auth.role = 'Admin';
+    const { container, root, button } = await openServer('srv-spe2');
+
+    await act(async () => button('Delete server')!.click());
+    const dialog = () => container.querySelector('[aria-labelledby="delete-account-title"]')!;
+    expect(dialog().textContent).toContain('will register it again');
+    const confirm = () => dialog().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(confirm().disabled).toBe(true);
+    const input = dialog().querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'SC-SPE2-SLM01');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => confirm().click());
+    expect(deleteServer).toHaveBeenCalledWith('srv-spe2');
     act(() => root.unmount());
   });
 });

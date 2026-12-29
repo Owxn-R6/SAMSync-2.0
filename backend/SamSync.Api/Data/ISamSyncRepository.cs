@@ -147,6 +147,10 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default);
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
+    /// <summary>False when there is no such server. Its check-ins and customer links go with it.</summary>
+    Task<bool> DeleteServerAsync(string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>Notes why a heartbeat was refused on the server it names, if there is one.</summary>
+    Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default);
     Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default);
     Task<EstateHealthResponse> GetEstateHealthAsync(CancellationToken ct = default);
 

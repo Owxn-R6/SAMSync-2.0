@@ -99,12 +99,28 @@ interface DeleteProps {
 }
 
 /** Asks an Admin to type the account's name before deleting it. */
-export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConfirm, onClose }) => {
+export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConfirm, onClose }) => (
+  <TypeNameToDeleteDialog name={accountName} confirmLabel="Delete customer" onConfirm={onConfirm} onClose={onClose}>
+    The customer, its contacts, products and renewals disappear from Sync and ORBIT, and it drops out of
+    reports. If the customer has just left, retire the customer instead so its data stays for reporting.
+  </TypeNameToDeleteDialog>
+);
+
+interface TypeNameProps {
+  name: string;
+  confirmLabel: string;
+  /** What deleting does. */
+  children: React.ReactNode;
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+}
+
+export const TypeNameToDeleteDialog: React.FC<TypeNameProps> = ({ name, confirmLabel, children, onConfirm, onClose }) => {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEscape(onClose);
-  const matches = typed.trim() === accountName.trim();
+  const matches = typed.trim() === name.trim();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,7 +130,7 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
     try {
       await onConfirm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete the customer.');
+      setError(err instanceof Error ? err.message : 'Unable to delete.');
       setBusy(false);
     }
   };
@@ -129,7 +145,7 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h3 id="delete-account-title">Delete {accountName}?</h3>
+          <h3 id="delete-account-title">Delete {name}?</h3>
           <button type="button" className="btn-icon" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
@@ -142,12 +158,11 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
               </div>
             )}
             <p className="page-desc" style={{ marginTop: 0 }}>
-              The customer, its contacts, products and renewals disappear from Sync and ORBIT, and it drops out of
-              reports. If the customer has just left, retire the customer instead so its data stays for reporting.
+              {children}
             </p>
             <div className="form-group full">
               <label htmlFor="delete-confirm">
-                Type <strong>{accountName}</strong> to confirm
+                Type <strong>{name}</strong> to confirm
               </label>
               <input
                 id="delete-confirm"
@@ -163,7 +178,7 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
               Cancel
             </button>
             <button type="submit" className="btn btn-danger" disabled={!matches || busy}>
-              {busy ? 'Deleting...' : 'Delete customer'}
+              {busy ? 'Deleting...' : confirmLabel}
             </button>
           </div>
         </form>

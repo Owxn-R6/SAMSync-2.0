@@ -118,6 +118,7 @@ export const EstateHealthPage: React.FC = () => {
     servers = [],
     addServer,
     updateServer,
+    deleteServer,
     loadServers,
   } = useSamSyncData();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -338,6 +339,15 @@ export const EstateHealthPage: React.FC = () => {
     } finally {
       setSavingServer(false);
     }
+  };
+
+  const handleDeleteServer = async () => {
+    if (!activeEditingServer) return;
+    await deleteServer(activeEditingServer.id);
+    showToast(`Deleted server "${activeEditingServer.serverName}"`);
+    closeDrawer();
+    await loadServers();
+    await refresh();
   };
 
   const estateOverride = useOptionalPageOverride('/estate-health');
@@ -673,14 +683,14 @@ export const EstateHealthPage: React.FC = () => {
                           )}
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
-                          {isSpe ? (
-                            <span>{s.impactedAccounts?.length ?? 0} customer(s)</span>
-                          ) : s.accountId ? (
+                          {isSpe && s.impactedAccounts?.length ? (
+                            <span>{s.impactedAccounts.length} customer(s)</span>
+                          ) : !isSpe && s.accountId ? (
                             <Link className="table-link" to={`/accounts/${encodeURIComponent(s.accountId)}`}>
                               {s.accountName || s.accountId}
                             </Link>
                           ) : (
-                            'Unassigned'
+                            <span className="badge badge-amber">No customer</span>
                           )}
                         </td>
                         <td>{s.purpose}</td>
@@ -701,7 +711,7 @@ export const EstateHealthPage: React.FC = () => {
                               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{checkIn.text}</span>
                             </div>
                           ) : (
-                            <span className="badge badge-gray">Not monitored</span>
+                            <span className="badge badge-gray">Never reported</span>
                           )}
                         </td>
                         <td>
@@ -992,6 +1002,7 @@ export const EstateHealthPage: React.FC = () => {
           savingServer={savingServer}
           handleSaveServer={handleSaveServer}
           accounts={accounts}
+          onDelete={handleDeleteServer}
         />
       )}
     </div>

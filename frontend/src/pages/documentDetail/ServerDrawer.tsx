@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Download, Flame, X } from 'lucide-react';
+import { AlertTriangle, Download, Flame, Trash2, X } from 'lucide-react';
 import { useRole } from '../../auth/RoleContext';
 import { ApplicationVersionSelect } from '../../components/ApplicationVersionSelect';
 import { Combobox } from '../../components/Combobox';
+import { TypeNameToDeleteDialog } from '../../components/AccountLifecycleDialogs';
+import { formatDateTime } from '../../utils/localDate';
 import type { Account, HealthStatus, MasterServer } from '../../types';
 import {
   SPE_ENVIRONMENTS,
@@ -21,7 +23,68 @@ interface Props {
   savingServer: boolean;
   handleSaveServer: (e: React.FormEvent) => Promise<void>;
   accounts?: Account[];
+  /** Offered to Admins only. */
+  onDelete?: () => Promise<void>;
 }
+
+/** What Sync knows about the server's monitor, so someone can tell whether it is really running. */
+const MonitorFacts: React.FC<{ server: MasterServer }> = ({ server }) => {
+  const checkIn = formatCheckInAge(server.lastTelemetryAt);
+  const reported = Boolean(server.lastTelemetryAt);
+  const status = !reported
+    ? 'Never reported: Sync has not had a check-in from this server.'
+    : checkIn.state === 'Offline'
+      ? `Offline: last check-in ${checkIn.text}, more than 30 minutes ago.`
+      : checkIn.state === 'Stale'
+        ? `Late: last check-in ${checkIn.text}, more than 15 minutes ago.`
+        : `Reporting: last check-in ${checkIn.text}.`;
+  const facts: [string, string][] = [
+    ['Last check-in', reported ? formatDateTime(server.lastTelemetryAt) : 'Never'],
+    ['Expected', "Every 5 minutes unless the monitor is set otherwise (its setting isn't sent to Sync)"],
+    ['Agent version', 'Not sent by the monitor'],
+  ];
+  if (reported) {
+    const disks = server.drives.map((d) => `${d.driveName} ${d.freeGb} of ${d.totalGb} GB free`).join(', ');
+    facts.push(
+      ['CPU', `${server.cpuUsagePercent}%`],
+      ['RAM', `${server.ramUsageGb} of ${server.ramGb} GB`],
+      ['Disks', disks || 'None reported'],
+    );
+  }
+  facts.push(
+    [
+      'Record created',
+      `${formatDateTime(server.createdAt)} ${server.createdByName ? `by ${server.createdByName}` : '(registered by its monitor)'}`,
+    ],
+    [
+      'Last refused check-in',
+      server.lastRejectedAt ? `${formatDateTime(server.lastRejectedAt)}: ${server.lastRejectedReason}` : 'None recorded (failed sign-ins are not recorded)',
+    ],
+  );
+  return (
+    <div style={{ display: 'grid', gap: 6, fontSize: 12.5 }}>
+      <strong>{status}</strong>
+      {!reported && (
+        <span>
+          Check the Sync URL and API client in the Configurator, and that the server can reach Sync over outbound HTTPS.
+        </span>
+      )}
+      <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '2px 10px', margin: 0 }}>
+        {facts.map(([label, value]) => (
+          <React.Fragment key={label}>
+            <dt style={{ color: 'var(--text-secondary)' }}>{label}</dt>
+            <dd style={{ margin: 0 }}>{value}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+      {reported && (
+        <span style={{ color: 'var(--text-secondary)' }}>
+          The monitor&apos;s next check-in overwrites Purpose, Operating System and RAM.
+        </span>
+      )}
+    </div>
+  );
+};
 
 /** Adds or edits a Dedicated or shared SPE server. Servers save straight away, not with the document. */
 export const ServerDrawer: React.FC<Props> = ({
@@ -31,13 +94,19 @@ export const ServerDrawer: React.FC<Props> = ({
   savingServer,
   handleSaveServer,
   accounts,
+  onDelete,
 }) => {
   const { role } = useRole();
+  const [savedAccountId] = useState(editingServer.accountId);
+  const [savedName] = useState(editingServer.serverName);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const linkedIds = editingServer.linkedAccountIds ?? [];
   const isSpe = editingServer.hostingType === 'SPE';
   const issues = editingServer.id ? describeServerIssues(editingServer) : [];
   const checkIn = formatCheckInAge(editingServer.lastTelemetryAt);
 
   return (
+    <>
     <div className="overlay" data-dismiss onClick={() => setEditingServer(null)}>
       <div className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
@@ -71,10 +140,12 @@ export const ServerDrawer: React.FC<Props> = ({
                     <strong>Active Alerts &amp; Live Telemetry</strong>
                   </div>
                   <span className={`badge ${ragBadgeClass(editingServer.monitorRag)}`}>
-                    {editingServer.monitorRag ? `${editingServer.monitorRag} · ${checkIn.text}` : 'Not monitored'}
+                    {editingServer.monitorRag ? `${editingServer.monitorRag} · ${checkIn.text}` : 'Never reported'}
                   </span>
                 </div>
                 <div className="card-body" style={{ padding: '10px 12px', display: 'grid', gap: 8 }}>
+                  <MonitorFacts server={editingServer} />
+
                   {issues.length > 0 ? (
                     <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
                       {issues.map((issue) => (
@@ -181,7 +252,7 @@ export const ServerDrawer: React.FC<Props> = ({
                 </Combobox>
               </div>
 
-              {isSpe ? (
+              {isSpe && (
                 <div className="form-group">
                   <label htmlFor="doc-spe-env">SPE Environment</label>
                   <Combobox
@@ -200,30 +271,37 @@ export const ServerDrawer: React.FC<Props> = ({
                     ))}
                   </Combobox>
                 </div>
-              ) : accounts ? (
+              )}
+              {accounts ? (
                 <div className="form-group">
                   <label htmlFor="doc-account-link">Customer</label>
                   <Combobox
                     id="doc-account-link"
                     className="select"
-                    disabled={!canEdit || Boolean(editingServer.id)}
+                    disabled={!canEdit}
                     value={editingServer.accountId}
                     onChange={(e) => {
                       const selected = accounts.find((a) => a.id === e.target.value);
+                      // The customer being replaced was wrong, so its link goes too
+                      const links = linkedIds.filter((id) => id !== editingServer.accountId);
                       setEditingServer({
                         ...editingServer,
                         accountId: e.target.value,
                         accountName: selected?.name ?? '',
+                        linkedAccountIds: links,
                       });
                     }}
                   >
-                    <option value="">Unassigned</option>
+                    {!savedAccountId && <option value="">Unassigned</option>}
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
                         {acc.name}
                       </option>
                     ))}
                   </Combobox>
+                  {!editingServer.accountId && !isSpe && (
+                    <span className="badge badge-amber">No customer set</span>
+                  )}
                 </div>
               ) : (
                 <div className="form-group">
@@ -234,6 +312,52 @@ export const ServerDrawer: React.FC<Props> = ({
                     disabled
                     value={editingServer.accountName || 'Unassigned'}
                   />
+                </div>
+              )}
+              {isSpe && accounts && (
+                <div className="form-group full">
+                  <label htmlFor="doc-linked-accounts">Linked customers</label>
+                  <Combobox
+                    id="doc-linked-accounts"
+                    className="select"
+                    disabled={!canEdit}
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setEditingServer({ ...editingServer, linkedAccountIds: [...linkedIds, e.target.value] });
+                      }
+                    }}
+                  >
+                    <option value="">Add a customer…</option>
+                    {accounts
+                      .filter((a) => !linkedIds.includes(a.id))
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                  </Combobox>
+                  {linkedIds.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                      {linkedIds.map((id) => {
+                        const name = accounts.find((a) => a.id === id)?.name ?? 'Archived customer';
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={!canEdit}
+                            aria-label={`Remove ${name}`}
+                            onClick={() =>
+                              setEditingServer({ ...editingServer, linkedAccountIds: linkedIds.filter((x) => x !== id) })
+                            }
+                          >
+                            {name} <X size={12} aria-hidden="true" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -437,7 +561,7 @@ export const ServerDrawer: React.FC<Props> = ({
             </div>
           </div>
           <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-            <div>
+            <div style={{ display: 'flex', gap: 8 }}>
               {editingServer.id && (
                 <button
                   type="button"
@@ -445,6 +569,11 @@ export const ServerDrawer: React.FC<Props> = ({
                   onClick={() => void downloadAgentConfig(editingServer, role)}
                 >
                   <Download size={14} aria-hidden="true" /> Download Agent Config (.json)
+                </button>
+              )}
+              {editingServer.id && onDelete && role === 'Admin' && (
+                <button type="button" className="btn btn-danger" onClick={() => setConfirmingDelete(true)}>
+                  <Trash2 size={14} aria-hidden="true" /> Delete server
                 </button>
               )}
             </div>
@@ -462,5 +591,18 @@ export const ServerDrawer: React.FC<Props> = ({
         </form>
       </div>
     </div>
+    {confirmingDelete && onDelete && (
+      <TypeNameToDeleteDialog
+        name={savedName}
+        confirmLabel="Delete server"
+        onConfirm={onDelete}
+        onClose={() => setConfirmingDelete(false)}
+      >
+        The server, its check-in history and its customer links are deleted for good. A monitor still installed that
+        is set up with a customer&apos;s account ID and no server ID will register it again on its next check-in. One set
+        up with this server ID is refused instead. To stop it for good, uninstall the monitor or revoke its API client.
+      </TypeNameToDeleteDialog>
+    )}
+    </>
   );
 };

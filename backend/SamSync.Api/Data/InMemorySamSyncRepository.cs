@@ -441,6 +441,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         server.MonitorRag = null;
         server.Folders = null;
         server.Database = null;
+        server.CreatedAt = DateTimeOffset.UtcNow.ToString("O");
+        server.CreatedByName = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.FullName;
+        server.LastRejectedAt = null;
+        server.LastRejectedReason = null;
         store.Servers.Add(server);
         return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, HydrateServer(server, DateTimeOffset.UtcNow)));
     }
@@ -459,22 +463,29 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         }
 
         var hostingType = ServerValidation.NormalizeHostingType(updated.HostingType);
-        var linked = updated.LinkedAccountIds is { Count: > 0 }
-            ? updated.LinkedAccountIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList()
-            : existing.LinkedAccountIds;
-        foreach (var lid in linked)
+        var accountId = string.IsNullOrWhiteSpace(updated.AccountId) ? existing.AccountId : updated.AccountId;
+        var customerChanged = accountId != existing.AccountId;
+        var account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
+        if (customerChanged && account is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
+
+        var linked = (updated.LinkedAccountIds ?? existing.LinkedAccountIds ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x) && !(customerChanged && x == existing.AccountId))
+            .Distinct(StringComparer.Ordinal).ToList();
+        if (hostingType == "Dedicated" && !string.IsNullOrEmpty(accountId) && !linked.Contains(accountId)) linked.Add(accountId);
+        if (linked.Any(lid => store.Accounts.All(a => a.Id != lid)))
         {
-            if (store.Accounts.All(a => a.Id != lid))
-            {
-                return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
-            }
+            return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
         }
 
-        // Account link and telemetry are not editable from the Servers tab.
+        // Telemetry is not editable.
         updated.Id = id;
         updated.ServerName = name;
-        updated.AccountId = existing.AccountId;
-        updated.AccountName = existing.AccountName;
+        updated.AccountId = accountId;
+        updated.AccountName = customerChanged ? account!.Name : existing.AccountName;
+        updated.CreatedAt = existing.CreatedAt;
+        updated.CreatedByName = existing.CreatedByName;
+        updated.LastRejectedAt = existing.LastRejectedAt;
+        updated.LastRejectedReason = existing.LastRejectedReason;
         updated.HostingType = hostingType;
         updated.SpeEnvironment = ServerValidation.NormalizeSpeEnvironment(hostingType, updated.SpeEnvironment);
         updated.LinkedAccountIds = linked;
@@ -491,23 +502,40 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, HydrateServer(updated, DateTimeOffset.UtcNow)));
     }
 
+    public Task<bool> DeleteServerAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Servers.RemoveAll(s => s.Id == id) > 0);
+
+    public Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default)
+    {
+        var name = heartbeat.ServerName?.Trim();
+        var server = store.Servers.FirstOrDefault(s => s.Id == heartbeat.ServerId?.Trim())
+            ?? store.Servers.FirstOrDefault(s => s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (server is not null)
+        {
+            server.LastRejectedAt = DateTimeOffset.UtcNow.ToString("O");
+            server.LastRejectedReason = reason;
+        }
+        return Task.CompletedTask;
+    }
+
     public Task<ServerMutationResult> RecordServerHeartbeatAsync(ServerHeartbeatRequest heartbeat, CancellationToken ct = default)
     {
         MasterServer? server = null;
         if (!string.IsNullOrWhiteSpace(heartbeat.ServerId))
         {
             server = store.Servers.FirstOrDefault(s => s.Id == heartbeat.ServerId.Trim());
-            if (server is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NotFound));
+            if (server is null)
+            {
+                RecordHeartbeatRejectionAsync(heartbeat, ServerMonitorRules.UnknownServerId, ct);
+                return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NotFound));
+            }
         }
         else
         {
             var name = heartbeat.ServerName.Trim();
             var accountId = heartbeat.AccountId?.Trim() ?? string.Empty;
-            server = !string.IsNullOrWhiteSpace(accountId)
-                ? store.Servers.FirstOrDefault(s =>
-                    s.AccountId == accountId && s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase))
-                : store.Servers.FirstOrDefault(s =>
-                    s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            server = store.Servers.Where(s => s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(s => s.AccountId == accountId).FirstOrDefault();
 
             if (server is null)
             {
@@ -726,7 +754,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             LastTelemetryAt = s.LastTelemetryAt,
             MonitorRag = monitorRag,
             Folders = s.Folders,
-            Database = s.Database
+            Database = s.Database,
+            CreatedAt = s.CreatedAt,
+            CreatedByName = s.CreatedByName,
+            LastRejectedAt = s.LastRejectedAt,
+            LastRejectedReason = s.LastRejectedReason
         };
         dto.ActiveIssues = ServerMonitorRules.DescribeIssues(dto, now);
         return dto;

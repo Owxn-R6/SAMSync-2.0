@@ -580,6 +580,11 @@ export interface MasterServer {
   monitorRag?: HealthStatus | null;
   folders?: ServerFolderStatus[] | null;
   database?: ServerDatabaseStatus | null;
+  createdAt?: string | null;
+  /** Null when the server's monitor registered it. */
+  createdByName?: string | null;
+  lastRejectedAt?: string | null;
+  lastRejectedReason?: string | null;
 }
 
 export interface EstateSpeEnvironmentSummary {
