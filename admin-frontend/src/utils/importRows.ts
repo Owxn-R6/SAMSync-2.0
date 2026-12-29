@@ -3,7 +3,7 @@ export type Mapping = Record<string, string>;
 export interface ImportType {
   key: string;
   label: string;
-  fields: { key: string; label: string }[];
+  fields: { key: string; label: string; help?: string | null }[];
 }
 
 export interface RowResult {

@@ -39,7 +39,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
             {
                 key = t.Key,
                 label = t.Label,
-                fields = t.Fields.Where(f => !f.Hidden).Select(f => new { key = f.Key, label = f.Label }),
+                fields = t.Fields.Where(f => !f.Hidden).Select(f => new { key = f.Key, label = f.Label, help = f.Help }),
             }),
             mappings = db is null ? [] : await ReadMappingsAsync(db, ct),
             batches = db is null ? [] : await db.BulkImportBatches.AsNoTracking().OrderByDescending(b => b.AppliedAt).Take(50)
