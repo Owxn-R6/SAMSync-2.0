@@ -168,13 +168,6 @@ param enableFlexeraJobs bool = false
 @description('Container image for both Flexera jobs')
 param flexeraImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-@description('Deprecated Flexera community sign-in for the cases job (the Admin console connection is used first). Empty = not set')
-@secure()
-param flexeraUsername string = ''
-
-@secure()
-param flexeraPassword string = ''
-
 @description('Issue #666: the Flexera case job\'s own key into the automation engine (its sign-in and sending cases, nothing else). Empty: the job reads the database as before')
 @secure()
 param flexeraJobKey string = ''
@@ -1217,16 +1210,6 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
             name: 'connector-encryption-key'
             value: connectorEncryptionKey
           }
-        ],
-        empty(flexeraUsername) ? [] : [
-          {
-            name: 'flexera-username'
-            value: flexeraUsername
-          }
-          {
-            name: 'flexera-password'
-            value: flexeraPassword
-          }
         ]
       )
     }
@@ -1252,16 +1235,6 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
               {
                 name: 'CONNECTOR_ENCRYPTION_KEY'
                 secretRef: 'connector-encryption-key'
-              }
-            ],
-            empty(flexeraUsername) ? [] : [
-              {
-                name: 'FLEXERA_COMMUNITY_USERNAME'
-                secretRef: 'flexera-username'
-              }
-              {
-                name: 'FLEXERA_COMMUNITY_PASSWORD'
-                secretRef: 'flexera-password'
               }
             ]
           )

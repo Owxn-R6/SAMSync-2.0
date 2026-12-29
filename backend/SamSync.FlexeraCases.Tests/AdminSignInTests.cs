@@ -11,7 +11,7 @@ namespace SamSync.FlexeraCases.Tests;
 public sealed class AdminSignInTests
 {
     [Fact]
-    public async Task TheAdminSignInWins_AndTheVariablesAreOnlyAFallback()
+    public async Task TheSignInComesFromTheAdminConnection()
     {
         var services = new ServiceCollection();
         var name = $"flex-{Guid.NewGuid():N}";
@@ -22,12 +22,10 @@ public sealed class AdminSignInTests
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var env = new Dictionary<string, string?>
         {
-            ["FLEXERA_COMMUNITY_USERNAME"] = "old@example.com",
-            ["FLEXERA_COMMUNITY_PASSWORD"] = "old-pass",
             ["AUTO_ENGINE_URL"] = "https://engine.example",
         };
 
-        // No connection, then one without a sign-in: the variables
+        // No connection, then one without a sign-in: nothing to sign in with
         Assert.Equal((null, null), await FlexeraCommunitySignIn.FindAsync(scope.ServiceProvider, null, default));
         var connection = new SharedPlatformConnection
         {
@@ -46,7 +44,7 @@ public sealed class AdminSignInTests
         var settings = JobSettings.FromEnvironment(k => env.GetValueOrDefault(k), signIn).Settings!;
         Assert.Equal(("new@example.com", "new-pass", connection.Id), (settings.Username, settings.Password, settings.ConnectionId!.Value));
 
-        // Switched off means off, not "use the old sign-in"
+        // Switched off is an error, not just "no sign-in"
         connection.IsEnabled = false;
         await db.SaveChangesAsync();
         Assert.NotNull((await FlexeraCommunitySignIn.FindAsync(scope.ServiceProvider, null, default)).Error);

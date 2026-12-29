@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Playwright;
+using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 using Xunit;
 
@@ -10,10 +11,10 @@ public sealed class FlexeraCaseJobTests
     private static Func<string, string?> Env(Dictionary<string, string?> values)
         => name => values.TryGetValue(name, out var v) ? v : null;
 
+    private static readonly FlexeraCommunitySignIn Bot = new(Guid.NewGuid(), "bot@example.com", "pa55-word");
+
     private static Dictionary<string, string?> Good() => new()
     {
-        ["FLEXERA_COMMUNITY_USERNAME"] = "bot@example.com",
-        ["FLEXERA_COMMUNITY_PASSWORD"] = "pa55-word",
         ["AUTO_ENGINE_URL"] = "https://ca-auto-engine-dev.internal.example",
         ["INTERNAL_SERVICE_KEY"] = "k",
     };
@@ -21,15 +22,13 @@ public sealed class FlexeraCaseJobTests
     [Fact]
     public void Settings_RequireTheSignInAndTheEngine()
     {
-        var noUser = Good();
-        noUser.Remove("FLEXERA_COMMUNITY_USERNAME");
-        Assert.Null(JobSettings.FromEnvironment(Env(noUser)).Settings);
+        Assert.Null(JobSettings.FromEnvironment(Env(Good()), null).Settings);
 
         var noEngine = Good();
         noEngine["AUTO_ENGINE_URL"] = "not a url";
-        Assert.Null(JobSettings.FromEnvironment(Env(noEngine)).Settings);
+        Assert.Null(JobSettings.FromEnvironment(Env(noEngine), Bot).Settings);
 
-        var (s, err) = JobSettings.FromEnvironment(Env(Good()));
+        var (s, err) = JobSettings.FromEnvironment(Env(Good()), Bot);
         Assert.Null(err);
         Assert.Equal(JobSettings.DefaultCasesUrl, s!.CasesUrl.ToString());
         Assert.Equal(TimeSpan.FromMinutes(10), s.Timeout);
@@ -40,17 +39,17 @@ public sealed class FlexeraCaseJobTests
     {
         var other = Good();
         other["FLEXERA_CASES_URL"] = "https://evil.example/s/case/Case/Default";
-        Assert.Null(JobSettings.FromEnvironment(Env(other)).Settings);
+        Assert.Null(JobSettings.FromEnvironment(Env(other), Bot).Settings);
 
         var http = Good();
         http["FLEXERA_CASES_URL"] = "http://community.flexera.com/s/case/Case/Default";
-        Assert.Null(JobSettings.FromEnvironment(Env(http)).Settings);
+        Assert.Null(JobSettings.FromEnvironment(Env(http), Bot).Settings);
     }
 
     [Fact]
     public void Settings_OnlyTrustHttpsSignInHosts_AndNeverPrintTheSignIn()
     {
-        var s = JobSettings.FromEnvironment(Env(Good())).Settings!;
+        var s = JobSettings.FromEnvironment(Env(Good()), Bot).Settings!;
         Assert.True(s.IsSignInHost("https://flexerasoftware.my.site.com/Community/s/login/"));
         Assert.True(s.IsSignInHost("https://community.flexera.com/s/"));
         Assert.False(s.IsSignInHost("http://community.flexera.com/s/"));
@@ -74,7 +73,7 @@ public sealed class FlexeraCaseJobTests
     [Fact]
     public void EngineRequest_CarriesCasesOnlyWhenTheRunSucceeded_AndIsScrubbed()
     {
-        var s = JobSettings.FromEnvironment(Env(Good())).Settings!;
+        var s = JobSettings.FromEnvironment(Env(Good()), Bot).Settings!;
         var (cases, _) = FlexeraCaseExtractor.Extract([FakeSite.AuraPage1]);
 
         using var ok = JsonDocument.Parse(JsonSerializer.Serialize(EngineClient.BuildRequest(s, true, "fine", cases)));
@@ -103,7 +102,7 @@ public sealed class FlexeraCaseJobTests
 
         var env = Good();
         env["FLEXERA_MAX_SCROLLS"] = "5";
-        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var settings = JobSettings.FromEnvironment(Env(env), Bot).Settings!;
         var site = new FakeSite("bot@example.com", "pa55-word");
 
         var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
@@ -127,7 +126,7 @@ public sealed class FlexeraCaseJobTests
 
         var env = Good();
         env["FLEXERA_MAX_SCROLLS"] = "3";
-        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var settings = JobSettings.FromEnvironment(Env(env), Bot).Settings!;
         var site = new FakeSite("bot@example.com", "pa55-word") { ApexTable = true };
 
         var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
@@ -153,7 +152,7 @@ public sealed class FlexeraCaseJobTests
 
         var env = Good();
         env["FLEXERA_MAX_SCROLLS"] = "3";
-        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var settings = JobSettings.FromEnvironment(Env(env), Bot).Settings!;
         var site = new FakeSite("bot@example.com", "pa55-word") { ApexTable = true, TickBox = tickBox };
 
         var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
@@ -171,7 +170,7 @@ public sealed class FlexeraCaseJobTests
 
         var env = Good();
         env["FLEXERA_MAX_SCROLLS"] = "3";
-        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var settings = JobSettings.FromEnvironment(Env(env), Bot).Settings!;
         var site = new FakeSite("bot@example.com", "pa55-word") { ApexTable = true, LateTabs = true };
 
         var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
@@ -192,7 +191,7 @@ public sealed class FlexeraCaseJobTests
         env["FLEXERA_MAX_SCROLLS"] = "3";
         env["FLEXERA_CASE_TAB"] = "none";
         env["FLEXERA_ALL_COMPANY_CASES"] = "false";
-        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var settings = JobSettings.FromEnvironment(Env(env), Bot).Settings!;
         var site = new FakeSite("bot@example.com", "pa55-word") { EmptyViews = emptyViews };
 
         var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
@@ -205,14 +204,14 @@ public sealed class FlexeraCaseJobTests
     [Fact]
     public void Settings_ReadAllCompanyCasesOnTheAllCasesTab_ByDefault()
     {
-        var s = JobSettings.FromEnvironment(Env(Good())).Settings!;
+        var s = JobSettings.FromEnvironment(Env(Good()), Bot).Settings!;
         Assert.Equal("All Cases", s.CaseTab);
         Assert.True(s.AllCompanyCases);
 
         var own = Good();
         own["FLEXERA_CASE_TAB"] = "none";
         own["FLEXERA_ALL_COMPANY_CASES"] = "false";
-        var o = JobSettings.FromEnvironment(Env(own)).Settings!;
+        var o = JobSettings.FromEnvironment(Env(own), Bot).Settings!;
         Assert.Null(o.CaseTab);
         Assert.False(o.AllCompanyCases);
     }
@@ -223,8 +222,7 @@ public sealed class FlexeraCaseJobTests
         var chromium = TestEnvironment.Chromium;
 
         var env = Good();
-        env["FLEXERA_COMMUNITY_PASSWORD"] = "wrong-pass";
-        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var settings = JobSettings.FromEnvironment(Env(env), Bot with { Password = "wrong-pass" }).Settings!;
         var site = new FakeSite("bot@example.com", "pa55-word") { LoginWaitMs = 0 };
 
         var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);

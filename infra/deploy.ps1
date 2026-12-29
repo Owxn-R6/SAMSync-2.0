@@ -157,8 +157,6 @@ try {
         Set-DeployVariable AI_SUMMARIES_DEPLOYMENT (Get-AppSetting $autoName 'AzureOpenAI__Deployment')
         Set-DeployVariable CONNECTOR_ALLOWED_PRIVATE_HOSTS (Get-AppSetting $autoName 'CONNECTOR_ALLOWED_PRIVATE_HOSTS')
         Set-DeployVariable ORBIT_FIRST_ADMIN (Get-AppSetting "ca-orbit-api-$Environment" 'ORBIT_FIRST_ADMIN')
-        Set-DeployVariable FLEXERA_USERNAME (Get-AppSecret "job-flexera-cases-$Environment" 'flexera-username')
-        Set-DeployVariable FLEXERA_PASSWORD (Get-AppSecret "job-flexera-cases-$Environment" 'flexera-password')
         # Issue #666: keeps the running key; the first time, makes one
         Set-DeployVariable FLEXERA_JOB_KEY (Get-AppSecret $autoName 'flexera-job-key')
         if (-not $env:FLEXERA_JOB_KEY) { $env:FLEXERA_JOB_KEY = New-DbPassword; $setByUs.Add('FLEXERA_JOB_KEY') }

@@ -28,12 +28,9 @@ public sealed record JobSettings(
     public const string DefaultSignInHosts = "community.flexera.com,flexerasoftware.my.site.com";
 
     public static (JobSettings? Settings, string? Error) FromEnvironment(
-        Func<string, string?> env, FlexeraCommunitySignIn? admin = null)
+        Func<string, string?> env, FlexeraCommunitySignIn? admin)
     {
-        // The Admin console connection's sign-in; the variables only while it has none (deprecated)
-        var username = admin?.Username ?? env("FLEXERA_COMMUNITY_USERNAME")?.Trim();
-        var password = admin?.Password ?? env("FLEXERA_COMMUNITY_PASSWORD");
-        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
+        if (admin is null)
         {
             return (null, "No Flexera Community sign-in: add it to the Support cases connection in the Admin console.");
         }
@@ -58,7 +55,7 @@ public sealed record JobSettings(
             return (null, "FLEXERA_CASES_URL must be an https address on one of the sign-in hosts.");
         }
 
-        Guid? connectionId = Guid.TryParse(env("FLEXERA_CONNECTION_ID"), out var id) ? id : admin?.ConnectionId;
+        Guid? connectionId = Guid.TryParse(env("FLEXERA_CONNECTION_ID"), out var id) ? id : admin.ConnectionId;
         var timeoutMinutes = int.TryParse(env("FLEXERA_TIMEOUT_MINUTES"), out var t) ? Math.Clamp(t, 2, 25) : 10;
         var maxScrolls = int.TryParse(env("FLEXERA_MAX_SCROLLS"), out var m) ? Math.Clamp(m, 0, 100) : 20;
         var debugDir = env("FLEXERA_DEBUG_DIR")?.Trim();
@@ -70,7 +67,7 @@ public sealed record JobSettings(
         var allCompany = !string.Equals(env("FLEXERA_ALL_COMPANY_CASES")?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
 
         return (new JobSettings(
-            username, password!, casesUrl, hosts, engineUrl,
+            admin.Username, admin.Password, casesUrl, hosts, engineUrl,
             string.IsNullOrWhiteSpace(env("INTERNAL_SERVICE_KEY")) ? null : env("INTERNAL_SERVICE_KEY")!.Trim(),
             connectionId,
             string.IsNullOrEmpty(debugDir) ? null : debugDir,
