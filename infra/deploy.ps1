@@ -157,8 +157,6 @@ try {
         Set-DeployVariable AI_SUMMARIES_DEPLOYMENT (Get-AppSetting $autoName 'AzureOpenAI__Deployment')
         Set-DeployVariable CONNECTOR_ALLOWED_PRIVATE_HOSTS (Get-AppSetting $autoName 'CONNECTOR_ALLOWED_PRIVATE_HOSTS')
         Set-DeployVariable ORBIT_FIRST_ADMIN (Get-AppSetting "ca-orbit-api-$Environment" 'ORBIT_FIRST_ADMIN')
-        Set-DeployVariable FLEXERA_USERNAME (Get-AppSecret "job-flexera-cases-$Environment" 'flexera-username')
-        Set-DeployVariable FLEXERA_PASSWORD (Get-AppSecret "job-flexera-cases-$Environment" 'flexera-password')
         Set-DeployVariable ALLOWED_CLIENT_IP ($apps["ca-samsync-site-$Environment"].properties.configuration.ingress.ipSecurityRestrictions | Select-Object -First 1).ipAddressRange
         Set-DeployVariable ADMIN_ALLOWED_CLIENT_IP ($apps["ca-admin-$Environment"].properties.configuration.ingress.ipSecurityRestrictions | Select-Object -First 1).ipAddressRange
         $groups = Get-AzJson resource list -g $rg --resource-type Microsoft.Insights/actionGroups
