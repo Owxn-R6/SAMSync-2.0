@@ -882,6 +882,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
         updated.CustomerReference = existing.CustomerReference;
+        updated.ConsultancyProjectId = existing.ConsultancyProjectId;
+        updated.Description ??= existing.Description;
         (updated.AssignedUserId, updated.AssignedUser) = Person(updated.AssignedUserId, null, null, null);
         updated.AssignedUserId = NullIfEmpty(updated.AssignedUserId);
         updated.ClosedAt = updated.State is "Closed" or "Resolved"
@@ -1112,6 +1114,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         activity.AccountId = current.AccountId;
         activity.AuthorEmail = current.AuthorEmail;
         activity.AuthorName = current.AuthorName;
+        activity.CaseId = current.CaseId;
+        activity.ConsultancyProjectId = current.ConsultancyProjectId;
         (activity.FollowUpOwnerUserId, activity.FollowUpOwner) = Person(activity.FollowUpOwnerUserId, activity.FollowUpOwner, current.FollowUpOwnerUserId, current.FollowUpOwner);
         activity.FollowUpOwnerUserId = NullIfEmpty(activity.FollowUpOwnerUserId);
         activity.FollowUpOwner = NullIfEmpty(activity.FollowUpOwner);

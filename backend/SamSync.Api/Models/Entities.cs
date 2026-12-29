@@ -702,6 +702,10 @@ public sealed class SupportCase
     public string Priority { get; set; } = "P3";
     public string State { get; set; } = "Open";
     public string ShortDescription { get; set; } = string.Empty;
+    /// <summary>Kept for cases raised in Sync only. Null on a save means unchanged.</summary>
+    public string? Description { get; set; }
+    /// <summary>Issue #654: the consultancy project the case came from. Read-only: set by POST /api/consultancy/{id}/cases.</summary>
+    public string? ConsultancyProjectId { get; set; }
     public string OpenedAt { get; set; } = string.Empty;
     /// <summary>A case raised with a vendor (e.g. Flexera): no ServiceNow ID, never pushed to ServiceNow.</summary>
     public bool IsVendorCase { get; set; }
@@ -895,6 +899,9 @@ public sealed class AccountActivity
     public bool FollowUpDone { get; set; }
     /// <summary>The account's contacts it was with (issue #180). Others are dropped when it's saved.</summary>
     public List<string> ContactIds { get; set; } = [];
+    /// <summary>Issue #663: the case or project it was logged from, of the same account. Set when logged, then kept.</summary>
+    public string? CaseId { get; set; }
+    public string? ConsultancyProjectId { get; set; }
     /// <summary>Read-only: who logged it.</summary>
     public string AuthorName { get; set; } = string.Empty;
     /// <summary>Read-only: whether the caller may edit or delete it.</summary>
