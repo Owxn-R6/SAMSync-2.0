@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { DocumentReview } from '../types';
+import { formatDate } from '../utils/localDate';
 
 interface HistoryEntry {
   action: string;
@@ -91,12 +92,12 @@ export const DocumentReviewPanel: React.FC<{
       <div className="card-body">
         {status === 'Approved' && review?.reviewedBy && (
           <p>
-            Signed off by <strong>{review.reviewedBy}</strong> on {review.reviewedAt?.slice(0, 10)}.
+            Signed off by <strong>{review.reviewedBy}</strong> on {formatDate(review.reviewedAt)}.
           </p>
         )}
         {status === 'In review' && (
           <p>
-            Submitted by {review?.submittedBy ?? 'unknown'} on {review?.submittedAt?.slice(0, 10)}. Editing is paused until a Lead or
+            Submitted by {review?.submittedBy ?? 'unknown'} on {formatDate(review?.submittedAt)}. Editing is paused until a Lead or
             Admin approves or returns it.
           </p>
         )}
@@ -144,7 +145,7 @@ export const DocumentReviewPanel: React.FC<{
           <ul style={{ marginTop: 12, paddingLeft: 18, fontSize: 12.5 }}>
             {history.map((h) => (
               <li key={`${h.action}-${h.at}`}>
-                {ACTION_LABEL[h.action] ?? h.action} by {h.by ?? 'unknown'} on {h.at.slice(0, 10)}
+                {ACTION_LABEL[h.action] ?? h.action} by {h.by ?? 'unknown'} on {formatDate(h.at)}
                 {h.note ? `: ${h.note}` : ''}
               </li>
             ))}

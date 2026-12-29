@@ -32,7 +32,7 @@ import {
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 
 type TimeScale = '7d' | '14d' | '1m' | '3m' | '6m';
@@ -164,7 +164,7 @@ const EventTable: React.FC<{ events: CalendarEventItem[]; onSelect: (ev: Calenda
         <tbody>
           {table.rows.map((ev) => (
             <tr key={ev.id} style={{ cursor: 'pointer' }} onClick={() => onSelect(ev)}>
-              <td className="mono-id">{ev.scheduledDate}</td>
+              <td className="mono-id">{formatDate(ev.scheduledDate)}</td>
               <td>{ev.accountName}</td>
               <td>
                 <span className={`cal-inline-badge ${getToneClass(ev.eventType)}`}>{getEventTypeLabel(ev.eventType)}</span>
@@ -993,7 +993,7 @@ export const CalendarPage: React.FC = () => {
                 <div>
                   <span className="detail-label">Scheduled Date</span>
                   <div className="detail-value mono-id">
-                    {selectedEvent.scheduledDate}
+                    {formatDate(selectedEvent.scheduledDate)}
                     {selectedEvent.startTime && ` at ${selectedEvent.startTime}`}
                     {selectedEvent.startTime && selectedEvent.durationMinutes ? ` (${selectedEvent.durationMinutes} min)` : ''}
                   </div>

@@ -10,7 +10,7 @@ import { ConsultancyTask } from '../types';
 import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyTask, useMe } from '../data/mine';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { isTaskOverdue } from '../data/isTaskOverdue';
 import { Combobox } from '../components/Combobox';
 import { TaskAssigneePicker, TaskBookedDate, TaskStatusPicker } from '../components/TaskStatusPicker';
@@ -132,7 +132,7 @@ export const TasksPage: React.FC = () => {
                       </td>
                       <td>{canWrite ? <TaskAssigneePicker task={t} /> : t.assignedTo}</td>
                       <td>
-                        {canWrite ? <TaskBookedDate task={t} /> : t.bookedDate}
+                        {canWrite ? <TaskBookedDate task={t} /> : formatDate(t.bookedDate)}
                         {isTaskOverdue(t, today) && (
                           <span className="badge badge-red" style={{ marginLeft: 6 }}>
                             Overdue

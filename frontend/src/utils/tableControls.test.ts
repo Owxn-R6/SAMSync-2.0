@@ -59,8 +59,8 @@ describe('filterRows', () => {
   });
 
   it('filters dates on the date as shown', () => {
-    expect(formatTableDate('2026-12-17T09:00:00Z')).toBe('17/12/2026');
-    expect(ids(filterRows(rows, columns, { updated: '17/12' }))).toEqual(['b']);
+    expect(formatTableDate('2026-12-17T09:00:00Z')).toBe('17 Dec 2026');
+    expect(ids(filterRows(rows, columns, { updated: '17 dec' }))).toEqual(['b']);
   });
 });
 

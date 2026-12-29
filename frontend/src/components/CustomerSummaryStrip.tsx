@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Account, AccountHealth, AccountRenewal, ConsultancyProject, SupportCase } from '../types';
 import type { AccountTab } from '../pages/account/accountTables';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { AccountHealthBadge } from './AccountHealthBadge';
 
 const pounds = (n: number) => n.toLocaleString('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
@@ -23,7 +23,7 @@ export const CustomerSummaryStrip: React.FC<{
   // The contract running now, or the next one to end
   const next = renewals.filter((r) => !r.expired && r.endDate >= today).sort((a, b) => a.endDate.localeCompare(b.endDate))[0];
   const items: { label: string; value: string; tab: AccountTab }[] = [
-    { label: 'Contract end', value: next?.endDate || account.renewalDate || 'Not set', tab: 'renewals' },
+    { label: 'Contract end', value: next?.endDate || account.renewalDate ? formatDate(next?.endDate || account.renewalDate) : 'Not set', tab: 'renewals' },
     ...(showValue ? [{ label: 'Renewal value', value: next?.renewalValue != null ? pounds(next.renewalValue) : 'Not set', tab: 'renewals' as const }] : []),
     { label: 'Open cases', value: String(cases.filter((c) => c.isActive && !c.isVendorCase).length), tab: 'cases' },
     { label: 'Active projects', value: String(projects.filter((p) => p.status !== 'Completed').length), tab: 'consultancy' },

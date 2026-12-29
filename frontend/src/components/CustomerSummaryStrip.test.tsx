@@ -30,7 +30,7 @@ it('shows the facts, each opening its tab, and hides the value from roles withou
   show(true);
   const links = [...el.querySelectorAll('a')];
   expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-    ['Contract end2099-02-01', '/?tab=renewals'],
+    ['Contract end1 Feb 2099', '/?tab=renewals'],
     ['Renewal value\u00a31,200', '/?tab=renewals'],
     ['Open cases1', '/?tab=cases'],
     ['Active projects1', '/?tab=consultancy'],

@@ -11,7 +11,7 @@ import { PublishedTemplateSummary, SamDocument } from '../types';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { MineToggle } from '../components/MineToggle';
 import { isMyDocument, useMe } from '../data/mine';
@@ -251,7 +251,7 @@ export const DocumentsPage: React.FC = () => {
           </td>
         );
       case 'date':
-        return <td key={key}>{doc.documentDate}</td>;
+        return <td key={key}>{formatDate(doc.documentDate)}</td>;
       case 'customer':
         return <td key={key}>{doc.accountName}</td>;
       case 'project':

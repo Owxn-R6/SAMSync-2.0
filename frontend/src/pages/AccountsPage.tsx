@@ -26,6 +26,7 @@ import { LitBar } from '../components/LitBar';
 import { openCaseCounts } from '../data/openCaseCounts';
 import { Combobox } from '../components/Combobox';
 import { OverduePlanEntry, overdueQbrAccounts } from '../data/accountPlans';
+import { formatDate } from '../utils/localDate';
 
 const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
   { key: 'name', label: 'Customer Name', value: (a) => a.name },
@@ -171,7 +172,7 @@ export const AccountsPage: React.FC = () => {
       case 'location':
         return <td key={key}>{acc.platformLocation}</td>;
       case 'renewalDate':
-        return <td key={key} className="mono-id">{acc.renewalDate ?? '—'}</td>;
+        return <td key={key} className="mono-id">{formatDate(acc.renewalDate)}</td>;
       case 'itxm':
         return <td key={key}>{acc.itxmSpecialist}</td>;
       case 'managed':
@@ -210,7 +211,7 @@ export const AccountsPage: React.FC = () => {
           </td>
         );
       case 'lastTouch':
-        return <td key={key} className="mono-id">{lastTouch?.[acc.id] ?? '—'}</td>;
+        return <td key={key} className="mono-id">{formatDate(lastTouch?.[acc.id])}</td>;
       case 'health':
         return (
           <td key={key}>

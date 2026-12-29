@@ -7,6 +7,7 @@ import { AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
 import { MailingOptOut } from './MailingOptOut';
 import { ContactPersonalData } from './PersonalData';
+import { formatDate } from '../../utils/localDate';
 
 interface Props {
   contact: AccountContact;
@@ -144,7 +145,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
               {saved && (
                 <div className="form-group">
                   <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                    Last spoke to: {editingContact.lastSpokeTo || 'no activity logged with them yet'}
+                    Last spoke to: {editingContact.lastSpokeTo ? formatDate(editingContact.lastSpokeTo) : 'no activity logged with them yet'}
                   </span>
                 </div>
               )}
