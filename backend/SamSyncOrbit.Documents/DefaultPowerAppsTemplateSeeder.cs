@@ -350,6 +350,24 @@ public static class DefaultPowerAppsTemplateSeeder
                 PublishedAt = now,
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+
+            // A second template, so documents already on the generic SOW keep their wording.
+            new()
+            {
+                Id = DeterministicGuid(0x73, 8),
+                TemplateKey = SowClauseLibrary.TemplateKey,
+                Name = "Statement of Work (by type)",
+                DocumentType = "Statement of Work",
+                TargetApp = "samsync",
+                Description = "Installation, migration, upgrade, connectors or platform SOW from the clause library. Effort in days, no prices.",
+                ThemeId = SoftcatThemeId,
+                Version = 1,
+                Status = "Published",
+                SchemaJson = DocumentSchemaJson.SerializeTemplate(SowClauseLibrary.Load().Build()),
+                PublishedAt = now,
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 

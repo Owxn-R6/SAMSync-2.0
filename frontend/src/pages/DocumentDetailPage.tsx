@@ -451,7 +451,7 @@ export const DocumentDetailPage: React.FC = () => {
       />
 
       <Suspense fallback={<PageSkeleton />}>
-        {tab === 'details' && <DetailsTab {...tabProps} templates={templates} sowApprovalRequired={sowApprovalRequired} />}
+        {tab === 'details' && <DetailsTab {...tabProps} templates={templates} isSow={isSow} />}
         {tab === 'preview' && (
           <PreviewTab
             {...tabProps}

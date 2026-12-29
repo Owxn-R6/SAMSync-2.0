@@ -171,6 +171,11 @@ public sealed partial class DocumentStudioController(
     public IActionResult GetVariables()
         => Ok(DocumentDataResolver.GetVariableCatalog());
 
+    // Read only: the clause library ships with the code (#202).
+    [HttpGet("clause-library")]
+    public IActionResult GetClauseLibrary()
+        => Ok(new { clauses = SowClauseLibrary.Load().Clauses });
+
     [HttpGet("accounts")]
     public async Task<IActionResult> GetAccounts(CancellationToken ct)
     {

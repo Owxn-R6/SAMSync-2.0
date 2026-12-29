@@ -487,6 +487,10 @@ export interface DocumentPreviewResponse {
   renderedHtml: string;
   tocEntries: DocumentTocEntry[];
   missingFields: string[];
+  /** SOW only: what still stops it being issued. */
+  issueBlockers?: string[];
+  /** Shown to the author only; the rendered document never says this. */
+  legalReview?: { id: string; section: string; text: string }[];
   templateId: string;
   templateName: string;
 }

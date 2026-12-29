@@ -137,6 +137,11 @@ public sealed class DocumentBlock
     public ShowWhenRule? ShowWhen { get; set; }
     public string? Subtitle { get; set; }
 
+    /// <summary>The SOW clause library id this block came from.</summary>
+    public string? ClauseId { get; set; }
+    /// <summary>Shown to the author in the editor only; never printed.</summary>
+    public bool LegalReview { get; set; }
+
     // CustomHtml
     public string? HtmlContent { get; set; }
 
@@ -200,6 +205,9 @@ public sealed class TemplateTableRow
     public Dictionary<string, string> Cells { get; set; } = [];
     /// <summary>When set, the row is an unnumbered sub-heading across the table.</summary>
     public string? Band { get; set; }
+    /// <summary>See DocumentBlock.ClauseId and LegalReview.</summary>
+    public string? ClauseId { get; set; }
+    public bool LegalReview { get; set; }
     public ShowWhenRule? ShowWhen { get; set; }
 }
 
