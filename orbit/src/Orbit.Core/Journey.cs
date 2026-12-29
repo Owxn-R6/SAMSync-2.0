@@ -75,6 +75,9 @@ public static class Journey
             a["factor"] = One(q, "factor", RiskFactors); a["facts"] = Words(q, "facts", 500, "That factor no longer applies.");
             a["reason"] = Words(q, "reason", 500, "Say why this is known.");
         }
+        // Issue #682: an unusual device or licence change. Anyone who can change things may, as for a promise
+        else if (what == "alertack") a["id"] = Id(q, "id", false);
+        else if (what == "alertsnooze") { a["id"] = Id(q, "id", false); a["days"] = Number(q, "days", 1, 90); }
         else if (what == "kept") { a["promise"] = Id(q, "promise", false); a["day"] = Day(q, "day", false); a["done"] = Done(q); }
         else throw Bad();
         return a;

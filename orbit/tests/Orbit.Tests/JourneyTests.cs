@@ -59,6 +59,7 @@ static class JourneyTests
         Check("Customer Journey, Intelligence and admins can book, and nobody else", Why("book", "cjt", false, Book()) == "" && Why("book", "intel", false, Book()) == "" && Why("book", "tech", true, Book()) == "" && Why("book", "tech", false, Book()) == "denied");
         var known = new object[] { "account", cust, "factor", "noActivity", "facts", "never", "reason", "Summer break" };
         Check("anybody who can change things can mark a risk factor as known, but only a real one and with a reason", Why("known", "tech", false, known) == "" && Why("known", "cjt", false, "account", cust, "factor", "score", "facts", "1", "reason", "x") == "bad" && Why("known", "cjt", false, "account", cust, "factor", "noActivity", "facts", "never", "reason", " ") == "bad");
+        Check("any team can acknowledge or snooze an unusual change, for a sensible number of days", Why("alertack", "tech", false, "account", cust, "id", row) == "" && Why("alertsnooze", "dex", false, "account", cust, "id", row, "days", 30) == "" && Why("alertsnooze", "tech", false, "account", cust, "id", row, "days", 400) == "bad");
         Check("only an admin can change what our services give", Why("services", "cjt", false) == "denied");
         var wrote = new object[] { "account", cust, "kind", "Call", "day", "2026-12-20", "summary", "Spoke about the move" };
         Check("any team can write up a call, because every team speaks to customers", Why("wrote", "tech", false, wrote) == "" && Why("wrote", "dex", false, wrote) == "");

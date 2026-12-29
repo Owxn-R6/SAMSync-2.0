@@ -29,6 +29,7 @@ public class SharedDbContext : DbContext
     public DbSet<SharedLicencePosition> LicencePositions => Set<SharedLicencePosition>();
     public DbSet<SharedLicenceDrift> LicenceDrift => Set<SharedLicenceDrift>();
     public DbSet<SharedRiskFactorKnown> RiskFactorsKnown => Set<SharedRiskFactorKnown>();
+    public DbSet<SharedUsageAnomaly> UsageAnomalies => Set<SharedUsageAnomaly>();
     public DbSet<SharedCase> Cases => Set<SharedCase>();
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
@@ -167,6 +168,12 @@ public class SharedDbContext : DbContext
         {
             e.ToTable("risk_factors_known", "shared");
             e.HasKey(x => new { x.AccountId, x.Factor });
+        });
+
+        modelBuilder.Entity<SharedUsageAnomaly>(e =>
+        {
+            e.ToTable("usage_anomalies", "shared");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SharedRenewalProduct>(e =>

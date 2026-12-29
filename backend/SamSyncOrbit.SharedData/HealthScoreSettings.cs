@@ -31,6 +31,18 @@ public sealed record HealthScoreSettings
     /// <summary>ORBIT's score this many points or more down on last week fires.</summary>
     public int ScoreDropPoints { get; init; } = 5;
 
+    // Issue #682: unusual device and licence shortfall changes, against the customer's own recent readings
+    /// <summary>How many days of earlier readings make up the recent range.</summary>
+    public int AnomalyHistoryDays { get; init; } = 30;
+    /// <summary>Fewer earlier readings than this and nothing is said.</summary>
+    public int AnomalyMinReadings { get; init; } = 7;
+    /// <summary>A change must be outside the range, at least this % from the usual (middle) value...</summary>
+    public int AnomalyChangePercent { get; init; } = 15;
+    /// <summary>...and at least this many devices or licences.</summary>
+    public int AnomalyMinChange { get; init; } = 5;
+    /// <summary>A newest reading older than this many days is stale and raises nothing.</summary>
+    public int AnomalyFreshDays { get; init; } = 2;
+
     // Issue #549: the renewal forecast counts this % of a renewal's value, by ORBIT's band for the customer. Sync never bands anyone itself
     public int RenewalWeightGreen { get; init; } = 95;
     public int RenewalWeightAmber { get; init; } = 75;
@@ -74,6 +86,11 @@ public sealed record HealthScoreSettings
         if (SpikeMinCases is < 1 or > 100) return "The spike minimum must be between 1 and 100 cases.";
         if (RepeatHotCount is < 1 or > 20) return "The repeat HOT count must be between 1 and 20.";
         if (ScoreDropPoints is < 1 or > 100) return "The score drop must be between 1 and 100 points.";
+        if (AnomalyHistoryDays is < 7 or > 365) return "The unusual change history must be between 7 and 365 days.";
+        if (AnomalyMinReadings is < 3 or > 100 || AnomalyMinReadings > AnomalyHistoryDays) return "The fewest readings must be between 3 and 100, and no more than the history days.";
+        if (AnomalyChangePercent is < 1 or > 1000) return "The unusual change percentage must be between 1 and 1000.";
+        if (AnomalyMinChange is < 1 or > 100000) return "The smallest unusual change must be between 1 and 100,000.";
+        if (AnomalyFreshDays is < 1 or > 30) return "A reading must count as current for between 1 and 30 days.";
         int[] weights = [RenewalWeightGreen, RenewalWeightAmber, RenewalWeightRed, RenewalWeightUnknown];
         if (weights.Any(w => w is < 0 or > 100)) return "Renewal forecast weights must be between 0 and 100%.";
         return null;

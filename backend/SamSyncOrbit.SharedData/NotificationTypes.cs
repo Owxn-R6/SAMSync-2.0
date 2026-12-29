@@ -20,6 +20,7 @@ public static class NotificationTypes
         new("samsync.renewal.decision_due", "Renewal decisions due"),
         new("samsync.renewal.expired", "Expired renewals"),
         new("samsync.contract.hours_low", "Contract hours running low"),
+        new("samsync.usage.anomaly", "Unusual device or licence changes"),
         new("samsync.account_plan.qbr_due", "Business reviews due"),
         new("samsync.account_plan.review_due", "Account plan actions due for review"),
         new("samsync.account_plan.qbr_pack_ready", "Business review packs ready"),
