@@ -12,6 +12,7 @@ import {
   READY_TYPE,
   readCaptureMessage,
 } from '../utils/releaseCapture';
+import { formatDate } from '../utils/localDate';
 
 // /releases/capture: where the docs.flexera.com "Sync to SAMSync" button sends a release notes page.
 // Opened by the button, it tells docs.flexera.com it's ready, takes the page, shows the versions SAMSync found and
@@ -125,7 +126,7 @@ export const ReleaseCapturePage: React.FC = () => {
                 <p style={{ marginTop: 0 }}>
                   {preview.productName}: {preview.releases.length === 0
                     ? 'no versions with a release date were found on this page, so it can’t be saved.'
-                    : `${preview.releases.length} release(s) found, newest ${newest?.version} (${newest?.releaseDate}).`}{' '}
+                    : `${preview.releases.length} release(s) found, newest ${newest?.version} (${formatDate(newest?.releaseDate)}).`}{' '}
                   {saved ? 'Saved. Home now shows it.' : 'Press Save to update Sync.'}
                 </p>
                 {preview.releases.length > 0 && (
@@ -141,7 +142,7 @@ export const ReleaseCapturePage: React.FC = () => {
                         {preview.releases.map((r) => (
                           <tr key={r.version}>
                             <td className="mono-id">{r.version}</td>
-                            <td className="mono-id">{r.releaseDate}</td>
+                            <td className="mono-id">{formatDate(r.releaseDate)}</td>
                           </tr>
                         ))}
                       </tbody>

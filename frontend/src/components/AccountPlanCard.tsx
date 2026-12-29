@@ -7,7 +7,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { AccountPlan, AccountPlanItem, PLAN_KINDS, PlanKind, QBR_CADENCES, cadenceLabel } from '../data/accountPlans';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from './Combobox';
 import { PersonPicker } from './PersonPicker';
 import { confirmDialog } from './confirmDialog';
@@ -204,11 +204,11 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
                 </div>
               </div>
               <p style={{ margin: '4px 0 0', fontSize: 13.5 }}>
-                Last QBR: <span className="mono-id">{plan.lastQbr ?? 'none logged'}</span> &bull; Next due:{' '}
+                Last QBR: <span className="mono-id">{plan.lastQbr ? formatDate(plan.lastQbr) : 'none logged'}</span> &bull; Next due:{' '}
                 {plan.nextQbrDue ? (
                   <span className="status-inline">
                     <span className={`status-dot ${plan.qbrOverdue ? 'dot-red' : 'dot-green'}`} aria-hidden="true" />
-                    <span className="mono-id">{plan.nextQbrDue}</span>
+                    <span className="mono-id">{formatDate(plan.nextQbrDue)}</span>
                     {plan.qbrOverdue && <span className="badge badge-red">Overdue</span>}
                   </span>
                 ) : (
@@ -314,7 +314,7 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
                   {i.reviewDate && (
                     <>
                       {' '}
-                      &bull; Review {i.reviewDate} {i.reviewOverdue && <span className="badge badge-red">Overdue</span>}
+                      &bull; Review {formatDate(i.reviewDate)} {i.reviewOverdue && <span className="badge badge-red">Overdue</span>}
                     </>
                   )}
                   {i.consultancyProjectId && (

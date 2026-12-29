@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { SortFilterHead } from '../../components/TableControls';
 import type { TableControls } from '../../components/useTableControls';
 import { ConsultancyProject } from '../../types';
+import { formatDate } from '../../utils/localDate';
 
 /** The account's consultancy projects. */
 export function AccountConsultancyTab({ table, newHref }: { table: TableControls<ConsultancyProject>; newHref?: string }) {
@@ -32,7 +33,7 @@ export function AccountConsultancyTab({ table, newHref }: { table: TableControls
                 <td>
                   <span className="badge badge-blue">{p.status}</span>
                 </td>
-                <td>{p.bookedDate}</td>
+                <td>{formatDate(p.bookedDate)}</td>
                 <td>{p.chargeable ? 'Yes' : 'No'}</td>
               </tr>
             ))}

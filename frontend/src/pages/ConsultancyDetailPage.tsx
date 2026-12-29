@@ -21,6 +21,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { Combobox } from '../components/Combobox';
+import { formatDate } from '../utils/localDate';
 
 const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -640,7 +641,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                             {d.status}
                           </span>
                         </td>
-                        <td>{d.documentDate}</td>
+                        <td>{formatDate(d.documentDate)}</td>
                       </tr>
                     ))}
                   </tbody>

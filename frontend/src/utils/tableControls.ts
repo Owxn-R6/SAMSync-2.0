@@ -1,5 +1,6 @@
 // Sort and filter for any table: click a column heading to sort, type in the box under it to filter.
 // Pure functions here; the hook and header component live in components/TableControls.tsx.
+import { formatDate } from './localDate';
 
 export type ColumnType = 'text' | 'number' | 'date';
 
@@ -28,9 +29,8 @@ export interface SortState {
 /** How a date shows in the tables (UK style), and so what a filter on it matches. */
 export function formatTableDate(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return '';
-  const time = typeof value === 'number' ? value : Date.parse(value);
-  if (Number.isNaN(time)) return String(value);
-  return new Date(time).toLocaleDateString('en-GB');
+  const text = formatDate(value);
+  return text === '—' ? String(value) : text;
 }
 
 /** The text a column's filter is matched against. */

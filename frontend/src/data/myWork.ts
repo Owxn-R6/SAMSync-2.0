@@ -2,6 +2,7 @@ import { Account, AccountActivity, AccountRenewal, CalendarEventItem, Consultanc
 import { OverduePlanEntry } from './accountPlans';
 import { isoDay, myDueFollowUps } from './activities';
 import { isMyAccount, isMyCase, isMyTask, Me } from './mine';
+import { formatDate } from '../utils/localDate';
 
 // Issue #655: Home's "My work", one list of the person's own things grouped by how soon they need doing.
 
@@ -51,7 +52,7 @@ export function myWork(me: Me, data: WorkInput, now = new Date()): Record<WorkGr
   // Anything with a due date: overdue is Now, then Today, the next week, and Later.
   const dated = (date: string, row: Omit<WorkRow, 'due' | 'sort' | 'late'>) => {
     const group: WorkGroup = !date ? 'later' : date < today ? 'now' : date === today ? 'today' : date <= soon ? 'soon' : 'later';
-    const due = !date ? 'No date' : date < today ? `Overdue since ${date}` : date === today ? 'Due today' : `Due ${date}`;
+    const due = !date ? 'No date' : date < today ? `Overdue since ${formatDate(date)}` : date === today ? 'Due today' : `Due ${formatDate(date)}`;
     groups[group].push({ ...row, due, sort: date || '9999', late: group === 'now' });
   };
 
@@ -79,7 +80,7 @@ export function myWork(me: Me, data: WorkInput, now = new Date()): Record<WorkGr
       key: `hot-${a.id}`,
       what: `HOT escalation: ${a.hotEscalationLevel || 'Priority Watch'}`,
       customer: a.name,
-      due: a.hotSince ? `HOT since ${a.hotSince.slice(0, 10)}` : 'HOT now',
+      due: a.hotSince ? `HOT since ${formatDate(a.hotSince)}` : 'HOT now',
       to: `/accounts/${a.id}?tab=hot`,
       late: true,
       sort: ' ~',
@@ -119,7 +120,7 @@ export function myWork(me: Me, data: WorkInput, now = new Date()): Record<WorkGr
       key: `renewal-${r.id}`,
       what: r.noticeServed ? 'Renewal (notice served)' : 'Renewal',
       customer: r.accountName,
-      due: `Ends ${r.endDate}`,
+      due: `Ends ${formatDate(r.endDate)}`,
       to,
       sort: r.endDate,
     });
@@ -130,7 +131,7 @@ export function myWork(me: Me, data: WorkInput, now = new Date()): Record<WorkGr
       key: `plan-${p.accountId}-${p.itemId ?? 'qbr'}`,
       what: p.kind === 'QBR' ? 'QBR' : `Plan review: ${p.title}`,
       customer: p.accountName,
-      due: `Overdue since ${p.dueDate}`,
+      due: `Overdue since ${formatDate(p.dueDate)}`,
       to: `/accounts/${p.accountId}?tab=plan`,
       late: true,
       sort: p.dueDate,

@@ -30,6 +30,7 @@ import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { Combobox } from '../components/Combobox';
+import { formatDate } from '../utils/localDate';
 
 function formatOffsetLabel(offsetDays: number, anchorSource: CalendarAnchorSource): string {
   const anchorLabel =
@@ -483,13 +484,13 @@ export const CalendarAdminPage: React.FC = () => {
                             <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{acc.customerType}</div>
                           </td>
                           <td className="mono-id">
-                            {acc.sourceAnchorDate ?? '—'}
+                            {formatDate(acc.sourceAnchorDate)}
                             {acc.sourceAnchorKind && (
                               <div style={{ fontSize: 11, color: 'var(--muted)' }}>{acc.sourceAnchorKind}</div>
                             )}
                           </td>
                           <td className="mono-id">
-                            {acc.isOmitted ? 'Omitted' : acc.nextScheduledDate ?? '—'}
+                            {acc.isOmitted ? 'Omitted' : formatDate(acc.nextScheduledDate)}
                             {acc.plannedCount > 0 && !acc.isOmitted && (
                               <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                                 {acc.plannedCount} occurrence(s)
