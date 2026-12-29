@@ -96,7 +96,11 @@ public sealed class PeopleAssignmentApiTests(WebApplicationFactory<Program> fact
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var client = Client(isolated);
-        isolated.Services.GetRequiredService<InMemoryStore>().Users.Single(u => u.Id == "usr-004").CanBeAssigned = false;
+        var store = isolated.Services.GetRequiredService<InMemoryStore>();
+        store.Users.Single(u => u.Id == "usr-004").CanBeAssigned = false;
+        // A case raised in Sync: ServiceNow owns the sample case's assignee (issue #693).
+        var sample = store.Cases.Single(c => c.Id == "cas-001");
+        (sample.CaseSource, sample.ServiceNowId) = ("Internal", "");
 
         var refused = await client.PostAsJsonAsync("/api/bulk-update", new { recordType = "cases", ids = new[] { "cas-001" }, changes = new { assignedUserId = "usr-004" } });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
