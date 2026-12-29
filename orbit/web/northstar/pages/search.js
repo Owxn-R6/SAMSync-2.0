@@ -111,8 +111,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   const inp = document.getElementById('askin'), t = e.target;
   // / and Ctrl+K go to the bar, unless they're typing somewhere or something else is on top
-  if ((e.key === '/' && !e.ctrlKey && !e.altKey && !e.metaKey && !(t.matches && t.matches('input:not([type="checkbox"], [type="range"]), textarea, select, [contenteditable]'))) || ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k')) {
-    if (!S.in || S.set || document.querySelector('#raisewrap, #pmodal, #packview, #present') || document.body.matches('.pr-open, .pack-open')) return;
+  if ((e.key === '/' && localStorage.getItem('orbit-ns-keys') !== '0' && !e.ctrlKey && !e.altKey && !e.metaKey && !(t.matches && t.matches('input:not([type="checkbox"], [type="range"]), textarea, select, [contenteditable]'))) || ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k')) {
+    if (!S.in || S.set || document.querySelector('#raisewrap, #pmodal, #packview, #present, #keys') || document.body.matches('.pr-open, .pack-open')) return;
     e.preventDefault(); if (inp) { focusAsk(); inp.select(); } else openAsk(''); return; }
   if (!inp || t !== inp) return;
   const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];

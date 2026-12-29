@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   Activity,
@@ -52,6 +52,8 @@ import { RoleName } from '../types';
 import { PageOverrideBanner } from './PageHeaderBanner';
 import { Combobox } from './Combobox';
 import { offersPage } from './pageAccess';
+import { ShortcutHelp } from './ShortcutHelp';
+import { goKeys, useKeyShortcuts } from '../hooks/useKeyShortcuts';
 
 const CommandPalette = lazy(() =>
   import('./CommandPalette').then((m) => ({ default: m.CommandPalette }))
@@ -189,6 +191,8 @@ export const Layout: React.FC = () => {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const { customPages, getOverride } = usePageContent();
   const { loading, loadError, retryLoad, accounts, projects, documents, cases } = useSamSyncData();
@@ -200,6 +204,7 @@ export const Layout: React.FC = () => {
   const navigationType = useNavigationType();
   const canManageUsers = can('users:manage');
 
+  useKeyShortcuts(can, navigate, openShortcuts);
   useOnChange(location.pathname, () => setMobileNavOpen(false));
   useOnChange(isAuthenticatedMode, () => {
     if (isAuthenticatedMode) setApiConnected(true);
@@ -575,8 +580,14 @@ export const Layout: React.FC = () => {
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       {helpOpen && (
         <Suspense fallback={null}>
-          <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
+          <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} onShortcuts={openShortcuts} />
         </Suspense>
+      )}
+      {shortcutsOpen && (
+        <ShortcutHelp
+          pages={goKeys(can).map(([letter, to]) => ({ letter, label: ALL_NAV_ITEMS.find((n) => n.to === to)!.label }))}
+          onClose={() => setShortcutsOpen(false)}
+        />
       )}
     </div>
   );
