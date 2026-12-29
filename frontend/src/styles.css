@@ -1351,6 +1351,24 @@ a.kpi-card:has(.kpi-value):hover {
   box-shadow: var(--card-shadow);
 }
 
+/* Issue #664: the bulk bar sticks to the bottom of the screen; "hidden" would stop it, "clip" doesn't */
+.card:has(.task-bulk-bar) {
+  overflow: clip;
+}
+
+.task-bulk-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+  background: var(--card-bg);
+  border-top: 1px solid var(--border);
+}
+
 .card-header {
   padding: 18px 20px 12px;
   display: flex;

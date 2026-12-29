@@ -10,7 +10,7 @@ import { ToastProvider } from '../context/ToastProvider';
 
 const task = (id: string, status: ConsultancyTask['status'], bookedDate: string) =>
   ({ id, projectId: 'p1', projectName: 'Upgrade', taskName: id, status, bookedDate, estimatedHours: 1, assignedTo: 'Sam' }) as ConsultancyTask;
-const data = { upsertTask: vi.fn(async () => {}), tasks: [task('late', 'In Progress', '2020-01-01'), task('done', 'Completed', '2020-01-01'), task('future', 'New', '2099-01-01')] };
+const data = { users: [], upsertTask: vi.fn(async () => {}), bulkUpdateTasks: vi.fn(async () => {}), tasks: [task('late', 'In Progress', '2020-01-01'), task('done', 'Completed', '2020-01-01'), task('future', 'New', '2099-01-01')] };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
 // The Mine filter and saved views (#175) need the signed-in person
 vi.mock('../auth/RoleContext', () => ({
@@ -72,6 +72,33 @@ describe('TasksPage', () => {
     const select = container.querySelector('input[aria-label="Status of future"]')!;
     await act(async () => chooseOption(select, 'Completed'));
     expect(data.upsertTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'future', status: 'Completed' }));
+  });
+
+  it('changes the ticked tasks after one confirm that shows the count', async () => {
+    const box = (label: string) => container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+    act(() => box('Select late').click());
+    act(() => box('Select future').click());
+    await act(async () => chooseOption(box('Change status'), 'Completed'));
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('Change 2 tasks?');
+    expect(data.bulkUpdateTasks).not.toHaveBeenCalled();
+    await act(async () => (document.querySelector('[role="alertdialog"] .btn-primary') as HTMLButtonElement).click());
+    expect(data.bulkUpdateTasks).toHaveBeenCalledWith(['late', 'future'], { status: 'Completed' });
+    expect(container.textContent).toContain('2 tasks updated');
+    expect(container.querySelector('.task-bulk-bar')).toBeNull();
+  });
+
+  it('saves a booked date on leaving the box, puts it back on Escape and shows a failure on the row', async () => {
+    const input = container.querySelector('input[aria-label="Booked date of future"]') as HTMLInputElement;
+    data.upsertTask.mockClear();
+    input.value = '2030-05-05';
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(input.value).toBe('2099-01-01');
+    data.upsertTask.mockRejectedValueOnce(new Error('No room'));
+    input.value = '2030-05-05';
+    await act(async () => void input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    expect(data.upsertTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'future', bookedDate: '2030-05-05' }));
+    expect(input.closest('tr')!.querySelector('[role="alert"]')!.textContent).toBe('No room');
+    expect(input.value).toBe('2099-01-01');
   });
 
   it('filters to overdue tasks', () => {

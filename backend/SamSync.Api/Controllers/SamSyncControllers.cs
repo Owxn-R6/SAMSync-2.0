@@ -427,6 +427,9 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         => await repo.DeleteProjectAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
 }
 
+/// <summary>Body of POST /api/tasks/bulk. A field left out is not changed.</summary>
+public sealed record BulkTaskRequest(IReadOnlyList<string>? Ids, string? Status, string? AssignedUserId, string? BookedDate);
+
 [ApiController]
 [Route("api/tasks")]
 [Authorize]
@@ -457,6 +460,55 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
         if (AccountFieldOptions.ValidateTask(updated, existing) is { Count: > 0 } taskErrors) return ValidationProblem(new ValidationProblemDetails(taskErrors));
         var res = await repo.UpdateTaskAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
+    }
+
+    /// <summary>Issue #664: the same status, assignee or booked date on many tasks. The single edit's rules, all or nothing, audited per task.</summary>
+    [HttpPost("bulk")]
+    [Authorize(Policy = AuthorizationPolicies.TasksWrite)]
+    public async Task<ActionResult<IEnumerable<ConsultancyTask>>> BulkUpdate([FromBody] BulkTaskRequest request, CancellationToken ct)
+    {
+        var ids = (request.Ids ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Distinct().ToList();
+        if (ids.Count == 0 || ids.Count > BulkUpdateController.MaxRecords) return BadRequest(new { error = $"Pick between 1 and {BulkUpdateController.MaxRecords} tasks." });
+        // Blank means "leave as it is"
+        if (string.IsNullOrEmpty(request.Status) && string.IsNullOrEmpty(request.AssignedUserId) && string.IsNullOrEmpty(request.BookedDate))
+            return BadRequest(new { error = "Pick a change to make." });
+
+        var users = await repo.GetUsersAsync(ct);
+        var byId = (await repo.GetTasksAsync(ct)).ToDictionary(t => t.Id);
+        var writes = new List<ConsultancyTask>();
+        var failures = new List<string>();
+        foreach (var id in ids)
+        {
+            if (!byId.TryGetValue(id, out var existing))
+            {
+                failures.Add("A task was not found. It may have been deleted.");
+                continue;
+            }
+            // A copy, so nothing changes until every task has passed
+            var updated = JsonSerializer.Deserialize<ConsultancyTask>(JsonSerializer.Serialize(existing))!;
+            if (!string.IsNullOrEmpty(request.Status)) updated.Status = request.Status;
+            if (!string.IsNullOrEmpty(request.AssignedUserId)) updated.AssignedUserId = request.AssignedUserId;
+            if (!string.IsNullOrEmpty(request.BookedDate)) updated.BookedDate = request.BookedDate;
+            var errors = AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), updated.AssignedUserId, existing.AssignedUserId, users)
+                .Concat(AccountFieldOptions.ValidateTask(updated, existing)).SelectMany(e => e.Value).ToList();
+            if (errors.Count > 0) failures.Add($"{existing.TaskName}: {string.Join(" ", errors)}");
+            else writes.Add(updated);
+        }
+        if (failures.Count > 0) return BadRequest(new { error = $"Nothing was saved. {string.Join(" ", failures.Distinct().Take(5))}" });
+
+        var actor = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+        var saved = new List<ConsultancyTask>();
+        var done = await repo.InTransactionAsync(async () =>
+        {
+            saved.Clear();
+            foreach (var task in writes)
+            {
+                if (await repo.UpdateTaskAsync(task.Id, task, actor, ct) is not { } result) return false;
+                saved.Add(result);
+            }
+            return true;
+        }, ct);
+        return done ? Ok(saved) : Conflict(new { error = "A task was removed while saving, so nothing was saved." });
     }
 
     [HttpDelete("{id}")]
