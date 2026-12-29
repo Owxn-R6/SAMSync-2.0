@@ -11,6 +11,7 @@ import { Combobox } from '../../components/Combobox';
 import { AccountGroupCard } from '../../components/AccountGroupCard';
 import { ContactOrgTree } from '../../components/ContactOrgTree';
 import { parentChoices } from '../../data/accountHierarchy';
+import { formatDate, formatDateTime } from '../../utils/localDate';
 
 interface Props {
   account: Account;
@@ -109,7 +110,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                 Account Manager
                 {account.accountManagerSetLocallyAt && (
                   <span style={{ fontSize: 12, color: 'var(--muted)', marginLeft: 6 }}
-                    title={`Set ${new Date(account.accountManagerSetLocallyAt).toLocaleString()}. ServiceNow no longer changes it.`}>
+                    title={`Set ${formatDateTime(account.accountManagerSetLocallyAt)}. ServiceNow no longer changes it.`}>
                     (set by hand)
                   </span>
                 )}
@@ -169,7 +170,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                     title={account.deviceCountSource === 'SnowAtlas'
                       ? 'Active devices in the latest Snow Atlas reading. Type a number to set it by hand; Snow Atlas then leaves it alone.'
                       : 'Typed by hand. Snow Atlas no longer changes it.'}>
-                    ({account.deviceCountSource === 'SnowAtlas' ? 'from Snow Atlas' : 'set by hand'}, {new Date(account.deviceCountSetAt).toLocaleDateString()})
+                    ({account.deviceCountSource === 'SnowAtlas' ? 'from Snow Atlas' : 'set by hand'}, {formatDate(account.deviceCountSetAt)})
                   </span>
                 )}
               </label>

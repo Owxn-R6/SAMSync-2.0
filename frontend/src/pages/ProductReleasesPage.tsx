@@ -11,7 +11,7 @@ import { useListState } from '../hooks/useListState';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { showThem } from '../utils/drill';
-import { localDate } from '../utils/localDate';
+import { formatDate } from '../utils/localDate';
 
 // Product Releases: every vendor product synced from docs.flexera.com release notes (GET /api/vendor-releases/latest),
 // and one product's versions with their release notes (GET /api/vendor-releases/products/{slug}).
@@ -136,13 +136,13 @@ export const ProductReleasesPage: React.FC = () => {
                           </td>
                           <td>{p.vendor}</td>
                           <td className="mono-id">{p.version}</td>
-                          <td className="mono-id">{p.releaseDate}</td>
+                          <td className="mono-id">{formatDate(p.releaseDate)}</td>
                           <td>
                             <Link className="table-link" to={`/releases/${encodeURIComponent(p.productSlug)}`} aria-label={showThem(p.versions?.length ?? 1, `versions of ${p.productName}`)}>
                               {p.versions?.length ?? 1}
                             </Link>
                           </td>
-                          <td className="mono-id">{localDate(new Date(p.checkedAt))}</td>
+                          <td className="mono-id">{formatDate(p.checkedAt)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -186,7 +186,7 @@ export const ProductReleaseDetailPage: React.FC = () => {
           <details key={v.version} className="card" open={i === 0} style={{ marginBottom: 12 }}>
             <summary className="card-header" style={{ cursor: 'pointer' }}>
               <h2 className="mono-id" style={{ margin: 0 }}>{v.version}</h2>
-              <span className="triage-item-meta">Released {v.releaseDate}</span>
+              <span className="triage-item-meta">Released {formatDate(v.releaseDate)}</span>
             </summary>
             <div className="card-body">
               {v.notes ? (

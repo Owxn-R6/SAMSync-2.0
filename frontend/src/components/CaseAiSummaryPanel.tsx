@@ -3,6 +3,7 @@ import { RefreshCw, Sparkles } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { SupportCase } from '../types';
+import { formatDateTime } from '../utils/localDate';
 
 const PRIORITY_BADGE = {
   High: 'badge-red',
@@ -64,7 +65,7 @@ export const CaseAiSummaryPanel: React.FC<{ supportCase: SupportCase }> = ({ sup
           <>
             <p style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 0 }}>
               AI-generated from the ServiceNow notes: check before acting.
-              {ai?.generatedAt ? ` Made ${new Date(ai.generatedAt).toLocaleString()}.` : ''}
+              {ai?.generatedAt ? ` Made ${formatDateTime(ai.generatedAt)}.` : ''}
             </p>
             <div
               style={{

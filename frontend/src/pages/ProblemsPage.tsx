@@ -14,7 +14,7 @@ import { useTableControls } from '../components/useTableControls';
 import { isMyProblem, useMe } from '../data/mine';
 import { useListState } from '../hooks/useListState';
 import { TableColumn } from '../utils/tableControls';
-import { localDate } from '../utils/localDate';
+import { formatDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
 import { showThem } from '../utils/drill';
@@ -300,7 +300,7 @@ export const ProblemsPage: React.FC = () => {
                               </Link>
                             ) : 0}
                           </td>
-                          <td className="mono-id">{localDate(new Date(p.updatedAt))}</td>
+                          <td className="mono-id">{formatDate(p.updatedAt)}</td>
                         </tr>
                       ))}
                     </tbody>

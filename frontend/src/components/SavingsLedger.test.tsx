@@ -44,7 +44,7 @@ describe('Savings ledger', () => {
     expect(text).toContain('£17,001');
     expect(text).toContain('£14,000');
     expect(text).toContain('£9,000 hard, £5,000 avoided');
-    expect(text).toContain('£9,000 on 2027-02-01');
+    expect(text).toContain('£9,000 on 1 Feb 2027');
     expect(text).toContain('In progress');
     expect(text).toContain('Cost avoidance');
     expect(container.querySelector('[aria-label="Edit Avoided true-up"]')).not.toBeNull();

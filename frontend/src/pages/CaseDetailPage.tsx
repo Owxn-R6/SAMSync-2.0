@@ -19,6 +19,7 @@ import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
 import { caseSync } from '../data/caseSync';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
+import { formatDateTime } from '../utils/localDate';
 
 // ServiceNow's field names as the preview shows them (KEEP IN STEP with ServiceNowCaseFields.From)
 const SERVICENOW_LABELS: Record<string, string> = {
@@ -489,7 +490,7 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="case-opened-at">Opened At</label>
-              <input id="case-opened-at" className="input" disabled value={draft.openedAt} />
+              <input id="case-opened-at" className="input" disabled value={draft.openedAt ? formatDateTime(draft.openedAt) : ''} />
             </div>
             <div className="form-group">
               <label htmlFor="case-updated-on-sn">Updated On SN</label>

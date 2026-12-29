@@ -3,6 +3,7 @@ import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { LatestProductRelease, LatestReleases } from '../types';
 import { Combobox } from './Combobox';
+import { formatDate } from '../utils/localDate';
 
 /**
  * Application version picker for documents: every version of every product on the Product Releases page, grouped by
@@ -42,7 +43,7 @@ export const ApplicationVersionSelect: React.FC<{
         <optgroup key={`${p.vendor}|${p.productSlug}`} label={p.productName}>
           {(p.versions ?? [{ version: p.version, releaseDate: p.releaseDate }]).map((v) => (
             <option key={v.version} value={v.version}>
-              {v.version} ({v.releaseDate})
+              {v.version} ({formatDate(v.releaseDate)})
             </option>
           ))}
         </optgroup>

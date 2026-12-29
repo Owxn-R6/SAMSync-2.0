@@ -2,7 +2,7 @@ import { CalendarClock, Pencil, Plus } from 'lucide-react';
 import { CommentThread } from '../../components/CommentThread';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { AccountProduct, AccountRenewal } from '../../types';
-import { localDate } from '../../utils/localDate';
+import { formatDate, localDate } from '../../utils/localDate';
 import { decisionLabel, pounds } from '../../utils/renewals';
 import { useRenewalForecast } from '../../components/useRenewalForecast';
 import { OUTCOME_BADGE } from './accountTables';
@@ -63,7 +63,7 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
                       <strong style={{ fontSize: 15 }}>
                         {ren.dealLength} ({ren.billingSchedule})
                       </strong>{' '}
-                      &bull; {ren.startDate} &rarr; {ren.endDate}
+                      &bull; {formatDate(ren.startDate)} &rarr; {formatDate(ren.endDate)}
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       <span className="badge badge-blue">
@@ -94,7 +94,7 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
                     {ren.decideBy && !ren.expired && (
                       <span>
                         Must decide by{' '}
-                        <span className={!ren.answer && ren.decideBy < localDate() ? 'badge badge-red' : 'mono-id'}>{ren.decideBy}</span>
+                        <span className={!ren.answer && ren.decideBy < localDate() ? 'badge badge-red' : 'mono-id'}>{formatDate(ren.decideBy)}</span>
                       </span>
                     )}
                     {decisionLabel(ren, localDate()) && <span className="badge badge-gray">{decisionLabel(ren, localDate())}</span>}
@@ -118,7 +118,7 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
                           <>
                             {' '}by{' '}
                             <span className={ren.nextActionDue < localDate() ? 'badge badge-red' : 'mono-id'}>
-                              {ren.nextActionDue}
+                              {formatDate(ren.nextActionDue)}
                             </span>
                           </>
                         )}

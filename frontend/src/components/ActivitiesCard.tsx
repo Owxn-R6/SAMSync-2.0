@@ -16,6 +16,7 @@ import { AccountActivity } from '../types';
 import { Combobox } from './Combobox';
 import { orbitAccountUrl, useOrbitSite } from './orbitLink';
 import { confirmDialog } from './confirmDialog';
+import { formatDate } from '../utils/localDate';
 
 type Draft = Omit<AccountActivity, 'id' | 'accountId' | 'authorName' | 'canEdit'> & { id?: string };
 
@@ -231,16 +232,16 @@ export const ActivitiesCard: React.FC<Props> = ({ accountId, canWrite, link, onD
             <div key={a.id} style={{ background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <div>
-                  <span className="badge badge-blue">{a.type}</span> <span className="mono-id">{a.date}</span>{' '}
+                  <span className="badge badge-blue">{a.type}</span> <span className="mono-id">{formatDate(a.date)}</span>{' '}
                   <span style={{ fontSize: 12, color: 'var(--muted)' }}>{a.authorName}</span>
                 </div>
                 {canWrite && a.canEdit && (
                   <div style={{ display: 'flex' }}>
-                    <button type="button" className="btn-icon" aria-label={`Edit ${a.type} on ${a.date}`} title="Edit" onClick={() => setDraft({ ...a, contactIds: a.contactIds ?? [] })}>
+                    <button type="button" className="btn-icon" aria-label={`Edit ${a.type} on ${formatDate(a.date)}`} title="Edit" onClick={() => setDraft({ ...a, contactIds: a.contactIds ?? [] })}>
                       <Pencil size={14} />
                     </button>
                     {role !== 'CJT' && (
-                      <button type="button" className="btn-icon" aria-label={`Delete ${a.type} on ${a.date}`} title="Delete" onClick={() => void remove(a.id)}>
+                      <button type="button" className="btn-icon" aria-label={`Delete ${a.type} on ${formatDate(a.date)}`} title="Delete" onClick={() => void remove(a.id)}>
                         <Trash2 size={14} />
                       </button>
                     )}
@@ -271,7 +272,7 @@ export const ActivitiesCard: React.FC<Props> = ({ accountId, canWrite, link, onD
                 )}
                 {a.followUpDate && (
                   <div>
-                    Follow-up {a.followUpDate}
+                    Follow-up {formatDate(a.followUpDate)}
                     {a.followUpOwner ? ` (${a.followUpOwner})` : ''}
                     {a.followUpDone ? ' - done' : ''}
                   </div>

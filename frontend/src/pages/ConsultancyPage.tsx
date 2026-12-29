@@ -17,7 +17,7 @@ import { MineToggle } from '../components/MineToggle';
 import { isMyProject, useMe } from '../data/mine';
 import { LitBar } from '../components/LitBar';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { fetchWithFallback } from '../api/client';
 import { ProjectTemplate, templateTasks } from '../data/projectTemplates';
@@ -168,7 +168,7 @@ const ProjectsTab: React.FC = () => {
           </td>
         );
       case 'bookedDate':
-        return <td key={key}>{p.bookedDate}</td>;
+        return <td key={key}>{formatDate(p.bookedDate)}</td>;
       case 'invoiced':
         return (
           <td key={key}>

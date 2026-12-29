@@ -5,7 +5,7 @@ import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
-import { localDate } from '../utils/localDate';
+import { formatDate, localDate } from '../utils/localDate';
 import { pounds } from '../utils/renewals';
 import { Combobox } from './Combobox';
 import { confirmDialog } from './confirmDialog';
@@ -91,7 +91,7 @@ const body = (d: Draft) => ({
 });
 
 const nextDueText = (a: VendorAudit) =>
-  a.overdue > 0 ? `${a.overdue} overdue` : a.nextDue ? `Next due ${a.nextDue}` : 'No open dates';
+  a.overdue > 0 ? `${a.overdue} overdue` : a.nextDue ? `Next due ${formatDate(a.nextDue)}` : 'No open dates';
 
 /** One account's vendor audits, for the account page's Plan tab. */
 export const VendorAuditsCard: React.FC<{ accountId: string }> = ({ accountId }) => {
@@ -281,7 +281,7 @@ export const VendorAuditsCard: React.FC<{ accountId: string }> = ({ accountId })
                     <td>
                       <strong>{a.publisher}</strong>
                       <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                        {[a.auditor, `notice ${a.noticeDate}`].filter(Boolean).join(' · ')}
+                        {[a.auditor, a.noticeDate && `notice ${formatDate(a.noticeDate)}`].filter(Boolean).join(' · ')}
                         {a.scope && <div style={{ whiteSpace: 'pre-wrap' }}>{a.scope}</div>}
                       </div>
                     </td>
@@ -290,7 +290,7 @@ export const VendorAuditsCard: React.FC<{ accountId: string }> = ({ accountId })
                       <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5 }}>
                         {a.milestones.map((m) => (
                           <li key={m.id} style={m.overdue ? { color: 'var(--red-fg)' } : undefined}>
-                            {m.title}: {m.doneOn ? `done ${m.doneOn}` : `due ${m.dueDate}${m.overdue ? ' (overdue)' : ''}`}
+                            {m.title}: {m.doneOn ? `done ${formatDate(m.doneOn)}` : `due ${formatDate(m.dueDate)}${m.overdue ? ' (overdue)' : ''}`}
                           </li>
                         ))}
                       </ul>
