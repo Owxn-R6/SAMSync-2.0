@@ -44,6 +44,17 @@ function ssCaseRow(k, vendor) {
   return `<div class="case"><div class="t"><b>${ssCaseLink(k, E(vendor ? `Flexera #${k.number}` : k.number))}</b> ${E(k.title || '')}${k.hot ? ' <span class="pill r">HOT</span>' : ''}`
     + `<small>${E(k.state || 'Open')}${vendor ? '' : ` · ${k.who ? E(k.who) : 'unassigned'}`}${k.updated ? ` · updated ${ago(k.updated)}` : ''}${k.auto ? ` · ${raisedBy(k)}` : ''}${ref ? ` · ${ref}` : ''}</small></div></div>`;
 }
+/* Case drivers (issue #682): what's behind this month's cases, against the usual month of the 90 days before. Sync's cases, worked out by ORBIT's service (SamSyncCustomers.cs) */
+const driversOf = (c) => (SAMFEED && c.ss && c.ss.drivers) || null;
+const usualMonth = (n) => Math.round(n * 10) / 10;
+const SPIKE = '<span class="pill r">Spike</span>';
+function driversCard(c) {
+  const d = driversOf(c); if (!d) return '';
+  const row = (r) => `<div class="case"><div class="t"><b>${E(r.kind)}: ${E(r.name)}</b> ${r.spike ? SPIKE : ''}<small>${r.now} this month, usually ${usualMonth(r.avg)}</small>`
+    + `${r.cases.map((k) => `<small>${ssCaseLink(k, E(k.number))} ${E(k.title || '')}</small>`).join('')}</div></div>`;
+  return `<div class="cases"><div class="case"><small>${plural(d.now, 'case')} so far this month, against ${usualMonth(d.avg)} a month over the 90 days before. ${d.spike ? SPIKE : ''} A spike is at least ${d.min} cases and ${d.percent}% of the usual month. Product is known only for cases linked to a problem.</small></div>`
+    + `${d.rows.map(row).join('') || '<div class="case"><small>Nothing has changed against the usual month.</small></div>'}</div>`;
+}
 function ssCasesCard(c, i) {
   const shared = casesShared(), sn = ssOpenSn(c).sort((a, b) => casePri(a.priority) - casePri(b.priority) || (b.updated || '').localeCompare(a.updated || ''));
   const fx = c.ss.vcases || [], read = SAMFEED.at ? ` · read ${ago(SAMFEED.at)}` : '';

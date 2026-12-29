@@ -25,6 +25,20 @@ const figures: CaseAnalyticsData = {
     { id: 'a1', name: 'Contoso', counts: [3, 1], total: 4 },
     { id: 'a2', name: 'Fabrikam', counts: [1, 0], total: 1 },
   ],
+  productTrend: [{ id: 'Snow Atlas', name: 'Snow Atlas', counts: [2, 0], total: 2 }],
+  caseProducts: { c1: 'Snow Atlas' },
+  drivers: {
+    month: '2026-03',
+    thisMonth: 4,
+    average: 1,
+    spike: true,
+    spikePercent: 150,
+    spikeMinCases: 3,
+    rows: [
+      { kind: 'Customer', id: 'a1', name: 'Contoso', thisMonth: 4, average: 1, spike: true, cases: [{ id: 'c1', caseNumber: 'CS1', accountName: 'Contoso', shortDescription: 'Agent offline' }] },
+      { kind: 'Category', id: 'Licensing', name: 'Licensing', thisMonth: 0, average: 2, spike: false, cases: [] },
+    ],
+  },
   closeByPriority: [{ name: 'P1', closed: 4, medianDays: 2.5 }],
   closeByCategory: [{ name: 'Licensing', closed: 4, medianDays: 2.5 }],
   topCustomers: [{ accountId: 'a1', accountName: 'Contoso', current: 5, previous: 2 }],
@@ -115,7 +129,7 @@ describe('CaseAnalyticsReport', () => {
     canExport = false;
     await render();
     const exports = [...container.querySelectorAll<HTMLButtonElement>('section button')].filter((b) => b.textContent?.includes('Export CSV'));
-    expect(exports).toHaveLength(9);
+    expect(exports).toHaveLength(11);
     expect(exports.every((b) => b.disabled)).toBe(true);
   });
 

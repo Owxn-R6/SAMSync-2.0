@@ -1007,7 +1007,8 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]
     public async Task<IActionResult> CaseAnalytics(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? accountId,
-        [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category, CancellationToken ct)
+        [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category,
+        [FromServices] IServiceProvider services, CancellationToken ct)
     {
         var today = LondonClock.Today();
         // Default: the last 12 calendar months, this one included
@@ -1021,7 +1022,21 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         if (end.DayNumber - start.DayNumber > MaxRangeDays) return BadRequest(new { error = "Pick a range of five years or less." });
 
         var cases = await repo.GetCasesAsync(ct: ct);
-        return Ok(Data.CaseAnalytics.Compute(cases, new Data.CaseAnalytics.Filters(start, end, accountId, owner, source, category), today));
+        var spikes = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
+        return Ok(Data.CaseAnalytics.Compute(cases, new Data.CaseAnalytics.Filters(start, end, accountId, owner, source, category), today,
+            spikes, await CaseProductsAsync(services.GetService<SamSyncDbContext>(), ct)));
+    }
+
+    // Case id to the product of the problem it's linked to (the first by name, when there are several). Empty without a database
+    [NonAction]
+    public static async Task<IReadOnlyDictionary<string, string>> CaseProductsAsync(SamSyncDbContext? db, CancellationToken ct)
+    {
+        if (db is null) return new Dictionary<string, string>();
+        var rows = await (from link in db.ProblemCases.AsNoTracking()
+                          join problem in db.Problems.AsNoTracking() on link.ProblemId equals problem.Id
+                          where problem.ArchivedAt == null && problem.Product != null && problem.Product != ""
+                          select new { link.CaseId, problem.Product }).ToListAsync(ct);
+        return rows.GroupBy(r => r.CaseId).ToDictionary(g => g.Key.ToString(), g => g.Select(r => r.Product!.Trim()).Order(StringComparer.OrdinalIgnoreCase).First());
     }
 }
 

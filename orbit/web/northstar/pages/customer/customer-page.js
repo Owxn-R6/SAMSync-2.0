@@ -66,7 +66,8 @@ const fold = (k, title, side, body) => (body ? `<details class="card cl-fold" da
 /* ---------- What to fix ---------- */
 function fixTab(c) {
   const x = c.th, v = custView(), n = casesOpen(c), d = dujOf(c);
-  const cases = fold('cases', 'Open cases', n == null ? 'not shared yet' : n || 'None', casesCard(c, 0)), duj = d ? fold('duj', 'Data Update Job (DUJ)', `<span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span>`, dujCard(c)) : '';
+  const dr = driversOf(c), drivers = dr ? fold('drivers', 'Case drivers', dr.spike || dr.rows.some((r) => r.spike) ? SPIKE : `${dr.now} this month`, driversCard(c)) : '';
+  const cases = fold('cases', 'Open cases', n == null ? 'not shared yet' : n || 'None', casesCard(c, 0)) + drivers, duj = d ? fold('duj', 'Data Update Job (DUJ)', `<span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span>`, dujCard(c)) : '';
   if (!x) return `<section class="card unread cl-panel">${ic('plug')}<h3>No technical health yet</h3><p>ORBIT isn't reading this customer's check-ins, connectors, Extenders or agents. ${ME.admin && adminPages() ? `${c.plats.includes('Snow Atlas') ? 'Add their Snow Atlas details' : 'Add their connections'} in Sources and their score appears here.` : 'Their score appears here once it does.'}</p>${ME.admin && adminPages() ? `<button class="btn" data-act="conn" data-c="${E(c.n)}">Open in Sources</button>` : ''}</section>${duj}${cases}`;
   const jobs = toFix(x), know = toKnow(x), can = scored(c);
   const todo = `<section class="card hp-do"><header><h2>What to fix</h2><span>${jobs.length ? plural(jobs.length, 'job') : ''}${can && jobs.length > 1 ? `<button data-fixall="1">${ticked(c).length === jobs.length ? 'Untick all' : 'Tick all'}</button>` : ''}</span></header>${jobs.length ? `${jobs.map((f, i) => fixRow(c, f, i, can)).join('')}<p class="cl-told" role="status">${toldOf(c)}</p>` : '<p class="cl-none">Everything is healthy. Nothing to fix.</p>'}

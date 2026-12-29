@@ -16,9 +16,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Npgsql;
+
+// What Case drivers reads, each null when ORBIT can't read it
+public sealed class DriverRows
+{
+    public List<object[]> Cases, Products, Spikes;
+}
 
 // What Customer Journey reads, each null when ORBIT can't read it yet
 public sealed class JourneyRows { public List<object[]> Steps, Notes, Services, Promises, Meetings, Deals, Spoken, Kept, Tickets; }
@@ -52,7 +59,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), journey:
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), drivers: new DriverRows { Cases = Maybe(db, DriverCases), Products = Maybe(db, CaseProducts), Spikes = Maybe(db, SpikeSettings) }, journey:
                         new JourneyRows { Steps = Maybe(db, Steps), Notes = Maybe(db, Notes), Services = Maybe(db, Services), Promises = Maybe(db, Promises), Meetings = Maybe(db, Meetings), Deals = Maybe(db, Deals), Spoken = Maybe(db, Spoken), Kept = Maybe(db, KeptOnes), Tickets = Maybe(db, Tickets) });
             }
             catch (Exception e)
@@ -117,6 +124,12 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // The case numbers in a Vendor Reference: people write two, with notes ("05137938 / NEW 05140127"). KEEP IN STEP with VENDOR_REF in frontend/src/data/caseColumns.ts
     static readonly Regex VendorRef = new Regex("[A-Za-z]*[0-9]{5,}", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     // ServiceNow's web address, from its connection in the admin console, so each case can open there. Only the address: ORBIT never reads the connection's keys
+    // For Case drivers (issue #682): every customer's cases, finished ones too, from this month and the 90 days before it. Then the product of each case that's linked
+    // to a problem naming one (db/096), which is the only way a case's product is known, and the spike settings
+    public const string DriverCases = "SELECT c.account_id::text, c.id::text, c.case_number, c.short_description, c.category, to_char(c.opened_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), c.is_vendor_case, c.servicenow_case_id"
+        + " FROM shared.cases c WHERE c.archived_at IS NULL AND c.account_id IS NOT NULL AND c.opened_at >= date_trunc('month', now()) - interval '92 days' ORDER BY c.opened_at DESC";
+    public const string CaseProducts = "SELECT pc.case_id::text, p.product FROM samsync.problem_cases pc JOIN samsync.problems p ON p.id = pc.problem_id WHERE p.archived_at IS NULL AND COALESCE(p.product, '') <> ''";
+    public const string SpikeSettings = "SELECT value::text FROM shared.app_settings WHERE key = 'health_score_settings'";
     const string CaseSites = "SELECT DISTINCT base_url FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND is_enabled AND archived_at IS NULL AND base_url IS NOT NULL";
     // SAMSync's active people, with their role and team: the CJT contact picker lists them all, the aligned consultant picker its Consultants and Leads
     const string Users = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL ORDER BY full_name";
@@ -240,7 +253,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
         List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null,
-        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null)
+        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null, DriverRows drivers = null)
     {
         var J = journey ?? new JourneyRows();
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
@@ -288,6 +301,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             return p;
         };
 
+        var productOf = (drivers?.Products ?? new List<object[]>()).GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => g.Select(r => s(r[1])).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).First());
+        var spikes = SpikeRule(drivers?.Spikes?.FirstOrDefault()?[0] as string);
         var list = new List<object>();
         foreach (var a in accounts.Where(r => s(r[1]) != "").OrderBy(r => s(r[1]), StringComparer.OrdinalIgnoreCase))
         {
@@ -356,6 +371,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
                     v["for"] = sn.Where(k => vendorsBy[(string)k["id"]].Any(r => s(r[1]) == (string)v["id"])).Select(k => new Dictionary<string, object> { { "id", k["id"] }, { "number", k["number"] }, { "url", k["url"] } }).ToList();
                 c["cases"] = sn; c["vcases"] = vendor;
             }
+            if (drivers != null && drivers.Cases != null) c["drivers"] = Drivers(drivers.Cases.Where(r => s(r[0]) == key), productOf, spikes, today, caseSites);
             if (asked != null) c["asked"] = askedBy[key].Where(r => s(r[1]) != "").Select(r => new Dictionary<string, object> { { "issue", s(r[1]) }, { "at", when(r[2]) }, { "auto", yes(r[3]) } }).ToList();
             list.Add(c);
         }
@@ -367,6 +383,46 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
                 { "promises", promises[s(r[0])].Select(p => new Dictionary<string, object> { { "id", s(p[1]) }, { "what", s(p[2]) }, { "team", s(p[3]) }, { "every", p[4] is int ? (int)p[4] : 0 }, { "counts", s(p[5]) } }).ToList() } }).ToList() },
             { "consultants", named(users).Where(r => s(r[1]) == "Consultant" || s(r[1]) == "Lead").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() },
             { "people", named(users).Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() }, { "analysts", named(analysts).Select(r => s(r[0])).ToList() } };
+    }
+
+    // Sync's spike settings (Admin console): a percentage of the 90-day monthly average, and a minimum count. KEEP IN STEP: HealthScoreSettings.cs
+    static (int Percent, int Min) SpikeRule(string json)
+    {
+        try
+        {
+            using (var doc = JsonDocument.Parse(json ?? "{}"))
+            {
+                Func<string, int, int, int, int> read = (name, low, high, usual) => doc.RootElement.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) && n >= low && n <= high ? n : usual;
+                return (read("spikePercent", 100, 1000, 150), read("spikeMinCases", 1, 100, 3));
+            }
+        }
+        catch (Exception e) when (e is JsonException || e is InvalidOperationException) { return (150, 3); }
+    }
+
+    // What is driving one customer's cases: this month so far against the average month of the 90 days before, by category and product, with this month's cases.
+    // KEEP IN STEP with Sync's Case drivers (CaseAnalytics.Drivers and AccountHealthRules.IsSpike)
+    static Dictionary<string, object> Drivers(IEnumerable<object[]> rows, Dictionary<string, string> productOf, (int Percent, int Min) spikes, string today, List<object[]> caseSites)
+    {
+        Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
+        string start = today.Substring(0, 8) + "01";
+        string from = DateTime.ParseExact(start, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-90).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        // each row: account, id, number, title, category, day opened, vendor?, ServiceNow id
+        var recent = rows.Where(r => string.CompareOrdinal(s(r[5]), from) >= 0 && string.CompareOrdinal(s(r[5]), today) <= 0).ToList();
+        Func<object[], bool> thisMonth = r => string.CompareOrdinal(s(r[5]), start) >= 0;
+        Func<int, double, bool> spike = (n, usual) => n >= spikes.Min && n * 100.0 >= usual * spikes.Percent;
+        Func<string, Func<object[], string>, IEnumerable<Dictionary<string, object>>> by = (kind, name) => recent.Where(r => name(r) != "")
+            .GroupBy(name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { Name = g.Key, Now = g.Where(thisMonth).ToList(), Usual = g.Count(r => !thisMonth(r)) / 3.0 })
+            .Where(g => spike(g.Now.Count, g.Usual) || g.Now.Count != g.Usual)
+            // Every spike, then the biggest changes either way
+            .OrderByDescending(g => spike(g.Now.Count, g.Usual)).ThenByDescending(g => Math.Abs(g.Now.Count - g.Usual)).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+            .Where((g, i) => spike(g.Now.Count, g.Usual) || i < 5)
+            .Select(g => new Dictionary<string, object> { { "kind", kind }, { "name", g.Name }, { "now", g.Now.Count }, { "avg", g.Usual }, { "spike", spike(g.Now.Count, g.Usual) },
+                { "cases", g.Now.Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "number", s(r[2]) }, { "title", s(r[3]) },
+                    { "url", r[6] is bool && (bool)r[6] ? "" : CaseUrl(caseSites, s(r[7])) } }).ToList() } });
+        int count = recent.Count(thisMonth); double average = (recent.Count - count) / 3.0;
+        return new Dictionary<string, object> { { "month", start.Substring(0, 7) }, { "now", count }, { "avg", average }, { "spike", spike(count, average) }, { "percent", spikes.Percent }, { "min", spikes.Min },
+            { "rows", by("Category", r => s(r[4]) == "" ? "Uncategorised" : s(r[4])).Concat(by("Product", r => productOf.TryGetValue(s(r[1]), out var p) ? p : "")).ToList() } };
     }
 
     // The year for Team Day (what's in it: SamSyncFeed.cs). Separate from the database, so the tests can check it
