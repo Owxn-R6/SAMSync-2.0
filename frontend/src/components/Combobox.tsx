@@ -21,6 +21,10 @@ interface Option {
   label: string;
   disabled: boolean;
   group?: string;
+  /** Extra text the typed filter also matches (data-search on an option). */
+  search?: string;
+  /** Show how many options are listed under this heading (data-count on an optgroup). */
+  count?: boolean;
 }
 
 /** What onChange receives: shaped like a select's change event, so existing handlers keep working. */
@@ -62,6 +66,7 @@ function readOptions(
   children: ReactNode,
   group?: string,
   out: Option[] = [],
+  count?: boolean,
 ): Option[] {
   Children.forEach(children, (child) => {
     if (!isValidElement(child)) return;
@@ -70,6 +75,8 @@ function readOptions(
       children?: ReactNode;
       disabled?: boolean;
       label?: string;
+      "data-search"?: string;
+      "data-count"?: boolean;
     }>;
     if (el.type === "option") {
       const label = textOf(el.props.children);
@@ -78,11 +85,13 @@ function readOptions(
         label,
         disabled: !!el.props.disabled,
         group,
+        search: el.props["data-search"],
+        count,
       });
     } else if (el.type === "optgroup") {
-      readOptions(el.props.children, el.props.label, out);
+      readOptions(el.props.children, el.props.label, out, el.props["data-count"]);
     } else if (el.type === Fragment) {
-      readOptions(el.props.children, group, out);
+      readOptions(el.props.children, group, out, count);
     }
   });
   return out;
@@ -125,8 +134,16 @@ export function Combobox({
   const q = (query ?? "").trim().toLowerCase();
   const visible =
     q && !filtered
-      ? options.filter((o) => o.label.toLowerCase().includes(q))
+      ? options.filter(
+          (o) =>
+            o.label.toLowerCase().includes(q) ||
+            o.search?.toLowerCase().includes(q),
+        )
       : options;
+  // A disabled option is never the keyboard's target
+  const at = visible[active]?.disabled
+    ? visible.findIndex((o) => !o.disabled)
+    : active;
   const optionId = (i: number) => `${inputId}-o${i}`;
 
   // A required select with nothing chosen fails form validation, so this must too
@@ -137,9 +154,9 @@ export function Combobox({
   }, [required, current]);
 
   useEffect(() => {
-    if (open && active >= 0)
+    if (open && at >= 0)
       document
-        .getElementById(optionId(active))
+        .getElementById(optionId(at))
         ?.scrollIntoView?.({ block: "nearest" });
   });
 
@@ -191,7 +208,7 @@ export function Combobox({
       case "ArrowUp":
         e.preventDefault();
         if (!open || e.altKey) openList();
-        else setActive(step(active, e.key === "ArrowDown" ? 1 : -1));
+        else setActive(step(at, e.key === "ArrowDown" ? 1 : -1));
         break;
       case "Home":
       case "End":
@@ -202,7 +219,7 @@ export function Combobox({
       case "Enter":
         if (!open) return;
         e.preventDefault(); // choosing an option must not submit the form
-        commit(visible[active]);
+        commit(visible[at]);
         break;
       case "Escape":
         if (!open && query === null) return;
@@ -212,7 +229,7 @@ export function Combobox({
         setOpen(false);
         break;
       case "Tab":
-        if (open && query !== null && active >= 0) commit(visible[active]);
+        if (open && query !== null && at >= 0) commit(visible[at]);
         break;
     }
   };
@@ -309,8 +326,8 @@ export function Combobox({
         aria-expanded={showList}
         aria-controls={listId}
         aria-activedescendant={
-          showList && active >= 0 && visible[active]
-            ? optionId(active)
+          showList && at >= 0 && visible[at]
+            ? optionId(at)
             : undefined
         }
         // Draft keeping (draftKeeper) would put back typed filter text, which isn't a value
@@ -357,8 +374,14 @@ export function Combobox({
         {visible.map((o, i) => (
           <Fragment key={`${o.group ?? ""}|${o.value}|${i}`}>
             {groupStarts(i) && (
-              <li role="presentation" className="combobox-group">
+              <li
+                id={`${listId}-g${i}`}
+                role="presentation"
+                className="combobox-group"
+              >
                 {o.group}
+                {o.count &&
+                  ` (${visible.filter((v) => v.group === o.group).length})`}
               </li>
             )}
             <li
@@ -367,7 +390,13 @@ export function Combobox({
               data-value={o.value}
               aria-selected={o.value === current}
               aria-disabled={o.disabled || undefined}
-              className={i === active ? "active" : undefined}
+              // Headings are presentational, so each option names its own
+              aria-describedby={
+                o.group === undefined
+                  ? undefined
+                  : `${listId}-g${visible.findIndex((v) => v.group === o.group)}`
+              }
+              className={i === at ? "active" : undefined}
               onMouseDown={(e) => e.preventDefault()} // keep focus in the input
               onMouseEnter={() => !o.disabled && setActive(i)}
               onClick={() => commit(o)}
