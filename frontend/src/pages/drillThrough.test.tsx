@@ -72,7 +72,8 @@ describe.each([['mine'], ['team']])('Home numbers (%s)', (scope) => {
     await render(<HomePage />);
     const link = tile(label);
     const n = count(link);
-    expect(link.getAttribute('aria-label')).toMatch(new RegExp(`^${n} .+ — show (it|them)$`));
+    expect(link.getAttribute('aria-label')).toContain(` ${n} `);
+    expect(link.getAttribute('aria-label')).toMatch(/ — show (it|them)$/);
     await render(page, link.getAttribute('href')!);
     return n;
   };

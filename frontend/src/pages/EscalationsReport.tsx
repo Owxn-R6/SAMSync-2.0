@@ -8,7 +8,7 @@ import { Combobox } from '../components/Combobox';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
-import { goToList, showThem } from '../utils/drill';
+import { goToList, showSuffix } from '../utils/drill';
 
 // Issue #150: open ServiceNow cases past their response limit, from GET /api/reports/escalations (rules in Escalations.cs).
 
@@ -58,11 +58,11 @@ type StateFilter = 'All' | 'Pending' | 'Acknowledged' | 'Hot';
 const inState = (r: EscalationRow, f: StateFilter) =>
   f === 'All' || (f === 'Hot' ? r.isHot : (r.state === 'Acknowledged') === (f === 'Acknowledged'));
 
-const SUMMARY: [string, StateFilter, string][] = [
-  ['Escalated cases', 'All', 'escalated cases'],
-  ['Needs acknowledgement', 'Pending', 'cases needing acknowledgement'],
-  ['Acknowledged', 'Acknowledged', 'acknowledged cases'],
-  ['HOT customers', 'Hot', 'escalated cases from HOT customers'],
+const SUMMARY: [string, StateFilter][] = [
+  ['Escalated cases', 'All'],
+  ['Needs acknowledgement', 'Pending'],
+  ['Acknowledged', 'Acknowledged'],
+  ['HOT customers', 'Hot'],
 ];
 
 const AckForm: React.FC<{ row: EscalationRow; onDone: () => void; onCancel: () => void }> = ({ row, onDone, onCancel }) => {
@@ -143,14 +143,14 @@ export const EscalationsReport: React.FC = () => {
     <div>
       <section aria-label="Escalations summary">
         <div className="kpi-grid kpi-compact">
-          {SUMMARY.map(([label, filter, what]) => {
+          {SUMMARY.map(([label, filter]) => {
             const n = items.filter((r) => inState(r, filter)).length;
             return (
               <button
                 key={filter}
                 type="button"
                 className="kpi-card"
-                aria-label={showThem(n, what)}
+                aria-label={`${label} ${n}${showSuffix(n)}`}
                 onClick={() => {
                   setSearch('');
                   setStateFilter(filter);

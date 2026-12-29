@@ -15,7 +15,7 @@ import { daysUntil, primaryRenewal } from '../utils/renewals';
 import { CaseAnalyticsReport } from './CaseAnalyticsReport';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
-import { goToList, showThem } from '../utils/drill';
+import { goToList, showSuffix } from '../utils/drill';
 import { RenewalForecastCard } from '../components/RenewalForecast';
 import { SavingsSummaryCard } from '../components/SavingsLedger';
 import { VendorAuditsPortfolioCard } from '../components/VendorAudits';
@@ -74,11 +74,11 @@ const inRenewalFilter = (r: ReportRow, f: RenewalFilter) =>
   f === 'All' ||
   (f === 'Expired' ? r.expired : !r.expired && (f === 'Active' || (r.daysLeft !== null && r.daysLeft <= 90)));
 
-const SUMMARY: [string, RenewalFilter, string][] = [
-  ['Customers', 'All', 'customers'],
-  ['Active', 'Active', 'active customers'],
-  ['Due ≤90 days', 'DueSoon', 'customers due in 90 days or less'],
-  ['Expired', 'Expired', 'expired customers'],
+const SUMMARY: [string, RenewalFilter][] = [
+  ['Customers', 'All'],
+  ['Active', 'Active'],
+  ['Due ≤90 days', 'DueSoon'],
+  ['Expired', 'Expired'],
 ];
 
 const COLUMNS: TableColumn<ReportRow>[] = [
@@ -239,14 +239,14 @@ export const ReportingPage: React.FC = () => {
         <>
           <section aria-label="Renewal summary">
             <div className="kpi-grid kpi-compact">
-              {SUMMARY.map(([label, filter, what]) => {
+              {SUMMARY.map(([label, filter]) => {
                 const n = rows.filter((r) => inRenewalFilter(r, filter)).length;
                 return (
                   <button
                     key={filter}
                     type="button"
                     className="kpi-card"
-                    aria-label={showThem(n, what)}
+                    aria-label={`${label} ${n}${showSuffix(n)}`}
                     onClick={() => {
                       setSearch('');
                       setExpiredFilter(filter);

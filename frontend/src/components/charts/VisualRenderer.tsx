@@ -24,6 +24,7 @@ import {
   type TopologyGroupNode,
 } from './dataQueryEngine';
 import { RecordsButton } from '../DrillThrough';
+import { showSuffix } from '../../utils/drill';
 
 interface VisualRendererProps {
   widget: VisualWidgetConfig;
@@ -565,7 +566,7 @@ export const VisualRenderer: React.FC<VisualRendererProps> = ({
             </button>
           )}
           {!designMode && picked?.records && picked.records.length > 0 && (
-            <RecordsButton what={`records in ${widget.title}: ${picked.label}`} count={picked.records.length} records={() => picked.records!} className="btn btn-sm">
+            <RecordsButton what={`records in ${widget.title}: ${picked.label}`} count={picked.records.length} label={`Show ${picked.records.length} — records in ${widget.title}: ${picked.label}`} records={() => picked.records!} className="btn btn-sm">
               Show {picked.records.length}
             </RecordsButton>
           )}
@@ -607,7 +608,7 @@ export const VisualRenderer: React.FC<VisualRendererProps> = ({
             <div className="visual-kpi-num">{formatMetricValue(result.scalarValue, result.scalarSuffix)}</div>
             <div className="visual-kpi-meta">
               {!designMode && result.records && result.records.length > 0 ? (
-                <RecordsButton what={`records in ${widget.title}`} count={result.records.length} records={() => result.records!}>
+                <RecordsButton what={`records in ${widget.title}`} count={result.records.length} records={() => result.records!} label={`${result.totalRows.toLocaleString('en-GB')} record${result.totalRows === 1 ? '' : 's'} in ${widget.title}${showSuffix(result.records.length)}`}>
                   {result.totalRows.toLocaleString('en-GB')} record{result.totalRows === 1 ? '' : 's'}
                 </RecordsButton>
               ) : (

@@ -25,7 +25,7 @@ import { parsePageLayout } from '../components/charts/dataQueryEngine';
 import type { VisualWidgetConfig } from '../components/charts/chartTypes';
 import { confirmDialog } from '../components/confirmDialog';
 import { RecordsButton } from '../components/DrillThrough';
-import { showThem } from '../utils/drill';
+import { showSuffix } from '../utils/drill';
 
 const HOME_DEFAULT_VISUALS: VisualWidgetConfig[] = [
   {
@@ -293,13 +293,15 @@ export const HomePage: React.FC = () => {
               <div className="kpi-sub">{k.sub}</div>
             </>
           );
-          const what = k.label.startsWith('HOT') ? k.label : k.label.toLowerCase();
+          const what = k.label.toLowerCase();
+          const name = `${k.label} ${k.value} ${k.sub}${showSuffix(k.value)}`;
           // No list page holds renewals one by one, so they're listed here
           return k.to === null ? (
             <RecordsButton
               key={k.label}
               className="kpi-card"
               what={what}
+              label={name}
               count={k.value}
               records={() =>
                 flaggedRenewals.map((r) => ({
@@ -312,7 +314,7 @@ export const HomePage: React.FC = () => {
               {tile}
             </RecordsButton>
           ) : (
-            <Link key={k.label} to={k.to} className="kpi-card" aria-label={showThem(k.value, what)}>
+            <Link key={k.label} to={k.to} className="kpi-card" aria-label={name}>
               {tile}
             </Link>
           );

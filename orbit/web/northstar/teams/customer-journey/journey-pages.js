@@ -30,7 +30,7 @@ const jnCard = ({ c, j, e }) => `<div class="jn-c ${jnNeeds({ j }) ? j.lv : ''}"
 const jnOpen = (n, attrs, words, inner, cls) => (n ? `<button class="${cls}" ${attrs} aria-label="${n} ${words} — show ${n === 1 ? 'it' : 'them'}">${inner}</button>` : `<span class="${cls}">${inner}</span>`);
 function jnStageCol([k, t], rows) {
   const bad = rows.filter(jnNeeds).length;
-  return `<section class="jn-s"><header>${jnOpen(rows.length, `data-jnall="${k}"`, `at ${t}`, jnRingArt(rows.length, bad), 'jn-num')}<h2>${t}</h2><p class="${bad ? 'r' : 'g'}">${bad ? jnOpen(bad, `data-jnall="${k}" data-jneq="needs"`, `at ${t} who need you`, `${bad} need${bad > 1 ? '' : 's'} you`, 'jn-num') : 'All fine'}</p></header>${rows.slice(0, 3).map(jnCard).join('') || '<p class="jn-0">Nobody</p>'}${rows.length > 3 ? `<button class="jn-m" data-jnall="${k}">See all ${rows.length}</button>` : ''}</section>`;
+  return `<section class="jn-s"><header>${jnOpen(rows.length, `data-jnall="${k}"`, `at ${t}`, jnRingArt(rows.length, bad), 'jn-num')}<h2>${t}</h2><p class="${bad ? 'r' : 'g'}">${bad ? jnOpen(bad, `data-jnall="${k}" data-jneq="needs"`, `need${bad > 1 ? '' : 's'} you at ${t}`, `${bad} need${bad > 1 ? '' : 's'} you`, 'jn-num') : 'All fine'}</p></header>${rows.slice(0, 3).map(jnCard).join('') || '<p class="jn-0">Nobody</p>'}${rows.length > 3 ? `<button class="jn-m" data-jnall="${k}">See all ${rows.length}</button>` : ''}</section>`;
 }
 // Today's calls, in order, with what to do before each one
 const jnToday = (l) => { const t = l.flatMap((c) => jnMeets(c).filter((m) => m.d === 0).map((m) => ({ c, m }))).sort((a, b) => (a.m.time || '99').localeCompare(b.m.time || '99'));

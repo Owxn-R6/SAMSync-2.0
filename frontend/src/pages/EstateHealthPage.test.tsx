@@ -250,7 +250,9 @@ describe('EstateHealthPage', () => {
         </MemoryRouter>
       )
     );
-    const press = (name: string) => act(async () => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click());
+    // A number's name is its aria-label; a badge's is its own words followed by what it opens
+    const press = (name: string) =>
+      act(async () => [...container.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent!).endsWith(name))!.click());
     const rows = (view: string) => [...container.querySelectorAll(`#estate-${view} tbody tr`)].map((r) => r.textContent!);
     const server = (view: string) => rows(view).map((t) => t.match(/SC-(SPE2-SLM01|DED-OK01)/)![0]);
 

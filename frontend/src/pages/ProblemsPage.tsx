@@ -295,7 +295,7 @@ export const ProblemsPage: React.FC = () => {
                           </td>
                           <td>
                             {p.caseCount + p.vendorCaseCount > 0 ? (
-                              <Link className="table-link" to={`/problems/${p.id}`} aria-label={showThem(p.caseCount + p.vendorCaseCount, `cases linked to ${p.title}`)}>
+                              <Link className="table-link" to={`/problems/${p.id}`} aria-label={`${p.caseCount}${p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''} — ${showThem(p.caseCount + p.vendorCaseCount, `cases linked to ${p.title}`)}`}>
                                 {p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}
                               </Link>
                             ) : 0}

@@ -304,7 +304,7 @@ export const EstateHealthPage: React.FC = () => {
     n === 0 ? (
       <span className={className}>{text}</span>
     ) : (
-      <button type="button" className={className} aria-label={showThem(n, what)} onClick={onClick}>
+      <button type="button" className={className} aria-label={text === n ? showThem(n, what) : `${text} — ${showThem(n, what)}`} onClick={onClick}>
         {text}
       </button>
     );
@@ -605,6 +605,7 @@ export const EstateHealthPage: React.FC = () => {
                         <RecordsButton
                           what={`customers on SPE ${env.speEnvironment}`}
                           count={env.impactedAccounts.length}
+                          label={`+${env.impactedAccounts.length - 6} more — ${showThem(env.impactedAccounts.length, `customers on SPE ${env.speEnvironment}`)}`}
                           className="badge badge-gray"
                           records={() => env.impactedAccounts.map((a) => ({ id: a.id, label: a.name, to: `/accounts/${encodeURIComponent(a.id)}` }))}
                         >

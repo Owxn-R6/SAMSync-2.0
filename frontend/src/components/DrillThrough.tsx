@@ -25,6 +25,8 @@ interface RecordsButtonProps {
   /** What the number counts, in words: "customers affected by alerts". */
   what: string;
   count: number | string;
+  /** The accessible name, where the button shows words: it has to start with them (axe: label-content-name-mismatch). */
+  label?: string;
   records: () => DrillRecord[];
   className?: string;
   children?: React.ReactNode;
@@ -33,7 +35,7 @@ interface RecordsButtonProps {
 }
 
 /** A number that opens a panel of its records. Nought has nothing to open, so it stays plain. */
-export const RecordsButton: React.FC<RecordsButtonProps> = ({ what, count, records, className = 'count-link', children, note, onOpen }) => {
+export const RecordsButton: React.FC<RecordsButtonProps> = ({ what, count, label, records, className = 'count-link', children, note, onOpen }) => {
   const [open, setOpen] = useState(false);
   if (count === 0) return children ? <div className={className}>{children}</div> : <>0</>;
   return (
@@ -41,7 +43,7 @@ export const RecordsButton: React.FC<RecordsButtonProps> = ({ what, count, recor
       <button
         type="button"
         className={className}
-        aria-label={showThem(count, what)}
+        aria-label={label ?? showThem(count, what)}
         onClick={() => {
           onOpen?.();
           setOpen(true);

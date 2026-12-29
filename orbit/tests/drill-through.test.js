@@ -30,7 +30,7 @@ const num = (html, re) => +html.match(re)[1], listed = (html) => [...html.matchA
   load(page, 'teams/customer-journey/journey-pages.js');
   const run = (s) => vm.runInContext(s, page), rows = (h) => (h.match(/class="jn-r" data-c=/g) || []).length;
   const stages = run('jnJourney()')[1];
-  assert.strictEqual(num(stages, /aria-label="(\d+) at Stage — show them"/), 3); assert.strictEqual(num(stages, /aria-label="(\d+) at Stage who need you/), 2);
+  assert.strictEqual(num(stages, /aria-label="(\d+) at Stage — show them"/), 3); assert.strictEqual(num(stages, /aria-label="(\d+) need you at Stage/), 2);
   run("jnV().all = 's'"); assert.strictEqual(rows(run('jnJourney()')[1]), 3); run("jnV().eq = 'needs'"); assert.strictEqual(rows(run('jnJourney()')[1]), 2);
   run("jnV().all = ''; jnV().eq = ''"); const eng = run('jnEngage()')[1];
   for (const k of ['quiet', 'never']) { run(`jnV().eq = '${k}'`); assert.strictEqual(rows(run('jnEngage()')[1]), num(eng, new RegExp(`data-jneq="${k}"[^>]*aria-label="(\\d+) `)), k); }

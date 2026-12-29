@@ -75,7 +75,7 @@ describe('Problems', () => {
     const link = (name: string) => container.querySelector(`a[aria-label="${name}"]`)!.getAttribute('href');
     // The problem page lists both: 2 customers, and 3 customer cases with 1 vendor case
     expect(link('2 customers affected by Agents stopped reporting — show them')).toBe('/problems/p1');
-    expect(link('4 cases linked to Agents stopped reporting — show them')).toBe('/problems/p1');
+    expect(link('3 (+1 vendor) — 4 cases linked to Agents stopped reporting — show them')).toBe('/problems/p1');
     done();
   });
 
