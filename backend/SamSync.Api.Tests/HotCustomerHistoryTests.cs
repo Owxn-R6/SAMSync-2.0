@@ -45,7 +45,7 @@ public sealed class HotCustomerHistoryTests
         account = (await repo.UpdateAccountAsync(id, account, Actor))!;
         Assert.Equal(started, (await db.HotCustomerPeriods.SingleAsync()).StartedAt);
 
-        var tenDaysAgo = DateTimeOffset.UtcNow.AddDays(-10);
+        var tenDaysAgo = new DateTimeOffset(SamSyncOrbit.SharedData.LondonClock.Today().AddDays(-10).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         account.HotSince = tenDaysAgo.ToString("yyyy-MM-dd");
         account = (await repo.UpdateAccountAsync(id, account, Actor))!;
         Assert.Equal(tenDaysAgo.UtcDateTime.Date, (await db.HotCustomerPeriods.SingleAsync()).StartedAt!.Value.UtcDateTime.Date);

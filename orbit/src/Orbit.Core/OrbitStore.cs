@@ -1010,7 +1010,8 @@ public class OrbitStore
         var pack = key.Trim() == "" || key.Length > 200 ? null : ReviewPack.Clean(Json.Dict(q, "pack"));
         if (pack == null) throw new Refused("bad", "That request wasn't understood.");
         var all = Json.List(Bag(db, "packs"), key); string now = Now();
-        var today = all.FirstOrDefault(p => string.CompareOrdinal(Str(p, "at"), 0, now, 0, 10) == 0);
+        Func<string, string> ukDay = at => { DateTime t; return DateTime.TryParse(at, null, DateTimeStyles.RoundtripKind, out t) ? UkDay(t.ToUniversalTime()) : ""; };
+        var today = all.FirstOrDefault(p => ukDay(Str(p, "at")) == ukDay(now));
         // Who made it and when are ORBIT's to say, never the page's
         pack["id"] = today == null ? Guid.NewGuid().ToString() : Str(today, "id"); pack["version"] = today == null ? 1 : Num(today, "version") + 1; pack["at"] = now; pack["by"] = Str(me, "name");
         all.Remove(today); all.Insert(0, pack); all = all.Take(KeepPacks).ToList();
@@ -1032,7 +1033,9 @@ public class OrbitStore
     }
 
     // The one time zone the trend counts days in
-    internal static readonly TimeZoneInfo Uk = Find("Europe/London", "GMT Standard Time");
+    public static readonly TimeZoneInfo Uk = Find("Europe/London", "GMT Standard Time");
+    // Today is the London day, not the UTC one (issue #673)
+    public static string UkDay(DateTime utc) { return TimeZoneInfo.ConvertTimeFromUtc(utc, Uk).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
     static TimeZoneInfo Find(string everywhere, string windows) { TimeZoneInfo z; return TimeZoneInfo.TryFindSystemTimeZoneById(everywhere, out z) ? z : TimeZoneInfo.FindSystemTimeZoneById(windows); }
 
     // ------------------------------------------------------------ stored readings (issue #91)

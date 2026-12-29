@@ -55,7 +55,7 @@ public static class RuleRecords
 
     public static (List<SamConsultancyProject> Overdue, List<SamConsultancyProject> Uninvoiced) Chase(
         IReadOnlyList<SamConsultancyProject> projects, bool onlyChargeable, DateTimeOffset now)
-        => (projects.Where(p => p.StatusCode != "Completed" && p.BookedAt <= now).ToList(),
+        => (projects.Where(p => p.StatusCode != "Completed" && p.BookedAt is { } b && LondonClock.BookedDate(b) <= LondonClock.Date(now)).ToList(),
             projects.Where(p => p.StatusCode == "Completed" && !p.IsInvoiced && (!onlyChargeable || p.IsChargeable)).ToList());
 
     public static IEnumerable<SamConsultancyProject> ReadyToClose(IEnumerable<SamConsultancyProject> projects)

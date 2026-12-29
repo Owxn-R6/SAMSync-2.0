@@ -55,7 +55,7 @@ export const ConditionGroup: React.FC<Props> = ({ group, fields, depth, onChange
             ) : def?.options && item.operator !== 'contains' ? (
               <Combobox aria-label="Value" value={String(item.value)} onChange={(e) => set(i, { ...item, value: e.target.value })}>
                 {!def.options.includes(String(item.value)) && <option value={String(item.value)}>{String(item.value)}</option>}
-                {def.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                {def.options.map((o) => <option key={o} value={o}>{o === 'Account' ? 'Customer' : o}</option>)}
               </Combobox>
             ) : (
               <input

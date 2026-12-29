@@ -8,8 +8,8 @@ const PACKS = {};
 const canPack = (c) => !ME.view && !!(c && c.th && c.th.score != null);
 const packBtn = (c, cls = 'btn q') => (canPack(c) ? `<button class="${cls}" data-pack="${E(c.n)}">Save review pack</button>` : '');
 const packDay = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-// The last review before today, or nothing. Days are counted in UTC, as the service counts them
-const packLast = (n) => (PACKS[n] || []).find((p) => p.at.slice(0, 10) !== new Date().toISOString().slice(0, 10));
+// The last review before today, or nothing. Days are London days, as the service counts them
+const packLast = (n) => (PACKS[n] || []).find((p) => ukDate.format(new Date(p.at)) !== ukDate.format(new Date()));
 
 // What happened to each job from the last review: { at, was, items: [{ what, state }] }. A job is done when ORBIT looked and the problem has gone.
 // If that part couldn't be read this time it's 'unknown', never 'done'

@@ -148,7 +148,7 @@ public sealed class InMemoryCalendarService : ICalendarService
                     Id = $"acc-ren:{acc.Id}",
                     AccountId = acc.Id,
                     AccountName = acc.Name,
-                    Title = $"{acc.Name} — Account Renewal",
+                    Title = $"{acc.Name} — Customer Renewal",
                     EventType = "Renewal",
                     Source = "Account",
                     ScheduledDate = rd.ToString("yyyy-MM-dd"),
@@ -245,7 +245,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         lock (_gate)
         {
             var acc = _store.Accounts.FirstOrDefault(a => string.Equals(a.Id, request.AccountId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new ArgumentException($"Account '{request.AccountId}' was not found.");
+                ?? throw new ArgumentException($"Customer '{request.AccountId}' was not found.");
 
             var entity = new MemCalendarEvent
             {

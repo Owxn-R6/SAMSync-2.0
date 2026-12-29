@@ -145,6 +145,8 @@ static class StoreTests
     static void Packs()
     {
         Section("Review packs");
+        Check("today is the London day: 23:30 UTC in summer is already tomorrow, in winter it isn't (issue #673)",
+            OrbitStore.UkDay(new DateTime(2026, 6, 15, 23, 30, 0, DateTimeKind.Utc)) == "2026-06-16" && OrbitStore.UkDay(new DateTime(2026, 12, 15, 23, 30, 0, DateTimeKind.Utc)) == "2026-12-15");
         var work = new Shared(); var s = new OrbitStore(work, "samsync");
         Func<string, string, Visitor> who = (n, role) => new Visitor { Id = "samsync:" + n, Email = n + "@x.example", Name = n, Role = role, Team = "Delivery" };
         Visitor ann = who("ann", "Consultant"), eve = who("eve", "ReadOnly");

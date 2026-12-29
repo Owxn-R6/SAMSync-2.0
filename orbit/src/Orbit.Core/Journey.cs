@@ -58,7 +58,7 @@ public static class Journey
         else if (what == "wrote")
         {
             a["id"] = Id(q, "id", true); a["kind"] = One(q, "kind", WriteUpKinds); a["day"] = Day(q, "day", false);
-            if (string.CompareOrdinal((string)a["day"], DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) > 0) throw new JourneyRefused("bad", "That day hasn't happened yet.");
+            if (string.CompareOrdinal((string)a["day"], OrbitStore.UkDay(DateTime.UtcNow)) > 0) throw new JourneyRefused("bad", "That day hasn't happened yet.");
             a["people"] = Words(q, "people", 500, ""); a["summary"] = Words(q, "summary", 4000, "Say what you spoke about."); a["outcome"] = Words(q, "outcome", 2000, "");
             a["next"] = Day(q, "next", true); a["nextWho"] = Words(q, "nextWho", 120, "");
         }

@@ -121,7 +121,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
                 if (HotCustomerRules.SinceChanged(HotCustomerRules.ParseSince(open.StartedAt), since)) open.StartedAt = HotCustomerRules.Iso(since);
                 if (reason is not null) open.Reason = reason;
             }
-            account.HotSince = open.StartedAt;
+            account.HotSince = HotCustomerRules.SinceValue(HotCustomerRules.ParseSince(open.StartedAt));
             account.HotReason = open.Reason;
             return;
         }

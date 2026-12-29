@@ -242,7 +242,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     {
         var name = payload.Name?.Trim();
         var snId = NullIfBlank(payload.ServiceNowAccountId);
-        if (string.IsNullOrEmpty(name)) return BadRequest(new { error = "Account name is required." });
+        if (string.IsNullOrEmpty(name)) return BadRequest(new { error = "Customer name is required." });
         if (name.Length > 200 || snId?.Length > 100)
             return BadRequest(new { error = "The name must be 200 characters or fewer, the ServiceNow account ID 100 or fewer." });
 

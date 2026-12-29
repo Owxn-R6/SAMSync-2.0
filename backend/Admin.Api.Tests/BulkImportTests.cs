@@ -134,7 +134,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Equal("Contoso", (string)rows[0]!["changes"]!["name"]!["from"]!); // renamed, matched by ServiceNow ID
         Assert.Null(rows[0]!["changes"]!["accountManager"]); // "pat" is the saved "Pat"
         Assert.Contains("same record", (string)rows[2]!["errors"]![0]!);
-        Assert.Contains("Account name is required.", rows[4]!["errors"]!.AsArray().Select(e => (string)e!));
+        Assert.Contains("Customer name is required.", rows[4]!["errors"]!.AsArray().Select(e => (string)e!));
 
         await using var db = Db();
         Assert.Equal("Contoso", (await db.Accounts.SingleAsync(a => a.Id == Contoso)).Name);
@@ -153,7 +153,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Equal("update", (string)rows[0]!["action"]!); // matched by email, any case
         Assert.Equal("Email must be a valid address.", (string)rows[1]!["errors"]![0]!);
         Assert.Equal("No customer matches Nobody.", (string)rows[2]!["errors"]![0]!);
-        Assert.StartsWith("Account permission must be one of", (string)rows[3]!["errors"]![0]!);
+        Assert.StartsWith("Customer permission must be one of", (string)rows[3]!["errors"]![0]!);
 
         await using var db = Db();
         Assert.Equal("User", (await db.Contacts.SingleAsync()).AccountPermission);
