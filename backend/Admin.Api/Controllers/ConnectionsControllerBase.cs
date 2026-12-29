@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.Connectors.Secrets;
+using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace Admin.Api.Controllers;
@@ -79,6 +80,9 @@ public abstract class ConnectionsControllerBase : ControllerBase
             not SmtpConnectorAdapter.Platform when smtp => "Base URL must be a valid HTTP or HTTPS URL.",
             SmtpConnectorAdapter.Platform when !System.Net.Mail.MailAddress.TryCreate(tenant?.Trim(), out _)
                 => "Fill in the address emails are sent from.",
+            NotificationWebhookConnectorAdapter.Platform or OutgoingWebhookConnectorAdapter.Platform
+                when ServiceNowHosts.IsServiceNow(baseUrl) || ServiceNowHosts.IsServiceNow(credentials?.ApiKey)
+                => "Sync never sends to ServiceNow, so a webhook can't point at a ServiceNow address.",
             // The full webhook address is a secret: only its host may be kept (and shown) as the connection's address
             NotificationWebhookConnectorAdapter.Platform or OutgoingWebhookConnectorAdapter.Platform
                 when Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var u) && u.PathAndQuery != "/"
