@@ -195,7 +195,7 @@ public sealed class CaseSummaryTests
     public void The_shipped_prices_match_the_longest_model_name(string model, double inputPerMillion)
     {
         var config = new ConfigurationBuilder().AddJsonFile(Path.Combine(AppContext.BaseDirectory, "ai-pricing.json")).Build();
-        Assert.Equal((decimal)inputPerMillion, AiPricing.CostGbp(config, model, 1_000_000, 0));
+        Assert.Equal(inputPerMillion, (double)AiPricing.CostGbp(config, model, 1_000_000, 0));
     }
 
     private sealed class Clock : TimeProvider

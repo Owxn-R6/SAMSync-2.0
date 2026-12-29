@@ -43,7 +43,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 
 ## Build
 
-Needs the .NET 10 developer kit (SDK) on Windows. This checks the page, runs every test and puts the desktop app in `app` and the Azure version in `app-azure`. Add `-AzureOnly` while ORBIT is open:
+Needs the .NET 11 developer kit (SDK) on Windows. This checks the page, runs every test and puts the desktop app in `app` and the Azure version in `app-azure`. Add `-AzureOnly` while ORBIT is open:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
@@ -55,7 +55,7 @@ GitHub runs the same build on every change (`.github/workflows/orbit-build.yml`,
 
 To put it in Azure, see `AZURE.md`.
 
-To run ORBIT, a PC needs the .NET 10 Desktop Runtime (included in the SDK) and Microsoft Edge WebView2 (part of Windows 11).
+To run ORBIT, a PC needs the .NET 11 Desktop Runtime (included in the SDK) and Microsoft Edge WebView2 (part of Windows 11).
 
 ## Rules
 

@@ -314,7 +314,7 @@ public sealed partial class PostgresSamSyncRepository
         if (heartbeat.RamTotalGb is > 0) entity.RamGb = heartbeat.RamTotalGb.Value;
 
         entity.LatestCpuUsagePct = heartbeat.CpuUsagePercent;
-        entity.LatestRamUsageGb = (decimal)Math.Round(heartbeat.RamUsageGb, 2);
+        entity.LatestRamUsageGb = Math.Round((decimal)heartbeat.RamUsageGb, 2);
         entity.DrivesJson = System.Text.Json.JsonSerializer.Serialize(heartbeat.Drives ?? [], JsonOptions);
         entity.ServicesJson = System.Text.Json.JsonSerializer.Serialize(heartbeat.Services ?? [], JsonOptions);
         entity.FoldersJson = System.Text.Json.JsonSerializer.Serialize(eval.Folders, JsonOptions);
@@ -339,7 +339,7 @@ public sealed partial class PostgresSamSyncRepository
             ServerId = entity.Id,
             CheckedInAt = telemetryAt,
             CpuUsagePct = heartbeat.CpuUsagePercent,
-            RamUsageGb = (decimal)Math.Round(heartbeat.RamUsageGb, 2)
+            RamUsageGb = Math.Round((decimal)heartbeat.RamUsageGb, 2)
         });
 
         await db.SaveChangesAsync(ct);
