@@ -39,6 +39,9 @@ param devClientIp string = ''
 @description('Minimum container replicas (0 = scale to zero for $0 Dev)')
 param minReplicas int = 0
 
+@description('Minimum replicas for the Sync API only. 1 keeps it warm so the first request after a quiet spell is not a cold start')
+param syncApiMinReplicas int = 1
+
 @description('vCPU for each SAMSync, ORBIT, admin console and engine app. Container Apps pairs it with memory at 1 vCPU : 2 GiB')
 param appCpu string = '0.25'
 
@@ -699,7 +702,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
         }
       ]
       scale: {
-        minReplicas: minReplicas
+        minReplicas: max(minReplicas, syncApiMinReplicas)
         maxReplicas: maxReplicas
         rules: userFacingScaleRules
       }
