@@ -64,6 +64,8 @@ public sealed class SharedUserPreference
     public string? LastSeenWhatsNewVersion { get; set; }
     public string ChannelsJson { get; set; } = "{\"inApp\": true, \"email\": true, \"teams\": false}";
     public string DashboardPrefsJson { get; set; } = "{}";
+    /// <summary>Issue #660 (db/151): a JSON list of event types this person has switched off.</summary>
+    public string MutedNotificationTypes { get; set; } = "[]";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

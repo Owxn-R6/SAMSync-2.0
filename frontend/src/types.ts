@@ -865,6 +865,9 @@ export interface NotificationPreferences {
   email: boolean;
   teams: boolean;
   morningSummaryEnabled: boolean;
+  mutedTypes?: string[];
+  /** The types that can be listed in settings; locked ones are urgent and always on */
+  types?: { key: string; label: string; locked: boolean }[];
 }
 
 export type NotificationAudience = 'all' | 'users' | 'roles';

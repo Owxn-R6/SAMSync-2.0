@@ -454,7 +454,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     keyConfig: ['INTERNAL_SERVICE_KEY', 'CONNECTOR_ENCRYPTION_KEY / KEY_VAULT_URL', 'CONNECTOR_ALLOWED_PRIVATE_HOSTS', 'NOTIFY_ENGINE_URL', 'SAMSYNC_SITE_URL', 'SNOW_ATLAS_REAL_TENANTS'],
     healthPath: '/health',
     cliCommand: 'az containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-auto-engine-dev --tail 80 --type console',
-    summary: 'Connection tests, RPM-limited polling, staging-to-canonical upserts (including Snow Atlas device counts and licences) and circuit breaking; takes in Flexera job results (/api/connectors/ingest). Runs automation rules (schedule, API call, app events every 15 s), the weekly digest, escalations (reading ServiceNow comment and work note writers, read only), problem suggestions and AI case summaries (Azure OpenAI). Outbound jobs for ServiceNow end as NotSent: sending is switched off.',
+    summary: 'Connection tests, RPM-limited polling, staging-to-canonical upserts (including Snow Atlas device counts and licences) and circuit breaking; takes in Flexera job results (/api/connectors/ingest). Runs automation rules (schedule, API call, app events every 15 s), the daily and weekly digests, escalations (reading ServiceNow comment and work note writers, read only), problem suggestions and AI case summaries (Azure OpenAI). Outbound jobs for ServiceNow end as NotSent: sending is switched off.',
   },
   'ca-notify-engine': {
     id: 'ca-notify-engine',
