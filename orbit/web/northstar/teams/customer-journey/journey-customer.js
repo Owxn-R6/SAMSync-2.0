@@ -63,7 +63,7 @@ const jnPacks = (c) => (jnOn() && c.ss ? `<section class="card jn-rp reveal" sty
 
 function jnCustPage(c) {
   const l = jnLine(c), nx = l.find((s) => s.e) || null, at = l.find((s) => s.id === jnV().stop) || nx;
-  return `${emberTop(c)}<div class="jn jn-one" style="--tc:${teamOf('cjt').c}">${jnTop(c)}${jnTrack(l, at, nx)}<div class="jn-gr reveal" style="--i:2"><div>${jnStop(c, at, at === nx)}${inSetup(c) ? jnProj(c) : jnGave(c)}</div><div>${jnTeams(c)}${jnSaid(c)}</div></div>${jnPacks(c)}</div>`;
+  return `${emberTop(c)}<div class="jn jn-one" style="--tc:${teamOf('cjt').c}">${jnTop(c)}${riskBtn(c)}${jnTrack(l, at, nx)}<div class="jn-gr reveal" style="--i:2"><div>${jnStop(c, at, at === nx)}${inSetup(c) ? jnProj(c) : jnGave(c)}</div><div>${jnTeams(c)}${jnSaid(c)}</div></div>${jnPacks(c)}</div>`;
 }
 document.addEventListener('click', (e) => {
   const s = e.target.closest('[data-jnstop]'), w = e.target.closest('[data-jnswap]'), more = e.target.closest('.jn-one [data-jnmore]');

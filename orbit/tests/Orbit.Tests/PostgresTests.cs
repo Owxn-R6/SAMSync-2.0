@@ -449,6 +449,15 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             var here = read(SamSyncCustomers.Meetings).Select(m => m.Split('|')).First(m => m[4] == "Confirmed");
             Check("a cancelled one goes from the pages", save("cancel", new object[] { "account", fab, "id", here[1], "at", here[12] }) == "" && !read(SamSyncCustomers.Meetings).Any(m => m.Contains(here[1])));
 
+            // Renewal risk signals (issue #682): the reads run on the real tables, and a factor marked as known is saved and logged
+            Do(owner, "ALTER TABLE shared.contacts ADD COLUMN IF NOT EXISTS stakeholder_role text, ADD COLUMN IF NOT EXISTS application_last_active_at timestamptz; UPDATE shared.contacts SET stakeholder_role = 'Champion', application_last_active_at = '2026-01-05T10:00:00Z' WHERE full_name = 'Not There'");
+            var mark = new object[] { "account", fab, "factor", "noActivity", "facts", "never", "reason", "On their summer break" };
+            Check("before db/155 nothing is marked, and the page is told why", save("known", mark) == "notyet");
+            string risk = File.ReadAllText(Path.Combine(folder.FullName, "db", "155_renewal_risk_factors.sql")); Do(owner, risk); Do(owner, risk);
+            Check("ORBIT reads when anything was last logged and when a champion was last active, never who", read(SamSyncCustomers.LastTouch).Any(x => x.StartsWith(fab + "|")) && read(SamSyncCustomers.ChampionSeen).Single() == fab + "|2026-01-05");
+            Check("a factor marked as known is kept with why, and marking it again replaces it", save("known", mark) == "" && save("known", mark) == "" && read(SamSyncCustomers.KnownFactors).Single() == fab + "|noActivity|never");
+            Check("and it's in the audit log with the reason", (string)One(owner, "SELECT diff_json ->> 'reason' FROM shared.audit_log WHERE action = 'RenewalRiskFactorKnown' LIMIT 1") == "On their summer break");
+
             var promises = new[] { With("what", "A review every three months", "team", "cjt", "every", 3, "counts", "QBR"), With("what", "A kick-off", "team", "cjt", "every", 0, "counts", "") };
             Check("an admin types in a service with what it promises", save("services", new object[] { "name", "Everyday service", "plat", "", "silent", "Stops", "amount", 12, "unit", "working days", "reviews", 3, "calls", 30, "promises", promises }) == "" && read(SamSyncCustomers.Services).Count == 1 && read(SamSyncCustomers.Promises).Count == 2);
             string svc = read(SamSyncCustomers.Services)[0].Split('|')[0], promise = read(SamSyncCustomers.Promises)[0].Split('|')[1];

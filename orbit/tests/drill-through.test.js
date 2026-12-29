@@ -27,7 +27,7 @@ const num = (html, re) => +html.match(re)[1], listed = (html) => [...html.matchA
   const all = [{ n: 'A', plats: [], by: 1, quiet: true, spoke: null }, { n: 'B', plats: [], by: 30, quiet: true, spoke: { d: -200, kind: 'Call' } }, { n: 'C', plats: [], by: 2, quiet: false, spoke: null }];
   const page = base({ allCust: () => all, jnPerson: () => '', jnMain: () => null, jnJob: (c) => ({ by: c.by, lv: 'a' }), jnNext: () => null, hotOf: () => null, jnStage: () => 's', JN_STAGES: [['s', 'Stage']], jnWith: () => ({ k: 'none' }), jnWhen: () => '', jnMeets: () => [], jnManaged: () => false, inSetup: () => false,
     jnQuiet: (c) => c.quiet, jnLast: (c) => c.spoke, engOf: () => null, jnShops: () => [], jnBack: () => 'x', jnMay: () => false, askList: () => '', VENDORS: [], JN_READY: {}, teamOf: () => ({ c: '#1' }), arc: () => '', healthLvl: () => 'g', TEAM_MENU: {}, initials: (n) => n, avCol: () => '#1', FLAME: '' });
-  load(page, 'teams/customer-journey/journey-pages.js');
+  load(page, 'pages/customer/risk-signals.js', 'teams/customer-journey/journey-pages.js');
   const run = (s) => vm.runInContext(s, page), rows = (h) => (h.match(/class="jn-r" data-c=/g) || []).length;
   const stages = run('jnJourney()')[1];
   assert.strictEqual(num(stages, /aria-label="(\d+) at Stage — show them"/), 3); assert.strictEqual(num(stages, /aria-label="(\d+) need you at Stage/), 2);

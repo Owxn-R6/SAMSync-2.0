@@ -1374,3 +1374,23 @@ public sealed class SamCustomReport
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
 }
+
+/// <summary>Issue #682: the view shared.licence_position_drift (db/128): where a publisher's shortfall has grown.</summary>
+public sealed class SharedLicenceDrift
+{
+    public Guid AccountId { get; set; }
+    public string Publisher { get; set; } = string.Empty;
+    public int Shortfall { get; set; }
+    public int WasShortfall { get; set; }
+}
+
+/// <summary>Issue #682: a renewal risk factor somebody marked as known (db/155). It stays hidden while Facts are unchanged.</summary>
+public sealed class SharedRiskFactorKnown
+{
+    public Guid AccountId { get; set; }
+    public string Factor { get; set; } = string.Empty;
+    public string Facts { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public Guid? MarkedByUserId { get; set; }
+    public DateTimeOffset MarkedAt { get; set; }
+}

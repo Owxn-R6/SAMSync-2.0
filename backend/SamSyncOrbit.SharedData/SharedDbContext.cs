@@ -27,6 +27,8 @@ public class SharedDbContext : DbContext
     public DbSet<SharedAccountRenewal> AccountRenewals => Set<SharedAccountRenewal>();
     public DbSet<SharedRenewalProduct> RenewalProducts => Set<SharedRenewalProduct>();
     public DbSet<SharedLicencePosition> LicencePositions => Set<SharedLicencePosition>();
+    public DbSet<SharedLicenceDrift> LicenceDrift => Set<SharedLicenceDrift>();
+    public DbSet<SharedRiskFactorKnown> RiskFactorsKnown => Set<SharedRiskFactorKnown>();
     public DbSet<SharedUsageAnomaly> UsageAnomalies => Set<SharedUsageAnomaly>();
     public DbSet<SharedCase> Cases => Set<SharedCase>();
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
@@ -153,6 +155,19 @@ public class SharedDbContext : DbContext
         {
             e.ToTable("licence_positions", "shared");
             e.HasKey(x => new { x.AccountId, x.Source, x.Publisher, x.SnapshotDate });
+        });
+
+        modelBuilder.Entity<SharedLicenceDrift>(e =>
+        {
+            // A view (db/128), so EnsureCreated in tests never makes a table of it
+            e.ToTable("licence_position_drift", "shared", t => t.ExcludeFromMigrations());
+            e.HasNoKey();
+        });
+
+        modelBuilder.Entity<SharedRiskFactorKnown>(e =>
+        {
+            e.ToTable("risk_factors_known", "shared");
+            e.HasKey(x => new { x.AccountId, x.Factor });
         });
 
         modelBuilder.Entity<SharedUsageAnomaly>(e =>

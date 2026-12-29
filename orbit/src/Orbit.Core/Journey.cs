@@ -29,6 +29,8 @@ public static class Journey
     public static readonly string[] Answers = { "Staying", "Not sure", "Leaving" };
     // KEEP IN STEP: the checks on samsync.services and service_promises in db/118
     public static readonly string[] IfSilent = { "Renews", "Stops", "Ask" }, Teams = { "tech", "intel", "deliv", "dex", "cjt", "finops" }, CountsAs = { "", "Call", "Meeting", "QBR", "Workshop" };
+    // KEEP IN STEP: the factor check in db/155
+    public static readonly string[] RiskFactors = { "caseSpike", "noActivity", "championQuiet", "licenceShortfall", "lowSurvey", "scoreFalling" };
     static readonly int[] ReviewMonths = { 0, 3, 6, 12 };
 
     // What the page asked for, checked, with only the fields that belong. Pages can be tampered with, so nothing else gets any further.
@@ -67,6 +69,11 @@ public static class Journey
         {
             a["id"] = Id(q, "id", false); a["at"] = Words(q, "at", 40, "");
             a["service"] = Id(q, "service", true); a["told"] = Day(q, "told", true); a["answer"] = Json.Str(q, "answer") == "" ? "" : One(q, "answer", Answers);
+        }
+        else if (what == "known")
+        {
+            a["factor"] = One(q, "factor", RiskFactors); a["facts"] = Words(q, "facts", 500, "That factor no longer applies.");
+            a["reason"] = Words(q, "reason", 500, "Say why this is known.");
         }
         // Issue #682: an unusual device or licence change. Anyone who can change things may, as for a promise
         else if (what == "alertack") a["id"] = Id(q, "id", false);
