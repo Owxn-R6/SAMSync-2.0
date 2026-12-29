@@ -143,3 +143,4 @@ body.pr-open { overflow: hidden; }
 @media (max-width: 760px) { .to .ps { max-width: 100%; } .pr-anon kbd { display: none; } .ps-agents li { grid-template-columns: minmax(0, 1fr) auto; } .ps-agents .hp-split { grid-column: 1 / -1; grid-row: 2; } }
 @media (max-width: 1000px) { .pc-two, .ps-two { grid-template-columns: 1fr; } .ps-gauge { margin: 0 auto; } .pr-hint { display: none; } }
 @media (prefers-reduced-motion: reduce) { .pr, .ps, .ps li, .ps-ring .val, .ps-amt i, .bh-bar i, .pc-part .fill, .pc-fact { animation: none !important; } }
+.bh-moves button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; border-radius: 4px; } .bh-moves button:hover, .bh-moves button[aria-pressed="true"] { text-decoration: underline; } .bh-moves button:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }

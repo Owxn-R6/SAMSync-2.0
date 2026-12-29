@@ -52,7 +52,8 @@ document.addEventListener('click', (e) => {
   }
   // data-tp, data-tf, data-tv and data-tmore: SAM Technical's platform (it starts the filter again, because the problems differ), filter, cards or table, and Show all
   const tp = t.closest('[data-tp]'); if (tp) { S.tp = tp.dataset.tp; S.tf = 'all'; S.tall = S.tnone = false; redrawTech(); return; }
-  const tf = t.closest('[data-tf]'); if (tf) { S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; S.tall = S.tnone = false; redrawTech(); return; }
+  const tf = t.closest('[data-tf]'); if (tf) { if (tf.closest('.hp-book')) { S.tp = 'all'; S.tq = ''; const q = document.getElementById('tq'); if (q) q.value = ''; }   // the card counts everybody, so its numbers open everybody (#677)
+    S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; S.tall = S.tnone = false; redrawTech(); return; }
   const tv = t.closest('[data-tv]'); if (tv) { S.tv = tv.dataset.tv; redrawTech(); return; }
   const tm = t.closest('[data-tmore]'); if (tm) { S[tm.dataset.tmore === 'none' ? 'tnone' : 'tall'] = true; redrawTech(); return; }
   // data-peek opens SAM Technical's side panel. It has to come before data-open, which opens the full customer page
