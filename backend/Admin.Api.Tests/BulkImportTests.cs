@@ -161,6 +161,29 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
     }
 
     [Fact]
+    public async Task An_unchanged_saved_permission_imports_and_spelling_variants_are_normalised()
+    {
+        // Issue #726: ServiceNow sync saves no permission, and older rows may hold one that isn't on the list
+        await SeedAsync();
+        await using (var seed = Db())
+        {
+            seed.Contacts.AddRange(
+                new SharedContact { Id = Guid.NewGuid(), AccountId = Contoso, FullName = "No Permission" },
+                new SharedContact { Id = Guid.NewGuid(), AccountId = Contoso, FullName = "Old Value", AccountPermission = "Owner" });
+            await seed.SaveChangesAsync();
+        }
+        var res = await Client().PostAsync("/api/bulk-import/apply", Csv("contacts",
+            "Customer,Full name,Application role,Permission\nContoso,No Permission,Buyer,\nContoso,Old Value,Buyer,Owner\nContoso,Alex Doe,Buyer,viewer  with reports\n"));
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+
+        await using var db = Db();
+        var saved = await db.Contacts.ToDictionaryAsync(c => c.FullName, c => c.AccountPermission);
+        Assert.Null(saved["No Permission"]);
+        Assert.Equal("Owner", saved["Old Value"]);
+        Assert.Equal("Viewer with reports", saved["Alex Doe"]);
+    }
+
+    [Fact]
     public async Task Bad_cell_values_and_renewal_rules_are_reported_per_row()
     {
         await SeedAsync();

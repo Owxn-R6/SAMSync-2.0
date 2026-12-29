@@ -89,7 +89,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                     break;
                 case "contacts":
                     Plan(await repo.GetContactsAsync(ct), c => c.Id, c => c.FullName,
-                        (u, _) => AccountItemValidation.ValidateContact(u) is { } error ? [error] : [],
+                        (u, e) => AccountItemValidation.ValidateContact(u, e.AccountPermission) is { } error ? [error] : [],
                         async (id, u) => (await repo.UpdateContactAsync(id, u, actor, ct)).Status == AccountItemMutationStatus.Success);
                     break;
                 case "consultancy":
