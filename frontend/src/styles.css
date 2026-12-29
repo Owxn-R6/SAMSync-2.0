@@ -5125,3 +5125,19 @@ table.data-table th.num, table.data-table td.num { text-align: right; font-varia
     display: none;
   }
 }
+
+/* Issue #660: per-type switches and the bell's type filter */
+.notif-pref-types {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.notif-type-filter {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 160px;
+  font-size: 12px;
+}

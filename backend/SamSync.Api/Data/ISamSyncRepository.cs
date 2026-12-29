@@ -20,7 +20,10 @@ public sealed record NotificationPreferencesDto(
     bool InApp = true,
     bool Email = false,
     bool Teams = false,
-    bool MorningSummaryEnabled = true);
+    bool MorningSummaryEnabled = true,
+    // Issue #660: null on a save leaves what is saved. Types is filled in by the API, for the settings list
+    IReadOnlyList<string>? MutedTypes = null,
+    IReadOnlyList<NotificationType>? Types = null);
 
 public sealed record NotificationSummaryDto(
     int UnreadCount,

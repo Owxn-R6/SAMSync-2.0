@@ -1183,7 +1183,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         NotificationPreferencesDto preferences,
         CancellationToken ct = default)
     {
-        _preferences = preferences;
+        _preferences = preferences with { MutedTypes = preferences.MutedTypes ?? _preferences.MutedTypes };
         return Task.FromResult(_preferences);
     }
 

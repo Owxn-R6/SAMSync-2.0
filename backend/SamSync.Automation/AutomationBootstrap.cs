@@ -154,6 +154,28 @@ public static class AutomationBootstrap
             new PlatformAutomationRule
             {
                 Id = Guid.NewGuid(),
+                Name = "Daily Digest",
+                Description = "Emails each person the non-urgent notifications they haven't read since yesterday morning, with their tasks and follow-ups due today.",
+                TargetApp = "samsync",
+                JobKey = NotificationTypes.DailyDigestJob,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Email each person their digest", deepLinkUrl = "/" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
                 Name = "Problem Suggestions",
                 Description = "Looks for open cases from the last 30 days across two or more customers with similar short descriptions, the same category or the same error, and lists them on the Problems page to accept or dismiss.",
                 TargetApp = "samsync",
