@@ -170,6 +170,26 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         Assert.NotNull(AccountItemValidation.ValidateContact(contact));
     }
 
+    // Issue #726
+    [Theory]
+    [InlineData("viewer  WITH reports ", null, "Viewer with reports")]
+    [InlineData("SystemAdministrator", null, "System Administrator")]
+    [InlineData("Owner", "Owner", "Owner")]
+    [InlineData("", "", "")]
+    public void A_contact_permission_is_normalised_or_kept_as_saved(string sent, string? saved, string expected)
+    {
+        var contact = new AccountContact { AccountId = "a1", FullName = "Sam", AccountPermission = sent };
+        Assert.Null(AccountItemValidation.ValidateContact(contact, saved));
+        Assert.Equal(expected, contact.AccountPermission);
+    }
+
+    [Theory]
+    [InlineData("Owner", null)]
+    [InlineData("Owner", "User")]
+    [InlineData("", "User")]
+    public void A_contact_permission_changed_to_one_not_on_the_list_is_refused(string sent, string? saved)
+        => Assert.NotNull(AccountItemValidation.ValidateContact(new AccountContact { AccountId = "a1", FullName = "Sam", AccountPermission = sent }, saved));
+
     [Fact]
     public void A_renewal_marked_at_risk_or_lost_fires_and_a_recorded_outcome_quiets_the_no_notice_sign()
     {
