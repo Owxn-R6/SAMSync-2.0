@@ -12,7 +12,7 @@ const data: AccountPlaybooks = {
   ],
   runs: [
     {
-      id: 'r1', playbookId: 'pb-risk', name: 'At-risk', startedAt: '2026-12-20T09:00:00Z', startedBy: 'An automation rule', closedAt: null, done: 1, total: 2,
+      id: 'r1', playbookId: 'pb-risk', name: 'At-risk', startedAt: '2026-12-20T09:00:00Z', startedBy: 'the rule "Health fell below amber → recovery playbook"', closedAt: null, done: 1, total: 2,
       tasks: [
         { id: 't1', name: 'Call the customer: Contoso', done: true, dueDate: '2026-12-20', overdue: false, assignedTo: 'Sam' },
         { id: 't2', name: 'Review: Contoso', done: false, dueDate: '2026-12-21', overdue: true, assignedTo: null },

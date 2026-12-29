@@ -8,6 +8,7 @@ using Npgsql;
 using SamSync.Api.Auth;
 using SamSync.Api.Controllers;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Automation;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
@@ -69,6 +70,40 @@ public sealed class PlaybooksTests
         }
     }
 
+    // Issue #656: db/149 adds one playbook and one rule, both valid, the rule off; running it again adds nothing
+    [Fact]
+    public async Task Example_alert_playbook_script_runs_twice_and_its_rule_is_off()
+    {
+        var server = TestEnvironment.Postgres;
+        var name = $"samsync_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(server) { Database = name, Pooling = false }.ConnectionString;
+        await Execute(server, $"CREATE DATABASE {name}");
+        try
+        {
+            await Execute(connection, "CREATE EXTENSION citext");
+            await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
+            await db.Database.EnsureCreatedAsync();
+            // EnsureCreated makes no column defaults; the real tables have these (db/006, db/032)
+            await Execute(connection, "ALTER TABLE platform.automation_rules ALTER target_app SET DEFAULT 'samsync', ALTER job_key SET DEFAULT 'custom.rule', "
+                + "ALTER schedule_interval_minutes SET DEFAULT 60, ALTER max_runs_per_hour SET DEFAULT 60, ALTER created_at SET DEFAULT now(), ALTER updated_at SET DEFAULT now(); "
+                + "ALTER TABLE shared.app_settings ALTER updated_at SET DEFAULT now()");
+            var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "149_alert_playbook_example.sql"));
+            await Execute(connection, script);
+            await Execute(connection, script);
+
+            var playbook = Assert.Single(await Playbook.ReadAsync(db, default));
+            var rule = await db.AutomationRules.AsNoTracking().SingleAsync();
+            Assert.False(rule.IsEnabled);
+            Assert.False(rule.IsBuiltIn);
+            Assert.Null(RuleValidation.Validate(rule.Name, rule.ConditionsJson, rule.ActionsJson, null, eventType: rule.TriggerEventType));
+            Assert.Contains(playbook.Id.ToString(), rule.ActionsJson);
+        }
+        finally
+        {
+            await Execute(server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
     private static async Task<Guid> Scenario(SamSyncDbContext db)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -122,6 +157,13 @@ public sealed class PlaybooksTests
 
         Assert.Equal(2, await db.AuditLogs.CountAsync(a => a.Action == "PlaybookStarted" && a.ActorUserId == cjt.Id));
         Assert.Equal(5, await db.AuditLogs.CountAsync(a => a.Action == "TaskUpdated"));
+
+        // Issue #656: the card names the rule that started a run
+        var rule = new PlatformAutomationRule { Id = Guid.NewGuid(), Name = "Health fell" };
+        db.AutomationRules.Add(rule);
+        (await db.AccountPlaybooks.SingleAsync(r => r.ClosedAt == null)).StartedByRuleId = rule.Id;
+        await db.SaveChangesAsync();
+        Assert.Equal("the rule \"Health fell\"", Body(await api.Get(contoso.Id, default)).GetProperty("runs")[0].GetProperty("startedBy").GetString());
         return contoso.Id;
     }
 

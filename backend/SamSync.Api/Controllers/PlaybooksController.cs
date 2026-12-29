@@ -107,6 +107,8 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
             .OrderBy(t => t.BookedAt).ThenBy(t => t.TaskName).ToListAsync(ct);
         var userIds = tasks.Select(t => t.AssignedUserId).Concat(runs.Select(r => r.StartedByUserId)).OfType<Guid>().Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var ruleIds = runs.Select(r => r.StartedByRuleId).OfType<Guid>().Distinct().ToList();
+        var rules = await db.AutomationRules.AsNoTracking().Where(r => ruleIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
         return new
         {
             accountId,
@@ -120,7 +122,7 @@ public sealed class PlaybooksController(IServiceProvider services) : ControllerB
                     playbookId = r.PlaybookId,
                     name = r.PlaybookName,
                     startedAt = r.StartedAt,
-                    startedBy = r.StartedByRuleId is not null ? "An automation rule" : r.StartedByUserId is Guid s ? names.GetValueOrDefault(s) : null,
+                    startedBy = r.StartedByRuleId is Guid rule ? rules.TryGetValue(rule, out var ruleName) ? $"the rule \"{ruleName}\"" : "an automation rule" : r.StartedByUserId is Guid s ? names.GetValueOrDefault(s) : null,
                     closedAt = r.ClosedAt,
                     done = mine.Count(t => t.StatusCode == Playbooks.Done),
                     total = mine.Count,
