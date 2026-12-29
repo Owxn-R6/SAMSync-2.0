@@ -29,6 +29,7 @@ public static class NotificationTypes
         new("samsync.consultancy.chaser", "Consultancy chaser summary"),
         new("samsync.account.created", "New customers"),
         new("samsync.automation.rule_triggered", "Automation rule notifications"),
+        new("samsync.automation.playbook_unowned", "Playbook tasks that need an owner"),
         new("samsync.automation.email", "Automation rule emails"),
         new("automation.connector.circuit_opened", "Connections switched off after failures"),
         new("AccessRequestSubmitted", "Access requests"),
