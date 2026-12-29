@@ -358,6 +358,13 @@ public sealed class MailingListTests
         Assert.Equal(["cara@fabrikam.test"], Emails(Body(await api.Preview(new(null, CustomerType: "intelligence"), default))));
         Assert.Equal(["alice@contoso.test", "bob@contoso.test"], Emails(Body(await api.Preview(new(null, ManagedServiceOnly: true), default))));
         Assert.Equal(["alice@contoso.test"], Emails(Body(await api.Preview(new(null, LeadOnly: true, Platform: "Snow Atlas", AgentVersion: "7.4", ManagedServiceOnly: true), default))));
+
+        // db/161: a filter matches any of a customer's platforms, and both filters must match the same one
+        db.AccountPlatforms.Add(new SamAccountPlatform { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Platform = "Dex" });
+        await db.SaveChangesAsync();
+        Assert.Equal(["cara@fabrikam.test"], Emails(Body(await api.Preview(new(null, Platform: "Dex"), default))));
+        Assert.Empty(Emails(Body(await api.Preview(new(null, Platform: "Dex", PlatformLocation: "US East"), default))));
+        Assert.Contains("Dex", Body(await api.Filters(default)).GetProperty("platforms").EnumerateArray().Select(x => x.GetString()));
     }
 
     private static async Task Execute(string connectionString, string sql)

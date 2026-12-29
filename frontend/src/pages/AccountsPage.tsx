@@ -1,3 +1,4 @@
+import { customerPlatforms } from '../data/productPlatforms';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useListState } from '../hooks/useListState';
 import { Link, useNavigate } from 'react-router-dom';
@@ -10,7 +11,7 @@ import { useOpenFromLink } from '../hooks/useOpenFromLink';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { useToast } from '../context/ToastContext';
-import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
+import { BILLING_SCHEDULES, PLATFORMS, allPlatforms, locationAfterPlatformChange, locationsFor, platformSummary } from '../data/accountFieldOptions';
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
 import { SavedViews } from '../components/SavedViews';
@@ -30,7 +31,8 @@ import { formatDate } from '../utils/localDate';
 
 const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
   { key: 'name', label: 'Customer Name', value: (a) => a.name },
-  { key: 'platform', label: 'Platform', value: (a) => a.platform },
+  // Every platform, so the column's filter matches any of them; the cell shows the main one and how many more
+  { key: 'platform', label: 'Platform', value: (a) => allPlatforms(a).map((p) => p.platform).join(', ') },
   { key: 'location', label: 'Platform Location', value: (a) => a.platformLocation },
   { key: 'renewalDate', label: 'Renewal Date', value: (a) => a.renewalDate, type: 'date' },
   { key: 'itxm', label: 'ITXM Specialist', value: (a) => a.itxmSpecialist },
@@ -123,7 +125,7 @@ export const AccountsPage: React.FC = () => {
     }
   );
 
-  const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
+  const platforms = ['All', ...Array.from(new Set(accounts.flatMap(customerPlatforms)))];
 
   const hasFilters =
     search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || noTouchDays !== 0 || mineOnly || overdueQbrOnly;
@@ -143,7 +145,7 @@ export const AccountsPage: React.FC = () => {
       const matchesSearch =
         a.name.toLowerCase().includes(search.toLowerCase()) ||
         (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
-      const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
+      const matchesPlatform = platformFilter === 'All' || customerPlatforms(a).includes(platformFilter);
       const matchesTouch = !noTouchDays || !lastTouch || noTouchSince(lastTouch[a.id], noTouchDays);
       const matchesMine = !mineOnly || isMyAccount(me, a);
       const matchesQbr = !overdueQbrOnly || !qbrOverdue || qbrOverdue.has(a.id);
@@ -168,7 +170,11 @@ export const AccountsPage: React.FC = () => {
           </td>
         );
       case 'platform':
-        return <td key={key}>{acc.platform}</td>;
+        return (
+          <td key={key} title={customerPlatforms(acc).join(', ')}>
+            {platformSummary(acc)}
+          </td>
+        );
       case 'location':
         return <td key={key}>{acc.platformLocation}</td>;
       case 'renewalDate':

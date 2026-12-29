@@ -5,6 +5,7 @@
 //   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
 //   shared.platform_connections                 the platforms connected for one customer in the admin console: only which, never its address or keys
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
+//   samsync.account_platforms                   their other platforms
 //   samsync.consultancy_projects + consultancy_tasks, project_notes   each project: its consultant, steps, dates, what it's waiting on and the latest note
 //   samsync.sow_lines                           what they agreed to in a project's SOW, and who agreed it (db/141). Lines somebody took back are left out
 //   samsync.services, service_promises, promise_log, calendar_events, account_activities   Customer Journey (db/118): what they bought, what we promised, and every call booked or written up. JourneyWork.cs saves these
@@ -62,7 +63,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), alerts: Maybe(db, Alerts), risk: new RiskRows { Touched = Maybe(db, LastTouch), Champions = Maybe(db, ChampionSeen), Known = Maybe(db, KnownFactors) }, drivers: new DriverRows { Cases = Maybe(db, DriverCases), Products = Maybe(db, CaseProducts), Spikes = Maybe(db, SpikeSettings) }, journey:
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks), recent: Maybe(db, Recent), sow: Maybe(db, Sow), alerts: Maybe(db, Alerts), otherPlatforms: Maybe(db, OtherPlatforms), risk: new RiskRows { Touched = Maybe(db, LastTouch), Champions = Maybe(db, ChampionSeen), Known = Maybe(db, KnownFactors) }, drivers: new DriverRows { Cases = Maybe(db, DriverCases), Products = Maybe(db, CaseProducts), Spikes = Maybe(db, SpikeSettings) }, journey:
                         new JourneyRows { Steps = Maybe(db, Steps), Notes = Maybe(db, Notes), Services = Maybe(db, Services), Promises = Maybe(db, Promises), Meetings = Maybe(db, Meetings), Deals = Maybe(db, Deals), Spoken = Maybe(db, Spoken), Kept = Maybe(db, KeptOnes), Tickets = Maybe(db, Tickets) });
             }
             catch (Exception e)
@@ -165,6 +166,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " LEFT JOIN samsync.lookup_catalog ial ON ial.id = p.intel_analyst_lookup_id LEFT JOIN samsync.lookup_catalog ssl ON ssl.id = p.sam_support_lookup_id"
         + " LEFT JOIN samsync.lookup_catalog l3l ON l3l.id = p.l3_escalation_lookup_id LEFT JOIN samsync.lookup_catalog itl ON itl.id = p.itxm_specialist_lookup_id"
         + " WHERE p.archived_at IS NULL";
+    // The customer's platforms besides the main one (db/161). Separate, so before 161 has run only these are missing
+    public const string OtherPlatforms = "SELECT account_id::text, platform FROM samsync.account_platforms WHERE NOT is_main";
     // From db/056 (issue #24): the CJT contact, and the customers whose account manager was set by hand, which the ServiceNow sync no longer changes.
     // Separate from the queries above so that, before 056 has run, only these are missing
     const string Cjts = "SELECT p.account_id::text, u.full_name FROM samsync.account_profiles p JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.archived_at IS NULL";
@@ -265,7 +268,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
         List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null,
-        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null, DriverRows drivers = null, List<object[]> alerts = null, RiskRows risk = null)
+        List<object[]> vendorLinks = null, JourneyRows journey = null, List<object[]> recent = null, List<object[]> sow = null, DriverRows drivers = null, List<object[]> alerts = null, RiskRows risk = null,
+        List<object[]> otherPlatforms = null)
     {
         var J = journey ?? new JourneyRows();
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
@@ -273,7 +277,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
-        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected); var askedBy = by(asked); var sowBy = by(sow);
+        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected); var others = by(otherPlatforms); var askedBy = by(asked); var sowBy = by(sow);
         string today = OrbitStore.UkDay(now);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
@@ -337,7 +341,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             var idTypes = id[key].Select(r => s(r[1])).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
             c["products"] = products_; c["ids"] = idTypes;
             var p = prof[key].FirstOrDefault();
-            var plats = products_.Concat(idTypes).Concat(live[key].Select(r => s(r[1]))).Concat(p == null ? new string[0] : new[] { s(p[2]) }).Select(Platform).Where(x => x != null).Distinct().OrderBy(x => Array.IndexOf(Order, x)).ToList();
+            var plats = products_.Concat(idTypes).Concat(live[key].Select(r => s(r[1]))).Concat(p == null ? new string[0] : new[] { s(p[2]) })
+                .Concat(others[key].Select(r => s(r[1]))).Select(Platform).Where(x => x != null).Distinct().OrderBy(x => Array.IndexOf(Order, x)).ToList();
             c["plats"] = plats;
             // The next renewal: the soonest one still to come, otherwise the date on their profile
             string next = ren[key].Select(r => day(r[1])).Where(x => x != "" && string.CompareOrdinal(x, today) >= 0).OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();

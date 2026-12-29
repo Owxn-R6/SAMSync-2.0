@@ -22,6 +22,7 @@ public sealed class SamSyncDbContext(DbContextOptions<SamSyncDbContext> options)
     public DbSet<SamVendorAuditMilestone> VendorAuditMilestones => Set<SamVendorAuditMilestone>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
+    public DbSet<SamAccountPlatform> AccountPlatforms => Set<SamAccountPlatform>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
     public DbSet<SamConsultancyProject> ConsultancyProjects => Set<SamConsultancyProject>();
     public DbSet<SamSowLine> SowLines => Set<SamSowLine>();
@@ -140,6 +141,12 @@ public sealed class SamSyncDbContext(DbContextOptions<SamSyncDbContext> options)
             e.ToTable("lookup_catalog", "samsync");
             e.HasKey(x => x.Id);
             e.Property(x => x.MetadataJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamAccountPlatform>(e =>
+        {
+            e.ToTable("account_platforms", "samsync");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SamAccountProfile>(e =>

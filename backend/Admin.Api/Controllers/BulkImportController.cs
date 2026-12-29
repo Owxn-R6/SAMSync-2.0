@@ -123,7 +123,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
         };
         db.BulkImportBatches.Add(batch);
         db.AuditLogs.Add(Audit("BulkImportApplied", batch.Id, new { batch.RecordType, batch.FileName, counts.create, counts.update, counts.skip, newListValues = plan.NewListValues }, now));
-        await SaveAsync(db, plan.Later, ct);
+        await SaveAsync(db, plan.Later, plan.Platforms, now, ct);
         if (plan.NewListValues.Count > 0 && services.GetService<DemoDatabase>() is { } demoDb)
         {
             await using var demo = demoDb.Open();
@@ -134,22 +134,35 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
 
     /// <summary>
     /// One transaction: the rows and their batch are written together or not at all. New customer profiles go in a second
-    /// statement, after the accounts they belong to: no EF relationship orders those inserts (see CreateAccountAsync).
+    /// statement, after the accounts they belong to: no EF relationship orders those inserts (see CreateAccountAsync). The
+    /// customers' other platforms go last, once the database has copied the main ones (db/161).
     /// </summary>
-    private static async Task SaveAsync(SamSyncDbContext db, IReadOnlyList<object> later, CancellationToken ct)
+    private static async Task SaveAsync(SamSyncDbContext db, IReadOnlyList<object> later, IReadOnlyList<BulkImport.PlatformRows> platforms,
+        DateTimeOffset now, CancellationToken ct)
     {
-        if (later.Count == 0 || !db.Database.IsRelational())
+        async Task SavePlatformsAsync(bool accept)
+        {
+            if (platforms.Count == 0) return;
+            foreach (var p in platforms) await AccountPlatformRows.SetExtrasAsync(db, p.AccountId, p.Extras, now, ct);
+            await db.SaveChangesAsync(accept, ct);
+        }
+
+        if ((later.Count == 0 && platforms.Count == 0) || !db.Database.IsRelational())
         {
             await db.SaveChangesAsync(ct);
-            if (later.Count == 0) return;
-            db.AddRange(later);
-            await db.SaveChangesAsync(ct);
+            if (later.Count > 0)
+            {
+                db.AddRange(later);
+                await db.SaveChangesAsync(ct);
+            }
+            await SavePlatformsAsync(true);
             return;
         }
         // Changes are accepted only after the commit, so a retry after a dropped connection saves them all again
         await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             foreach (var item in later) db.Entry(item).State = EntityState.Detached;
+            foreach (var row in db.ChangeTracker.Entries<SamAccountPlatform>().ToList()) row.State = EntityState.Detached;
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
             var first = db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).Select(e => (Entry: e, e.State)).ToList();
@@ -158,6 +171,8 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
             {
                 db.AddRange(later);
                 await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
+                foreach (var item in later) db.Entry(item).State = EntityState.Unchanged;
+                await SavePlatformsAsync(false);
                 await tx.CommitAsync(ct);
             }
             catch
@@ -181,7 +196,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
         var changes = JsonSerializer.Deserialize<List<BulkImport.BatchChange>>(batch.ChangesJson, BulkImport.Json) ?? [];
 
         var now = BulkImport.Now();
-        var conflicts = await BulkImport.UndoAsync(db, type, changes, ActorId, now, ct);
+        var (conflicts, platforms) = await BulkImport.UndoAsync(db, type, changes, ActorId, now, ct);
         if (conflicts.Count > 0)
             return Conflict(new
             {
@@ -192,7 +207,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
         batch.UndoneAt = now;
         batch.UndoneByUserId = ActorId;
         db.AuditLogs.Add(Audit("BulkImportUndone", batch.Id, new { batch.RecordType, batch.FileName, records = changes.Count }, now));
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(db, [], platforms, now, ct);
         return Ok(new { undoneAt = now, records = changes.Count });
     }
 

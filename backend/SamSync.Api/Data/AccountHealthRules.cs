@@ -62,8 +62,7 @@ public static class AccountHealthRules
             || (srv.LinkedAccountIds?.Contains(account.Id) ?? false)
             || (srv.HostingType == "SPE"
                 && !string.IsNullOrEmpty(srv.SpeEnvironment)
-                && string.Equals(account.Platform, "SPE", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(account.PlatformLocation, srv.SpeEnvironment, StringComparison.Ordinal)))
+                && account.IsOnSpe(srv.SpeEnvironment)))
             .ToList();
 
     public static AccountHealth ComputeOne(

@@ -135,6 +135,57 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
     }
 
     [Fact]
+    public async Task A_customer_saves_several_platforms_and_the_main_one_fills_the_single_fields()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated);
+        var account = await Seeded(client);
+        account.Platforms = [new("Dex", "", false), new("Snow Atlas", "UK South", true)];
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/accounts/{account.Id}", account)).StatusCode);
+
+        var saved = await Seeded(client);
+        Assert.Equal(("Snow Atlas", "UK South"), (saved.Platform, saved.PlatformLocation));
+        Assert.Equal([new("Snow Atlas", "UK South", true), new AccountPlatform("Dex", "", false)], saved.Platforms!);
+
+        // A caller that only changes the single field (list sent back as it was, or not sent) replaces the main platform
+        saved.Platform = "Xensam";
+        saved.PlatformLocation = "";
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/accounts/{account.Id}", saved)).StatusCode);
+        saved = await Seeded(client);
+        Assert.Equal([new("Xensam", "", true), new AccountPlatform("Dex", "", false)], saved.Platforms!);
+        saved.Platforms = null;
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/accounts/{account.Id}", saved)).StatusCode);
+        Assert.Equal(2, (await Seeded(client)).Platforms!.Count);
+
+        // Removing every row clears the platform
+        saved = await Seeded(client);
+        saved.Platforms = [];
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/accounts/{account.Id}", saved)).StatusCode);
+        saved = await Seeded(client);
+        Assert.Equal(("", 0), (saved.Platform, saved.Platforms!.Count));
+    }
+
+    [Theory]
+    [InlineData("Made Up", "", true)]          // unknown platform
+    [InlineData("Dex", "UK South", true)]      // no location for this platform
+    [InlineData("SLM", "UK South", true)]      // another platform's location
+    [InlineData("Dex", "", false)]             // nothing marked main
+    public void A_platform_list_that_breaks_the_rules_is_rejected(string platform, string location, bool main)
+    {
+        var account = new Account { Name = "Example", Platforms = [new(platform, location, main)] };
+        account.ApplyMain(existing: null);
+        Assert.True(AccountFieldOptions.Validate(account, existing: null).ContainsKey(nameof(Account.Platforms)));
+    }
+
+    [Fact]
+    public void Two_main_platforms_or_the_same_one_twice_are_rejected()
+    {
+        foreach (var list in new List<AccountPlatform>[] { [new("Dex", "", true), new("Zluri", "", true)], [new("Dex", "", true), new("Dex", "", false)] })
+            Assert.True(AccountFieldOptions.Validate(new Account { Name = "Example", Platforms = list }, existing: null).ContainsKey(nameof(Account.Platforms)));
+        Assert.Empty(AccountFieldOptions.Validate(new Account { Name = "Example", Platforms = [new("SPE", "2", true), new("SPE", "3", false)] }, existing: null));
+    }
+
+    [Fact]
     public async Task Put_to_unknown_account_is_not_found()
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });

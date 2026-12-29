@@ -89,6 +89,7 @@ public static class AccountFieldOptions
         }
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
+        if (account.Platforms is { } list && PlatformListError(list, existing) is { } listError) errors[nameof(Account.Platforms)] = [listError];
         Check(errors, nameof(Account.ManagedServiceType), account.ManagedServiceType, existing?.ManagedServiceType, Offered(lists, OptionLists.ManagedServiceType));
         // Issue #425: a type only means something on a managed account. Only a new value is refused, so older data still saves.
         if (!account.IsManagedService && !string.IsNullOrEmpty(account.ManagedServiceType) && account.ManagedServiceType != existing?.ManagedServiceType)
@@ -125,6 +126,23 @@ public static class AccountFieldOptions
         }
 
         return errors;
+    }
+
+    /// <summary>The same rules for each row as for one platform; a row saved before is accepted as it is.</summary>
+    private static string? PlatformListError(List<AccountPlatform> list, Account? existing)
+    {
+        var saved = existing?.AllPlatforms().Select(p => (p.Platform, p.Location ?? "")).ToHashSet() ?? [];
+        foreach (var row in list)
+        {
+            var location = row.Location ?? "";
+            if (saved.Contains((row.Platform, location))) continue;
+            if (!Platforms.Contains(row.Platform, StringComparer.Ordinal)) return $"Each platform must be one of: {string.Join(", ", Platforms)}.";
+            var allowed = LocationsFor(row.Platform);
+            if (location.Length == 0 || allowed.Contains(location, StringComparer.Ordinal)) continue;
+            return allowed.Count == 0 ? $"{row.Platform} has no platform location, so leave it empty." : $"Platform location for {row.Platform} must be one of: {string.Join(", ", allowed)}.";
+        }
+        if (list.Count > 0 && list.Count(p => p.IsMain) != 1) return "Mark exactly one platform as the main one.";
+        return list.Select(p => (p.Platform, p.Location ?? "")).Distinct().Count() < list.Count ? "A platform is listed twice." : null;
     }
 
     /// <summary>Issue #136: how a renewal ended up, or Open while it's being worked.</summary>

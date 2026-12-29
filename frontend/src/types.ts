@@ -21,12 +21,21 @@ export interface AuthUser {
 
 export type HealthStatus = 'Green' | 'Amber' | 'Red';
 
+export interface AccountPlatform {
+  platform: string;
+  /** "" for none. */
+  location: string;
+  isMain: boolean;
+}
+
 export interface Account {
   id: string;
   name: string;
   customerType: 'Platform' | 'Intelligence' | 'Consultancy only';
   platform: string;
   platformLocation: string;
+  /** Every platform, the main one first; platform and platformLocation are the main one. */
+  platforms?: AccountPlatform[];
   isManagedService: boolean;
   managedServiceType?: string;
   /** Issue #547: the managed service's SLA policy id, empty for the escalation rule's limits. */

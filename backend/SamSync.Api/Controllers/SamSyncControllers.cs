@@ -72,6 +72,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
+        account.ApplyMain(existing: null);
         var errors = AccountFieldOptions.Validate(account, existing: null, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
         account.ParentAccountId = account.ParentAccountId?.Trim() ?? string.Empty;
         if (AccountHierarchy.AccountParentError(string.Empty, account.ParentAccountId, ParentOf(await repo.GetAccountsAsync(ct))) is { } parentError)
@@ -92,6 +93,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var accounts = await repo.GetAccountsAsync(ct);
         var existing = accounts.FirstOrDefault(a => a.Id == id);
         if (existing is null) return NotFound();
+        updated.ApplyMain(existing);
         var errors = AccountFieldOptions.Validate(updated, existing, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
         // Issue #556: checked against every live account. shortcut: two saves at the same moment could each pass and make a loop
         // between them; the page and tree reads stop at a loop, so add a database check if hierarchies start being edited heavily.
