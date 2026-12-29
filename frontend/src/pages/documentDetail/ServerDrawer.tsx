@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Download, Flame, Trash2, X } from 'lucide-react';
+import { Copy, Download, Flame, Trash2, X } from 'lucide-react';
 import { useRole } from '../../auth/RoleContext';
 import { ApplicationVersionSelect } from '../../components/ApplicationVersionSelect';
 import { Combobox } from '../../components/Combobox';
 import { TypeNameToDeleteDialog } from '../../components/AccountLifecycleDialogs';
-import { formatDateTime } from '../../utils/localDate';
+import { useToast } from '../../context/ToastContext';
+import { ServerPanel } from './ServerPanel';
 import type { Account, HealthStatus, MasterServer } from '../../types';
 import {
   SPE_ENVIRONMENTS,
-  describeServerIssues,
+  agentConfigJson,
   downloadAgentConfig,
-  formatCheckInAge,
-  ragBadgeClass,
 } from '../../utils/serverHealth';
 import { SERVER_PURPOSES } from './shared';
 
@@ -26,65 +25,6 @@ interface Props {
   /** Offered to Admins only. */
   onDelete?: () => Promise<void>;
 }
-
-/** What Sync knows about the server's monitor, so someone can tell whether it is really running. */
-const MonitorFacts: React.FC<{ server: MasterServer }> = ({ server }) => {
-  const checkIn = formatCheckInAge(server.lastTelemetryAt);
-  const reported = Boolean(server.lastTelemetryAt);
-  const status = !reported
-    ? 'Never reported: Sync has not had a check-in from this server.'
-    : checkIn.state === 'Offline'
-      ? `Offline: last check-in ${checkIn.text}, more than 30 minutes ago.`
-      : checkIn.state === 'Stale'
-        ? `Late: last check-in ${checkIn.text}, more than 15 minutes ago.`
-        : `Reporting: last check-in ${checkIn.text}.`;
-  const facts: [string, string][] = [
-    ['Last check-in', reported ? formatDateTime(server.lastTelemetryAt) : 'Never'],
-    ['Expected', "Every 5 minutes unless the monitor is set otherwise (its setting isn't sent to Sync)"],
-    ['Agent version', 'Not sent by the monitor'],
-  ];
-  if (reported) {
-    const disks = server.drives.map((d) => `${d.driveName} ${d.freeGb} of ${d.totalGb} GB free`).join(', ');
-    facts.push(
-      ['CPU', `${server.cpuUsagePercent}%`],
-      ['RAM', `${server.ramUsageGb} of ${server.ramGb} GB`],
-      ['Disks', disks || 'None reported'],
-    );
-  }
-  facts.push(
-    [
-      'Record created',
-      `${formatDateTime(server.createdAt)} ${server.createdByName ? `by ${server.createdByName}` : '(registered by its monitor)'}`,
-    ],
-    [
-      'Last refused check-in',
-      server.lastRejectedAt ? `${formatDateTime(server.lastRejectedAt)}: ${server.lastRejectedReason}` : 'None recorded (failed sign-ins are not recorded)',
-    ],
-  );
-  return (
-    <div style={{ display: 'grid', gap: 6, fontSize: 12.5 }}>
-      <strong>{status}</strong>
-      {!reported && (
-        <span>
-          Check the Sync URL and API client in the Configurator, and that the server can reach Sync over outbound HTTPS.
-        </span>
-      )}
-      <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '2px 10px', margin: 0 }}>
-        {facts.map(([label, value]) => (
-          <React.Fragment key={label}>
-            <dt style={{ color: 'var(--text-secondary)' }}>{label}</dt>
-            <dd style={{ margin: 0 }}>{value}</dd>
-          </React.Fragment>
-        ))}
-      </dl>
-      {reported && (
-        <span style={{ color: 'var(--text-secondary)' }}>
-          The monitor&apos;s next check-in overwrites Purpose, Operating System and RAM.
-        </span>
-      )}
-    </div>
-  );
-};
 
 /** Adds or edits a Dedicated or shared SPE server. Servers save straight away, not with the document. */
 export const ServerDrawer: React.FC<Props> = ({
@@ -102,8 +42,15 @@ export const ServerDrawer: React.FC<Props> = ({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const linkedIds = editingServer.linkedAccountIds ?? [];
   const isSpe = editingServer.hostingType === 'SPE';
-  const issues = editingServer.id ? describeServerIssues(editingServer) : [];
-  const checkIn = formatCheckInAge(editingServer.lastTelemetryAt);
+  const { showToast } = useToast();
+  const copyConfig = async () => {
+    try {
+      await navigator.clipboard.writeText(await agentConfigJson(editingServer, role));
+      showToast('Agent config copied');
+    } catch {
+      showToast('Could not copy. Download the file instead.', 'error');
+    }
+  };
 
   return (
     <>
@@ -124,96 +71,41 @@ export const ServerDrawer: React.FC<Props> = ({
             <X size={18} />
           </button>
         </div>
+        {editingServer.id && (
+          <div className="srv-actions" role="group" aria-label="Agent config">
+            <span className="srv-meta">Agent config</span>
+            <button type="button" className="btn btn-sm" onClick={() => void downloadAgentConfig(editingServer, role)}>
+              <Download size={14} aria-hidden="true" /> Download Agent Config (.json)
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => void copyConfig()}>
+              <Copy size={14} aria-hidden="true" /> Copy
+            </button>
+          </div>
+        )}
         <form onSubmit={handleSaveServer} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <div className="drawer-body">
             {editingServer.id && (
-              <div
-                className="card"
-                style={{
-                  marginBottom: 16,
-                  borderColor: issues.length > 0 ? 'var(--red-fg, #dc2626)' : undefined,
-                }}
-              >
-                <div className="card-header" style={{ padding: '10px 12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {issues.length > 0 && <AlertTriangle size={15} color="var(--red-fg, #dc2626)" aria-hidden="true" />}
-                    <strong>Active Alerts &amp; Live Telemetry</strong>
-                  </div>
-                  <span className={`badge ${ragBadgeClass(editingServer.monitorRag)}`}>
-                    {editingServer.monitorRag ? `${editingServer.monitorRag} · ${checkIn.text}` : 'Never reported'}
-                  </span>
-                </div>
-                <div className="card-body" style={{ padding: '10px 12px', display: 'grid', gap: 8 }}>
-                  <MonitorFacts server={editingServer} />
-
-                  {issues.length > 0 ? (
-                    <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
-                      {issues.map((issue) => (
-                        <li key={issue}>{issue}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                      No active server alerts reported.
-                    </div>
-                  )}
-
-                  {editingServer.services.length > 0 && (
+              <>
+                <ServerPanel server={editingServer} />
+                {editingServer.impactedAccounts && editingServer.impactedAccounts.length > 0 && (
+                  <section className="srv-section" aria-labelledby="srv-impacted">
+                    <h4 id="srv-impacted">Impacted customers ({editingServer.impactedAccounts.length})</h4>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {editingServer.services.map((svc) => (
-                        <span
-                          key={svc.serviceName}
-                          className={`badge ${svc.status.toLowerCase() === 'running' ? 'badge-green' : 'badge-red'}`}
+                      {editingServer.impactedAccounts.map((acc) => (
+                        <Link
+                          key={acc.id}
+                          to={`/accounts/${encodeURIComponent(acc.id)}`}
+                          className={`badge ${acc.isHotCustomer ? 'badge-red' : 'badge-blue'}`}
+                          onClick={() => setEditingServer(null)}
                         >
-                          {svc.serviceName}: {svc.status}
-                        </span>
+                          {acc.isHotCustomer && <Flame size={11} aria-label="Hot customer" />} {acc.name}
+                        </Link>
                       ))}
                     </div>
-                  )}
-
-                  {editingServer.folders && editingServer.folders.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {editingServer.folders.map((f) => (
-                        <span key={f.path} className={`badge ${ragBadgeClass(f.status)}`}>
-                          {f.isErrorFolder ? 'Error' : 'Queue'}: {f.fileCount} files
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {editingServer.database && (
-                    <div style={{ fontSize: 12.5 }}>
-                      <span className={`badge ${ragBadgeClass(editingServer.database.status)}`}>
-                        DB: {editingServer.database.reachable ? 'Reachable' : 'Unreachable'}
-                        {editingServer.database.latencyMs != null ? ` (${editingServer.database.latencyMs} ms)` : ''}
-                      </span>
-                      {editingServer.database.error && (
-                        <span style={{ marginLeft: 8, color: 'var(--text-secondary)' }}>{editingServer.database.error}</span>
-                      )}
-                    </div>
-                  )}
-
-                  {editingServer.impactedAccounts && editingServer.impactedAccounts.length > 0 && (
-                    <div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                        Impacted customers ({editingServer.impactedAccounts.length}):
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {editingServer.impactedAccounts.map((acc) => (
-                          <Link
-                            key={acc.id}
-                            to={`/accounts/${encodeURIComponent(acc.id)}`}
-                            className={`badge ${acc.isHotCustomer ? 'badge-red' : 'badge-blue'}`}
-                            onClick={() => setEditingServer(null)}
-                          >
-                            {acc.isHotCustomer && <Flame size={11} aria-hidden="true" />} {acc.name}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+                  </section>
+                )}
+                <h4 className="srv-form-title">Server details</h4>
+              </>
             )}
 
             <div className="form-grid">
@@ -562,15 +454,6 @@ export const ServerDrawer: React.FC<Props> = ({
           </div>
           <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', gap: 8 }}>
-              {editingServer.id && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void downloadAgentConfig(editingServer, role)}
-                >
-                  <Download size={14} aria-hidden="true" /> Download Agent Config (.json)
-                </button>
-              )}
               {editingServer.id && onDelete && role === 'Admin' && (
                 <button type="button" className="btn btn-danger" onClick={() => setConfirmingDelete(true)}>
                   <Trash2 size={14} aria-hidden="true" /> Delete server

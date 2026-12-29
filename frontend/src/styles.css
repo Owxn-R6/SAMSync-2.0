@@ -1937,6 +1937,95 @@ table.data-table tbody tr:focus-within {
   padding: 20px 22px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+}
+
+/* A form inside a side panel takes the height left over, so its body scrolls rather than running off the screen */
+.drawer > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Server panel (Estate health) */
+.srv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--border);
+}
+.srv-panel,
+.srv-section {
+  font-size: 13px;
+}
+.srv-section {
+  margin-bottom: 18px;
+}
+.srv-section h4,
+.srv-form-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.srv-section .summary-strip {
+  margin-bottom: 8px;
+}
+.srv-section summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.srv-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.srv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.srv-row.is-red {
+  border-left-color: var(--red-fg);
+  background: var(--red-bg);
+}
+.srv-row.is-amber {
+  border-left-color: var(--amber-fg);
+  background: var(--amber-bg);
+}
+.srv-name {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.srv-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.srv-value {
+  font-variant-numeric: tabular-nums;
+}
+.srv-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0 0 6px;
+}
+.srv-facts dt {
+  color: var(--text-secondary);
+}
+.srv-facts dd {
+  margin: 0;
 }
 
 .modal-footer {
