@@ -1111,7 +1111,7 @@ export const REPO_MODULES: RepoModuleRow[] = [
   { path: 'backend/SamSync.Api/', stack: '.NET 11 Web API', responsibility: 'Sync domain API, data versions and list cache, mass update, read-only GET /api/connector-data (Admins only), ServiceNow not-sent records. Its image builds from the repository root to include orbit/src/Orbit.Core/CaseRaising.cs.' },
   { path: 'backend/SamSync.Notifications/', stack: '.NET 11 Worker', responsibility: 'Outbox notification dispatcher: in-app, email and chat alerts.' },
   { path: 'orbit/ (Orbit.Core, Orbit.Web, Orbit.Desktop)', stack: '.NET 11 + static pages', responsibility: 'ORBIT engine and health score, web host with its pages, desktop app. Built by orbit/build.ps1.' },
-  { path: 'admin-frontend/', stack: 'React 18 + Vite 6 + TS', responsibility: 'Admin console UI compiled into Admin.Api/wwwroot.' },
+  { path: 'admin-frontend/', stack: 'React 19 + Vite 8 + TS', responsibility: 'Admin console UI compiled into Admin.Api/wwwroot.' },
   { path: 'frontend/ & orbit-frontend/', stack: 'React + Vite / nginx', responsibility: 'Sync workspace UI; orbit-frontend is only the nginx proxy in front of ca-orbit-api.' },
   { path: 'tests/e2e/', stack: 'Browser tests', responsibility: 'Smoke tests for Sync and the Admin console (e2e.yml).' },
   { path: 'db/NNN_*.sql + apply-db.ps1', stack: 'PostgreSQL 16 DDL', responsibility: 'Numbered idempotent scripts, found automatically by apply-db.ps1 and this page, and CONNECTOR_TABLE_MAPPING.md.' },
