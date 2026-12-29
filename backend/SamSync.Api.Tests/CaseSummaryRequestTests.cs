@@ -41,6 +41,15 @@ public sealed class CaseSummaryRequestTests
         Assert.Null(ai.Summary);
         Assert.Null((await repo.GetCasesAsync()).Single(c => c.Id == flexera.Id.ToString()).AiSummary);
 
+        // #694: nothing new is queued once today's AI spend has reached the limit
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(), Action = AiSummaries.AuditAction, DiffJson = """{"costGbp":5}""", OccurredAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        var refused = await repo.RequestCaseSummaryAsync(sn.Id.ToString(), Actor);
+        Assert.Equal((429, AiSpend.PausedMessage), (refused.StatusCode, refused.Error));
+
         // Once summarised, a later ServiceNow update marks it out of date
         var row = await db.CaseSummaries.SingleAsync();
         row.Status = "Ready";

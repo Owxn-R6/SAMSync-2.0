@@ -108,6 +108,7 @@ public sealed partial class PostgresSamSyncRepository
         if (mode is null or "off") return new(409, "AI summaries are switched off.");
 
         var now = DateTimeOffset.UtcNow;
+        if (await AiSpend.IsPausedAsync(db, now, ct)) return new(429, AiSpend.PausedMessage);
         var summary = await db.CaseSummaries.FirstOrDefaultAsync(x => x.CaseId == caseId, ct);
         // One request per case every 5 minutes caps what a busy page can spend.
         if (summary?.RequestedAt is { } last && now - last < TimeSpan.FromMinutes(5))
