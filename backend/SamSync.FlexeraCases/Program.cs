@@ -83,10 +83,11 @@ try
         Log("error", $"The automation engine refused the result: {settings.Scrub(detail)}", cases.Count, collected.AuraBodies.Count);
         return 1;
     }
+    Log("info", "The automation engine saved the result: HTTP 200.", cases.Count, collected.AuraBodies.Count);
 }
 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
 {
-    Log("error", $"Couldn't reach the automation engine: {ex.GetType().Name}", cases.Count, collected.AuraBodies.Count);
+    Log("error", $"Couldn't reach the automation engine: {ex.GetType().Name} {(ex as HttpRequestException)?.HttpRequestError}", cases.Count, collected.AuraBodies.Count);
     return 1;
 }
 

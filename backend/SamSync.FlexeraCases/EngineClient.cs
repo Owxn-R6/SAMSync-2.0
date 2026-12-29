@@ -25,21 +25,43 @@ public sealed class EngineClient(HttpClient http, Uri engineUrl, string? interna
     {
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(engineUrl, $"/api/flexera-job/sign-in?connectionId={connectionId}"));
+            // Issue #735: the engine answers 400 to an empty connectionId=, so it is left off when there's none
+            var query = connectionId is null ? "" : $"?connectionId={connectionId}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(engineUrl, "/api/flexera-job/sign-in" + query));
             req.Headers.Add("X-Job-Key", jobKey);
             using var resp = await http.SendAsync(req, ct);
+            // The engine's own error only; a good answer holds the sign-in, so its body is never logged
+            var engineError = resp.IsSuccessStatusCode ? null : await ReadErrorAsync(resp, ct);
+            Console.WriteLine(JsonSerializer.Serialize(new { level = engineError is null && resp.IsSuccessStatusCode ? "info" : "error", job = "flexera-cases", step = "sign-in", status = (int)resp.StatusCode, error = engineError }, Json));
             if (resp.StatusCode == System.Net.HttpStatusCode.NoContent) return (null, null);
             if (resp.IsSuccessStatusCode) return (await resp.Content.ReadFromJsonAsync<FlexeraCommunitySignIn>(Json, ct), null);
-            // 409 is the engine's own explanation (such as "switched off"); anything else is just its status
-            var error = resp.StatusCode == System.Net.HttpStatusCode.Conflict
-                ? (await resp.Content.ReadFromJsonAsync<JsonElement>(Json, ct)).GetProperty("error").GetString()
-                : $"The automation engine wouldn't give the Flexera sign-in: HTTP {(int)resp.StatusCode}.";
+            // 409 is the engine's own explanation (such as "switched off"); anything else is its status and what it said
+            var error = resp.StatusCode == System.Net.HttpStatusCode.Conflict && engineError is not null
+                ? engineError
+                : $"The automation engine wouldn't give the Flexera sign-in: HTTP {(int)resp.StatusCode}.{(engineError is null ? "" : " " + engineError)}";
             return (null, error);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
             // The type only: a JSON error's text can quote the response
             return (null, $"Couldn't get the Flexera sign-in from the automation engine: {ex.GetType().Name}.");
+        }
+    }
+
+    /// <summary>The "error" (or problem "title") of an engine refusal; null when its body has neither.</summary>
+    private static async Task<string?> ReadErrorAsync(HttpResponseMessage resp, CancellationToken ct)
+    {
+        try
+        {
+            var body = await resp.Content.ReadFromJsonAsync<JsonElement>(Json, ct);
+            if (body.ValueKind != JsonValueKind.Object) return null;
+            return (body.TryGetProperty("error", out var e) || body.TryGetProperty("title", out e)) && e.ValueKind == JsonValueKind.String
+                ? e.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

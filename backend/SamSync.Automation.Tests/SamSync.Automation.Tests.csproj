@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SamSync.Automation\SamSync.Automation.csproj" />
+    <!-- Issue #735: the case job's own client, run against the engine's real pipeline -->
+    <ProjectReference Include="..\SamSync.FlexeraCases\SamSync.FlexeraCases.csproj" />
   </ItemGroup>
 
   <ItemGroup>
