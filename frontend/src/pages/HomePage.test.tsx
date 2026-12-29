@@ -108,11 +108,25 @@ describe('HomePage', () => {
     show('Admin');
     const work = container.querySelector('.my-work')!;
     expect(container.querySelector('.card')).toBe(work);
-    expect([...work.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Now', 'Today', 'Soon']);
+    expect([...work.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Now (2)', 'Today', 'Soon']);
     expect(work.querySelector('a.triage-item')!.getAttribute('href')).toBe('/accounts/a1?tab=hot');
     expect(work.textContent).toContain('Nothing coming up soon.');
-    expect(work.querySelector('details summary')!.textContent).toBe('Later (0)');
+    expect(work.querySelectorAll('.my-work-group.is-empty')).toHaveLength(2);
+    expect(work.querySelector('details')).toBeNull();
     expect(container.textContent).not.toContain('Latest product releases');
+  });
+
+  it('shrinks My work to one line when nothing is due now, today or soon', () => {
+    const owner = data.accounts[0].samSupportOwner;
+    data.accounts[0].samSupportOwner = 'Someone Else';
+    try {
+      show('Admin');
+      const work = container.querySelector('.my-work')!;
+      expect(work.querySelector('.my-work-clear')!.textContent).toContain('all clear');
+      expect(work.querySelectorAll('h3')).toHaveLength(0);
+    } finally {
+      data.accounts[0].samSupportOwner = owner;
+    }
   });
 
   it('shows the data quality count to Admin only when the role may see it', async () => {
