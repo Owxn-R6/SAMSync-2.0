@@ -227,6 +227,9 @@ public class SharedDbContext : DbContext
         {
             e.ToTable("api_clients", "shared");
             e.HasKey(x => x.Id);
+            // uuid in the database; a string here because the in-memory server ids aren't GUIDs. Unique, so EF deletes the old one first
+            e.Property(x => x.ServerId).HasColumnType("uuid").HasConversion(v => Guid.Parse(v!), v => v.ToString());
+            e.HasIndex(x => x.ServerId).IsUnique();
             e.Property(x => x.PermissionsJson).HasColumnType("jsonb");
         });
 

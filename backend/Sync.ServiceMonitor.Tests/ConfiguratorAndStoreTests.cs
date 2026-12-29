@@ -84,6 +84,40 @@ public sealed class ConfiguratorAndStoreTests
     }
 
     [Fact]
+    public void Installing_with_a_setup_file_takes_the_sign_in_from_it_over_the_installer_defaults()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sync monitor " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "config.json");
+            var file = Path.Combine(dir, "sync-monitor-SC-01.json");
+            File.WriteAllText(file, """
+            {"schemaVersion":1,"monitor":{"syncBaseUrl":"https://sync.example.com","serverId":"srv-9","accountId":null,"serverName":"SC-01",
+             "purpose":"Snow DB","intervalSeconds":300,"services":["MSSQLSERVER"],"clientId":"cli-file","clientSecret":"sec-file"}}
+            """);
+            var protector = new FakeProtector();
+            // A pasted, quoted path with a space arrives split in two
+            var parts = file.Split(' ', 2);
+            var args = new List<string> { "--apply-install", "--config", path, "--import-file", parts[0] };
+            args.AddRange(parts[1].Split(' '));
+            args.AddRange(["--sync-url", "https://", "--client-id", "", "--client-secret", "", "--server-name", "THISBOX", "--purpose", "SLM", "--apply-preset", "false"]);
+
+            Assert.Equal(0, InstallCliRunner.Run([.. args], protector, []));
+
+            Assert.DoesNotContain("sec-file", File.ReadAllText(path));
+            var saved = MonitorConfigStore.Load(path, protector);
+            Assert.Equal(("https://sync.example.com", "cli-file", "sec-file", "srv-9", "SC-01", "Snow DB"),
+                (saved.SyncBaseUrl, saved.ClientId, saved.ClientSecret, saved.ServerId, saved.ServerName, saved.Purpose));
+            Assert.Throws<FileNotFoundException>(() => InstallCliRunner.Run(["--config", path, "--import-file", file + ".missing"], protector, []));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ImportSetupBundle_merges_server_identity_and_preserves_existing_credentials()
     {
         var existing = new MonitorOptions

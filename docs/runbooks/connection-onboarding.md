@@ -215,12 +215,12 @@ See also [connector-failure.md](connector-failure.md).
 ## Windows Service Monitor
 
 - **Reads and writes:** an agent on a customer or vendor server sends CPU, RAM, disk, Windows service states, watched folder counts and optional SQL database state **into** SAMSync (`POST /api/servers/heartbeat`). It changes nothing on the server it watches.
-- **Set up in:** Connections, Server monitor (download). Create its client on **API Access**. Install guide: [README](../../backend/Sync.ServiceMonitor/README.md).
-- **Credential and least access:** an API client with `servers:heartbeat` only, one per server. The optional SQL probe needs a login that can connect and see the database state, nothing more. The agent encrypts both secrets on the server.
+- **Set up in:** Connections, Server monitor (download). Then in Sync, Estate health, open the server and choose **Monitor setup file**, and give that file to the installer (or **Import setup file** in the Configurator). Delete the file afterwards: it holds a secret. Install guide: [README](../../backend/Sync.ServiceMonitor/README.md).
+- **Credential and least access:** an API client with `servers:heartbeat` only, one per server, made by the setup file and bound to that server. A new file stops the old one; deleting the server removes it. The optional SQL probe needs a login that can connect and see the database state, nothing more. The agent encrypts both secrets on the server.
 - **Read-only test:**
     - [ ] Install on a test server and send a test heartbeat from the Configurator.
     - [ ] Check the server shows **OK** under Server monitor, and that services, folders, drives and database states match the server.
-- **Turn on:** the Windows service reports every 5 minutes by default. To stop: stop the service and disable the API client.
+- **Turn on:** the Windows service reports every 5 minutes by default. To stop: stop the service and disable the API client ("Monitor for <server>" on **API Access**).
 - **Write-back:** none.
 - **Business owner:** ____
 - **Service account:** ____

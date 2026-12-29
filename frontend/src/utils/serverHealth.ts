@@ -1,4 +1,4 @@
-import { fetchWithFallback } from '../api/client';
+import { fetchWithFallback, postBlob } from '../api/client';
 import type {
   Account,
   EstateHealthResponse,
@@ -291,6 +291,19 @@ export async function downloadAgentConfig(server: MasterServer, role: RoleName):
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** A new sign-in for this server's monitor, downloaded inside its setup file. There is no local fallback: only Sync can make one. */
+export async function downloadMonitorSetup(serverId: string, serverName: string, role: RoleName): Promise<void> {
+  const { blob, filename } = await postBlob(`/servers/${encodeURIComponent(serverId)}/monitor-setup`, role, {});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename || `sync-monitor-${serverName.replace(/[^a-zA-Z0-9._-]+/g, '-')}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function buildFallbackEstateHealth(servers: MasterServer[], accounts: Account[]): EstateHealthResponse {

@@ -291,6 +291,17 @@ public sealed partial class PostgresSamSyncRepository
         return true;
     }
 
+    public async Task ReplaceMonitorClientAsync(SharedApiClient client, string actorEmail, CancellationToken ct = default)
+    {
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var old = await db.ApiClients.Where(c => c.ServerId == client.ServerId).ToListAsync(ct);
+        db.ApiClients.RemoveRange(old);
+        db.ApiClients.Add(client);
+        AddAuditLog(actor?.Id, actorEmail, "ServerMonitorSetupCreated", "shared", "api_clients", client.Id,
+            new { client.Name, client.ClientId, client.ServerId, Replaced = old.Select(c => c.ClientId) }, DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task RecordHeartbeatRejectionAsync(ServerHeartbeatRequest heartbeat, string reason, CancellationToken ct = default)
     {
         SamMasterServer? entity = null;

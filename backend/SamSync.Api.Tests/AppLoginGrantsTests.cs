@@ -74,7 +74,7 @@ public sealed class AppLoginGrantsTests
             ("shared.document_themes", "S"), ("shared.document_assets", "S"), ("shared.document_section_blocks", "S"),
             ("shared.document_snapshots", "SI"), ("shared.impersonation_handoffs", "S U(consumed_at)"), ("shared.password_links", "SIUD"), ("shared.page_overrides", "S"),
             ("shared.contact_suppressions", "SID"), ("shared.contact_survey_responses", "SIU"),
-            ("shared.custom_pages", "S"), ("shared.api_clients", "S"),
+            ("shared.custom_pages", "S"), ("shared.api_clients", "SID"),
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"), ("samsync.sow_lines", "SI"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIUD"), ("samsync.server_accounts", "SID"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
@@ -270,7 +270,13 @@ public sealed class AppLoginGrantsTests
                 server = (await repo.UpdateServerAsync(server.Id, server, "admin@example.test")).Server!;
                 Assert.Equal(other.ToString(), Assert.Single(server.LinkedAccountIds!));
 
+                // db/158: the monitor's sign-in is replaced, not added to, and goes with its server
+                foreach (var client in new[] { "cli-old", "cli-new" })
+                    await repo.ReplaceMonitorClientAsync(new SharedApiClient { Id = Guid.NewGuid(), ServerId = server.Id, Name = "Monitor for SC-GONE01", ClientId = client, SecretPrefix = "x", SecretHash = "x" }, "admin@example.test");
+                Assert.Equal("cli-new", (await db.ApiClients.SingleAsync(c => c.ServerId == server.Id)).ClientId);
+
                 Assert.True(await repo.DeleteServerAsync(server.Id, "admin@example.test"));
+                Assert.False(await db.ApiClients.AsNoTracking().AnyAsync(c => c.ClientId == "cli-new"));
                 var id = Guid.Parse(server.Id);
                 Assert.False(await db.MasterServers.AnyAsync(s => s.Id == id));
                 Assert.False(await db.ServerAccounts.AnyAsync(l => l.ServerId == id));
