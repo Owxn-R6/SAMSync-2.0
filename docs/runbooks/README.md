@@ -8,6 +8,7 @@ For SAMSync 2.0, ORBIT and the Admin console on Azure Container Apps (issue #281
 | A release broke something | [rollback.md](rollback.md) |
 | Notifications or outbound jobs stuck | [stuck-jobs.md](stuck-jobs.md) |
 | Connector sync failing | [connector-failure.md](connector-failure.md) |
+| Set up and validate a new connection | [connection-onboarding.md](connection-onboarding.md) |
 | Data lost or damaged; restore test | [database-restore.md](database-restore.md) |
 | Rotate the signing key or connector encryption key | [key-rotation.md](key-rotation.md) |
 | Apps' own database logins: roll out, check, roll back | [app-db-logins.md](app-db-logins.md) |
