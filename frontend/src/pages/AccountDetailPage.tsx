@@ -15,7 +15,7 @@ import { hotLevelBadgeClass } from '../data/accountFieldOptions';
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
-import { AccountHealthBadge } from '../components/AccountHealthBadge';
+import { CustomerSummaryStrip } from '../components/CustomerSummaryStrip';
 import { useAccountHealth } from '../components/accountHealth';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
@@ -367,7 +367,6 @@ export const AccountDetailPage: React.FC = () => {
               <Flame size={12} /> HOT
             </span>
           )}
-          {id && <AccountHealthBadge health={health[id]} />}
           {sourceAccount.isRetired && (
             <span className="badge badge-gray" title={retiredSummary(sourceAccount)}>
               <Archive size={12} /> Retired
@@ -401,6 +400,16 @@ export const AccountDetailPage: React.FC = () => {
           <MoreMenu items={moreItems} />
         </div>
       </div>
+
+      <CustomerSummaryStrip
+        account={sourceAccount}
+        renewals={myRenewals}
+        cases={myCases}
+        projects={myProjects}
+        health={health[sourceAccount.id]}
+        showValue={can('consultancy:finance')}
+        onOpen={setTab}
+      />
 
       {sourceAccount.isRetired && (
         <div className="alert-info" role="status" style={{ marginBottom: 12 }}>

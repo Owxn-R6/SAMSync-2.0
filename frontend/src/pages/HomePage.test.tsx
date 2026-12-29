@@ -37,6 +37,7 @@ const data = {
     { id: 'v1', caseNumber: 'FLX1', shortDescription: 'Vendor', accountName: 'Contoso', assignedUser: 'Kim Example', priority: '1 - Critical', isActive: true, openedAt: '2026-11-01', isVendorCase: true } as never,
   ]),
   mappings: [],
+  tasks: [],
   resetDemoData: () => undefined,
 };
 let role = 'Admin';
@@ -61,7 +62,7 @@ vi.mock('../components/accountHealth', async (original) => ({
 }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
-const { HomePage, HOME_CASE_LIMIT, HOME_HOT_LIMIT } = await import('./HomePage');
+const { HomePage, HOME_CASE_LIMIT } = await import('./HomePage');
 
 describe('HomePage', () => {
   let container: HTMLDivElement;
@@ -103,18 +104,15 @@ describe('HomePage', () => {
     expect(ids).not.toContain('/cases/v1');
   });
 
-  it('shows renewals still to come, not expired ones, and no release notes card', () => {
+  it('puts My work first, with the person\'s HOT customer in Now and an empty line for empty groups', () => {
     show('Admin');
-    expect(container.textContent).toContain('Soon Co');
-    expect(container.textContent).not.toContain('Old Co');
+    const work = container.querySelector('.my-work')!;
+    expect(container.querySelector('.card')).toBe(work);
+    expect([...work.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Now', 'Today', 'Soon']);
+    expect(work.querySelector('a.triage-item')!.getAttribute('href')).toBe('/accounts/a1?tab=hot');
+    expect(work.textContent).toContain('Nothing coming up soon.');
+    expect(work.querySelector('details summary')!.textContent).toBe('Later (0)');
     expect(container.textContent).not.toContain('Latest product releases');
-  });
-
-  it('lists overdue renewal follow-ups, but not settled renewals', () => {
-    show('Admin');
-    expect(container.textContent).toContain('Send quote');
-    expect(container.textContent).toContain('Overdue 2020-06-01');
-    expect(container.textContent).not.toContain('Nothing to do');
   });
 
   it('shows the data quality count to Admin only when the role may see it', async () => {
@@ -179,33 +177,13 @@ describe('HomePage', () => {
     expect(toggle('Hide charts')).toBeDefined();
   });
 
-  it('links renewals to the account renewals tab', () => {
-    show('Admin');
-    const rows = [...container.querySelectorAll('a.triage-item')].filter((a) => /Send quote|Soon Co/.test(a.textContent!));
-    expect(rows.length).toBeGreaterThan(1);
-    for (const row of rows) expect(row.getAttribute('href')).toBe('/accounts/a1?tab=renewals');
-  });
-
-  it('limits HOT escalations and links to the rest', () => {
-    const was = data.accounts;
-    data.accounts = Array.from({ length: 9 }, (_, i) => ({ id: `h${i}`, name: `Hot ${i}`, isHotCustomer: true, samSupportOwner: 'Kim Example' }));
-    try {
-      show('Admin');
-      const card = [...container.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === 'HOT escalations')!;
-      expect(card.querySelectorAll('.triage-item')).toHaveLength(HOME_HOT_LIMIT);
-      expect(card.textContent).toContain('See all 9 HOT customers');
-    } finally {
-      data.accounts = was;
-    }
-  });
-
   it('shows each role its own view', () => {
-    const everything = ['At risk', 'Open support cases', 'Open projects', 'HOT escalations', 'Renewal follow-ups', 'Upcoming renewals'];
+    const everything = ['My work', 'At risk', 'Open support cases', 'Open projects'];
     expect(show('Admin')).toEqual(everything);
     expect(show('Lead')).toEqual(everything);
-    expect(show('Support')).toEqual(['At risk', 'Open support cases', 'HOT escalations']);
-    expect(show('Consultant')).toEqual(['At risk', 'Open support cases', 'Open projects']);
-    expect(show('CJT')).toEqual(['At risk', 'Open projects', 'Renewal follow-ups', 'Upcoming renewals']);
+    expect(show('Support')).toEqual(['My work', 'At risk', 'Open support cases']);
+    expect(show('Consultant')).toEqual(everything);
+    expect(show('CJT')).toEqual(['My work', 'At risk', 'Open projects']);
     expect(container.textContent).toContain('Upgrade project');
     expect(container.textContent).not.toContain('Finished project');
     expect(container.textContent).not.toContain('Open support cases');
