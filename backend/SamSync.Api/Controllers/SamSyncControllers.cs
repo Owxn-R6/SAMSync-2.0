@@ -667,7 +667,7 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
     {
         // A monitor's own sign-in reports for its server and no other. The refusal is kept on that server, not the one it named
         if (User.FindFirstValue(ApiClientAuthService.ServerIdClaim) is { } bound
-            && !string.Equals(bound, heartbeat?.ServerId?.Trim(), StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(bound, heartbeat.ServerId?.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             await repo.RecordHeartbeatRejectionAsync(new ServerHeartbeatRequest { ServerId = bound }, ServerMonitorRules.WrongServer, ct);
             return StatusCode(StatusCodes.Status403Forbidden, new { error = ServerMonitorRules.WrongServer });
