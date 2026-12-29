@@ -475,7 +475,7 @@ public sealed partial class PostgresSamSyncRepository
         try
         {
             var connections = await db.PlatformConnections.AsNoTracking()
-                .Where(c => c.AccountId == id && c.PlatformType == "SnowAtlas")
+                .Where(c => c.ArchivedAt == null && c.AccountId == id && c.PlatformType == "SnowAtlas")
                 .ToListAsync(ct);
             await using var orbit = OrbitDbContext.On(db);
             var latest = await orbit.PlatformChecks.AsNoTracking()
@@ -497,7 +497,7 @@ public sealed partial class PostgresSamSyncRepository
         try
         {
             var connections = await db.PlatformConnections.AsNoTracking()
-                .Where(c => c.PlatformType == "SnowSLM" && (c.AccountId == id || c.IsSpeShared))
+                .Where(c => c.ArchivedAt == null && c.PlatformType == "SnowSLM" && (c.AccountId == id || c.IsSpeShared))
                 .ToListAsync(ct);
             await using var orbit = OrbitDbContext.On(db);
             var latest = await orbit.PlatformChecks.AsNoTracking()

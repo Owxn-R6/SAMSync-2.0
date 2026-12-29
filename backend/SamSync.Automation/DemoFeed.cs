@@ -43,7 +43,7 @@ public sealed class DemoFeed(
 
         var accounts = await db.Accounts.AsNoTracking().Where(a => a.ArchivedAt == null).Select(a => a.Id).ToListAsync(ct);
         var feeds = await db.PlatformConnections
-            .Where(c => c.PlatformType == "SnowAtlas" && c.ConnectionName == ConnectionName && c.AccountId != null)
+            .Where(c => c.PlatformType == "SnowAtlas" && c.ConnectionName == ConnectionName && c.AccountId != null && c.ArchivedAt == null)
             .ToDictionaryAsync(c => c.AccountId!.Value, ct);
         var feedIds = feeds.Values.Select(c => c.Id).ToList();
         var lastRead = await db.ConnectorRecords.AsNoTracking().Where(r => feedIds.Contains(r.ConnectionId))

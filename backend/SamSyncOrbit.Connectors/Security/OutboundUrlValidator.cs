@@ -156,12 +156,15 @@ public sealed class OutboundUrlValidator(
         };
     }
 
+    public const int MaxResponseBytes = 32 * 1024 * 1024;
+
     public HttpClient CreateValidatedHttpClient(ValidatedUriResult validated, TimeSpan? timeout = null)
     {
         var handler = CreateValidatedHandler(validated);
         return new HttpClient(handler, disposeHandler: true)
         {
-            Timeout = timeout ?? TimeSpan.FromSeconds(30)
+            Timeout = timeout ?? TimeSpan.FromSeconds(30),
+            MaxResponseContentBufferSize = MaxResponseBytes
         };
     }
 
