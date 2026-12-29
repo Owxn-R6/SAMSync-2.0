@@ -1,15 +1,12 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Azure.Core;
 using Azure.Identity;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.Connectors;
-using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -206,9 +203,7 @@ public sealed class AzureOpenAiCaseSummarizer(
     IServiceScopeFactory? scopes = null,
     ILogger<AzureOpenAiCaseSummarizer>? logger = null) : ICaseSummarizer
 {
-    private const string ApiVersion = "2024-10-21";
-    private static readonly TokenCredential Credential = new DefaultAzureCredential();
-    private bool _warned;
+    private readonly AzureOpenAiClient _client = new(httpClientFactory, configuration, scopes, logger);
 
     public const string SystemPrompt = """
         You summarise IT support cases for Softcat's Software Asset Management team.
@@ -232,33 +227,7 @@ public sealed class AzureOpenAiCaseSummarizer(
 
     public async Task<bool> IsConfiguredAsync(CancellationToken ct = default) => await TargetAsync(ct) is not null;
 
-    /// <summary>The Admin console connection; the AzureOpenAI__* settings only while none has been added there.</summary>
-    public async Task<(string Endpoint, string Deployment)?> TargetAsync(CancellationToken ct = default)
-    {
-        if (scopes is not null)
-        {
-            using var scope = scopes.CreateScope();
-            var admin = await AdminConnections.FindAsync(scope.ServiceProvider, AzureOpenAiConnectorAdapter.Platform, ct: ct);
-            if (admin is not null)
-            {
-                var c = admin.Connection;
-                // The managed identity's token is sent here, so only Azure's own hosts
-                return c.IsEnabled && AzureOpenAiConnectorAdapter.IsAllowedEndpoint(c.BaseUrl) && !string.IsNullOrWhiteSpace(c.TenantOrSiteKey)
-                    ? (c.BaseUrl!.Trim().TrimEnd('/'), c.TenantOrSiteKey.Trim())
-                    : null;
-            }
-        }
-
-        var endpoint = configuration["AzureOpenAI:Endpoint"]?.Trim().TrimEnd('/');
-        var deployment = configuration["AzureOpenAI:Deployment"]?.Trim();
-        if (string.IsNullOrEmpty(endpoint) || string.IsNullOrEmpty(deployment)) return null;
-        if (!_warned)
-        {
-            _warned = true;
-            logger?.LogWarning("The AzureOpenAI__* settings are deprecated: add Azure OpenAI in the Admin console (Connections).");
-        }
-        return (endpoint, deployment);
-    }
+    public Task<(string Endpoint, string Deployment)?> TargetAsync(CancellationToken ct = default) => _client.TargetAsync(ct);
 
     public async Task<CaseSummaryResult> SummariseAsync(string caseText, CancellationToken ct)
     {
@@ -270,47 +239,29 @@ public sealed class AzureOpenAiCaseSummarizer(
                 new JsonObject { ["role"] = "user", ["content"] = $"<case_history>\n{caseText}\n</case_history>" }),
             ["temperature"] = 0.2,
             ["max_tokens"] = 800,
-            ["response_format"] = new JsonObject
-            {
-                ["type"] = "json_schema",
-                ["json_schema"] = new JsonObject { ["name"] = "case_summary", ["strict"] = true, ["schema"] = CaseSummaryJson.Schema() },
-            },
+            ["response_format"] = AzureOpenAiClient.StrictFormat("case_summary", CaseSummaryJson.Schema()),
         }.ToJsonString();
 
-        var url = $"{endpoint}/openai/deployments/{Uri.EscapeDataString(deployment)}/chat/completions?api-version={ApiVersion}";
-        var client = httpClientFactory.CreateClient("azure-openai");
-        for (var attempt = 1; ; attempt++)
-        {
-            var token = await Credential.GetTokenAsync(new TokenRequestContext(["https://cognitiveservices.azure.com/.default"]), ct);
-            using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
-            using var res = await client.SendAsync(req, ct);
-            var status = (int)res.StatusCode;
-            if ((status == 429 || status >= 500) && attempt < 3)
-            {
-                await Task.Delay(res.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5 * attempt), ct);
-                continue;
-            }
-            // Never put the response body in the message: it may echo case text.
-            if (!res.IsSuccessStatusCode) throw new CaseSummaryException($"The AI service returned HTTP {status}.");
+        using var res = await _client.PostAsync(endpoint, deployment, "chat/completions", body, ct);
+        // Never put the response body in the message: it may echo case text.
+        if (!res.IsSuccessStatusCode) throw new CaseSummaryException($"The AI service returned HTTP {(int)res.StatusCode}.");
 
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
-            var usage = doc.RootElement.GetProperty("usage");
-            var billed = new CaseSummaryResult(
-                "",
-                doc.RootElement.TryGetProperty("model", out var m) ? m.GetString() ?? deployment : deployment,
-                usage.GetProperty("prompt_tokens").GetInt32(),
-                usage.GetProperty("completion_tokens").GetInt32());
-            var choice = doc.RootElement.GetProperty("choices")[0];
-            var message = choice.GetProperty("message");
-            if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String)
-                throw new CaseSummaryException("The AI service declined to summarise this case.", billed);
-            if (choice.GetProperty("finish_reason").GetString() != "stop")
-                throw new CaseSummaryException("The AI reply was cut short.", billed);
-            var summary = CaseSummaryJson.Normalise(message.GetProperty("content").GetString())
-                ?? throw new CaseSummaryException("The AI reply wasn't a valid summary.", billed);
-            return billed with { SummaryJson = summary };
-        }
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+        var usage = doc.RootElement.GetProperty("usage");
+        var billed = new CaseSummaryResult(
+            "",
+            doc.RootElement.TryGetProperty("model", out var m) ? m.GetString() ?? deployment : deployment,
+            usage.GetProperty("prompt_tokens").GetInt32(),
+            usage.GetProperty("completion_tokens").GetInt32());
+        var choice = doc.RootElement.GetProperty("choices")[0];
+        var message = choice.GetProperty("message");
+        if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String)
+            throw new CaseSummaryException("The AI service declined to summarise this case.", billed);
+        if (choice.GetProperty("finish_reason").GetString() != "stop")
+            throw new CaseSummaryException("The AI reply was cut short.", billed);
+        var summary = CaseSummaryJson.Normalise(message.GetProperty("content").GetString())
+            ?? throw new CaseSummaryException("The AI reply wasn't a valid summary.", billed);
+        return billed with { SummaryJson = summary };
     }
 }
 

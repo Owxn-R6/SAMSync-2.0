@@ -210,6 +210,7 @@ public static class Retention
 
     public static Task AnonymiseCasesAsync(DbContext db, Guid[] ids, CancellationToken ct) => ExecAsync(db, $$"""
         DELETE FROM shared.case_summaries WHERE case_id = ANY(@ids);
+        DELETE FROM samsync.case_vectors WHERE case_id = ANY(@ids);
         UPDATE shared.timeline_notes SET body = '{{Removed}}', attachments_json = '[]'::jsonb, updated_at = now()
         WHERE lower(entity_type) = 'case' AND entity_id = ANY(@ids) AND (body <> '{{Removed}}' OR attachments_json <> '[]'::jsonb);
         UPDATE shared.connector_records SET payload_json = '{}'::jsonb

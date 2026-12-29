@@ -13,7 +13,7 @@ import { useRecordDraft } from '../components/useRecordDraft';
 import { LogActivityDialog } from '../components/LogActivityDialog';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
-import { ProblemBadges } from '../components/ProblemBadges';
+import { ProblemBadges, ProblemMatchBanner } from '../components/ProblemBadges';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
@@ -232,6 +232,8 @@ export const CaseDetailPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <ProblemMatchBanner caseId={source.id} />
 
       {logging && <LogActivityDialog accountId={source.accountId} link={{ caseId: source.id }} onClose={() => setLogging(false)} />}
 

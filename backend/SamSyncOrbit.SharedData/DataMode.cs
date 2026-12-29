@@ -203,3 +203,13 @@ public static class AiSummaries
     public const string AuditAction = "CaseSummaryGenerated";
     public static readonly string[] Modes = ["off", "manual", "automatic"];
 }
+
+/// <summary>Issue #682: the meaning-based problem matching switch (app_settings). Off unless an Admin turns it on.</summary>
+public static class AiMatching
+{
+    public const string SwitchKey = "ai_matching_enabled";
+    public const string AuditAction = "AiMatchingRun";
+
+    public static async Task<bool> IsOnAsync(SamSyncDbContext db, CancellationToken ct = default)
+        => await db.AppSettings.AsNoTracking().AnyAsync(s => s.Key == SwitchKey && s.Value == "true", ct);
+}
