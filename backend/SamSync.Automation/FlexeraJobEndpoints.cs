@@ -20,13 +20,15 @@ public static class FlexeraJobEndpoints
     {
         var key = app.Configuration[KeySetting]?.Trim();
         var expected = string.IsNullOrEmpty(key) ? null : Encoding.UTF8.GetBytes(key);
-        var group = app.MapGroup(Prefix).AddEndpointFilter(async (context, next) =>
+        // Middleware, not an endpoint filter: a caller without the key is refused before its body is read
+        app.UseWhen(c => c.Request.Path.StartsWithSegments(Prefix), branch => branch.Use((context, next) =>
         {
-            var provided = Encoding.UTF8.GetBytes(context.HttpContext.Request.Headers[KeyHeader].FirstOrDefault() ?? "");
-            return expected is not null && CryptographicOperations.FixedTimeEquals(provided, expected)
-                ? await next(context)
-                : Results.Unauthorized();
-        });
+            var provided = Encoding.UTF8.GetBytes(context.Request.Headers[KeyHeader].FirstOrDefault() ?? "");
+            if (expected is not null && CryptographicOperations.FixedTimeEquals(provided, expected)) return next(context);
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        }));
+        var group = app.MapGroup(Prefix);
 
         group.MapGet("/sign-in", async (Guid? connectionId, IServiceProvider sp, CancellationToken ct) =>
         {
