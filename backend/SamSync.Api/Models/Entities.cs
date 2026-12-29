@@ -812,6 +812,8 @@ public sealed class AppUser
     public bool IsActive { get; set; } = true;
     /// <summary>Issue #486: whether work can be given to them. Pickers offer active users who can.</summary>
     public bool CanBeAssigned { get; set; } = true;
+    /// <summary>The kinds of work their team does: each picker offers only people with its kind.</summary>
+    public IReadOnlyList<string> WorkKinds => SamSyncOrbit.SharedData.TeamWork.KindsFor(TeamName);
 }
 
 public sealed record ImpersonationLogEntry(

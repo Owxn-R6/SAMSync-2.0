@@ -199,7 +199,7 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
                 </div>
                 <div className="form-group">
                   <label htmlFor="qbr-owner">QBR owner</label>
-                  <PersonPicker id="qbr-owner" emptyLabel="Nobody" disabled={!canWrite} userId={qbrOwner} name={plan.qbrOwnerName}
+                  <PersonPicker kind="accountPlans" id="qbr-owner" emptyLabel="Nobody" disabled={!canWrite} userId={qbrOwner} name={plan.qbrOwnerName}
                     onChange={(id) => setQbrOwner(id)} />
                 </div>
               </div>
@@ -264,7 +264,7 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
                 </div>
                 <div className="form-group">
                   <label htmlFor="plan-owner">Owner</label>
-                  <PersonPicker id="plan-owner" emptyLabel="Nobody" userId={draft.ownerUserId} name={draft.ownerName}
+                  <PersonPicker kind="accountPlans" id="plan-owner" emptyLabel="Nobody" userId={draft.ownerUserId} name={draft.ownerName}
                     onChange={(ownerUserId, ownerName) => patch({ ownerUserId, ownerName })} />
                 </div>
                 <div className="form-group">

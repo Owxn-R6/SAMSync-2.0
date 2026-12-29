@@ -6,6 +6,7 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
 import { Combobox } from '../components/Combobox';
+import { TeamHandover, type HandoverChoice, type HandoverPreview } from '../components/TeamHandover';
 import { TabPanel, Tabs } from '../components/Tabs';
 import { useTabParam } from '../hooks/useTabParam';
 import { confirmDialog } from '../utils/confirmDialog';
@@ -48,6 +49,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [serviceNowId, setServiceNowId] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [canBeAssigned, setCanBeAssigned] = useState(true);
+  const [handover, setHandover] = useState<HandoverPreview | null>(null);
 
   const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
   const [linkNotice, setLinkNotice] = useState<{ email: string; result: LinkResult } | null>(null);
@@ -101,6 +103,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setServiceNowId('');
     setIsActive(true);
     setCanBeAssigned(true);
+    setHandover(null);
     setModalOpen(true);
   };
 
@@ -115,13 +118,22 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setServiceNowId(u.serviceNowId);
     setIsActive(u.isActive);
     setCanBeAssigned(u.canBeAssigned ?? true);
+    setHandover(null);
     setModalOpen(true);
   };
 
-  const saveUser = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveUser = async (e?: React.FormEvent, handovers?: HandoverChoice[]) => {
+    e?.preventDefault();
     try {
       if (editing) {
+        // A team move with open work stops here first, to hand it over
+        if (!handovers && teamName !== editing.teamName) {
+          const preview = await adminApi.get<HandoverPreview>(`/api/users/${editing.id}/handover?teamName=${encodeURIComponent(teamName)}`);
+          if (preview.items.length) {
+            setHandover(preview);
+            return;
+          }
+        }
         await adminApi.put(`/api/users/${editing.id}`, {
           fullName,
           email,
@@ -132,6 +144,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           serviceNowUserId: serviceNowId,
           isActive,
           canBeAssigned,
+          handovers,
         });
         onToast(`Updated ${fullName}`);
       } else {
@@ -647,7 +660,11 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <h2>{editing ? `Edit ${editing.fullName}` : 'Add Staff User'}</h2>
               <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)} aria-label="Close"><X size={14} /></button>
             </div>
-            <form onSubmit={(e) => void saveUser(e)}>
+            {handover && (
+              <TeamHandover name={fullName} teamName={teamName} preview={handover} onCancel={() => setHandover(null)}
+                onConfirm={(choices) => void saveUser(undefined, choices)} />
+            )}
+            <form onSubmit={(e) => void saveUser(e)} hidden={!!handover}>
               <div className="form-grid">
                 <div className="field">
                   <label>Full name</label>

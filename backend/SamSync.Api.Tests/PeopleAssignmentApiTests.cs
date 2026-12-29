@@ -24,6 +24,31 @@ public sealed class PeopleAssignmentApiTests(WebApplicationFactory<Program> fact
     }
 
     [Fact]
+    public async Task A_team_limits_new_assignments_to_its_work_and_keeps_who_a_record_has()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated);
+        var users = isolated.Services.GetRequiredService<InMemoryStore>().Users;
+        async Task<HttpStatusCode> Put<T>(string url, T body) => (await client.PutAsJsonAsync(url, body)).StatusCode;
+
+        // usr-002 has the project and moves to Customer Journey
+        users.Single(u => u.Id == "usr-002").TeamName = "Customer Journey";
+        var project = (await client.GetFromJsonAsync<List<ConsultancyProject>>("/api/consultancy"))!.Single(p => p.Id == "prj-001");
+        Assert.Equal(HttpStatusCode.OK, await Put("/api/consultancy/prj-001", project));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/consultancy", new ConsultancyProject { AccountId = "acc-001", ProjectName = "X", ConsultantUserId = "usr-002" })).StatusCode);
+        var renewal = (await client.GetFromJsonAsync<List<AccountRenewal>>("/api/renewals"))!.Single(r => r.Id == "ren-001");
+        renewal.OwnerUserId = "usr-002";
+        Assert.Equal(HttpStatusCode.OK, await Put("/api/renewals/ren-001", renewal));
+
+        var moved = (await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonArray>("/api/users"))!.Single(u => (string)u!["id"]! == "usr-002")!;
+        Assert.Equal(["tasks", "cjtContact", "renewals", "accountPlans", "followUps"], moved["workKinds"]!.AsArray().Select(k => (string)k!));
+
+        // No team: as before
+        users.Single(u => u.Id == "usr-002").TeamName = null;
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/consultancy", new ConsultancyProject { AccountId = "acc-001", ProjectName = "Y", ConsultantUserId = "usr-002" })).StatusCode);
+    }
+
+    [Fact]
     public async Task Users_say_whether_they_can_be_assigned()
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });

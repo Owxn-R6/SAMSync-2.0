@@ -41,7 +41,7 @@ export const TaskAssigneePicker: React.FC<{ task: ConsultancyTask }> = ({ task }
 
   return (
     <>
-      <PersonPicker ariaLabel={`Assigned to for ${task.taskName}`}
+      <PersonPicker kind="tasks" ariaLabel={`Assigned to for ${task.taskName}`}
         disabled={disabled}
         userId={task.assignedUserId}
         name={task.assignedTo}

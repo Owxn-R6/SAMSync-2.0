@@ -75,7 +75,7 @@ export const ActivitiesCard: React.FC<Props> = ({ accountId, canWrite, link, onD
     outcome: '',
     followUpDate: '',
     // Whoever logs it owns the follow-up, when they can be given work
-    followUpOwnerUserId: personOptions(users).find((o) => o.value === me.id || (!me.id && o.label === me.name))?.value ?? '',
+    followUpOwnerUserId: personOptions(users, 'followUps').find((o) => o.value === me.id || (!me.id && o.label === me.name))?.value ?? '',
     followUpDone: false,
     contactIds: [],
     ...link,
@@ -181,7 +181,7 @@ export const ActivitiesCard: React.FC<Props> = ({ accountId, canWrite, link, onD
               </div>
               <div className="form-group">
                 <label htmlFor="act-owner">Follow-up owner</label>
-                <PersonPicker id="act-owner" emptyLabel="Nobody" userId={draft.followUpOwnerUserId} name={draft.followUpOwner}
+                <PersonPicker kind="followUps" id="act-owner" emptyLabel="Nobody" userId={draft.followUpOwnerUserId} name={draft.followUpOwner}
                   onChange={(followUpOwnerUserId, followUpOwner) => patch({ followUpOwnerUserId, followUpOwner })} />
               </div>
               {draft.id && draft.followUpDate && (

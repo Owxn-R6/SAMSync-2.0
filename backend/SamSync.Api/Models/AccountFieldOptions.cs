@@ -40,9 +40,10 @@ public static class AccountFieldOptions
     /// <summary>The old people list for ITXM Specialist. Replaced by a typed name (issue #535, db/108).</summary>
     public const string ItxmSpecialistCategory = "ItxmSpecialist";
 
-    /// <summary>Issue #486: the ids of the people work can be given to: active users with "Can be assigned to".</summary>
-    public static HashSet<string> AssignableIds(IEnumerable<AppUser> users) =>
-        users.Where(u => u.IsActive && u.CanBeAssigned).Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Issue #486: the ids of the people this kind of work can be given to: active users with "Can be assigned to"
+    /// whose team does it (<see cref="TeamWork"/>).</summary>
+    public static HashSet<string> AssignableIds(IEnumerable<AppUser> users, string kind) =>
+        users.Where(u => u.IsActive && u.CanBeAssigned && TeamWork.Allows(u.TeamName, kind)).Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Issue #486: a person must be someone who can be assigned work. The one already saved can be sent back unchanged,
@@ -56,10 +57,10 @@ public static class AccountFieldOptions
     }
 
     /// <summary>CheckAssignee for a record with one person.</summary>
-    public static Dictionary<string, string[]> AssigneeErrors(string field, string? userId, string? savedUserId, IEnumerable<AppUser> users)
+    public static Dictionary<string, string[]> AssigneeErrors(string field, string? userId, string? savedUserId, IEnumerable<AppUser> users, string kind)
     {
         var errors = new Dictionary<string, string[]>();
-        CheckAssignee(errors, field, userId, savedUserId, AssignableIds(users));
+        CheckAssignee(errors, field, userId, savedUserId, AssignableIds(users, kind));
         return errors;
     }
 
@@ -74,17 +75,17 @@ public static class AccountFieldOptions
     public static Dictionary<string, string[]> Validate(
         Account account,
         Account? existing,
-        IReadOnlySet<string>? assignable = null,
+        IReadOnlyList<AppUser>? users = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Customer name is required."];
 
-        if (assignable is not null)
+        if (users is not null)
         {
-            CheckAssignee(errors, nameof(Account.SamSupportOwnerUserId), account.SamSupportOwnerUserId, existing?.SamSupportOwnerUserId, assignable);
-            CheckAssignee(errors, nameof(Account.IntelligenceAnalystUserId), account.IntelligenceAnalystUserId, existing?.IntelligenceAnalystUserId, assignable);
-            CheckAssignee(errors, nameof(Account.L3EscalationUserId), account.L3EscalationUserId, existing?.L3EscalationUserId, assignable);
+            CheckAssignee(errors, nameof(Account.SamSupportOwnerUserId), account.SamSupportOwnerUserId, existing?.SamSupportOwnerUserId, AssignableIds(users, TeamWork.SamSupport));
+            CheckAssignee(errors, nameof(Account.IntelligenceAnalystUserId), account.IntelligenceAnalystUserId, existing?.IntelligenceAnalystUserId, AssignableIds(users, TeamWork.IntelAnalyst));
+            CheckAssignee(errors, nameof(Account.L3EscalationUserId), account.L3EscalationUserId, existing?.L3EscalationUserId, AssignableIds(users, TeamWork.L3));
         }
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);

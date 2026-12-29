@@ -58,7 +58,7 @@ public sealed partial class PostgresSamSyncRepository
             Id = id,
             AccountId = accountId,
             // Whoever creates it, unless they pick someone
-            ConsultantUserId = UserIdOf(project.ConsultantUserId) ?? actor?.Id,
+            ConsultantUserId = UserIdOf(project.ConsultantUserId) ?? (TeamWork.Allows(actor?.TeamName, TeamWork.Projects) ? actor?.Id : null),
             ProjectName = project.ProjectName,
             StatusCode = string.IsNullOrWhiteSpace(project.Status) ? "New" : project.Status,
             WorkTypeCode = string.IsNullOrWhiteSpace(project.WorkType) ? "Healthcheck" : project.WorkType,

@@ -178,7 +178,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
               </div>
               <div className="form-group">
                 <label htmlFor="renewal-owner">Owner</label>
-                <PersonPicker
+                <PersonPicker kind="renewals"
                   id="renewal-owner"
                   emptyLabel="No owner"
                   userId={editingRenewal.ownerUserId}

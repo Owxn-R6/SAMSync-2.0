@@ -72,7 +72,7 @@ export function TaskBulkBar({ shownIds, selected, onSelect }: Props) {
         <option value="In Progress">In Progress</option>
         <option value="Completed">Completed</option>
       </Combobox>
-      <PersonPicker ariaLabel="Reassign" emptyLabel="Reassign to" disabled={busy}
+      <PersonPicker kind="tasks" ariaLabel="Reassign" emptyLabel="Reassign to" disabled={busy}
         onChange={(assignedUserId, name) => {
           if (assignedUserId) void apply(`Reassign to ${name}`, { assignedUserId });
         }}

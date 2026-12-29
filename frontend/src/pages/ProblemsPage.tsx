@@ -1,3 +1,4 @@
+import { doesWork } from '../data/people';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Search, Trash2, Layers } from 'lucide-react';
@@ -469,7 +470,7 @@ export const ProblemDetailPage: React.FC = () => {
               <label htmlFor="problem-owner">Owner</label>
               <Combobox id="problem-owner" value={draft.ownerUserId ?? ''} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, ownerUserId: e.target.value })}>
                 <option value="">No owner</option>
-                {users.filter((u) => u.isActive || u.id === draft.ownerUserId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+                {users.filter((u) => (u.isActive && doesWork(u, 'problems')) || u.id === draft.ownerUserId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
               </Combobox>
             </div>
             <div className="form-group">

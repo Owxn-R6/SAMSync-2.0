@@ -47,6 +47,8 @@ public static class RuleActions
                 var who = Text(action, "assignTo") ?? "owner";
                 var assignee = who == "owner" ? await OwnerAsync(db, target, ct)
                     : Guid.TryParse(who, out var id) ? await ActiveUserAsync(db, id, ct) : null;
+                // Somebody who has moved to a team that doesn't take tasks isn't given one
+                if (assignee is not null && !TeamWork.Allows(assignee.TeamName, TeamWork.Tasks)) assignee = null;
                 var name = Cut($"{Text(action, "title") ?? rule.Name}: {target.Label}", 300);
                 var summary = $"{(dryRun ? "Would create" : "Created")} the task '{name}' for {assignee?.FullName ?? "nobody"}.";
                 if (dryRun) return (summary, false);
@@ -91,8 +93,9 @@ public static class RuleActions
                     || (allowed is not null && !allowed.Contains(value)))
                     return ($"Skipped: '{field}' = '{value}' is not allowed.", false);
                 Guid userId = default;
-                if (field == "assignedUserId" && (!Guid.TryParse(value, out userId) || await ActiveUserAsync(db, userId, ct) is null))
-                    return ("Skipped: that person is not an active user.", false);
+                if (field == "assignedUserId" && (!Guid.TryParse(value, out userId) || await ActiveUserAsync(db, userId, ct) is not { } person
+                    || (c.AssignedUserId != userId && !TeamWork.Allows(person.TeamName, TeamWork.Cases))))
+                    return ("Skipped: that person is not an active user who takes cases.", false);
                 var from = field switch { "assignedUserId" => c.AssignedUserId?.ToString(), "priority" => c.Priority, _ => c.State };
                 if (from == value) return ($"Nothing to do: {target.Label} already has {field} {value}.", false);
                 if (dryRun) return ($"Would set {field} on {target.Label} from '{from}' to '{value}'.", false);

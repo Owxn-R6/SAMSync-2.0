@@ -155,7 +155,9 @@ public sealed class AccountPlansController(IServiceProvider services) : Controll
 
     // Issue #486: someone who can be assigned work; the one already saved may stay even if they no longer can
     private static async Task<string?> OwnerErrorAsync(SamSyncDbContext db, Guid? owner, Guid? saved, CancellationToken ct)
-        => owner is Guid o && o != saved && !await db.Users.AnyAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct)
+        => owner is Guid o && o != saved
+           && !(await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == o && u.IsActive && u.ArchivedAt == null && u.CanBeAssigned, ct) is { } person
+                && TeamWork.Allows(person.TeamName, TeamWork.AccountPlans))
             ? "The owner must be someone who can be assigned work."
             : null;
 
