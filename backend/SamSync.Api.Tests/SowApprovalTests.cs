@@ -59,6 +59,17 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal(HttpStatusCode.Created, sowRes.StatusCode);
         var sowId = (string)(await sowRes.Content.ReadFromJsonAsync<JsonObject>())!["id"]!;
 
+        async Task SaveAnswers(object answers) => Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/documents/{sowId}", new
+        {
+            id = sowId,
+            documentName = "Customer SOW",
+            accountId = "acc-001",
+            accountName = "Northbridge Financial Group",
+            status = "Draft",
+            format = "Statement of Work",
+            answers
+        })).StatusCode);
+
         // Enable policy in shared.app_settings
         await using (var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(dbName).Options))
         {
@@ -110,6 +121,24 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
             row.Value = JsonSerializer.Serialize(new SowApprovalSettings { RequireApprovalForFinal = false }, JsonSerializerOptions.Web);
             await db.SaveChangesAsync();
         }
+        // Blank days refuse the Final PDF, and a SOW can't be marked Final by saving it either
+        await SaveAnswers(new { products = new[] { "Snow Atlas" } });
+        var blank = await client.PostAsJsonAsync($"/api/documents/{sowId}/generate-pdf", new { status = "Final" });
+        Assert.Equal(HttpStatusCode.Conflict, blank.StatusCode);
+        Assert.Contains("Snow Atlas: in hours (days)", await blank.Content.ReadAsStringAsync());
+        var saveFinal = await client.PostAsJsonAsync("/api/documents", new
+        {
+            documentName = "Direct Final SOW",
+            accountId = "acc-001",
+            accountName = "Northbridge Financial Group",
+            status = "Final",
+            format = "Statement of Work"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, saveFinal.StatusCode);
+        var preview = await (await client.PostAsJsonAsync($"/api/documents/{sowId}/preview", new { })).Content.ReadFromJsonAsync<JsonObject>();
+        Assert.NotEmpty(preview!["issueBlockers"]!.AsArray());
+
+        await SaveAnswers(new { products = new[] { "Snow Atlas" }, days_atlas_ih = "2", days_journey_ih = "1" });
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/documents/{sowId}/generate-pdf", new { status = "Final" })).StatusCode);
     }
 
@@ -229,7 +258,11 @@ public sealed class SowApprovalTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal(403, Status(await As(otherLead).Return(sow.Id.ToString(), new("Fix"), default)));
         Assert.Equal(200, Status(await As(otherLead).Approve(hc.Id.ToString(), null, default)));
 
-        // Designated Lead can approve SOW
+        // Designated Lead can approve SOW, once nothing is blank
+        var blank = await As(designated).Approve(sow.Id.ToString(), null, default);
+        Assert.Equal(409, Status(blank));
+        sow.AssessmentMetricsJson = """{"answers":{"products":["Snow Atlas"],"days_atlas_ih":"1","days_journey_ih":"1"}}""";
+        await db.SaveChangesAsync();
         Assert.Equal(200, Status(await As(designated).Approve(sow.Id.ToString(), null, default)));
     }
 

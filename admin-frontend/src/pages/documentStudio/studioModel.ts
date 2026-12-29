@@ -1,6 +1,6 @@
 import { DocumentBlock, DocumentBlockType, PageSettings } from '../../types';
 
-export type StudioTab = 'templates' | 'sections' | 'themes' | 'history';
+export type StudioTab = 'templates' | 'sections' | 'themes' | 'history' | 'clauses';
 
 export const MAX_ASSET_BYTES = 2 * 1024 * 1024; // 2,097,152 bytes
 

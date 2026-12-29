@@ -545,8 +545,8 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
             await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, document.Format, document.TemplateId, ct))
         {
             var approvalSettings = await SowApprovalPolicy.ReadAsync(HttpContext?.RequestServices, null, ct);
-            if (approvalSettings.RequireApprovalForFinal)
-                return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+            // Only generating the Final PDF checks that nothing is left blank (#202), so a SOW is issued no other way.
+            return Conflict(new { error = approvalSettings.RequireApprovalForFinal ? SowApprovalPolicy.FinalRequiresApprovalError : SowApprovalPolicy.IssueByPdfError });
         }
         var created = await repo.CreateDocumentAsync(document, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
@@ -566,8 +566,8 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
              await SowApprovalPolicy.IsSowAsync(HttpContext?.RequestServices, saved.Format, saved.TemplateId, ct)))
         {
             var approvalSettings = await SowApprovalPolicy.ReadAsync(HttpContext?.RequestServices, null, ct);
-            if (approvalSettings.RequireApprovalForFinal)
-                return Conflict(new { error = SowApprovalPolicy.FinalRequiresApprovalError });
+            // Only generating the Final PDF checks that nothing is left blank (#202), so a SOW is issued no other way.
+            return Conflict(new { error = approvalSettings.RequireApprovalForFinal ? SowApprovalPolicy.FinalRequiresApprovalError : SowApprovalPolicy.IssueByPdfError });
         }
         var res = await repo.UpdateDocumentAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
