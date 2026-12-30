@@ -20,7 +20,7 @@ import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { fetchWithFallback } from '../api/client';
-import { ProjectTemplate, templateTasks } from '../data/projectTemplates';
+import { ProjectTemplate } from '../data/projectTemplates';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -61,7 +61,7 @@ export const ConsultancyPage: React.FC = () => {
 
 const ProjectsTab: React.FC = () => {
   const { can, currentUserName, role, user } = useRole();
-  const { projects, accounts, addProject, upsertTask } = useSamSyncData();
+  const { projects, accounts, addProject } = useSamSyncData();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -218,26 +218,14 @@ const ProjectsTab: React.FC = () => {
         statementOfWorkName: '',
         bookedDate: localDate(),
         description: '',
+        taskTemplateId: templateId,
       };
       const created = await addProject(payload);
-      const template = templates.find((t) => t.id === templateId);
-      // shortcut: one request per task, not one transaction; a failure part way leaves the tasks added so far and says so
-      let added = 0;
-      let failed = '';
-      try {
-        for (const task of template ? templateTasks(template, created) : []) {
-          await upsertTask(task);
-          added++;
-        }
-      } catch (err) {
-        failed = `Created project "${created.projectName}", but added only ${added} of its template's tasks: ${err instanceof Error ? err.message : 'a task failed.'}`;
-      }
       setName('');
       setOrderReference('');
       setTemplateId('');
       setShowCreate(false);
-      if (failed) showToast(failed, 'error');
-      else showToast(`Created project "${created.projectName}"${template ? ` with ${added} tasks from "${template.name}"` : ''}`);
+      showToast(`Created project "${created.projectName}"`);
       navigate(`/consultancy/${created.id}`);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to create project.');
@@ -420,6 +408,7 @@ const ProjectsTab: React.FC = () => {
                     {submitError}
                   </div>
                 )}
+                <p style={{ marginTop: 0 }}>The project starts with its statement of work (SOW). Its other tasks are made from the SOW.</p>
                 <div className="form-grid">
                   <div className="form-group full">
                     <label htmlFor="new-prj-name">Project Name *</label>

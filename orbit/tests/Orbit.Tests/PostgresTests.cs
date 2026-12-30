@@ -434,6 +434,11 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             var sowRows = read(SamSyncCustomers.Sow);
             Check("ORBIT reads what they agreed to and who agreed it, without what was taken back, once Sync has it", noSow && sowRows.Count == 2 && sowRows.All(x => x.StartsWith(fab + "|77777777-7777-7777-7777-777777777777|Setting up|SOW-1|") && x.EndsWith("|2026-01-12|Not There")) && sowRows.Any(x => x.Contains("|Agreed|Devices||1200|")));
             Check("and can't add to it", cannot("INSERT INTO samsync.sow_lines (project_id, kind, happened_on, recorded_by_user_id) SELECT project_id, 'Signed off', happened_on, recorded_by_user_id FROM samsync.sow_lines LIMIT 1", "42501"));
+            // db/168: a new version of the SOW. ORBIT reads only that one
+            string versions = File.ReadAllText(Path.Combine(folder.FullName, "db", "168_sow_led_projects.sql")); Do(owner, versions); Do(owner, versions);
+            Do(owner, "INSERT INTO samsync.sow_lines (project_id, version, kind, item_type, item, happened_on, recorded_by_user_id) SELECT project_id, 2, 'Agreed', 'Platform', 'Snow Atlas', happened_on, recorded_by_user_id FROM samsync.sow_lines LIMIT 1");
+            var latest = read(SamSyncCustomers.Sow);
+            Check("after a new SOW version ORBIT reads only that one", latest.Count == 1 && latest[0].Contains("|Agreed|Platform|Snow Atlas|"));
             // Case drivers (issue #682): its queries run on the real tables, with db/096's problems
             Do(owner, "ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS category text, ADD COLUMN IF NOT EXISTS short_description text, ADD COLUMN IF NOT EXISTS opened_at timestamptz NOT NULL DEFAULT now(); CREATE TABLE IF NOT EXISTS shared.app_settings (key text PRIMARY KEY, value text NOT NULL)");
             foreach (string problems in new[] { "096_problems.sql", "154_orbit_reads_problem_products.sql" }) Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", problems)));

@@ -563,7 +563,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         var jo = Guid.NewGuid();
         await using (var db = Db())
         {
-            db.Users.Add(new SharedUser { Id = jo, FullName = "Jo Park", Email = "jo.park@example.com" });
+            db.Users.Add(new SharedUser { Id = jo, FullName = "Jo Park", Email = "jo.park@example.com", TeamName = "SAM Technical" });
             db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Max Gone", Email = "max@example.com", CanBeAssigned = false });
             db.ConsultancyProjects.Add(new SamConsultancyProject { Id = Guid.NewGuid(), AccountId = Contoso, ProjectName = "Migration 2026" });
             db.Products.Add(new SharedProduct { Id = Guid.NewGuid(), ProductName = "Snow Atlas Core" });

@@ -132,6 +132,8 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<ConsultancyTask>> GetTasksAsync(CancellationToken ct = default);
     Task<ConsultancyTask> CreateTaskAsync(ConsultancyTask task, string actorEmail, CancellationToken ct = default);
     Task<ConsultancyTask?> UpdateTaskAsync(string id, ConsultancyTask updated, string actorEmail, CancellationToken ct = default);
+    /// <summary>Somebody says a task flagged by a new SOW version still applies.</summary>
+    Task<ConsultancyTask?> ConfirmTaskAsync(string id, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteTaskAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<SamDocument>> GetDocumentsAsync(CancellationToken ct = default);

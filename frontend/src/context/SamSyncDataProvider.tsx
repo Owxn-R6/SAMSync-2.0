@@ -201,7 +201,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [data, setData] = useState<DataState>(() => (isDemo ? loadInitialData() : emptyData()));
   const [loading, setLoading] = useState(!isDemo);
   const [loadError, setLoadError] = useState<'load' | 'refresh' | null>(null);
-  const loadRef = useRef<() => void>(() => {});
+  const loadRef = useRef<(only?: Set<string>) => void>(() => {});
   const hasLoaded = useRef(false);
   const hasDocuments = useRef(false);
   const [documentError, setDocumentError] = useState<string | null>(null);
@@ -295,10 +295,10 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (await load(true, only)) seen = null;
     };
 
-    loadRef.current = () => {
+    loadRef.current = (only) => {
       if (!hasLoaded.current) setLoading(true);
-      fullAt = Date.now();
-      void load(true);
+      if (!only) fullAt = Date.now();
+      void load(true, only);
     };
     void readVersions().then((v) => {
       if (!cancelled) seen = v;
@@ -514,7 +514,19 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     );
     const saved: ConsultancyProject = { ...project, ...res.data };
     setData((prev) => ({ ...prev, projects: [saved, ...prev.projects] }));
+    // The server makes the project's first task with it
+    refreshWork();
     return saved;
+  };
+
+  const refreshWork = () => loadRef.current(new Set(['consultancy', 'tasks']));
+
+  const confirmTask = async (taskId: string) => {
+    const res = await postWithFallback<object, ConsultancyTask>(`/tasks/${encodeURIComponent(taskId)}/confirm`, role, {}, () => ({
+      ...data.tasks.find((t) => t.id === taskId)!,
+      outOfDate: false,
+    }));
+    setData((prev) => ({ ...prev, tasks: prev.tasks.map((t) => (t.id === taskId ? res.data : t)) }));
   };
 
   const updateProject = async (project: ConsultancyProject) => {
@@ -906,6 +918,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         updateProject,
         upsertTask,
         bulkUpdateTasks,
+        confirmTask,
+        refreshWork,
         deleteTask,
         addDocument,
         updateDocument,

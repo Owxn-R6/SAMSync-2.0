@@ -28,7 +28,7 @@ export function TaskSelectAll({ shownIds, selected, onSelect }: Props) {
 
 /** Issue #664: change every ticked task at once. Goes after the table, and sticks to the bottom of the screen. */
 export function TaskBulkBar({ shownIds, selected, onSelect }: Props) {
-  const { bulkUpdateTasks } = useSamSyncData();
+  const { tasks, bulkUpdateTasks } = useSamSyncData();
   const { showToast } = useToast();
   const [date, setDate] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,7 +72,7 @@ export function TaskBulkBar({ shownIds, selected, onSelect }: Props) {
         <option value="In Progress">In Progress</option>
         <option value="Completed">Completed</option>
       </Combobox>
-      <PersonPicker kind="tasks" ariaLabel="Reassign" emptyLabel="Reassign to" disabled={busy}
+      <PersonPicker kind={tasks.some((t) => t.projectId && ids.includes(t.id)) ? 'projectTasks' : 'tasks'} ariaLabel="Reassign" emptyLabel="Reassign to" disabled={busy}
         onChange={(assignedUserId, name) => {
           if (assignedUserId) void apply(`Reassign to ${name}`, { assignedUserId });
         }}

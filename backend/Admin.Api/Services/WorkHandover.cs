@@ -36,7 +36,7 @@ public static class WorkHandover
             && !db.ConsultancyProjects.Any(p => p.Id == t.ProjectId && (p.ArchivedAt != null
                 || db.Accounts.Any(a => a.Id == p.AccountId && (a.ArchivedAt != null || a.RetiredAt != null))))).ToListAsync(ct);
         foreach (var t in tasks)
-            Add("task", t.Id, TeamWork.Tasks, $"Task: {t.TaskName}", "consultancy_tasks", to => { t.AssignedUserId = to.Id; t.UpdatedAt = now; });
+            Add("task", t.Id, t.ProjectId is null ? TeamWork.Tasks : TeamWork.ProjectTasks, $"Task: {t.TaskName}", "consultancy_tasks", to => { t.AssignedUserId = to.Id; t.UpdatedAt = now; });
 
         var renewals = await db.AccountRenewals.Where(r => r.OwnerUserId == userId && r.Outcome == "Open").ToListAsync(ct);
         foreach (var r in renewals.Where(r => Live(r.AccountId)))

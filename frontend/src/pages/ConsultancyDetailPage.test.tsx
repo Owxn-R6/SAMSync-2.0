@@ -296,3 +296,42 @@ describe('ConsultancyDetailPage: cases from a project (issue #654)', () => {
     expect(button('Create case from Healthcheck')).toBeUndefined();
   });
 });
+
+describe('ConsultancyDetailPage: a project that starts with its SOW (issue #770)', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const show = () =>
+    act(async () =>
+      root.render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/consultancy/p1?tab=tasks']}>
+            <Routes>
+              <Route path="/consultancy/:id" element={<ConsultancyDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      )
+    );
+  beforeEach(() => {
+    role.canWrite = true;
+    Object.assign(project, { sowRequired: true, sowState: 'None' });
+    container = document.createElement('div');
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    Object.assign(project, { sowRequired: false, sowState: undefined });
+  });
+
+  it('takes no other task until there is a SOW', async () => {
+    await show();
+    expect(container.querySelector('[aria-label="New consultancy task"]')).toBeNull();
+    expect(container.textContent).toContain('Add the statement of work before adding other tasks.');
+  });
+
+  it('does once somebody has chosen to go ahead without it', async () => {
+    apiJson.mockResolvedValueOnce({ override: { by: 'Ada Lead', at: '2026-02-01', reason: 'Order is in' } } as never);
+    await show();
+    expect(container.querySelector('[aria-label="New consultancy task"]')).not.toBeNull();
+  });
+});

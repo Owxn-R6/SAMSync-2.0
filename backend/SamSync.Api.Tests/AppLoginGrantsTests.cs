@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Documents;
+using SamSync.Api.Controllers;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData.Messaging;
@@ -112,7 +113,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "SIU"), ("samsync.account_platforms", "SIUD"), ("samsync.lookup_catalog", "SIU"),
             ("samsync.consultancy_tasks", "SIU"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"), ("samsync.server_accounts", "S"),
             ("samsync.monitor_releases", "SIU"), ("samsync.monitor_servers", "SIU"), ("samsync.monitor_updates_off", "SID"),
-            ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"),
+            ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"), ("samsync.sow_lines", "S"),
             ("samsync.email_templates", "SIUD"),
             // Issue #580: the retention Preview and the staff Export and Anonymise now (db/140)
             ("shared.user_preferences", "SD"), ("samsync.account_activities", "S U(follow_up_owner_user_id,follow_up_owner,updated_at,updated_by_user_id)"),
@@ -325,6 +326,47 @@ public sealed class AppLoginGrantsTests
                 Assert.Equal("Mapped", (await repo.UpdateMappingAsync(toExisting.ToString(), new ServiceNowAccountMapping { MappedAccountId = accountId.ToString() }, "admin@example.test"))!.Status);
                 Assert.Null((await db.ConnectionDatasets.AsNoTracking().SingleAsync()).LastPolledAt);
                 Assert.Equal("Mapped", (await repo.UpdateMappingAsync(toNew.ToString(), new ServiceNowAccountMapping { CreateAccount = true }, "admin@example.test"))!.Status);
+            }
+
+            // db/168: a project that needs a SOW is made, its SOW written and overridden in Sync; the admin console's import
+            // checks a task against it with the project held
+            var sowProject = Guid.Empty;
+            var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = "lead@example.test", TeamName = "SAM Technical", IsActive = true, CanBeAssigned = true };
+            await using (var seed = Open(live))
+            {
+                seed.Users.Add(lead);
+                seed.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), AccountId = accountId, FullName = "Alex Doe", AccountPermission = "User" });
+                await seed.SaveChangesAsync();
+            }
+            await using (var db = Open(As(live, "app_samsync_api")))
+            {
+                var repo = new PostgresSamSyncRepository(db, new NoBus(), new NoOpOutboundSyncDispatcher());
+                var project = await repo.CreateProjectAsync(new ConsultancyProject { AccountId = accountId.ToString(), ProjectName = "Rollout", ConsultantUserId = lead.Id.ToString() }, lead.Email);
+                sowProject = Guid.Parse(project.Id);
+                var contact = await db.Contacts.AsNoTracking().Where(c => c.AccountId == accountId).Select(c => c.Id).FirstAsync();
+                var sow = new SowController(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+                {
+                    ControllerContext = new() { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = new(new System.Security.Claims.ClaimsIdentity(
+                        [new(System.Security.Claims.ClaimTypes.Email, lead.Email), new(System.Security.Claims.ClaimTypes.Role, "Lead")], "test")) } },
+                };
+                Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await sow.Add(sowProject, new([new("Agreed", "Connector", "AWS", null, null, LondonClock.Today(), contact, null)]), default));
+                Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await sow.Override(sowProject, new("Test"), default));
+                var task = (await repo.GetTasksAsync()).First(t => t.SowKey == "connector:aws");
+                task.BookedDate = "2027-03-04";
+                Assert.NotNull(await repo.UpdateTaskAsync(task.Id, task, lead.Email));
+                Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await sow.NewVersion(sowProject, default));
+                Assert.NotNull(await repo.ConfirmTaskAsync(task.Id, lead.Email));
+            }
+            await using (var db = Open(As(live, "app_admin_api")))
+            {
+                await SowRules.InTransactionAsync(db, async () =>
+                {
+                    var project = await SowRules.LockAsync(db, sowProject, default);
+                    var task = new SamConsultancyTask { Id = Guid.NewGuid(), ProjectId = sowProject, TaskName = "Imported", BookedAt = DateTimeOffset.UtcNow };
+                    await SowRules.CheckTaskAsync(db, project, task, null, default);
+                    db.ConsultancyTasks.Add(task);
+                    return await db.SaveChangesAsync();
+                }, default);
             }
 
             // Automation engine: an OAuth sign-in saves the refresh token

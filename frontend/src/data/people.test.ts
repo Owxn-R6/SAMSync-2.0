@@ -26,3 +26,13 @@ it('offers a kind of work only to teams that do it, and still shows who the reco
   expect(personOptions(moved, 'projects', 'a')).toEqual([{ value: 'a', label: "Ann Lee (can't be assigned)" }]);
 });
 
+describe('project tasks', () => {
+  it('offers only the teams that do them, and anybody whose teams are not known', () => {
+    const who: AppUser[] = [
+      { id: 'a', fullName: 'Ann Lee', email: 'a@example.test', role: 'Consultant', isActive: true, workKinds: ['tasks', 'projectTasks'] },
+      { id: 'b', fullName: 'Bob Day', email: 'b@example.test', role: 'Consultant', isActive: true, workKinds: ['tasks'] },
+      { id: 'c', fullName: 'Cat Fox', email: 'c@example.test', role: 'Consultant', isActive: true },
+    ];
+    expect(personOptions(who, 'projectTasks').map((o) => o.value)).toEqual(['a', 'c']);
+  });
+});

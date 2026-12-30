@@ -101,35 +101,42 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
             return apply ? UnprocessableEntity(new { error = mappingError }) : Ok(new { headers = sheet.Headers, mapping, mappingError });
         }
 
-        var now = BulkImport.Now();
-        var plan = await BulkImport.PlanAsync(db, type, sheet, mapping, ActorId, now, ct);
-        var counts = new { create = plan.Count("create"), update = plan.Count("update"), skip = plan.Count("skip"), error = plan.Count("error") };
-        if (!apply) return Ok(new { headers = sheet.Headers, mapping, counts, rows = plan.Rows, newListValues = plan.NewListValues });
-        if (plan.HasErrors)
-            return UnprocessableEntity(new { error = "Nothing was imported. Fix the rows with errors and try again.", headers = sheet.Headers, mapping, counts, rows = plan.Rows });
-        if (plan.Changes.Count == 0) return BadRequest(new { error = "Nothing to import: every row matches what is saved." });
+        // Projects and tasks are checked and saved in one transaction, with their projects held (SowRules)
+        if (apply && type.Key is "consultancy" or "tasks") return await SowRules.InTransactionAsync(db, PlanAndSaveAsync, ct);
+        return await PlanAndSaveAsync();
 
-        var batch = new PlatformBulkImportBatch
+        async Task<IActionResult> PlanAndSaveAsync()
         {
-            Id = Guid.NewGuid(),
-            RecordType = type.Key,
-            FileName = fileName.Length > 255 ? fileName[..255] : fileName,
-            ActorUserId = ActorId,
-            CreatedCount = counts.create,
-            UpdatedCount = counts.update,
-            SkippedCount = counts.skip,
-            ChangesJson = JsonSerializer.Serialize(plan.Changes, BulkImport.Json),
-            AppliedAt = now,
-        };
-        db.BulkImportBatches.Add(batch);
-        db.AuditLogs.Add(Audit("BulkImportApplied", batch.Id, new { batch.RecordType, batch.FileName, counts.create, counts.update, counts.skip, newListValues = plan.NewListValues }, now));
-        await SaveAsync(db, plan.Later, plan.Platforms, now, ct);
-        if (plan.NewListValues.Count > 0 && services.GetService<DemoDatabase>() is { } demoDb)
-        {
-            await using var demo = demoDb.Open();
-            await DemoReferenceMirror.SyncAsync(db, demo, ct);   // demo records can then hold the new values too
+            var now = BulkImport.Now();
+            var plan = await BulkImport.PlanAsync(db, type, sheet, mapping, ActorId, now, ct);
+            var counts = new { create = plan.Count("create"), update = plan.Count("update"), skip = plan.Count("skip"), error = plan.Count("error") };
+            if (!apply) return Ok(new { headers = sheet.Headers, mapping, counts, rows = plan.Rows, newListValues = plan.NewListValues });
+            if (plan.HasErrors)
+                return UnprocessableEntity(new { error = "Nothing was imported. Fix the rows with errors and try again.", headers = sheet.Headers, mapping, counts, rows = plan.Rows });
+            if (plan.Changes.Count == 0) return BadRequest(new { error = "Nothing to import: every row matches what is saved." });
+
+            var batch = new PlatformBulkImportBatch
+            {
+                Id = Guid.NewGuid(),
+                RecordType = type.Key,
+                FileName = fileName.Length > 255 ? fileName[..255] : fileName,
+                ActorUserId = ActorId,
+                CreatedCount = counts.create,
+                UpdatedCount = counts.update,
+                SkippedCount = counts.skip,
+                ChangesJson = JsonSerializer.Serialize(plan.Changes, BulkImport.Json),
+                AppliedAt = now,
+            };
+            db.BulkImportBatches.Add(batch);
+            db.AuditLogs.Add(Audit("BulkImportApplied", batch.Id, new { batch.RecordType, batch.FileName, counts.create, counts.update, counts.skip, newListValues = plan.NewListValues }, now));
+            await SaveAsync(db, plan.Later, plan.Platforms, now, ct);
+            if (plan.NewListValues.Count > 0 && services.GetService<DemoDatabase>() is { } demoDb)
+            {
+                await using var demo = demoDb.Open();
+                await DemoReferenceMirror.SyncAsync(db, demo, ct);   // demo records can then hold the new values too
+            }
+            return Ok(new { batchId = batch.Id, counts, newListValues = plan.NewListValues });
         }
-        return Ok(new { batchId = batch.Id, counts, newListValues = plan.NewListValues });
     }
 
     /// <summary>

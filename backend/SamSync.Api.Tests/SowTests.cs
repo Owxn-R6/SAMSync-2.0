@@ -37,7 +37,8 @@ public sealed class SowTests
     {
         var actions = typeof(SowController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Select(m => (Http: m.GetCustomAttribute<HttpMethodAttribute>(), m.GetCustomAttribute<AuthorizeAttribute>()?.Policy)).Where(a => a.Http is not null).ToList();
-        Assert.Equal([("GET", AuthorizationPolicies.ConsultancyRead), ("POST", AuthorizationPolicies.ConsultancyWrite)],
+        // Lines, a new version and a Lead's override: all add, none changes or deletes
+        Assert.Equal([("GET", AuthorizationPolicies.ConsultancyRead), ("POST", AuthorizationPolicies.ConsultancyWrite), ("POST", AuthorizationPolicies.ConsultancyWrite), ("POST", AuthorizationPolicies.ConsultancyWrite)],
             actions.SelectMany(a => a.Http!.HttpMethods.Select(m => (m, a.Policy!))).Order().ToArray());
     }
 
@@ -61,6 +62,9 @@ public sealed class SowTests
             var script = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "141_sow_lines.sql"));
             await Execute(connection, script);
             await Execute(connection, script);
+            var later = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "168_sow_led_projects.sql"));
+            await Execute(connection, later);
+            await Execute(connection, later);
             await Scenario(db, connection);
         }
         finally

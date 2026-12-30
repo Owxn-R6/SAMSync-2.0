@@ -3,14 +3,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useSaveShortcut } from '../hooks/useSaveShortcut';
-import { TaskAssigneePicker, TaskBookedDate, TaskStatusPicker } from '../components/TaskStatusPicker';
+import { TaskAssigneePicker, TaskBookedDate, TaskFlags, TaskStatusPicker } from '../components/TaskStatusPicker';
 import { TaskBulkBar, TaskSelectAll } from '../components/TaskBulk';
 import { BulkCheckboxCell } from '../components/BulkEditBar';
 import { ArrowLeft, CheckSquare, FileDown, FileText, PhoneCall, Plus, RotateCcw, Save, Ticket } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
-import { SowCard } from '../components/SowCard';
+import { SowCard, type SowDetail } from '../components/SowCard';
+import { apiJson } from '../api/client';
+import { doesWork } from '../data/people';
+import { inTaskOrder } from '../data/taskOrder';
 import { TechnicalPrerequisitesModal } from '../components/TechnicalPrerequisitesModal';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { NewCaseDialog } from '../components/NewCaseDialog';
@@ -43,13 +46,14 @@ const projectDocColumns: TableColumn<SamDocument>[] = [
 
 export const ConsultancyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { can } = useRole();
+  const { can, role } = useRole();
   const { showToast } = useToast();
   const {
     accounts,
     projects,
     tasks,
     documents,
+    users,
     notes,
     updateProject,
     upsertTask,
@@ -108,10 +112,20 @@ export const ConsultancyDetailPage: React.FC = () => {
 
   // Hooks stay above the early return below.
   const projectId = source?.id;
-  const myTasks = useMemo(() => tasks.filter((t) => t.projectId === projectId), [tasks, projectId]);
+  const myTasks = useMemo(() => inTaskOrder(tasks.filter((t) => t.projectId === projectId)), [tasks, projectId]);
   const myDocs = useMemo(() => documents.filter((d) => d.projectId === projectId), [documents, projectId]);
   const taskTable = useTableControls(myTasks, projectTaskColumns);
   const docTable = useTableControls(myDocs, projectDocColumns);
+  // A project that starts with its SOW takes no other tasks until there is one, unless somebody chose to go ahead
+  const noSow = !!source?.sowRequired && source.sowState === 'None';
+  const [overriddenId, setOverriddenId] = useState('');
+  useEffect(() => {
+    if (tab !== 'tasks' || !noSow || !projectId) return;
+    // Only the SOW itself says whether it was overridden
+    void apiJson<SowDetail>(`/consultancy/${encodeURIComponent(projectId)}/sow`, role)
+      .then((d) => setOverriddenId(d?.override ? projectId : ''))
+      .catch(() => {});
+  }, [tab, noSow, projectId, role]);
 
   if (!source || !activeDraft) {
     return (
@@ -162,6 +176,9 @@ export const ConsultancyDetailPage: React.FC = () => {
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskName.trim() || !canWriteTasks) return;
+    // Only the consultant, and only if their team does project tasks
+    const owner = users.find((u) => u.id === activeDraft.consultantUserId);
+    const allowed = !owner || doesWork(owner, 'projectTasks');
     const task: ConsultancyTask = {
       id: `tsk-${Date.now()}`,
       projectId: source.id,
@@ -170,8 +187,8 @@ export const ConsultancyDetailPage: React.FC = () => {
       status: 'New',
       estimatedHours: 4,
       bookedDate: '',
-      assignedTo: activeDraft.consultant,
-      assignedUserId: activeDraft.consultantUserId,
+      assignedTo: allowed ? activeDraft.consultant : '',
+      assignedUserId: allowed ? activeDraft.consultantUserId : undefined,
     };
     const sent = newTaskName;
     if (await saveTask(task)) setNewTaskName((now) => (now === sent ? '' : now));
@@ -181,9 +198,9 @@ export const ConsultancyDetailPage: React.FC = () => {
   const saveHours = async (task: ConsultancyTask, input: HTMLInputElement) => {
     const before = String(task.estimatedHours);
     const text = input.value;
-    const bad = input.validity.badInput || !/^\d{1,4}$/.test(text) || Number(text) > 1000;
-    if (!bad && text === before) return;
-    if (bad) showToast('Hours must be a whole number from 0 to 1000.', 'error');
+    if (!input.validity.badInput && text === before) return;
+    const bad = input.validity.badInput || !/^\d{1,4}(\.[05]0?)?$/.test(text) || Number(text) > 1000;
+    if (bad) showToast('Hours must be from 0 to 1000, in halves.', 'error');
     else if (await saveTask({ ...task, estimatedHours: Number(text) })) return;
     input.value = before;
   };
@@ -535,7 +552,12 @@ export const ConsultancyDetailPage: React.FC = () => {
             <h3>Consultancy Tasks</h3>
           </div>
           <div className="card-body">
-            {canWriteTasks && (
+            {noSow && overriddenId !== source.id ? (
+              <p style={{ marginTop: 0 }}>
+                Add the statement of work before adding other tasks.{' '}
+                <button type="button" className="btn" onClick={() => setTab('sow')}>Go to the SOW</button>
+              </p>
+            ) : canWriteTasks && (
               <form onSubmit={handleAddTask} style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
                 <input aria-label="New consultancy task"
                   className="input"
@@ -564,7 +586,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                   <tbody>
                     {taskTable.rows.map((t) => (
                       <tr key={t.id}>
-                        <td style={{ fontWeight: 600 }}>{t.taskName}</td>
+                        <td style={{ fontWeight: 600 }}>{t.taskName}<TaskFlags task={t} /></td>
                         <td>
                           <TaskStatusPicker task={t} />
                         </td>
@@ -579,6 +601,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                             type="number"
                             min={0}
                             max={1000}
+                            step={0.5}
                             disabled={!canWriteTasks}
                             defaultValue={t.estimatedHours}
                             onBlur={(e) => void saveHours(t, e.currentTarget)}
