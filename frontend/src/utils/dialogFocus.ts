@@ -125,6 +125,8 @@ export function installDialogFocus(): () => void {
     const top = d?.el;
     if (!top || e.defaultPrevented) return;
     if (e.key === 'Escape') {
+      // An open list (a combobox) closes first; the dialog waits for the next Escape
+      if ((e.target as Element).closest?.('[aria-expanded="true"]')) return;
       // Same as pressing the X (or Cancel), so a busy (disabled) dialog stays open
       const close = closeButton(top);
       if (!close) return;

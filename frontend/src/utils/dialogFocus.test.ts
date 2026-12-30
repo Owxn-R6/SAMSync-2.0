@@ -85,3 +85,17 @@ it('asks before discarding edits on Escape, X and backdrop, and not otherwise', 
   expect([closed, asked()]).toEqual([3, null]);
   window.removeEventListener('keydown', ownEscape);
 });
+
+it('leaves Escape to an open list inside the dialog', async () => {
+  document.body.innerHTML = `<div class="drawer"><div class="drawer-header"><button id="x" aria-label="Close">x</button></div>
+    <div class="drawer-body"><input id="pick" role="combobox" aria-expanded="true"></div></div>`;
+  let closed = 0;
+  $('x').addEventListener('click', () => closed++);
+  await tick();
+  $('pick').focus();
+  press('Escape');
+  expect(closed).toBe(0);
+  $('pick').setAttribute('aria-expanded', 'false');
+  press('Escape');
+  expect(closed).toBe(1);
+});
