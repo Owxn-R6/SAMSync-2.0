@@ -70,6 +70,7 @@ describe('list tables', () => {
   it('finds columns that are empty in every row, and none without rows', () => {
     expect(emptyColumns(rows, columns)).toEqual(['itxm']);
     expect(emptyColumns([], columns)).toEqual([]);
+    expect(emptyColumns(rows, columns.map((c) => ({ ...c, editable: true })))).toEqual([]);
   });
 
   it('strips a leading customer name only at a word boundary', () => {

@@ -22,11 +22,10 @@ import { useRole } from '../auth/RoleContext';
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
   { key: 'project', label: 'Consultancy Project', value: (t) => t.projectName },
-  { key: 'assigned', label: 'Assigned To', value: (t) => t.assignedTo },
-  { key: 'booked', label: 'Booked Date', value: (t) => t.bookedDate, type: 'date' },
+  { key: 'assigned', label: 'Assigned To', value: (t) => t.assignedTo, editable: true },
+  { key: 'booked', label: 'Booked Date', value: (t) => t.bookedDate, type: 'date', editable: true },
   { key: 'hours', label: 'Planned', value: (t) => t.estimatedHours, type: 'number' },
-  // Not blank while there's a box to type in: a column with nothing in it is hidden
-  { key: 'taken', label: 'Time taken', value: (t) => (t.actualHours === undefined ? '' : (t.actualHours ?? 'Not entered')), type: 'number' },
+  { key: 'taken', label: 'Time taken', value: (t) => t.actualHours, type: 'number', editable: true },
   { key: 'status', label: 'Status', value: (t) => t.status },
 ];
 
