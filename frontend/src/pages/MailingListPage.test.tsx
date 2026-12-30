@@ -74,6 +74,44 @@ describe('MailingListPage', () => {
     expect(container.querySelector<HTMLTextAreaElement>('#mailing-bcc')!.value).toBe('alex@example.test');
     expect(container.querySelector<HTMLInputElement>('#mailing-unsubscribe')!.value).toContain('/unsubscribe#t=');
     expect(container.textContent).toContain('BCC');
+
+    // Changing the search puts the old list away, so the BCC list always matches what was shown
+    const searchBox = container.querySelector<HTMLInputElement>('#mailing-search')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchBox, 'Fabrikam');
+      searchBox.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.querySelector('#mailing-bcc')).toBeNull();
+    expect(container.textContent).not.toContain('people to email');
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('ignores a preview or export that arrives after a filter changed', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    await act(async () => root.render(<MemoryRouter><MailingListPage /></MemoryRouter>));
+    const submit = () => act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const changeFilter = () => act(async () => container.querySelector<HTMLInputElement>('#mailing-lead-only')!.click());
+    const press = (text: string) => act(async () => [...container.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
+    const normal = apiJson.getMockImplementation()!;
+    let arrive!: () => Promise<void>;
+    const holdNext = () => apiJson.mockImplementationOnce((...args) => new Promise((resolve) => {
+      arrive = () => act(async () => resolve(await normal(...args)));
+    }));
+
+    holdNext();
+    await submit();
+    await changeFilter();
+    await arrive();
+    expect(container.textContent).not.toContain('people to email');
+
+    await submit();
+    holdNext();
+    await press('Get the BCC list');
+    await changeFilter();
+    await arrive();
+    expect(container.querySelector('#mailing-bcc')).toBeNull();
     act(() => root.unmount());
     container.remove();
   });
