@@ -29,6 +29,10 @@ builder.Services.AddSingleton<AdminAutoEngineClient>();
 builder.Services.AddHttpClient(ArmContainerAppJobs.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<IContainerAppJobs, ArmContainerAppJobs>();
 builder.Services.AddSingleton<AdminInMemoryStore>();
+// Issue #755: Service Monitor releases, fetched from their fixed GitHub address only
+builder.Services.AddHttpClient(MonitorReleaseSource.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan); // each download has its own limit
+builder.Services.AddSingleton(new MonitorSigningKeys(Sync.ServiceMonitor.UpdateKeys.Load()));
+builder.Services.AddSingleton<MonitorReleaseSource>();
 builder.Services.AddSingleton<Admin.Api.Controllers.InboundCallerLimiter>();
 builder.Services.AddConnectorSecretStore(builder.Configuration);
 builder.Services.AddDocumentGenerator(builder.Configuration);

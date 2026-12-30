@@ -30,6 +30,10 @@ public sealed class SamSyncDbContext(DbContextOptions<SamSyncDbContext> options)
     public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
     public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
+
+    public DbSet<SamMonitorRelease> MonitorReleases => Set<SamMonitorRelease>();
+    public DbSet<SamMonitorServer> MonitorServers => Set<SamMonitorServer>();
+    public DbSet<SamMonitorUpdatesOff> MonitorUpdatesOff => Set<SamMonitorUpdatesOff>();
     public DbSet<SamServerAccount> ServerAccounts => Set<SamServerAccount>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
@@ -220,6 +224,27 @@ public sealed class SamSyncDbContext(DbContextOptions<SamSyncDbContext> options)
             e.Property(x => x.AutomationsJson).HasColumnType("jsonb");
             e.Property(x => x.FoldersJson).HasColumnType("jsonb");
             e.Property(x => x.DatabaseJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamMonitorRelease>(e =>
+        {
+            e.ToTable("monitor_releases", "samsync");
+            e.HasKey(x => x.Version);
+        });
+
+        modelBuilder.Entity<SamMonitorServer>(e =>
+        {
+            e.ToTable("monitor_servers", "samsync");
+            e.HasKey(x => x.ServerId);
+            e.Property(x => x.ServerId).ValueGeneratedNever();
+            e.Property(x => x.SettingsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamMonitorUpdatesOff>(e =>
+        {
+            e.ToTable("monitor_updates_off", "samsync");
+            e.HasKey(x => x.AccountId);
+            e.Property(x => x.AccountId).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<SamServerAccount>(e =>

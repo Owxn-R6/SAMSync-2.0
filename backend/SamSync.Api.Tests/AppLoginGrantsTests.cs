@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Documents;
@@ -77,6 +78,7 @@ public sealed class AppLoginGrantsTests
             ("shared.custom_pages", "S"), ("shared.api_clients", "SID"),
             ("samsync.account_profiles", "SIU"), ("samsync.account_platforms", "SIUD"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"), ("samsync.sow_lines", "SI"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIUD"), ("samsync.server_accounts", "SID"),
+            ("samsync.monitor_releases", "S"), ("samsync.monitor_servers", "SIU"), ("samsync.monitor_updates_off", "S"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
             ("samsync.calendar_events", "SIUD"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"), ("samsync.services", "S"),
             ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"), ("samsync.case_vectors", "SD"), ("samsync.activity_contacts", "SID"),
@@ -109,6 +111,7 @@ public sealed class AppLoginGrantsTests
             ("platform.connector_test_logs", "S"), ("platform.generated_files", "S"),
             ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "SIU"), ("samsync.account_platforms", "SIUD"), ("samsync.lookup_catalog", "SIU"),
             ("samsync.consultancy_tasks", "SIU"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"), ("samsync.server_accounts", "S"),
+            ("samsync.monitor_releases", "SIU"), ("samsync.monitor_servers", "SIU"), ("samsync.monitor_updates_off", "SID"),
             ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"),
             ("samsync.email_templates", "SIUD"),
             // Issue #580: the retention Preview and the staff Export and Anonymise now (db/140)
@@ -292,12 +295,18 @@ public sealed class AppLoginGrantsTests
                     await repo.ReplaceMonitorClientAsync(new SharedApiClient { Id = Guid.NewGuid(), ServerId = server.Id, Name = "Monitor for SC-GONE01", ClientId = client, SecretPrefix = "x", SecretHash = "x" }, "admin@example.test");
                 Assert.Equal("cli-new", (await db.ApiClients.SingleAsync(c => c.ServerId == server.Id)).ClientId);
 
+                // db/166: the monitor's report and check for updates, as Sync; the row goes with its server
+                var monitor = new MonitorUpdates(new ServiceCollection().AddSingleton(db).BuildServiceProvider());
+                await monitor.RecordReportAsync(Guid.Parse(server.Id), new ServerHeartbeatRequest { AgentVersion = "2.1.1", Update = new() { Version = "2.1.2", State = "failed" } });
+                await monitor.CheckAsync(Guid.Parse(server.Id), "2.1.1", 0);
+
                 Assert.True(await repo.DeleteServerAsync(server.Id, "admin@example.test"));
                 Assert.False(await db.ApiClients.AsNoTracking().AnyAsync(c => c.ClientId == "cli-new"));
                 var id = Guid.Parse(server.Id);
                 Assert.False(await db.MasterServers.AnyAsync(s => s.Id == id));
                 Assert.False(await db.ServerAccounts.AnyAsync(l => l.ServerId == id));
                 Assert.False(await db.ServerPerformanceLogs.AnyAsync(l => l.ServerId == id));
+                Assert.False(await db.MonitorServers.AnyAsync(m => m.ServerId == id));
                 Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == id && a.Action == "ServerDeleted"));
             }
 
