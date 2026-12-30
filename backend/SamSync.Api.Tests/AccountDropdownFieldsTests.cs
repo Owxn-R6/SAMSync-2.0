@@ -125,12 +125,10 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
         var res = await client.PutAsJsonAsync($"/api/accounts/{account.Id}", account);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 
-        account.ManagedServiceType = "Tier 2";
         account.HotEscalationLevel = "Red";
         res = await client.PutAsJsonAsync($"/api/accounts/{account.Id}", account);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var after = await Seeded(client);
-        Assert.Equal("Tier 2", after.ManagedServiceType);
         Assert.Equal("Red", after.HotEscalationLevel);
     }
 
@@ -284,7 +282,7 @@ public sealed class ProductCatalogTests(WebApplicationFactory<Program> factory)
     [Fact]
     public void Catalogue_has_unique_names_and_every_entry_has_a_set_and_vendor()
     {
-        Assert.Equal(100, ProductCatalog.Products.Count);
+        Assert.Equal(101, ProductCatalog.Products.Count);
         Assert.Equal(ProductCatalog.Products.Count, ProductCatalog.Products.Select(p => p.ProductName).Distinct().Count());
         Assert.All(ProductCatalog.Products, p =>
         {

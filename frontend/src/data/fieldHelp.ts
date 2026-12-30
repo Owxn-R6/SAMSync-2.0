@@ -6,7 +6,7 @@ export const HELP = {
   cjtContact: ['CJT Contact', 'The Customer Journey contact for this customer. It is set in ORBIT, and playbook tasks for CJT go to them.'],
   accountManager: ['Account Manager', 'The Softcat account manager. ServiceNow fills it in until someone sets it by hand. A name matching a Sync user puts the customer in their daily digest.'],
   itxm: ['ITXM Specialist', 'The ITXM specialist for this customer. Their daily digest includes its meetings and renewal follow-ups.'],
-  managedServiceType: ['Managed Service Type', 'Which level of managed service the customer takes, for filtering and reports. It does not change response limits: SLA Policy does that.'],
+  managedServiceType: ['Managed Service Type', "Follows the customer's SAM Intelligence product: add or end it on the Products tab. It does not change response limits: SLA Policy does that."],
   slaPolicy: ['SLA Policy', 'How long an open ServiceNow case can go without a response before it is escalated. Only for managed service customers; otherwise the standard limits apply.'],
   renewalDate: ['Renewal Date', "When the current contract ends. The nightly renewal job sets it to the next end date from the customer's renewals, if there are any."],
   dataPrivacy: ['Data Privacy', "Admins only. Legal hold stops the retention schedule and anonymising for this customer. Anonymising removes people's details for good."],

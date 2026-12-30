@@ -11,8 +11,12 @@ public sealed record CatalogProduct(string ProductName, string ProductSet, strin
 /// </summary>
 public static class ProductCatalog
 {
+    /// <summary>The managed service (db/163): a customer with an active one has Is Managed Service ticked. KEEP IN STEP with frontend/src/data/productPlatforms.ts.</summary>
+    public const string SamIntelligence = "SAM Intelligence";
+
     public static readonly IReadOnlyList<CatalogProduct> Products =
     [
+        new(SamIntelligence, "Snow", "Softcat"),
         new("Snow for Engineering", "All Snow", "Open IT"),
         new("Risk Monitor", "All Snow", "Flexera"),
         new("SaaS Module", "Atlas", "Flexera"),

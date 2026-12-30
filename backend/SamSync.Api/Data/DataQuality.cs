@@ -32,7 +32,8 @@ public static class DataQuality
         await repo.GetCasesAsync(ct: ct),
         await repo.GetMappingsAsync(ct),
         LondonClock.Today(),
-        await repo.GetActivitiesAsync(null, null, ct));
+        await repo.GetActivitiesAsync(null, null, ct),
+        await repo.GetAccountProductsAsync(ct));
 
     public static DataQualityReport Run(
         IReadOnlyList<Account> accounts,
@@ -41,7 +42,8 @@ public static class DataQuality
         IReadOnlyList<SupportCase> cases,
         IReadOnlyList<ServiceNowAccountMapping> mappings,
         DateOnly today,
-        IReadOnlyList<AccountActivity>? activities = null)
+        IReadOnlyList<AccountActivity>? activities = null,
+        IReadOnlyList<AccountProduct>? products = null)
     {
         var active = accounts.Where(a => !a.IsRetired).ToList();
         var activeById = active.ToDictionary(a => a.Id);
@@ -52,6 +54,7 @@ public static class DataQuality
         // End dates are yyyy-MM-dd, so text order is date order.
         var latestEnd = activeRenewals.GroupBy(r => r.AccountId).ToDictionary(g => g.Key, g => g.Max(r => r.EndDate)!);
         var todayText = today.ToString("yyyy-MM-dd");
+        var onRenewal = renewals.SelectMany(r => r.ApplicableProductIds).ToHashSet();
 
         static DataQualityItem OfAccount(Account a) => new(a.Id, a.Name, $"/accounts/{a.Id}");
         DataQualityItem OfRenewal(AccountRenewal r) =>
@@ -72,6 +75,11 @@ public static class DataQuality
             Accounts("renewal-ended", "Customers whose latest renewal has ended",
                 "Add the new renewal, or retire the customer if the customer has left.",
                 a => latestEnd.TryGetValue(a.Id, out var end) && string.CompareOrdinal(end, todayText) < 0),
+            new("managed-no-renewal", "Managed service with no renewal",
+                "Open the customer's renewal and tick SAM Intelligence, or end the product if they no longer take it.",
+                (products ?? []).Where(p => p.ProductName == ProductCatalog.SamIntelligence && p.EndedAt is null
+                        && !onRenewal.Contains(p.Id) && activeById.ContainsKey(p.AccountId))
+                    .Select(p => new DataQualityItem(p.Id, activeById[p.AccountId].Name, $"/accounts/{p.AccountId}?tab=products")).ToList()),
             new("renewal-no-products", "Renewals with no applicable products", "Open the renewal and tick the products it covers.",
                 activeRenewals.Where(r => r.ApplicableProductIds.Count == 0).Select(OfRenewal).ToList()),
             // Issue #177: only renewals with a split recorded; a renewal with none shows its total on the account page.

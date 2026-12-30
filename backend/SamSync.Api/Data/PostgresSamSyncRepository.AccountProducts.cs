@@ -75,6 +75,21 @@ public sealed partial class PostgresSamSyncRepository
             ToAccountProductDto(entity, catalogProduct, accountName, renewalId));
     }
 
+    public async Task<AccountProductMutationResult> EndAccountProductAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var rowId)) return new AccountProductMutationResult(AccountItemMutationStatus.NotFound);
+        var entity = await db.AccountProducts.FirstOrDefaultAsync(p => p.Id == rowId && p.ArchivedAt == null, ct);
+        if (entity is null) return new AccountProductMutationResult(AccountItemMutationStatus.NotFound);
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        (entity.EndedAt, entity.UpdatedAt, entity.UpdatedByUserId) = (now, now, actor?.Id);
+        AddAuditLog(actor?.Id, actorEmail, "AccountProductEnded", "shared", "account_products", entity.Id, new { entity.AccountId }, now);
+        await db.SaveChangesAsync(ct);
+        return new AccountProductMutationResult(AccountItemMutationStatus.Success,
+            (await GetAccountProductsAsync(ct)).First(p => p.Id == id));
+    }
+
     /// <summary>
     /// Products are a shared catalogue keyed by name (uq_products_product_name). An existing
     /// product is reused as it is; a new name adds a catalogue entry with the set and vendor given.

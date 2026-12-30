@@ -23,7 +23,8 @@ VALUES
     (md5('demo-product-1')::uuid, 'Snow License Manager Core', 'Platform',  'Flexera / Snow', false),
     (md5('demo-product-2')::uuid, 'SaaS Manager',              'Platform',  'Flexera / Snow', false),
     (md5('demo-product-3')::uuid, 'Oracle Management Option',  'Option',    'Flexera / Snow', false),
-    (md5('demo-product-4')::uuid, 'ServiceNow Connector',      'Connector', 'Flexera / Snow', true)
+    (md5('demo-product-4')::uuid, 'ServiceNow Connector',      'Connector', 'Flexera / Snow', true),
+    (md5('product-sam-intelligence')::uuid, 'SAM Intelligence', 'Snow',     'Softcat',        false)
 ON CONFLICT (product_name) DO NOTHING;
 
 -- One row per made-up customer, with a number n (1..18) to vary the data
@@ -39,8 +40,7 @@ SELECT d.id,
        CASE WHEN d.n <= 8 THEN '22222222-2222-2222-2222-222222222101'::uuid ELSE '22222222-2222-2222-2222-222222222102'::uuid END,
        CASE WHEN d.n <= 8 THEN '22222222-2222-2222-2222-222222222104'::uuid ELSE '22222222-2222-2222-2222-222222222103'::uuid END,
        CASE WHEN d.n % 7 = 0 THEN 'Intelligence' WHEN d.n % 9 = 0 THEN 'Consultancy only' ELSE 'Platform' END,
-       d.n % 3 <> 0,
-       CASE WHEN d.n % 3 = 0 THEN NULL WHEN d.n <= 8 THEN 'Tier 1' ELSE 'Tier 2' END, -- only values the Managed Service Type dropdown offers (#264)
+       false, NULL::text, -- db/163: the SAM Intelligence product below ticks them
        d.n IN (2, 6, 12),
        CASE d.n WHEN 2 THEN 'Red' WHEN 6 THEN 'Amber' WHEN 12 THEN 'Green' END,
        800 + d.n * 437,
@@ -111,6 +111,23 @@ SELECT md5('demo-renewal-' || d.n)::uuid, md5('demo-ap-' || d.n)::uuid
 FROM demo_accounts d
 WHERE NOT EXISTS (SELECT 1 FROM shared.renewal_products rp
                   WHERE rp.renewal_id = md5('demo-renewal-' || d.n)::uuid AND rp.account_product_id = md5('demo-ap-' || d.n)::uuid);
+
+-- Managed service is the SAM Intelligence product (db/163). Two in three have it, mostly on their renewal; those left off a
+-- renewal show in Data quality
+INSERT INTO shared.account_products (id, account_id, product_id)
+SELECT md5('demo-mi-' || d.n)::uuid, d.id, p.id
+FROM demo_accounts d
+JOIN shared.products p ON p.product_name = 'SAM Intelligence'
+WHERE d.n % 3 <> 0
+  AND NOT EXISTS (SELECT 1 FROM shared.account_products ap WHERE ap.account_id = d.id AND ap.product_id = p.id)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO shared.renewal_products (renewal_id, account_product_id)
+SELECT md5('demo-renewal-' || d.n)::uuid, md5('demo-mi-' || d.n)::uuid
+FROM demo_accounts d
+WHERE d.n % 5 <> 0 AND d.n * 23 - 60 >= 0
+  AND EXISTS (SELECT 1 FROM shared.account_products ap WHERE ap.id = md5('demo-mi-' || d.n)::uuid)
+ON CONFLICT DO NOTHING;
 
 -- Cases: three per customer, a mix of open, in progress and closed; every fourth one is a vendor case
 INSERT INTO shared.cases (id, account_id, contact_id, assigned_user_id, case_source, is_hot_case, case_number, vendor_name, vendor_case_ref,

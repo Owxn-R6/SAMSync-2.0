@@ -206,15 +206,14 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         await using (var db = Db())
         {
             db.LookupCatalog.AddRange(
-                new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ManagedServiceType, Code = "q", DisplayName = "QBR", SortOrder = 10 },
                 new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.BillingSchedule, Code = "1", DisplayName = "1 Year", SortOrder = 10 });
             await db.SaveChangesAsync();
         }
         var client = Client();
-        const string csv = "ServiceNow ID,Managed service,Managed service type,Billing schedule\nSN-1,yes,Gold  Tier,1 year\n";
+        const string csv = "ServiceNow ID,Billing schedule\nSN-1,Gold  Tier\n";
 
         var preview = (await (await client.PostAsync("/api/bulk-import/preview", Csv("customers", csv))).Content.ReadFromJsonAsync<JsonObject>())!;
-        Assert.Equal(["Managed service type: Gold Tier"], preview["newListValues"]!.AsArray().Select(v => (string)v!));
+        Assert.Equal(["Billing schedule: Gold Tier"], preview["newListValues"]!.AsArray().Select(v => (string)v!));
         Assert.Equal("update", (string)preview["rows"]![0]!["action"]!);
         await using (var db = Db()) Assert.DoesNotContain(db.LookupCatalog, l => l.DisplayName == "Gold Tier");   // a dry run adds nothing
 
@@ -223,10 +222,20 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Single((await applied.Content.ReadFromJsonAsync<JsonObject>())!["newListValues"]!.AsArray());
         await using (var db = Db())
         {
-            Assert.Equal(["QBR", "Gold Tier"], (await OptionLists.OfferedAsync(db))[OptionLists.ManagedServiceType]);
-            Assert.Equal("1 Year", (await db.Accounts.SingleAsync(x => x.Id == Contoso)).BillingSchedule);   // the list's spelling
-            Assert.Equal("Gold Tier", (await db.AccountProfiles.SingleAsync(x => x.AccountId == Contoso)).ManagedServiceType);
+            Assert.Equal(["1 Year", "Gold Tier"], (await OptionLists.OfferedAsync(db))[OptionLists.BillingSchedule]);
+            Assert.Equal("Gold Tier", (await db.Accounts.SingleAsync(x => x.Id == Contoso)).BillingSchedule);
         }
+    }
+
+    // db/163: managed service follows the SAM Intelligence product, so a file can't set it
+    [Fact]
+    public async Task A_file_cant_tick_managed_service()
+    {
+        await SeedAsync();
+        var res = await Client().PostAsync("/api/bulk-import/preview", Csv("customers", "ServiceNow ID,Managed service\nSN-1,yes\n"));
+        var row = (await res.Content.ReadFromJsonAsync<JsonObject>())!["rows"]![0]!;
+        Assert.Equal("error", (string)row["action"]!);
+        Assert.Contains("SAM Intelligence product", (string)row["errors"]![0]!);
     }
 
     // ------------------------------------------------------------ apply and undo
@@ -629,7 +638,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
             // Made-up records, laid out like a Dataverse "Export to Excel" of accounts
             const string header = "(Do Not Modify) Account,(Do Not Modify) Row Checksum,Account Name,ServiceNow ID,Owner,Customer Type,Platform,Platform Location,"
                 + "Managed Service,Managed Service Tier,Device Count,Next Renewal,Intelligence Analyst,CJT Contact,Vendors,Billing Schedule,Created On\n";
-            var good = $"{Guid.NewGuid()},aGVsbG8=,Northwind Traders,SN-NW-1,Sam Field,Platform,Snow Atlas,UK South,Yes,Tier 1,1200,2027-03-31,Kim Ash,robin.vale@example.com,\"Microsoft, Adobe\",1 Year,2024-05-01T09:00:00Z\n"
+            var good = $"{Guid.NewGuid()},aGVsbG8=,Northwind Traders,SN-NW-1,Sam Field,Platform,Snow Atlas,UK South,No,,1200,2027-03-31,Kim Ash,robin.vale@example.com,\"Microsoft, Adobe\",1 Year,2024-05-01T09:00:00Z\n"
                 + $"{Guid.NewGuid()},d29ybGQ=,Tailspin Toys,SN-TT-2,Ari Lake,Intelligence,Flexera One,,No,,350,31/12/2026,,Robin Vale,Oracle,3 Years,2024-06-01T09:00:00Z\n";
             var bad = $"{Guid.NewGuid()},Zm9v,Fourth Coffee,SN-FC-3,,Retail,Snow Atlas,Local,No,,-5,,Lee Nobody,Nobody Known,,,2024-07-01T09:00:00Z\n";
             var client = Client(postgres: connection);
@@ -661,7 +670,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                 Assert.Equal(("Sam Field", "1 Year"), (nw.AccountManager, nw.BillingSchedule));
                 Assert.NotNull(nw.AccountManagerSetLocallyAt);
                 var p = await db.AccountProfiles.SingleAsync(x => x.AccountId == northwind);
-                Assert.Equal((platforms["Snow Atlas"], platforms["UK South"], true, "Tier 1", 1200, new DateOnly(2027, 3, 31), kim, robin),
+                Assert.Equal((platforms["Snow Atlas"], platforms["UK South"], false, (string?)null, 1200, new DateOnly(2027, 3, 31), kim, robin),
                     (p.PlatformLookupId!.Value, p.PlatformLocationLookupId!.Value, p.IsManagedService, p.ManagedServiceType, p.DeviceCount!.Value, p.NextRenewalDate!.Value, p.IntelAnalystUserId!.Value, p.CjtContactUserId!.Value));
                 Assert.Equal(["Microsoft", "Adobe"], JsonSerializer.Deserialize<string[]>(p.IntelVendorsJson)!);
                 Assert.NotNull(p.DeviceCountSetAt);

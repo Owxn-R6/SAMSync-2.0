@@ -4,16 +4,18 @@ import type { TableControls } from '../../components/useTableControls';
 import { AccountProduct, AccountRenewal } from '../../types';
 import { linkedRenewal } from './accountTables';
 import { formatDate } from '../../utils/localDate';
+import { SAM_INTELLIGENCE } from '../../data/productPlatforms';
 
 interface Props {
   table: TableControls<AccountProduct>;
   renewals: AccountRenewal[];
   canWrite: boolean;
   onNew: () => void;
+  onEnd: (product: AccountProduct) => void;
 }
 
 /** The account's products and the renewal covering each. */
-export function AccountProductsTab({ table, renewals, canWrite, onNew }: Props) {
+export function AccountProductsTab({ table, renewals, canWrite, onNew, onEnd }: Props) {
   return (
     <div className="card">
       <div className="card-header">
@@ -37,6 +39,9 @@ export function AccountProductsTab({ table, renewals, canWrite, onNew }: Props) 
                     {p.productName}
                     {p.source === 'SnowAtlas' && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)', marginLeft: 6 }}>(Snow Atlas licence)</span>}
                     {p.endedAt && <span className="badge badge-red" style={{ marginLeft: 6 }}>Ended {formatDate(p.endedAt)}</span>}
+                    {canWrite && p.productName === SAM_INTELLIGENCE && !p.endedAt && (
+                      <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => onEnd(p)}>End</button>
+                    )}
                   </td>
                   <td>{p.productSet}</td>
                   <td>{p.orderReference}</td>

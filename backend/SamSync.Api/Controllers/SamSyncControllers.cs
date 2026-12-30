@@ -74,6 +74,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     {
         account.ApplyMain(existing: null);
         var errors = AccountFieldOptions.Validate(account, existing: null, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
+        RefuseManagedServiceEdit(errors, account.IsManagedService, account.ManagedServiceType, false, null);
         account.ParentAccountId = account.ParentAccountId?.Trim() ?? string.Empty;
         if (AccountHierarchy.AccountParentError(string.Empty, account.ParentAccountId, ParentOf(await repo.GetAccountsAsync(ct))) is { } parentError)
             errors[nameof(Account.ParentAccountId)] = [parentError];
@@ -95,6 +96,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         if (existing is null) return NotFound();
         updated.ApplyMain(existing);
         var errors = AccountFieldOptions.Validate(updated, existing, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
+        RefuseManagedServiceEdit(errors, updated.IsManagedService, updated.ManagedServiceType, existing.IsManagedService, existing.ManagedServiceType);
         // Issue #556: checked against every live account. shortcut: two saves at the same moment could each pass and make a loop
         // between them; the page and tree reads stop at a loop, so add a database check if hierarchies start being edited heavily.
         updated.ParentAccountId = updated.ParentAccountId?.Trim() ?? string.Empty;
@@ -106,7 +108,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         if (updated.SlaPolicyId != existing.SlaPolicyId && updated.SlaPolicyId.Length > 0)
         {
             if (!updated.IsManagedService)
-                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service customer can have an SLA policy. Tick Is Managed Service first."];
+                errors[nameof(Account.SlaPolicyId)] = ["Only a managed service customer can have an SLA policy. Add the SAM Intelligence product first."];
             else if (!(await SlaPoliciesAsync(HttpContext.RequestServices, ct)).Any(p => p.Id.ToString() == updated.SlaPolicyId))
                 errors[nameof(Account.SlaPolicyId)] = ["Pick one of the SLA policies."];
         }
@@ -114,6 +116,15 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
 
         var res = await repo.UpdateAccountAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
+    }
+
+    public const string ManagedServiceFollowsProduct = "Managed service follows the customer's SAM Intelligence product. Add or end it on the Products tab.";
+
+    // db/163: the database works both fields out from the product, so a change sent here would be silently lost
+    private static void RefuseManagedServiceEdit(IDictionary<string, string[]> errors, bool ticked, string? type, bool wasTicked, string? wasType)
+    {
+        if (ticked != wasTicked) errors[nameof(Account.IsManagedService)] = [ManagedServiceFollowsProduct];
+        if ((type ?? string.Empty) != (wasType ?? string.Empty)) errors[nameof(Account.ManagedServiceType)] = [ManagedServiceFollowsProduct];
     }
 
     private static Dictionary<string, string> ParentOf(IEnumerable<Account> accounts) => accounts.ToDictionary(a => a.Id, a => a.ParentAccountId);
@@ -859,6 +870,19 @@ public sealed class AccountProductsController(ISamSyncRepository repo) : Control
         if (existing is null) return NotFound();
         if (ApplyCatalog(updated, existing.ProductName) is { } catalogError) return BadRequest(new { error = catalogError });
         var res = await repo.UpdateAccountProductAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Product);
+    }
+
+    /// <summary>Ends a SAM Intelligence line; it stays as history. A change is ending it and adding a new one.</summary>
+    [HttpPost("{id}/end")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public async Task<ActionResult<AccountProduct>> End(string id, CancellationToken ct)
+    {
+        var existing = (await repo.GetAccountProductsAsync(ct)).FirstOrDefault(p => p.Id == id);
+        if (existing is null) return NotFound();
+        if (existing.ProductName != ProductCatalog.SamIntelligence) return BadRequest(new { error = "Only SAM Intelligence can be ended here." });
+        if (existing.EndedAt is not null) return BadRequest(new { error = "It has already ended." });
+        var res = await repo.EndAccountProductAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Product);
     }
 

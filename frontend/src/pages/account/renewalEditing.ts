@@ -1,9 +1,13 @@
 import { BILLING_SCHEDULES } from '../../data/accountFieldOptions';
-import { Account, AccountRenewal } from '../../types';
+import { SAM_INTELLIGENCE } from '../../data/productPlatforms';
+import { Account, AccountProduct, AccountRenewal } from '../../types';
 import { localDate } from '../../utils/localDate';
 
-/** A blank renewal for the account, starting today, with the account's schedule and device count. */
-export function newRenewal(account: Account, draft: Account): AccountRenewal {
+/**
+ * A blank renewal for the account, starting today, with the account's schedule and device count. SAM Intelligence is
+ * ticked already, so renewing carries the managed service over.
+ */
+export function newRenewal(account: Account, draft: Account, products: readonly AccountProduct[] = []): AccountRenewal {
   const today = localDate();
   return {
     id: `ren-${Date.now()}`,
@@ -19,7 +23,9 @@ export function newRenewal(account: Account, draft: Account): AccountRenewal {
     expired: false,
     noticeServed: false,
     note: '',
-    applicableProductIds: [],
+    applicableProductIds: products
+      .filter((p) => p.accountId === account.id && p.productName === SAM_INTELLIGENCE && !p.endedAt)
+      .map((p) => p.id),
     productAllocations: [],
     ownerUserId: '',
     nextAction: '',

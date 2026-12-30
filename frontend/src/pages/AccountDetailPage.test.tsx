@@ -359,3 +359,13 @@ it('keeps Save and Discard out and puts the rest in an accessible More menu', as
   expect(page.el.textContent).toContain('Delete Acme');
   page.done();
 });
+
+it('shows managed service read-only, following the SAM Intelligence product (issue #740)', async () => {
+  const page = await mount('/accounts/a1');
+  const tick = [...page.el.querySelectorAll('label')].find((l) => l.textContent!.trim() === 'Is Managed Service')!.querySelector('input')!;
+  expect(tick.disabled).toBe(true);
+  expect(page.el.textContent).toContain("Follows the customer's SAM Intelligence product");
+  await page.click('Go to Products');
+  expect(page.where.search).toBe('?tab=products');
+  page.done();
+});

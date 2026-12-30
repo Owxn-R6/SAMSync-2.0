@@ -872,6 +872,13 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, updated));
     }
 
+    public Task<AccountProductMutationResult> EndAccountProductAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (store.AccountProducts.Find(p => p.Id == id) is not { } product) return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.NotFound));
+        product.EndedAt = DateTimeOffset.UtcNow.ToString("o");
+        return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, product));
+    }
+
     public Task<SupportCase?> GetCaseAsync(string id, CancellationToken ct = default)
         => Task.FromResult(store.Cases.FirstOrDefault(c => c.Id == id));
 

@@ -445,8 +445,26 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     );
     const saved: AccountProduct = { ...product, ...res.data };
     setData((prev) => ({ ...prev, accountProducts: [saved, ...prev.accountProducts] }));
+    reloadManagedService();
     return saved;
   };
+
+  const endAccountProduct = async (id: string) => {
+    const res = await postWithFallback<object, AccountProduct>(
+      `/account-products/${encodeURIComponent(id)}/end`,
+      role,
+      {},
+      () => ({ ...data.accountProducts.find((p) => p.id === id)!, endedAt: new Date().toISOString() })
+    );
+    setData((prev) => ({ ...prev, accountProducts: prev.accountProducts.map((p) => (p.id === id ? res.data : p)) }));
+    reloadManagedService();
+  };
+
+  // The database works the managed service tick out from products and renewals (db/163), so read the customers again
+  const reloadManagedService = () =>
+    void fetchWithFallback<Account[]>('/accounts', role, []).then((r) => {
+      if (r.fromApi) setData((prev) => ({ ...prev, accounts: r.data }));
+    });
 
   const upsertRenewal = async (renewal: AccountRenewal) => {
     const exists = data.renewals.some((r) => r.id === renewal.id);
@@ -484,6 +502,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return p;
       }),
     }));
+    reloadManagedService();
   };
 
   const addProject = async (project: ConsultancyProject): Promise<ConsultancyProject> => {
@@ -881,6 +900,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         upsertContact,
         removeContact,
         addAccountProduct,
+        endAccountProduct,
         upsertRenewal,
         addProject,
         updateProject,

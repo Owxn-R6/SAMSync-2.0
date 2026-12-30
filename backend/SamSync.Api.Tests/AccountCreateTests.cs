@@ -35,7 +35,7 @@ public sealed class AccountCreateTests(WebApplicationFactory<Program> factory)
           "customerType": "Platform",
           "platform": "{{platform}}",
           "platformLocation": "{{location}}",
-          "isManagedService": true,
+          "isManagedService": false,
           "deviceCount": 1000,
           "isHotCustomer": false,
           "samSupportOwner": "",
@@ -57,6 +57,23 @@ public sealed class AccountCreateTests(WebApplicationFactory<Program> factory)
         Assert.Equal("Brand New Co", created!.Name);
         Assert.Equal(platform, created.Platform);
         Assert.Equal(location, created.PlatformLocation);
+    }
+
+    // db/163: the tick follows the SAM Intelligence product, so it can't be set or changed here
+    [Fact]
+    public async Task The_managed_service_tick_cant_be_set_or_changed_directly()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated);
+        var created = await client.PostAsJsonAsync("/api/accounts", new Account { Name = "Brand New Co", Platform = "SPE", IsManagedService = true });
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        Assert.Contains("SAM Intelligence product", await created.Content.ReadAsStringAsync());
+
+        var existing = (await client.GetFromJsonAsync<List<Account>>("/api/accounts"))![0];
+        existing.IsManagedService = !existing.IsManagedService;
+        var changed = await client.PutAsJsonAsync($"/api/accounts/{existing.Id}", existing);
+        Assert.Equal(HttpStatusCode.BadRequest, changed.StatusCode);
+        Assert.Contains(nameof(Account.IsManagedService), await changed.Content.ReadAsStringAsync());
     }
 
     // The old form filled the people fields with "Unassigned" and the signed-in user's name, which
