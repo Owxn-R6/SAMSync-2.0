@@ -6,6 +6,7 @@ using Admin.Api.Data;
 using Admin.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Auth;
@@ -34,7 +35,8 @@ public sealed class UsersController(
         bool MustChangePassword = true,
         string? SubRole = null,
         bool CanBeAssigned = true, // issue #486: on unless an admin unticks it (owner decision)
-        List<WorkHandover.Choice>? Handovers = null); // who takes open work when the team changes
+        List<WorkHandover.Choice>? Handovers = null); // who takes open work when the team changes, or they're switched off
+    public sealed record ArchiveUserPayload(List<WorkHandover.Choice>? Handovers = null);
 
     // Sub-roles describe a user's function within a team and grant no permissions.
     // KEEP IN STEP with TEAM_SUB_ROLES in admin-frontend/src/pages/UsersPage.tsx
@@ -237,9 +239,12 @@ public sealed class UsersController(
         });
     }
 
-    /// <summary>The open work a user has, before moving them to <paramref name="teamName"/>, and who could take each kind.</summary>
+    /// <summary>
+    /// The open work a user has, before moving them to <paramref name="teamName"/> or, with <paramref name="leaving"/>, before
+    /// switching them off or archiving them, and who could take each kind.
+    /// </summary>
     [HttpGet("{id:guid}/handover")]
-    public async Task<IActionResult> Handover(Guid id, [FromQuery] string? teamName, CancellationToken ct)
+    public async Task<IActionResult> Handover(Guid id, [FromQuery] string? teamName, CancellationToken ct, [FromQuery] bool leaving = false)
     {
         // The sample-data console has no work to hand over
         if (services.GetService<SamSyncDbContext>() is not { } db) return Ok(new { items = Array.Empty<object>(), people = Array.Empty<object>() });
@@ -248,7 +253,11 @@ public sealed class UsersController(
         var people = await WorkHandover.PeopleAsync(db, id, ct);
         return Ok(new
         {
-            items = items.Select(i => new { type = i.Type, id = i.Id, kind = i.Kind, label = i.Label, canKeep = TeamWork.Allows(teamName, i.Kind) }),
+            items = items.Select(i => new
+            {
+                type = i.Type, id = i.Id, kind = i.Kind, label = i.Label, canKeep = !leaving && TeamWork.Allows(teamName, i.Kind),
+                canLeave = leaving || WorkHandover.CanLeave(i.Kind, teamName, people)
+            }),
             people = people.Select(p => new { id = p.Id, fullName = p.FullName, kinds = TeamWork.KindsFor(p.TeamName) })
         });
     }
@@ -318,6 +327,7 @@ public sealed class UsersController(
         if (duplicate) return Conflict(new { error = $"Another user already uses '{email}'." });
 
         var fromTeam = entity.TeamName;
+        var leaving = entity.IsActive && !payload.IsActive;
         if (entity.AppRole != normalizedRole || (entity.IsActive && !payload.IsActive)) entity.SessionVersion++;
         entity.FullName = payload.FullName.Trim();
         entity.Email = email;
@@ -344,8 +354,8 @@ public sealed class UsersController(
         });
 
         // One save: the team change and the handovers happen together or not at all
-        if (TeamWork.Key(fromTeam) != TeamWork.Key(entity.TeamName)
-            && await WorkHandover.ApplyAsync(db, entity, fromTeam, payload.Handovers ?? [], CurrentAdminId(), ct) is { } blocked)
+        if ((leaving || TeamWork.Key(fromTeam) != TeamWork.Key(entity.TeamName))
+            && await WorkHandover.ApplyAsync(db, entity, fromTeam, payload.Handovers ?? [], CurrentAdminId(), ct, leaving) is { } blocked)
             return Conflict(new { error = blocked });
 
         await db.SaveChangesAsync(ct);
@@ -354,7 +364,8 @@ public sealed class UsersController(
     }
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ArchiveUserPayload? payload = null)
     {
         if (CurrentAdminId() == id)
         {
@@ -411,6 +422,10 @@ public sealed class UsersController(
             DiffJson = JsonSerializer.Serialize(new { entity.Email }, JsonOptions),
             OccurredAt = now,
         });
+
+        if (payload?.Handovers is { Count: > 0 } chosen
+            && await WorkHandover.ApplyAsync(db, entity, entity.TeamName, chosen, CurrentAdminId(), ct, leaving: true) is { } blocked)
+            return Conflict(new { error = blocked });
 
         await db.SaveChangesAsync(ct);
         return Ok(new { removed = true, id });

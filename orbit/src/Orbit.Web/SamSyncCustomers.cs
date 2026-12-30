@@ -172,9 +172,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // Separate from the queries above so that, before 056 has run, only these are missing
     const string Cjts = "SELECT p.account_id::text, u.full_name FROM samsync.account_profiles p JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.archived_at IS NULL";
     const string LocalAm = "SELECT id::text FROM shared.accounts WHERE archived_at IS NULL AND account_manager_set_locally_at IS NOT NULL";
-    // due_on and waiting_on are db/118's, completed_at db/111's. Read through to_jsonb so this still works before it has run
+    // due_on and waiting_on are db/118's, completed_at db/111's. Read through to_jsonb so this still works before it has run.
+    // The last six say how much time the project has, whether it's SOW-led (db/168), and whether its consultant and CJT are still here and in which team
     public const string Projects = "SELECT cp.account_id::text, cp.project_name, COALESCE(st.display_name, cp.status_code), cp.work_type_code, u.full_name, cp.id::text, to_char(cp.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'),"
-        + " to_jsonb(cp) ->> 'due_on', to_jsonb(cp) ->> 'waiting_on', to_char((to_jsonb(cp) ->> 'completed_at')::timestamptz AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), cj.full_name FROM samsync.consultancy_projects cp"
+        + " to_jsonb(cp) ->> 'due_on', to_jsonb(cp) ->> 'waiting_on', to_char((to_jsonb(cp) ->> 'completed_at')::timestamptz AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), cj.full_name, to_jsonb(cp) ->> 'estimated_hours', to_jsonb(cp) ->> 'sow_required',"
+        + " CASE WHEN u.id IS NOT NULL THEN NOT u.is_active OR u.archived_at IS NOT NULL END, u.team_name, CASE WHEN cj.id IS NOT NULL THEN NOT cj.is_active OR cj.archived_at IS NOT NULL END, cj.team_name FROM samsync.consultancy_projects cp"
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id LEFT JOIN shared.users cj ON cj.id = (to_jsonb(cp) ->> 'cjt_user_id')::uuid WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 
@@ -188,7 +190,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Today = "(now() AT TIME ZONE 'Europe/London')::date";
     // The steps of every project that isn't finished, in the order they're booked, and the last thing written about it. The last column is when the step last changed, which for a finished one is the day it was ticked off:
     // Sync doesn't keep that day itself, and hardly anybody changes a step after it's done
-    public const string Steps = "SELECT t.project_id::text, t.task_name, t.status_code, COALESCE(u.full_name, ''), COALESCE(to_char(t.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), ''), to_char(t.updated_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') FROM samsync.consultancy_tasks t"
+    public const string Steps = "SELECT t.project_id::text, t.task_name, t.status_code, COALESCE(u.full_name, ''), COALESCE(to_char(t.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), ''), to_char(t.updated_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), to_jsonb(t) ->> 'estimated_hours', to_jsonb(t) ->> 'actual_hours' FROM samsync.consultancy_tasks t"
         + " JOIN samsync.consultancy_projects cp ON cp.id = t.project_id LEFT JOIN shared.users u ON u.id = t.assigned_user_id WHERE t.archived_at IS NULL AND cp.archived_at IS NULL"
         + " AND lower(cp.status_code) NOT IN ('completed', 'closed', 'signed off', 'cancelled', 'canceled') ORDER BY t.booked_at NULLS LAST, t.created_at, t.id";
     public const string Notes = "SELECT DISTINCT ON (project_id) project_id::text, left(body, 600), created_at, COALESCE(written_by, '') FROM samsync.project_notes ORDER BY project_id, created_at DESC";
@@ -313,6 +315,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             var p = new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } };
             if (r.Length < 10) return p;
             string at = s(r[5]); p["id"] = at; p["booked"] = s(r[6]); p["due"] = s(r[7]); p["wait"] = s(r[8]); p["finished"] = s(r[9]); p["cjt"] = r.Length > 10 ? s(r[10]) : "";
+            bool open = (bool)p["open"];
+            if (open && r.Length > 16) { p["whoGone"] = Gone(r[13], r[14], "tech", ""); p["cjtGone"] = Gone(r[15], r[16], "cjt"); }
+            if (open && r.Length > 12 && J.Steps != null) p["time"] = TimeOf(s(r[12]) == "true", Hours(r[11]) ?? 0, stepsOf[at]);
             if (J.Steps != null) p["steps"] = stepsOf[at].Select(t => new Dictionary<string, object> { { "name", s(t[1]) }, { "done", Closed.Contains(s(t[2])) }, { "now", s(t[2]) == "In Progress" || s(t[2]) == "InProgress" }, { "who", s(t[3]) }, { "day", s(t[4]) }, { "on", t.Length > 5 && Closed.Contains(s(t[2])) ? s(t[5]) : "" } }).ToList();
             var note = noteOf[at].FirstOrDefault(); if (note != null) p["note"] = new Dictionary<string, object> { { "text", s(note[1]) }, { "at", when(note[2]) }, { "who", s(note[3]) } };
             return p;
@@ -480,6 +485,27 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             { "projects", projects == null ? null : known.Where(r => string.CompareOrdinal(s(r[5]), since) >= 0).OrderBy(r => s(r[5]), StringComparer.Ordinal).Select(r => new object[] { s(r[1]), s(r[2]), s(r[3]), s(r[4]), s(r[5]), Closed.Contains(s(r[6])) }).ToList() },
             { "orbit", orbit == null ? null : orbit.Where(r => s(r[0]) != "" && s(r[2]) != "" && s(r[4]) != "").GroupBy(r => s(r[0])).Select(g => g.First().Select(s).ToArray()).ToList() },
             { "withProjects", projects == null ? -1 : real.Count }, { "undated", real.Count - known.Count } };
+    }
+
+    // Why a project's consultant or CJT needs replacing: "", "Left" or "Moved team". left is null when nobody is on it.
+    // KEEP IN STEP with ProjectTime.ReplaceReason and TeamWork in backend/SamSyncOrbit.SharedData: a team nobody lists can be a consultant, not a CJT
+    static string Gone(object left, object team, params string[] teams)
+        => !(left is bool) ? "" : (bool)left ? "Left" : teams.Contains(OrbitStore.TeamOf(Convert.ToString(team, CultureInfo.InvariantCulture))) ? "" : "Moved team";
+
+    static decimal? Hours(object o) { decimal d; return decimal.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Number, CultureInfo.InvariantCulture, out d) ? d : (decimal?)null; }
+
+    // An open project's time, as Sync works it out. KEEP IN STEP with ProjectTime.Summary in backend/SamSyncOrbit.SharedData.
+    // A step row: [2] its status, [6] planned hours, [7] hours taken or null
+    static Dictionary<string, object> TimeOf(bool sowLed, decimal hours, IEnumerable<object[]> steps)
+    {
+        var tasks = steps.Select(t => new { Done = Convert.ToString(t[2], CultureInfo.InvariantCulture) == "Completed", Planned = t.Length > 7 ? Hours(t[6]) ?? 0 : 0, Taken = t.Length > 7 ? Hours(t[7]) : null }).ToList();
+        decimal budget = sowLed ? tasks.Sum(t => t.Planned) : hours;
+        var measured = tasks.Where(t => t.Done && t.Planned > 0 && t.Taken != null).ToList();
+        decimal pace = measured.Count < 2 ? 1 : Math.Min(3, Math.Max(1, measured.Sum(t => t.Taken.Value) / measured.Sum(t => t.Planned)));
+        decimal used = tasks.Sum(t => t.Taken ?? 0);
+        decimal forecast = used + tasks.Sum(t => t.Done ? t.Taken == null ? t.Planned : 0 : Math.Max(t.Planned * pace - (t.Taken ?? 0), 0));
+        string state = budget == 0 || tasks.All(t => t.Taken == null) ? "" : used > budget ? "Over" : forecast > budget * 1.1m ? "AtRisk" : "OnTrack";
+        return new Dictionary<string, object> { { "budget", budget }, { "used", used }, { "forecast", Math.Round(forecast, 2) }, { "state", state } };
     }
 
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };

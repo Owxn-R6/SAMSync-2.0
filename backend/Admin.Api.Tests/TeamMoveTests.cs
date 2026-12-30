@@ -24,8 +24,8 @@ namespace Admin.Api.Tests;
 [Collection("Real PostgreSQL")]
 public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    [Fact]
-    public async Task A_move_lists_only_open_work_and_hands_it_over_with_the_team_change_and_an_audit_line_each()
+    /// <summary>A database built by the scripts, and the console signed in to it as its own role.</summary>
+    private async Task WithConsoleAsync(Func<HttpClient, Func<SamSyncDbContext>, Task> test)
     {
         var server = TestEnvironment.Postgres;
         var dbName = $"move_test_{Guid.NewGuid():N}";
@@ -41,10 +41,39 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
                          .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !skipped.Contains(Path.GetFileName(f))).Order(StringComparer.Ordinal))
                 await Execute(owner, await File.ReadAllTextAsync(script));
 
+            SamSyncDbContext Pg() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(owner).Options);
+            var client = factory.WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("ConnectionStrings:Default", asApp);
+                builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
+                builder.ConfigureTestServices(services =>
+                {
+                    foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
+                                 || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
+                        services.Remove(d);
+                    services.AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(asApp));
+                    services.AddTransient<AdminRoleHandler>();
+                    services.PostConfigure<AuthenticationOptions>(o =>
+                    {
+                        if (o.SchemeMap.TryGetValue(AdminSignedCookieAuthHandler.SchemeName, out var scheme)) scheme.HandlerType = typeof(AdminRoleHandler);
+                    });
+                });
+            }).CreateBrowserClient();
+            await test(client, Pg);
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await Execute(server, $"DROP DATABASE IF EXISTS {dbName} WITH (FORCE)");
+        }
+    }
+
+    [Fact]
+    public Task A_move_lists_only_open_work_and_hands_it_over_with_the_team_change_and_an_audit_line_each() => WithConsoleAsync(async (client, Pg) =>
+    {
             Guid mover = Guid.NewGuid(), taker = Guid.NewGuid(), joanne = Guid.NewGuid(), account = Guid.NewGuid();
             Guid open = Guid.NewGuid(), done = Guid.NewGuid(), task = Guid.NewGuid(), renewal = Guid.NewGuid(), closed = Guid.NewGuid(),
                 caseId = Guid.NewGuid(), saving = Guid.NewGuid(), problem = Guid.NewGuid(), followUp = Guid.NewGuid(), planItem = Guid.NewGuid();
-            SamSyncDbContext Pg() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(owner).Options);
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             await using (var db = Pg())
             {
@@ -69,23 +98,6 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
                 await db.SaveChangesAsync();
             }
 
-            var client = factory.WithWebHostBuilder(builder =>
-            {
-                builder.UseSetting("ConnectionStrings:Default", asApp);
-                builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
-                builder.ConfigureTestServices(services =>
-                {
-                    foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(SamSyncDbContext)
-                                 || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(SamSyncDbContext)))).ToList())
-                        services.Remove(d);
-                    services.AddDbContext<SamSyncDbContext>(o => o.UseSharedPostgres(asApp));
-                    services.AddTransient<AdminRoleHandler>();
-                    services.PostConfigure<AuthenticationOptions>(o =>
-                    {
-                        if (o.SchemeMap.TryGetValue(AdminSignedCookieAuthHandler.SchemeName, out var scheme)) scheme.HandlerType = typeof(AdminRoleHandler);
-                    });
-                });
-            }).CreateBrowserClient();
             var preview = (await client.GetFromJsonAsync<JsonObject>($"/api/users/{mover}/handover?teamName=Delivery"))!;
             var items = preview["items"]!.AsArray().Select(i => i!.AsObject()).ToList();
             Assert.Equal(["case", "followUp", "planItem", "problem", "project", "projectCjt", "qbr", "renewal", "samSupport", "saving", "task"],
@@ -130,13 +142,83 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
                 Assert.All(audit, a => Assert.Contains("Team move", a.DiffJson));
                 Assert.All(audit, a => Assert.Equal(AdminDemoAuthHandler.DemoAdminId, a.ActorUserId));
             }
-        }
-        finally
+    });
+
+    [Fact]
+    public Task Projects_can_be_left_and_somebody_leaving_can_leave_everything() => WithConsoleAsync(async (client, Pg) =>
+    {
+        Guid mover = Guid.NewGuid(), taker = Guid.NewGuid(), account = Guid.NewGuid(), open = Guid.NewGuid(), cancelled = Guid.NewGuid(), task = Guid.NewGuid();
+        await using (var db = Pg())
         {
-            NpgsqlConnection.ClearAllPools();
-            await Execute(server, $"DROP DATABASE IF EXISTS {dbName} WITH (FORCE)");
+            db.Users.Add(new SharedUser { Id = AdminDemoAuthHandler.DemoAdminId, FullName = "Test Admin", Email = "admin@example.com", AppRole = "Admin" });
+            db.Users.Add(new SharedUser { Id = mover, FullName = "Mo Vering", Email = "mo@example.com", AppRole = "Consultant", TeamName = "SAM Technical" });
+            db.Users.Add(new SharedUser { Id = taker, FullName = "Tay Kerr", Email = "tay@example.com", AppRole = "Consultant", TeamName = "SAM Technical" });
+            db.Accounts.Add(new SharedAccount { Id = account, Name = "Northwind Traders" });
+            await db.SaveChangesAsync();
+            db.ConsultancyProjects.Add(new SamConsultancyProject { Id = open, AccountId = account, ProjectName = "Open one", ConsultantUserId = mover, CjtUserId = mover });
+            db.ConsultancyProjects.Add(new SamConsultancyProject { Id = cancelled, AccountId = account, ProjectName = "Cancelled one", ConsultantUserId = mover, CjtUserId = mover, StatusCode = "Cancelled" });
+            db.ConsultancyTasks.Add(new SamConsultancyTask { Id = task, ProjectId = open, TaskName = "Kick-off", AssignedUserId = mover });
+            await db.SaveChangesAsync();
         }
-    }
+        async Task<List<JsonObject>> Items(string query) => (await client.GetFromJsonAsync<JsonObject>($"/api/users/{mover}/handover?{query}"))!["items"]!.AsArray().Select(i => i!.AsObject()).ToList();
+        object Payload(string team, bool active, IEnumerable<object>? handovers = null) => new
+        {
+            fullName = "Mo Vering", email = "mo@example.com", role = "Consultant", teamName = team, isActive = active, canBeAssigned = true, handovers
+        };
+        async Task Ok(Task<HttpResponseMessage> call)
+        {
+            var response = await call;
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        }
+        HttpRequestMessage Archive(object? body) => new(HttpMethod.Delete, $"/api/users/{mover}") { Content = body is null ? null : JsonContent.Create(body) };
+
+        // A move: the projects can be left, and the task Delivery can't hold still needs somebody
+        var moving = await Items("teamName=Delivery");
+        Assert.Equal([("project", false, true), ("projectCjt", false, true), ("task", false, false)],
+            moving.Select(i => ((string)i["type"]!, (bool)i["canKeep"]!, (bool)i["canLeave"]!)).Order());
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/users/{mover}", Payload("Delivery", true))).StatusCode);
+        await Ok(client.PutAsJsonAsync($"/api/users/{mover}", Payload("Delivery", true, [new { type = "task", id = task, toUserId = taker }])));
+        await using (var db = Pg()) Assert.Equal(mover, (await db.ConsultancyProjects.SingleAsync(p => p.Id == open)).ConsultantUserId);
+
+        // Leaving: everything can be left, the cancelled project isn't listed, and nothing blocks
+        var leaving = await Items("leaving=true");
+        Assert.Equal(["project", "projectCjt"], leaving.Select(i => (string)i["type"]!).Order(StringComparer.Ordinal));
+        Assert.All(leaving, i => Assert.Equal((false, true), ((bool)i["canKeep"]!, (bool)i["canLeave"]!)));
+        await Ok(client.PutAsJsonAsync($"/api/users/{mover}", Payload("Delivery", false)));
+        await using (var db = Pg()) Assert.Equal((false, mover), (
+            (await db.Users.SingleAsync(u => u.Id == mover)).IsActive, (await db.ConsultancyProjects.SingleAsync(p => p.Id == open)).CjtUserId!.Value));
+
+        // Switched off again, with the consultant handed over in the same save
+        await Ok(client.PutAsJsonAsync($"/api/users/{mover}", Payload("Delivery", true)));
+        await Ok(client.PutAsJsonAsync($"/api/users/{mover}", Payload("Delivery", false, [new { type = "project", id = open, toUserId = taker }])));
+        // Archived, with the CJT handed over (to nobody who can't take it), then nothing left to say
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Archive(new { handovers = new[] { new { type = "projectCjt", id = open, toUserId = taker } } }))).StatusCode);
+        await using (var db = Pg())
+        {
+            Assert.Null((await db.Users.SingleAsync(u => u.Id == mover)).ArchivedAt);
+            var cjt = await db.Users.SingleAsync(u => u.Id == taker);
+            cjt.TeamName = "Customer Journey";
+            await db.SaveChangesAsync();
+        }
+        await Ok(client.SendAsync(Archive(new { handovers = new[] { new { type = "projectCjt", id = open, toUserId = taker } } })));
+        await using (var db = Pg())
+        {
+            var project = await db.ConsultancyProjects.SingleAsync(p => p.Id == open);
+            Assert.Equal((taker, taker), (project.ConsultantUserId!.Value, project.CjtUserId!.Value));
+            Assert.Equal(mover, (await db.ConsultancyProjects.SingleAsync(p => p.Id == cancelled)).CjtUserId);
+            Assert.NotNull((await db.Users.SingleAsync(u => u.Id == mover)).ArchivedAt);
+            var reasons = (await db.AuditLogs.Where(a => a.Action == "WorkHandedOver").ToListAsync()).Select(a => a.DiffJson.Contains("Left")).Order().ToList();
+            Assert.Equal([false, true, true], reasons);
+        }
+        // Archiving with no body at all still works
+        await using (var db = Pg())
+        {
+            db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "No Body", Email = "nb@example.com", AppRole = "Consultant" });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = Pg()) mover = (await db.Users.SingleAsync(u => u.Email == "nb@example.com")).Id;
+        await Ok(client.SendAsync(Archive(null)));
+    });
 
     private sealed class AdminRoleHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)

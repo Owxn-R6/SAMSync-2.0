@@ -559,6 +559,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         ? prev.tasks.map((t) => (t.id === task.id ? res.data : t))
         : [res.data, ...prev.tasks],
     }));
+    // The project's time is worked out by the server
+    refreshWork();
   };
 
   const bulkUpdateTasks: SamSyncDataContextValue['bulkUpdateTasks'] = async (ids, changes) => {
@@ -570,6 +572,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }))
     );
     setData((prev) => ({ ...prev, tasks: prev.tasks.map((t) => res.data.find((u) => u.id === t.id) ?? t) }));
+    refreshWork();
   };
 
   const deleteTask = async (taskId: string) => {
@@ -579,6 +582,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       () => ({ removed: true })
     );
     setData((prev) => ({ ...prev, tasks: prev.tasks.filter((t) => t.id !== taskId) }));
+    refreshWork();
   };
 
   const addDocument = async (doc: SamDocument): Promise<SamDocument> => {

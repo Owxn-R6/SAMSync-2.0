@@ -6,7 +6,7 @@ using SamSyncOrbit.SharedData.Entities;
 namespace Admin.Api.Services;
 
 /// <summary>
-/// A team move: the open work a person has, to hand to somebody else. Finished work is never listed, so never changed.
+/// A team move, or a person leaving: the open work they have, to hand to somebody else. Finished work is never listed, so never changed.
 /// Changes are left in the context: the caller saves them with the team change, so both happen or neither does.
 /// </summary>
 public static class WorkHandover
@@ -27,12 +27,12 @@ public static class WorkHandover
         void Add(string type, Guid id, string kind, string label, string table, Action<SharedUser> give, string schema = "samsync")
             => items.Add(new Item(type, id, kind, label, schema, table, give));
 
-        var projects = await db.ConsultancyProjects.Where(p => p.ConsultantUserId == userId && p.ArchivedAt == null && p.StatusCode != "Completed").ToListAsync(ct);
+        var projects = await db.ConsultancyProjects.Where(p => p.ConsultantUserId == userId && p.ArchivedAt == null && p.StatusCode != "Completed" && p.StatusCode != "Cancelled").ToListAsync(ct);
         foreach (var p in projects.Where(p => Live(p.AccountId)))
             Add("project", p.Id, TeamWork.Projects, $"Project: {p.ProjectName} ({Name(p.AccountId)})", "consultancy_projects",
                 to => { p.ConsultantUserId = to.Id; p.UpdatedAt = now; });
 
-        var managed = await db.ConsultancyProjects.Where(p => p.CjtUserId == userId && p.ArchivedAt == null && p.StatusCode != "Completed").ToListAsync(ct);
+        var managed = await db.ConsultancyProjects.Where(p => p.CjtUserId == userId && p.ArchivedAt == null && p.StatusCode != "Completed" && p.StatusCode != "Cancelled").ToListAsync(ct);
         foreach (var p in managed.Where(p => Live(p.AccountId)))
             Add("projectCjt", p.Id, TeamWork.ProjectCjt, $"Project CJT: {p.ProjectName} ({Name(p.AccountId)})", "consultancy_projects",
                 to => { p.CjtUserId = to.Id; p.UpdatedAt = now; });
@@ -103,11 +103,18 @@ public static class WorkHandover
             .OrderBy(u => u.FullName).ToListAsync(ct);
 
     /// <summary>
+    /// Whether an item can stay with a person moving to <paramref name="team"/> without blocking the save: projects always can
+    /// (they are flagged instead), and so can what the new team holds, or what nobody could take.
+    /// </summary>
+    public static bool CanLeave(string kind, string? team, IReadOnlyList<SharedUser> people)
+        => kind is TeamWork.Projects or TeamWork.ProjectCjt || TeamWork.Allows(team, kind) || !people.Any(p => TeamWork.Allows(p.TeamName, kind));
+
+    /// <summary>
     /// Makes the chosen handovers for a move to <paramref name="user"/>.TeamName, with an audit line each. Returns why not,
-    /// when a choice isn't allowed or an item the new team can't hold has nobody chosen although somebody could take it.
+    /// when a choice isn't allowed or an item that can't be left has nobody chosen. When they are leaving, everything can be left.
     /// </summary>
     public static async Task<string?> ApplyAsync(SamSyncDbContext db, SharedUser user, string? fromTeam,
-        IReadOnlyList<Choice> choices, Guid? actorId, CancellationToken ct)
+        IReadOnlyList<Choice> choices, Guid? actorId, CancellationToken ct, bool leaving = false)
     {
         var items = await OpenWorkAsync(db, user.Id, ct);
         var people = await PeopleAsync(db, user.Id, ct);
@@ -118,7 +125,7 @@ public static class WorkHandover
         {
             if (!chosen.TryGetValue((item.Type, item.Id), out var toId))
             {
-                if (!TeamWork.Allows(user.TeamName, item.Kind) && people.Any(p => TeamWork.Allows(p.TeamName, item.Kind)))
+                if (!leaving && !CanLeave(item.Kind, user.TeamName, people))
                     return $"{user.FullName} has open work the new team can't hold. Choose who takes it over: {item.Label}.";
                 continue;
             }
@@ -132,7 +139,7 @@ public static class WorkHandover
                 DiffJson = JsonSerializer.Serialize(new
                 {
                     item = item.Label, field = item.Type, fromUserId = user.Id, from = user.FullName, toUserId = to.Id, to = to.FullName,
-                    reason = "Team move", fromTeam, toTeam = user.TeamName
+                    reason = leaving ? "Left" : "Team move", fromTeam, toTeam = user.TeamName
                 })
             });
         }

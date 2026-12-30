@@ -65,7 +65,8 @@ internal static class DocumentEntityRows
         var row = new DocumentRowContext();
         row.Fields["Document_Task"] = t.TaskName;
         row.Fields["task"] = t.TaskName;
-        row.Fields["Document_TaskVersion"] = t.EstimatedHours > 0 ? $"{t.EstimatedHours:0.##}h" : "Standard";
+        // Issue #781: the customer sees a SOW's total only, so a task the SOW made prints no hours of its own
+        row.Fields["Document_TaskVersion"] = t.SowKey.Length == 0 && t.EstimatedHours > 0 ? $"{t.EstimatedHours:0.##}h" : "Standard";
         row.Fields["version"] = row.Fields["Document_TaskVersion"];
         row.Fields["completed"] = t.StatusCode;
         row.Fields["status"] = t.StatusCode;

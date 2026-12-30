@@ -34,6 +34,12 @@ public static class SowRules
     private const int MostSingleExtenders = 20;
     private const decimal MostHours = 99_999;   // numeric(7,2)
 
+    /// <summary>The planned hours of an item's "Set up" task when its SOW line says none. These item types can carry hours.</summary>
+    public static readonly IReadOnlyDictionary<string, decimal> DefaultHours = new Dictionary<string, decimal>
+    {
+        ["Platform"] = 4, ["SSO"] = 1, ["Connector"] = 1, ["Extenders"] = 1, ["Other"] = 1,
+    };
+
     // ------------------------------------------------------------ the SOW's lines
 
     /// <summary>Lines that still count: not a "Taken back" line, and not one that was taken back.</summary>
@@ -59,13 +65,23 @@ public static class SowRules
     private static bool SameItem(SamSowLine a, SamSowLine b) => a.ItemType == b.ItemType && string.Equals(a.Item, b.Item, StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<SamSowLine> InOrder(IEnumerable<SamSowLine> lines)
-        => lines.OrderBy(l => l.RecordedAt).ThenBy(l => Array.IndexOf(SamSowLine.ItemTypes, l.ItemType)).ThenBy(l => l.Item, StringComparer.OrdinalIgnoreCase);
+        => lines.OrderBy(l => l.RecordedAt).ThenBy(l => Array.IndexOf(SamSowLine.ItemTypes, l.ItemType)).ThenBy(l => l.Item, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(l => Array.IndexOf(SamSowLine.Kinds, l.Kind));
 
     /// <summary>The named things of one type still in scope: agreed or added, and not left out.</summary>
     private static List<string> Named(List<SamSowLine> current, string type)
         => InOrder(current.Where(l => l.ItemType == type && l.Kind is SamSowLine.Agreed or SamSowLine.Added
                 && !current.Any(x => x.Kind == SamSowLine.LeftOut && SameItem(x, l))))
             .Select(l => l.Item).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    private static decimal HoursOf(List<SamSowLine> current, string type, string name)
+        => InOrder(current.Where(l => l.ItemType == type && l.Kind is SamSowLine.Agreed or SamSowLine.Added && string.Equals(l.Item, name, StringComparison.OrdinalIgnoreCase)))
+            .Select(l => l.Hours).LastOrDefault(h => h is not null) ?? DefaultHours[type];
+
+    /// <summary>The hours of each Extender still in scope, in the order they were agreed.</summary>
+    private static IEnumerable<decimal?> EachExtender(List<SamSowLine> current)
+        => InOrder(current.Where(l => l.ItemType == "Extenders" && l.Kind is SamSowLine.Agreed or SamSowLine.Added))
+            .SelectMany(l => Enumerable.Repeat(l.Hours, l.Quantity ?? 0)).Take(Quantity(current, "Extenders"));
 
     /// <summary>Devices or Extenders still in scope. A "Left out" with no number leaves them all out.</summary>
     private static int Quantity(List<SamSowLine> current, string type)
@@ -149,12 +165,13 @@ public static class SowRules
 
         var current = Current(lines);
         var (platforms, ssos, connectors, extenders) = (Named(current, "Platform"), Named(current, "SSO"), Named(current, "Connector"), Quantity(current, "Extenders"));
-        foreach (var p in platforms) Add($"platform:{p}", $"Set up {p}", 4, PlatformSort);
-        foreach (var s in ssos) Add($"sso:{s}", $"Set up single sign-on and user access ({s})", 1, SsoSort);
-        if (extenders > MostSingleExtenders) Add($"extenders:{extenders}", $"Set up {extenders} Extenders", extenders, ExtenderSort);
-        else for (var n = 1; n <= extenders; n++) Add($"extender:{n}", $"Set up Extender {n}", 1, ExtenderSort);
-        foreach (var c in connectors) Add($"connector:{c}", $"Set up {c} connector", 1, ConnectorSort);
-        foreach (var o in Named(current, "Other")) Add($"other:{o}", o, 1, OtherSort);
+        foreach (var p in platforms) Add($"platform:{p}", $"Set up {p}", HoursOf(current, "Platform", p), PlatformSort);
+        foreach (var s in ssos) Add($"sso:{s}", $"Set up single sign-on and user access ({s})", HoursOf(current, "SSO", s), SsoSort);
+        var each = EachExtender(current).Select(h => h ?? DefaultHours["Extenders"]);
+        if (extenders > MostSingleExtenders) Add($"extenders:{extenders}", $"Set up {extenders} Extenders", each.Sum(), ExtenderSort);
+        else foreach (var (hours, i) in each.Select((h, i) => (h, i))) Add($"extender:{i + 1}", $"Set up Extender {i + 1}", hours, ExtenderSort);
+        foreach (var c in connectors) Add($"connector:{c}", $"Set up {c} connector", HoursOf(current, "Connector", c), ConnectorSort);
+        foreach (var o in Named(current, "Other")) Add($"other:{o}", o, HoursOf(current, "Other", o), OtherSort);
 
         foreach (var p in platforms) Add($"test:platform:{p}", $"Test {p}", 0.5m, TestSort);
         if (ssos.Count > 0) Add("test:sso", "Test user access after single sign-on", 0.5m, TestSort);
@@ -171,25 +188,28 @@ public static class SowRules
     {
         var current = Current(lines);
         var next = new List<SamSowLine>();
-        void Copy(SamSowLine of, string kind, int? quantity) => next.Add(new SamSowLine
+        void Copy(SamSowLine of, string kind, int? quantity, decimal? hours) => next.Add(new SamSowLine
         {
-            Id = Guid.NewGuid(), ProjectId = of.ProjectId, Version = of.Version + 1, Kind = kind, ItemType = of.ItemType, Item = of.Item, Quantity = quantity,
+            Id = Guid.NewGuid(), ProjectId = of.ProjectId, Version = of.Version + 1, Kind = kind, ItemType = of.ItemType, Item = of.Item, Quantity = quantity, Hours = hours,
             Reason = of.Reason, HappenedOn = of.HappenedOn, AgreedByContactId = of.AgreedByContactId, RecordedAt = now, RecordedByUserId = actorId,
         });
         foreach (var type in SamSowLine.ItemTypes)
         {
             var agreed = InOrder(current.Where(l => l.ItemType == type && l.Kind is SamSowLine.Agreed or SamSowLine.Added)).ToList();
-            if (type is "Devices" or "Extenders")
+            // One line for each different number of hours an Extender has
+            if (type == "Extenders")
+                foreach (var same in EachExtender(current).GroupBy(h => h)) Copy(agreed[0], SamSowLine.Agreed, Math.Min(same.Count(), 10_000_000), same.Key);
+            else if (type == "Devices")
             {
-                if (agreed.Count > 0 && Quantity(current, type) is var quantity and > 0) Copy(agreed[0], SamSowLine.Agreed, Math.Min(quantity, 10_000_000));
+                if (agreed.Count > 0 && Quantity(current, type) is var quantity and > 0) Copy(agreed[0], SamSowLine.Agreed, Math.Min(quantity, 10_000_000), null);
             }
             else foreach (var name in Named(current, type))
             {
                 var of = agreed.First(l => string.Equals(l.Item, name, StringComparison.OrdinalIgnoreCase));
-                Copy(of, SamSowLine.Agreed, of.Quantity);
+                Copy(of, SamSowLine.Agreed, of.Quantity, HoursOf(current, type, name) is var h && agreed.Any(l => l.Hours is not null && string.Equals(l.Item, name, StringComparison.OrdinalIgnoreCase)) ? h : null);
             }
         }
-        foreach (var l in current.Where(l => l.Kind == SamSowLine.NotIncluded)) Copy(l, l.Kind, l.Quantity);
+        foreach (var l in current.Where(l => l.Kind == SamSowLine.NotIncluded)) Copy(l, l.Kind, l.Quantity, null);
         return next;
     }
 
@@ -292,24 +312,33 @@ public static class SowRules
 
     /// <summary>
     /// Until the SOW is locked, its tasks follow it: missing ones are added, and this version's ones whose item is gone are
-    /// archived unless somebody has started or booked them. A task that stays keeps its name, hours and person. Leaves the changes for the caller to save.
+    /// archived unless somebody has started or booked them. A task that stays keeps its name, hours and person, except that an item
+    /// agreed again with other hours re-plans its "Set up" task while that is New with no time taken. Leaves the changes for the caller to save.
     /// </summary>
+    /// <param name="before">The lines before this write.</param>
     public static async Task SyncTasksAsync(SamSyncDbContext db, SamConsultancyProject project, IReadOnlyCollection<SamSowLine> lines,
-        IReadOnlyList<ProjectTemplate> templates, Guid? actorId, DateTimeOffset now, CancellationToken ct)
+        IReadOnlyList<ProjectTemplate> templates, Guid? actorId, DateTimeOffset now, IReadOnlyCollection<SamSowLine> before, CancellationToken ct)
     {
         if (!project.SowRequired || project.SowLockedAt is not null) return;
         var template = templates.FirstOrDefault(t => string.Equals(t.Id.ToString(), project.TaskTemplateId, StringComparison.OrdinalIgnoreCase));
         var wanted = Tasks(project.WorkTypeCode, template, lines, project.SowOverrideAt is not null);
+        var was = Tasks(project.WorkTypeCode, template, before, project.SowOverrideAt is not null).Select(t => (t.Key, t.Hours)).ToHashSet();
         var version = Version(lines);
         var have = (await db.ConsultancyTasks.Where(t => t.ProjectId == project.Id && t.ArchivedAt == null && t.SowKey != "").ToListAsync(ct))
             .ToDictionary(t => t.SowKey);
         foreach (var gone in have.Values.Where(t => t.SowVersion == version && t.SowKey != SowTaskKey
-                     && t.StatusCode == NewStatus && t.BookedAt is null && wanted.All(w => w.Key != t.SowKey)))
+                     && t.StatusCode == NewStatus && t.BookedAt is null && t.ActualHours is null && wanted.All(w => w.Key != t.SowKey)))
             (gone.ArchivedAt, gone.UpdatedAt, gone.UpdatedByUserId) = (now, now, actorId);
         foreach (var w in wanted)
         {
             if (!have.TryGetValue(w.Key, out var task)) db.ConsultancyTasks.Add(await NewTaskAsync(db, project, w, version, actorId, now, ct));
-            else if (task.SortOrder != w.SortOrder) (task.SortOrder, task.UpdatedAt) = (w.SortOrder, now);
+            else
+            {
+                if (task.SortOrder != w.SortOrder) (task.SortOrder, task.UpdatedAt) = (w.SortOrder, now);
+                if (w.SortOrder is >= PlatformSort and < HandSort && !was.Contains((w.Key, w.Hours)) && task.EstimatedHours != w.Hours
+                    && task.StatusCode == NewStatus && task.ActualHours is null)
+                    (task.EstimatedHours, task.UpdatedAt, task.UpdatedByUserId) = (w.Hours, now, actorId);
+            }
         }
     }
 }

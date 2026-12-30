@@ -271,6 +271,37 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
     }
 
     [Fact]
+    public async Task Time_taken_imports_as_history_is_audited_and_undone_and_a_fixed_plan_stays()
+    {
+        await SeedAsync();
+        var (project, task, sow) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await using (var db = Db())
+        {
+            db.ConsultancyProjects.Add(new SamConsultancyProject { Id = project, AccountId = Contoso, ProjectName = "Old", SowLockedAt = DateTimeOffset.UtcNow });
+            db.ConsultancyTasks.Add(new SamConsultancyTask { Id = task, ProjectId = project, TaskName = "Kick off", EstimatedHours = 2 });
+            db.ConsultancyTasks.Add(new SamConsultancyTask { Id = sow, ProjectId = project, TaskName = "Set up", EstimatedHours = 4, SowKey = "platform:x" });
+            await db.SaveChangesAsync();
+        }
+        var client = Client();
+        const string head = "Customer,Project name,Task name,Status,Hours,Time taken\n";
+        var rows = (await (await client.PostAsync("/api/bulk-import/preview", Csv("tasks", head + "Contoso,Old,Set up,New,8,\nContoso,Old,Kick off,New,2,1001\n"))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
+        Assert.Equal(ProjectTime.PlanIsFixed, (string)rows[0]!["errors"]![0]!);
+        Assert.Equal(ProjectTime.TakenRange, (string)rows[1]!["errors"]![0]!);
+
+        // Completed with nothing entered is history, so it's allowed
+        var res = await client.PostAsync("/api/bulk-import/apply", Csv("tasks", head + "Contoso,Old,Set up,Completed,4,\nContoso,Old,Kick off,Completed,2,3.5\n"));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var batch = (Guid)(await res.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
+        await using (var db = Db())
+        {
+            Assert.Equal(3.5m, (await db.ConsultancyTasks.SingleAsync(t => t.Id == task)).ActualHours);
+            Assert.Contains("3.5", (await db.AuditLogs.SingleAsync(a => a.Action == "TaskUpdated" && a.EntityId == task)).DiffJson);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/bulk-import/batches/{batch}/undo", null)).StatusCode);
+        await using (var db = Db()) Assert.Null((await db.ConsultancyTasks.SingleAsync(t => t.Id == task)).ActualHours);
+    }
+
+    [Fact]
     public async Task Apply_writes_one_audited_batch_and_undo_puts_everything_back()
     {
         await SeedAsync();

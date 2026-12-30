@@ -174,7 +174,7 @@ public sealed class SowProjectsTests
         Assert.Equal(SowRules.SignFirst, connector.BlockedReason);
         Assert.Equal(SowRules.SignFirst, await Refused(() => Change(connector, t => t.BookedDate = "2027-03-04")));
         Assert.Equal(SowRules.SignFirst, await Refused(() => Change(connector, t => t.Status = "Completed")));
-        Assert.Equal("Completed", (await Change(By(await Tasks(project.Id), "sow"), t => t.Status = "Completed"))!.Status);
+        Assert.Equal("Completed", (await Change(By(await Tasks(project.Id), "sow"), t => (t.Status, t.ActualHours) = ("Completed", 2)))!.Status);
         project.Status = "Completed";
         Assert.Equal(SowRules.SignBeforeCompleting, await Refused(() => repo.UpdateProjectAsync(project.Id, project, lead.Email)));
         project.Status = "In Progress";
@@ -196,7 +196,7 @@ public sealed class SowProjectsTests
         Assert.True(Body(await sow.Get(id, default)).GetProperty("locked").GetBoolean());
         var refused = await Add(id, Item("Added", "Connector", "Jira"));
         Assert.Equal((409, SowController.LockedError), (Status(refused), Error(refused)));
-        await Change(By(await Tasks(project.Id), "platform:snow atlas"), t => t.Status = "Completed");
+        await Change(By(await Tasks(project.Id), "platform:snow atlas"), t => (t.Status, t.ActualHours) = ("Completed", 4));
 
         // Rule 6: a new version copies the scope, unlocks and flags what isn't done
         var next = Body(await sow.NewVersion(id, default));
@@ -249,7 +249,7 @@ public sealed class SowProjectsTests
         db.ChangeTracker.Clear();
         loose = (await Tasks(old.Id.ToString())).Single();
         Assert.Equal((null, "", (string?)null), (loose.SowVersion, loose.SowKey, loose.BlockedReason));
-        Assert.Equal("Completed", (await Change(loose, t => t.Status = "Completed"))!.Status);
+        Assert.Equal("Completed", (await Change(loose, t => (t.Status, t.ActualHours) = ("Completed", 1)))!.Status);
         // In bulk, one task that would newly go to them refuses the lot
         var second = await repo.CreateTaskAsync(new ConsultancyTask { ProjectId = old.Id.ToString(), TaskName = "Second" }, lead.Email);
         Assert.Equal(SowRules.WrongTeam, await Refused(() => tasksApi.BulkUpdate(new BulkTaskRequest([loose.Id, second.Id], null, ann.Id.ToString(), "2027-02-01"), default)));

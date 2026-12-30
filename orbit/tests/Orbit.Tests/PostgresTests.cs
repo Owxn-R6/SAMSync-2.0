@@ -442,7 +442,12 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             // db/169: the CJT who manages a project
             string managed = File.ReadAllText(Path.Combine(folder.FullName, "db", "169_project_cjt.sql")); Do(owner, managed); Do(owner, managed);
             Do(owner, "UPDATE samsync.consultancy_projects SET cjt_user_id = (SELECT id FROM shared.users WHERE full_name = 'Kim Test') WHERE project_name = 'Setting up'");
-            Check("ORBIT reads who in Customer Journey manages a project, and nobody for one without", read(SamSyncCustomers.Projects).Any(p => p.Contains("Setting up") && p.EndsWith("|Kim Test")) && read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.EndsWith("|")));
+            Check("ORBIT reads who in Customer Journey manages a project, and nobody for one without", read(SamSyncCustomers.Projects).Any(p => p.Contains("Setting up") && p.Split('|')[10] == "Kim Test") && read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.Split('|')[10] == ""));
+            // db/170: the time taken. The queries also read it before the script has run
+            Check("before db/170, the steps still read, with no time taken", read(SamSyncCustomers.Steps).All(x => x.EndsWith("|")));
+            string timing = File.ReadAllText(Path.Combine(folder.FullName, "db", "170_project_time.sql")); Do(owner, timing); Do(owner, timing);
+            Do(owner, "UPDATE samsync.consultancy_tasks SET actual_hours = 2.5 WHERE task_name = 'Kick-off'");
+            Check("ORBIT reads the time taken on a step, and who is still here on a project", read(SamSyncCustomers.Steps).Any(x => x.EndsWith("|2.50")) && read(SamSyncCustomers.Projects).Any(p => p.Contains("Setting up") && p.Contains("|Kim Test|") && p.Contains("|False|")));
             // Case drivers (issue #682): its queries run on the real tables, with db/096's problems
             Do(owner, "ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS category text, ADD COLUMN IF NOT EXISTS short_description text, ADD COLUMN IF NOT EXISTS opened_at timestamptz NOT NULL DEFAULT now(); CREATE TABLE IF NOT EXISTS shared.app_settings (key text PRIMARY KEY, value text NOT NULL)");
             foreach (string problems in new[] { "096_problems.sql", "154_orbit_reads_problem_products.sql" }) Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", problems)));

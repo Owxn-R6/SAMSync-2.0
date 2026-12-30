@@ -47,7 +47,7 @@ public sealed class AppLoginGrantsTests
         ("platform.notifications", "SIUD"), ("platform.connection_secrets", "SIU"), ("platform.connector_test_logs", "SI"),
         ("platform.automation_inbound_secrets", "SIU"), ("platform.generated_files", "SIUD"), ("platform.connector_rate_windows", "SIU"),
         ("samsync.account_profiles", "SIU"), ("samsync.account_platforms", "S"), ("samsync.hot_customer_periods", "SI"), ("samsync.consultancy_tasks", "SI"),
-        ("samsync.consultancy_projects", "S"), ("samsync.documents", "S"), ("samsync.lookup_catalog", "S"),
+        ("samsync.consultancy_projects", "S U(time_alerted,consultant_alerted_user_id,cjt_alerted_user_id)"), ("samsync.documents", "S"), ("samsync.lookup_catalog", "S"),
         ("samsync.master_servers", "SIU"), ("samsync.server_accounts", "SID"), ("samsync.account_activities", "SI U(attendees,summary,follow_up_owner,updated_at)"),
         ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("samsync.problem_suggestions", "SIUD"), ("samsync.case_vectors", "SIUD"),
         ("samsync.account_plans", "S U(qbr_reminded_due,qbr_pack_sent_due)"), ("samsync.account_plan_items", "S U(reminded_due)"), ("shared.document_snapshots", "S"),
@@ -349,10 +349,11 @@ public sealed class AppLoginGrantsTests
                     ControllerContext = new() { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = new(new System.Security.Claims.ClaimsIdentity(
                         [new(System.Security.Claims.ClaimTypes.Email, lead.Email), new(System.Security.Claims.ClaimTypes.Role, "Lead")], "test")) } },
                 };
-                Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await sow.Add(sowProject, new([new("Agreed", "Connector", "AWS", null, null, LondonClock.Today(), contact, null)]), default));
+                Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await sow.Add(sowProject, new([new("Agreed", "Connector", "AWS", null, null, LondonClock.Today(), contact, null, 3m)]), default));
                 Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await sow.Override(sowProject, new("Test"), default));
                 var task = (await repo.GetTasksAsync()).First(t => t.SowKey == "connector:aws");
                 task.BookedDate = "2027-03-04";
+                task.ActualHours = 1.5m;   // db/170, with the SOW line's hours above
                 Assert.NotNull(await repo.UpdateTaskAsync(task.Id, task, lead.Email));
                 Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await sow.NewVersion(sowProject, default));
                 Assert.NotNull(await repo.ConfirmTaskAsync(task.Id, lead.Email));
@@ -386,6 +387,18 @@ public sealed class AppLoginGrantsTests
                 await automation::SamSync.Automation.SnowAtlasAccountFill.FillLicencesAsync(db, accountId, licences, DateTimeOffset.UtcNow, default);
                 await db.SaveChangesAsync();
             }
+
+            // Automation engine: the project alerts (db/170), for a project whose consultant has left, so it writes what it told
+            await using (var seed = Open(live))
+            {
+                (await seed.Users.SingleAsync(u => u.Id == lead.Id)).IsActive = false;
+                seed.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Tess Lead", Email = "tess@example.test", TeamName = "SAM Technical", AppRole = "Lead", IsActive = true });
+                await seed.SaveChangesAsync();
+            }
+            await using (var db = Open(As(live, "app_auto_engine")))
+                await automation::SamSync.Automation.ProjectAlerts.RunAsync(db, new PostgresOutboxMessageBus(db), default);
+            await using (var seed = Open(live))
+                Assert.Equal(lead.Id, (await seed.ConsultancyProjects.SingleAsync(p => p.Id == sowProject)).ConsultantAlertedUserId);
 
             // ORBIT: what it writes into Sync's tables, as orbit/src/Orbit.Web/PostgresWork.cs does (column grants, db/056)
             await using (var conn = new NpgsqlConnection(As(live, "app_orbit_api")))

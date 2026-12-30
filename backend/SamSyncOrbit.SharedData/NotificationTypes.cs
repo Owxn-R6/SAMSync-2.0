@@ -28,6 +28,8 @@ public static class NotificationTypes
         new("samsync.consultancy.project_created", "New consultancy projects"),
         new("samsync.consultancy.tasks_spawned", "Consultancy tasks created"),
         new("samsync.consultancy.chaser", "Consultancy chaser summary"),
+        new("samsync.consultancy.project_time", "Projects that may run out of time"),
+        new("samsync.consultancy.project_people", "Projects that need a new consultant or CJT"),
         new("samsync.account.created", "New customers"),
         new("samsync.automation.rule_triggered", "Automation rule notifications"),
         new("samsync.automation.playbook_unowned", "Playbook tasks that need an owner"),

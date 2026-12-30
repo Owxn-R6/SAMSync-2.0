@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useListState } from '../hooks/useListState';
 import { useDrill } from '../hooks/useDrill';
+import { LeaverFlag } from '../components/ProjectFlags';
+import { mayRunOutOfTime, needsNewPerson } from '../data/projectFlags';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { TasksPage } from './TasksPage';
 import { Briefcase, Plus, Search, X } from 'lucide-react';
@@ -73,6 +75,7 @@ const ProjectsTab: React.FC = () => {
   const [statusFilter, setStatusFilter] = useListState('consultancy.statusFilter', 'All');
 
   const [mineOnly, setMineOnly] = useListState('consultancy.mineOnly', false);
+  const [flag, setFlag] = useListState('consultancy.flag', '');
   const bulk = can('bulk:data');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
@@ -125,7 +128,13 @@ const ProjectsTab: React.FC = () => {
   const showFinance = can('consultancy:finance');
   const chargeableProjects = projects.filter((p) => p.chargeable);
   const pendingInvoice = chargeableProjects.filter((p) => !p.invoiced);
-  const hasFilters = search.trim() !== '' || statusFilter !== 'All' || mineOnly;
+  const hasFilters = search.trim() !== '' || statusFilter !== 'All' || mineOnly || flag !== '';
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('All');
+    setMineOnly(false);
+    setFlag('');
+  };
 
   const filtered = projects
     .filter((p) => {
@@ -137,7 +146,8 @@ const ProjectsTab: React.FC = () => {
         p.orderReference.toLowerCase().includes(search.toLowerCase());
       const matchesStatus =
         statusFilter === 'All' || (statusFilter === 'Active' ? p.status !== 'Completed' : p.status === statusFilter);
-      return matchesText && matchesStatus && (!mineOnly || isMyProject(me, p));
+      const matchesFlag = flag === 'people' ? needsNewPerson(p) : flag === 'time' ? mayRunOutOfTime(p) : true;
+      return matchesText && matchesStatus && matchesFlag && (!mineOnly || isMyProject(me, p));
     });
 
 
@@ -149,8 +159,23 @@ const ProjectsTab: React.FC = () => {
     setSearch('');
     setStatusFilter('Active');
     setMineOnly(mine);
+    setFlag('');
     table.restore({}, table.sort);
   });
+
+  // /consultancy?flag=people and ?flag=time, from a notification: just the flagged projects
+  const [params, setParams] = useSearchParams();
+  const linked = params.get('flag');
+  useEffect(() => {
+    if (!linked) return;
+    clearFilters();
+    setFlag(linked === 'people' || linked === 'time' ? linked : '');
+    table.restore({}, table.sort);
+    const next = new URLSearchParams(params);
+    next.delete('flag');
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per arrival by such a link
+  }, [linked]);
 
   const projectCell = (key: string, p: ConsultancyProject): React.ReactNode => {
     switch (key) {
@@ -165,9 +190,9 @@ const ProjectsTab: React.FC = () => {
       case 'accountName':
         return <td key={key} className="cell-name">{p.accountName}</td>;
       case 'consultant':
-        return <td key={key}>{p.consultant}</td>;
+        return <td key={key}>{p.consultant}<LeaverFlag project={p} who="consultant" /></td>;
       case 'cjt':
-        return <td key={key}>{p.cjt || 'Needs a CJT'}</td>;
+        return <td key={key}>{p.cjt || 'Needs a CJT'}<LeaverFlag project={p} who="cjt" /></td>;
       case 'type':
         return <td key={key}>{p.workType}</td>;
       case 'status':
@@ -327,28 +352,31 @@ const ProjectsTab: React.FC = () => {
                 <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
                 <option value="Completed">Completed</option>
               </Combobox>
+              <Combobox
+                className="select"
+                aria-label="Filter projects by flag"
+                value={flag}
+                onChange={(e) => setFlag(e.target.value)}
+              >
+                <option value="">Flags: All</option>
+                <option value="people">Needs a new person</option>
+                <option value="time">May run out of time</option>
+              </Combobox>
               <FiltersToggle table={table} />
               <MineToggle id="my-projects" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="consultancy"
-                current={{ search, statusFilter, mineOnly, columns: table.filters, sort: table.sort }}
+                current={{ search, statusFilter, mineOnly, flag, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setStatusFilter(v.statusFilter);
                   setMineOnly(v.mineOnly ?? false);
+                  setFlag(v.flag ?? '');
                   table.restore(v.columns, v.sort);
                 }}
               />
               {hasFilters && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setStatusFilter('All');
-                    setMineOnly(false);
-                  }}
-                >
+                <button type="button" className="btn" onClick={clearFilters}>
                   Clear filters
                 </button>
               )}
@@ -366,15 +394,7 @@ const ProjectsTab: React.FC = () => {
               <Briefcase size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
               <p>{projects.length === 0 ? 'No consultancy projects yet.' : 'No consultancy projects match your current filter.'}</p>
               {hasFilters && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setStatusFilter('All');
-                    setMineOnly(false);
-                  }}
-                >
+                <button type="button" className="btn" onClick={clearFilters}>
                   Clear filters
                 </button>
               )}
