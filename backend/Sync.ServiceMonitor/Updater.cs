@@ -19,6 +19,7 @@ public sealed class Updater(
 
     private const string Unhealthy = "The new version did not reach Sync.";
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private bool _rollingBack;
 
     public async Task RunAsync()
     {
@@ -37,20 +38,60 @@ public sealed class Updater(
         {
             await ApplyAsync(state, previous);
         }
-        catch (InvalidDataException ex)
-        {
-            Finish(state, UpdateStates.Failed, ex.Message);
-        }
         catch (Exception ex)
         {
-            File.AppendAllText(files.Log, $"{_clock.GetUtcNow():O} {ex}{Environment.NewLine}");
+            // Before Finish, which deletes update.msi
+            if (_rollingBack) await EnsureInstalledAsync();
+            if (ex is InvalidDataException)
+            {
+                Finish(state, UpdateStates.Failed, ex.Message);
+                return;
+            }
+
+            Log(ex);
             Finish(state, UpdateStates.Failed, "The updater hit an unexpected error.");
             system.StartService();
         }
     }
 
+    /// <summary>
+    /// A rollback that went wrong may have left no monitor at all. Install a verified one: the earlier version, else the
+    /// new one. Where a monitor is still installed this changes nothing (Windows Installer refuses the lower version).
+    /// </summary>
+    private async Task EnsureInstalledAsync()
+    {
+        foreach (var (msi, offer) in new[] { (files.LastGoodMsi, files.LastGoodOffer), (files.Msi, files.Offer) })
+        {
+            try
+            {
+                var release = files.Read<UpdateOffer>(offer) ?? throw new InvalidDataException("The release details are missing.");
+                using var held = UpdateFiles.OpenVerified(msi, release, keys, out _);
+                if (Succeeded(await InstallAsync(msi))) break;
+            }
+            catch (Exception ex)
+            {
+                Log(ex);
+            }
+        }
+
+        system.StartService();
+    }
+
+    private void Log(Exception ex)
+    {
+        try
+        {
+            File.AppendAllText(files.Log, $"{_clock.GetUtcNow():O} {ex}{Environment.NewLine}");
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // Logging must never stop the recovery
+        }
+    }
+
     private async Task ApplyAsync(UpdateState state, string previous)
     {
+        _rollingBack = state.Phase == UpdatePhases.RollingBack;
         var offer = files.Read<UpdateOffer>(files.Offer) ?? throw new InvalidDataException("The downloaded release is missing.");
 
         if (state.Phase == UpdatePhases.Staged)
@@ -102,6 +143,7 @@ public sealed class Updater(
             }
 
             state = Move(state, UpdatePhases.RollingBack);
+            _rollingBack = true;
         }
 
         if (state.Phase == UpdatePhases.RollingBack)
@@ -120,9 +162,7 @@ public sealed class Updater(
         var removed = await MsiAsync("/x", files.Msi);
         if (!Succeeded(removed) && removed != 1605 /* not installed: resumed after removing it */)
         {
-            system.StartService();
-            Finish(state, UpdateStates.Failed, $"{Unhealthy} Removing it ended with code {removed}.");
-            return;
+            throw new InvalidDataException($"{Unhealthy} Removing it ended with code {removed}.");
         }
 
         try
@@ -132,17 +172,13 @@ public sealed class Updater(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The monitor is removed at this point: putting it back matters more
-            File.AppendAllText(files.Log, $"{_clock.GetUtcNow():O} {ex}{Environment.NewLine}");
+            Log(ex);
         }
 
         var exit = await InstallAsync(files.LastGoodMsi);
         if (!Succeeded(exit))
         {
-            // Better the new version than no monitor at all
-            await InstallAsync(files.Msi);
-            system.StartService();
-            Finish(state, UpdateStates.Failed, $"{Unhealthy} Putting the old version back ended with code {exit}.");
-            return;
+            throw new InvalidDataException($"{Unhealthy} Putting the old version back ended with code {exit}.");
         }
 
         system.StartService();

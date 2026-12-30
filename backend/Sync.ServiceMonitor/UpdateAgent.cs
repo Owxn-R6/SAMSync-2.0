@@ -38,10 +38,27 @@ public sealed class UpdateAgent(
         }
     }
 
-    public UpdateReport? Report()
+    /// <summary>An update is being installed, so the updater is waiting to hear that a heartbeat got through.</summary>
+    public bool Installing => TryReadState() is { State: UpdateStates.Installing };
+
+    // Monitoring carries on whatever state the update files are in
+    private UpdateState? TryReadState()
     {
         if (!Ready()) return null;
-        var state = files.Read<UpdateState>(files.State);
+        try
+        {
+            return files.Read<UpdateState>(files.State);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read the update state.");
+            return null;
+        }
+    }
+
+    public UpdateReport? Report()
+    {
+        var state = TryReadState();
         // "downloading" with no download running is left over from a restart: the next offer starts it again
         if (state is null || state.Reported || (state.State == UpdateStates.Downloading && Current.IsCompleted)) return null;
         return new UpdateReport(state.Version, state.State, state.Error);
@@ -80,9 +97,12 @@ public sealed class UpdateAgent(
 
         var age = _clock.GetUtcNow() - state.StartedAt;
         if (age < TimeSpan.FromMinutes(5)) return;
-        using var idle = files.TryLock();
-        if (idle is null) return; // the updater is at work
+        using (var idle = files.TryLock())
+        {
+            if (idle is null) return; // the updater is at work
+        }
 
+        // The lock is free again before the task starts, or the updater could find it taken and leave
         if (age < TimeSpan.FromHours(2))
         {
             try

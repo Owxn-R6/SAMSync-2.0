@@ -212,6 +212,78 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal(state, State!.State);
     }
 
+    [Fact]
+    public async Task While_installing_a_failed_heartbeat_is_retried_within_the_health_wait()
+    {
+        _files.Write(_files.State, new UpdateState("2.1.4", "installing", null, DateTimeOffset.UtcNow, UpdatePhases.Waiting, "2.1.3"));
+        var clock = new InstantClock();
+        var client = new FlakyClient(failures: 1);
+        using var worker = Worker(client, clock);
+
+        await worker.StartAsync(default);
+        await client.Sent.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await worker.StopAsync(default);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), clock.Delays[0]);
+        Assert.True(clock.Delays[0] < Updater.HealthWait);
+        Assert.True(File.Exists(_files.Healthy));
+    }
+
+    [Fact]
+    public async Task An_unreadable_update_state_does_not_stop_the_heartbeat()
+    {
+        _files.Write(_files.State, new UpdateState("2.1.5", "failed", "why", DateTimeOffset.UtcNow));
+        var client = new FlakyClient(failures: 0);
+        using var worker = Worker(client, TimeProvider.System);
+        using var held = new FileStream(_files.State, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        await worker.RunOnceAsync(default);
+
+        Assert.True(client.Sent.Task.IsCompletedSuccessfully);
+        Assert.Null(client.Last!.Update);
+    }
+
+    private MonitorWorker Worker(IHeartbeatClient client, TimeProvider clock) => new(
+        new NoProbes(), new NoProbes(), new NoProbes(), new NoProbes(),
+        new FixedConfig(new MonitorOptions
+        {
+            SyncBaseUrl = "https://sync.example.com", ClientId = "c", ClientSecret = "s", ServerName = "S1", IntervalSeconds = 3600,
+        }),
+        _ => client, NullLogger<MonitorWorker>.Instance, clock, Agent(), new PlainProtector());
+
+    [Fact]
+    public void A_stalled_updater_is_started_with_the_lock_free()
+    {
+        _files.Write(_files.State, new UpdateState("2.1.5", "installing", null, DateTimeOffset.UtcNow.AddMinutes(-10), "waiting", "2.1.4"));
+        var free = false;
+        _system.OnRun = () =>
+        {
+            using var taken = _files.TryLock();
+            free = taken is not null;
+        };
+
+        Agent().HeartbeatAccepted(null);
+
+        Assert.True(free);
+    }
+
+    [Fact]
+    public void Settings_revision_restarts_when_the_server_changes()
+    {
+        var protector = new PlainProtector();
+        var options = new MonitorOptions { ServerId = "server-a", ServerName = "S1", SettingsRevision = 5 };
+        MonitorConfigStore.Save(_config + ".revision", options, protector);
+        MonitorConfigStore.Save(_config + ".revision", options, protector);
+        Assert.Equal(5, MonitorConfigStore.Load(_config + ".revision", protector).SettingsRevision);
+
+        var imported = MonitorConfigStore.ImportSetupBundle("""{"monitor":{"serverId":"server-b"}}""",
+            MonitorConfigStore.Load(_config + ".revision", protector));
+        MonitorConfigStore.Save(_config + ".revision", imported, protector);
+
+        Assert.Equal(0, MonitorConfigStore.Load(_config + ".revision", protector).SettingsRevision);
+        Assert.Equal(0, imported.SettingsRevision);
+    }
+
     // ---- The updater ----
 
     private void Stage(string phase = UpdatePhases.Staged, bool lastGood = true)
@@ -319,6 +391,41 @@ public sealed class UpdateTests : IDisposable
 
         Assert.Equal("rolledBack", State!.State);
         Assert.Equal("old settings", File.ReadAllText(_config));
+    }
+
+    [Theory]
+    [InlineData("lastgood damaged")] // found when resuming the rollback, after the new version was removed
+    [InlineData("offer lost")]
+    [InlineData("removal threw")]
+    [InlineData("old version will not install")]
+    public async Task A_rollback_that_goes_wrong_still_leaves_a_monitor_installed(string fault)
+    {
+        Stage(UpdatePhases.RollingBack);
+        File.WriteAllText(_files.ConfigBackup, "old settings");
+        var expected = "/i lastgood.msi KEEP_SETTINGS=1";
+        switch (fault)
+        {
+            case "lastgood damaged":
+                File.WriteAllText(_files.LastGoodMsi, "damaged");
+                expected = "/i update.msi KEEP_SETTINGS=1";
+                break;
+            case "offer lost":
+                File.Delete(_files.Offer);
+                break;
+            case "removal threw":
+                _system.OnMsi = call => { if (call.StartsWith("/x")) throw new InvalidOperationException("boom"); };
+                break;
+            default:
+                _system.Exit = call => call.StartsWith("/i lastgood") ? 1603 : 0;
+                expected = "/i update.msi KEEP_SETTINGS=1";
+                break;
+        }
+
+        await Apply();
+
+        Assert.Equal(expected, _system.Msi[^1]);
+        Assert.True(_system.ServiceStarts > 0);
+        Assert.NotEqual("installing", State!.State);
     }
 
     [Fact]
@@ -471,10 +578,57 @@ public sealed class UpdateTests : IDisposable
         }
     }
 
+    private sealed class NoProbes : IHostMetricsProbe, IServiceProbe, IFolderProbe, IDatabaseProbe
+    {
+        public Task<HostMetrics> ProbeAsync(CancellationToken ct) => Task.FromResult(new HostMetrics(0, 1, 1, [], "Windows"));
+        public IReadOnlyList<ServiceStatusPayload> Probe(IReadOnlyList<string> serviceNames) => [];
+        public IReadOnlyList<FolderStatusPayload> Probe(IReadOnlyList<FolderWatchOptions> folders, DateTimeOffset now) => [];
+        public Task<DatabaseStatusPayload?> ProbeAsync(DatabaseProbeOptions? options, CancellationToken ct) =>
+            Task.FromResult<DatabaseStatusPayload?>(null);
+    }
+
+    private sealed class FixedConfig(MonitorOptions options) : IMonitorConfigProvider
+    {
+        public string ConfigPath => "";
+        public MonitorOptions GetCurrent() => options;
+    }
+
+    private sealed class FlakyClient(int failures) : IHeartbeatClient, IUpdateClient
+    {
+        public TaskCompletionSource Sent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public HeartbeatPayload? Last;
+
+        public Task SendHeartbeatAsync(HeartbeatPayload payload, CancellationToken ct)
+        {
+            if (failures-- > 0) throw new HttpRequestException("network");
+            Last = payload;
+            Sent.TrySetResult();
+            return Task.CompletedTask;
+        }
+
+        public Task<MonitorUpdateResponse?> CheckForUpdateAsync(string version, int settingsRevision, CancellationToken ct) =>
+            Task.FromResult<MonitorUpdateResponse?>(null);
+
+        public Task DownloadMsiAsync(string version, Stream destination, long size, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    /// <summary>Records each wait and ends the first one at once.</summary>
+    private sealed class InstantClock : TimeProvider
+    {
+        public List<TimeSpan> Delays { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Delays.Add(dueTime);
+            return System.CreateTimer(callback, state, Delays.Count == 1 ? TimeSpan.Zero : Timeout.InfiniteTimeSpan, period);
+        }
+    }
+
     private sealed class FakeSystem : TimeProvider, IUpdateSystem
     {
         public DateTimeOffset Now = DateTimeOffset.UtcNow;
-        public int Started, Restarted, Deleted;
+        public int Started, Restarted, Deleted, ServiceStarts;
+        public Action? OnRun;
         public List<string> Msi { get; } = [];
         public Func<string, int> Exit = _ => 0;
         public Action<string>? OnMsi;
@@ -482,9 +636,13 @@ public sealed class UpdateTests : IDisposable
 
         public override DateTimeOffset GetUtcNow() => Now;
         public void StartUpdater() => Started++;
-        public void RunUpdaterTask() => Restarted++;
+        public void RunUpdaterTask()
+        {
+            Restarted++;
+            OnRun?.Invoke();
+        }
         public void DeleteUpdaterTask() => Deleted++;
-        public void StartService() { }
+        public void StartService() => ServiceStarts++;
 
         public int Msiexec(IReadOnlyList<string> arguments)
         {

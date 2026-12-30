@@ -19,6 +19,7 @@ public sealed class MonitorWorker : BackgroundService
 
     private MonitorOptions? _activeOptions;
     private IHeartbeatClient? _activeClient;
+    private static readonly TimeSpan UpdateRetry = TimeSpan.FromSeconds(30);
     private readonly UpdateAgent? _updates;
     private readonly ISecretProtector? _protector;
     private string? _settingsError;
@@ -158,6 +159,7 @@ public sealed class MonitorWorker : BackgroundService
             var configured = current.IsConfigured(out _);
             var waitSeconds = configured ? Math.Max(10, current.IntervalSeconds) : 30;
 
+            var delay = TimeSpan.FromSeconds(waitSeconds);
             try
             {
                 await RunOnceAsync(stoppingToken);
@@ -168,12 +170,14 @@ public sealed class MonitorWorker : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Sync monitor heartbeat failed; will retry in {IntervalSeconds}s.", waitSeconds);
+                // A waiting updater rolls back if no heartbeat gets through, so one network fault must not use up its wait
+                if (_updates?.Installing == true && delay > UpdateRetry) delay = UpdateRetry;
+                _logger.LogWarning(ex, "Sync monitor heartbeat failed; will retry in {IntervalSeconds}s.", delay.TotalSeconds);
             }
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(waitSeconds), stoppingToken);
+                await Task.Delay(delay, _clock, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
