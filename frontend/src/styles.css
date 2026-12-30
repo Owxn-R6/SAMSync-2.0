@@ -4186,6 +4186,10 @@ table.data-table input.input.th-filter {
   text-align: center;
 }
 
+/* Issue #784: live data is unlocked for everyone */
+.live-data-notice { margin: 6px auto 0; padding: 3px 14px; border-radius: 999px; background: #b91c1c; color: #fff; font-weight: 600; font-size: 12.5px; }
+.live-data-notice a { color: inherit; margin-left: 8px; }
+
 /* Issue #141: the AI summary's top next action, cut to one line in case tables. */
 .ai-next-action { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let permissions: string[] = [];
+let signedIn = false;
 vi.mock('../auth/RoleContext', () => ({
-  useRole: () => ({ role: 'ReadOnly', currentUserName: 'Sam', can: (p: string) => permissions.includes(p), authStatus: 'authenticated' }),
+  useRole: () => ({ role: 'ReadOnly', currentUserName: 'Sam', can: (p: string) => permissions.includes(p), authStatus: 'authenticated', isAuthenticatedMode: signedIn }),
 }));
 vi.mock('../context/PageContentContext', () => ({
   usePageContent: () => ({ customPages: [], getOverride: () => undefined }),
@@ -22,6 +23,8 @@ vi.mock('../routePrefetch', () => ({ prefetchRoute: () => {} }));
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => ({ loading: false, loadError: null, retryLoad: () => {} }) }));
 
 const { Layout } = await import('./Layout');
+const { forgetDataMode } = await import('../api/dataMode');
+const { fetchWithTimeout } = await import('../api/client');
 
 describe('Layout', () => {
   let container: HTMLDivElement;
@@ -30,6 +33,8 @@ describe('Layout', () => {
   beforeEach(() => {
     localStorage.clear();
     permissions = [];
+    signedIn = false;
+    forgetDataMode();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
     vi.stubGlobal('scrollTo', vi.fn());
     container = document.createElement('div');
@@ -142,6 +147,37 @@ describe('Layout', () => {
     expect(pill().hidden).toBe(false);
     // Last, so it never counts as the first heading or link in the menu
     expect(pill().nextElementSibling).toBeNull();
+  });
+
+  it('says live data is unlocked, with the lock link for Admins only, and no notice on demo', async () => {
+    signedIn = true;
+    const health = (dataSource: string) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ dataSource, adminConsoleUrl: 'https://admin.example.test' }) });
+    const notice = () => container.querySelector('.live-data-notice');
+    const ask = () => act(async () => void window.dispatchEvent(new Event('online')));
+
+    vi.stubGlobal('fetch', health('live'));
+    await ask();
+    expect(notice()!.textContent).toBe('Live data is unlocked');
+
+    permissions = ['users:manage'];
+    await ask();
+    redraw();
+    await ask();
+    expect(notice()!.querySelector('a')!.getAttribute('href')).toBe('https://admin.example.test/settings#data-mode');
+    expect(notice()!.querySelector('button')).toBeNull();
+  });
+
+  it('never says Live before the mode is known, and shows the demo bar with the first rows', async () => {
+    signedIn = true;
+    redraw(); // the health check says nothing here
+    const pill = () => container.querySelector('.sidebar-live')!;
+    expect(pill().textContent).not.toContain('Live');
+    expect(pill().querySelector('.dot-green')).toBeNull();
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ 'X-SamSync-Data-Mode': 'demo' }) }));
+    await act(async () => void (await fetchWithTimeout('/api/accounts', {})));
+    expect(pill().textContent).toBe('Demo');
+    expect(container.querySelector('.demo-data-banner')!.textContent).toContain('Demo data');
   });
 
   it('says Demo, not Live, while the API is serving demo data', async () => {
