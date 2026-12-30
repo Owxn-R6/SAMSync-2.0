@@ -552,13 +552,15 @@ public sealed partial class ScheduledAutomationWorker(
         foreach (var project in toSeed)
         {
             var templates = SowRules.StandardSteps(project.WorkTypeCode);
+            // #772: only SAM Technical take project tasks
+            var assignee = project.ConsultantUserId is Guid consultant && await SowRules.TakesProjectTasksAsync(db, consultant, ct) ? project.ConsultantUserId : null;
             foreach (var (taskName, hours) in templates)
             {
                 db.ConsultancyTasks.Add(new SamConsultancyTask
                 {
                     Id = Guid.NewGuid(),
                     ProjectId = project.Id,
-                    AssignedUserId = project.ConsultantUserId,
+                    AssignedUserId = assignee,
                     TaskName = taskName,
                     StatusCode = "New",
                     EstimatedHours = hours,

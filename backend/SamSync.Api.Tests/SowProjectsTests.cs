@@ -231,11 +231,15 @@ public sealed class SowProjectsTests
         // With nothing in the SOW there is nothing to lock, so it can still be written down
         Assert.False(Body(await sow.Get(otherId, default)).GetProperty("locked").GetBoolean());
 
-        // Not required: as before, whoever has whatever team
+        // Not required: no SOW rules, but still only SAM Technical (#772). Somebody already saved on a task stays
         var old = new SamConsultancyProject { Id = Guid.NewGuid(), AccountId = account.Id, ProjectName = "Old" };
         db.Add(old);
         await db.SaveChangesAsync();
-        var loose = await repo.CreateTaskAsync(new ConsultancyTask { ProjectId = old.Id.ToString(), TaskName = "Any", AssignedUserId = ann.Id.ToString(), BookedDate = "2027-01-04" }, lead.Email);
+        var loose = await repo.CreateTaskAsync(new ConsultancyTask { ProjectId = old.Id.ToString(), TaskName = "Any", BookedDate = "2027-01-04" }, lead.Email);
+        Assert.Equal(SowRules.WrongTeam, await Refused(() => Change(loose, t => t.AssignedUserId = ann.Id.ToString())));
+        await db.ConsultancyTasks.Where(t => t.Id == Guid.Parse(loose.Id)).ExecuteUpdateAsync(s => s.SetProperty(t => t.AssignedUserId, ann.Id));
+        db.ChangeTracker.Clear();
+        loose = (await Tasks(old.Id.ToString())).Single();
         Assert.Equal((null, "", (string?)null), (loose.SowVersion, loose.SowKey, loose.BlockedReason));
         Assert.Equal("Completed", (await Change(loose, t => t.Status = "Completed"))!.Status);
         Assert.Contains("Start with when it was signed", Error(await Add(old.Id, Item("Agreed", "Connector", "AWS"))));

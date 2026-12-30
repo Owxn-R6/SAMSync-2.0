@@ -13,7 +13,8 @@ public sealed record SowTaskBefore(string Status, DateTimeOffset? BookedAt, Guid
 
 /// <summary>
 /// Issues #770-#773: a project's statement of work drives its tasks. The one copy of the rules, for everything that writes a
-/// project or a task. Only projects with SowRequired are held to them. Callers that write lock the project row first.
+/// project or a task. Only projects with SowRequired are held to them, except that every project's tasks go to SAM Technical
+/// (#772). Callers that write lock the project row first.
 /// </summary>
 public static class SowRules
 {
@@ -211,7 +212,10 @@ public static class SowRules
     /// </summary>
     public static async Task CheckTaskAsync(SamSyncDbContext db, SamConsultancyProject? project, SamConsultancyTask task, SowTaskBefore? before, CancellationToken ct)
     {
-        if (project is not { SowRequired: true }) return;
+        if (project is null) return;
+        // Every project, needing a SOW or not. Somebody already saved on it stays until changed
+        if (task.AssignedUserId is Guid who && who != before?.AssignedUserId && !await TakesProjectTasksAsync(db, who, ct)) throw new SowRefusedException(WrongTeam);
+        if (!project.SowRequired) return;
         var lines = await LinesAsync(db, project.Id, ct);
         if (before is null)
         {
@@ -219,7 +223,6 @@ public static class SowRules
             task.SowVersion ??= Version(lines);
             if (task.SortOrder == 0) task.SortOrder = HandSort;
         }
-        if (task.AssignedUserId is Guid who && who != before?.AssignedUserId && !await TakesProjectTasksAsync(db, who, ct)) throw new SowRefusedException(WrongTeam);
 
         var books = task.BookedAt is not null && task.BookedAt != before?.BookedAt;
         var moves = task.StatusCode != (before?.Status ?? NewStatus);

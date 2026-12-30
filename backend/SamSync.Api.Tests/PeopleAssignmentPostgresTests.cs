@@ -32,7 +32,7 @@ public sealed class PeopleAssignmentPostgresTests
             await db.Database.EnsureCreatedAsync();
             var (lead, ann, bob) = (new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = Actor },
                 new SharedUser { Id = Guid.NewGuid(), FullName = "Ann Lee", Email = "ann@example.test" },
-                new SharedUser { Id = Guid.NewGuid(), FullName = "Bob Day", Email = "bob@example.test" });
+                new SharedUser { Id = Guid.NewGuid(), FullName = "Bob Day", Email = "bob@example.test", TeamName = "SAM Technical" });
             var accountId = Guid.NewGuid();
             db.AddRange(lead, ann, bob, new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
             await db.SaveChangesAsync();

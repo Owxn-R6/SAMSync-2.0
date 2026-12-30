@@ -294,7 +294,7 @@ public sealed partial class PostgresSamSyncRepository
         {
             var to = await SowRules.LockAsync(db, pid, ct);
             if (project is { SowRequired: true } || to is { SowRequired: true }) throw new SowRefusedException(SowRules.CantMove);
-            entity.ProjectId = pid;
+            (entity.ProjectId, project) = (pid, to);
         }
         entity.AssignedUserId = UserIdOf(updated.AssignedUserId);
 
