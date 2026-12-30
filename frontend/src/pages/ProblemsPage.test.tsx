@@ -21,7 +21,8 @@ vi.mock('../api/connection', async () => {
   const { useSyncExternalStore } = await import('react');
   return { useReconnectCount: () => useSyncExternalStore((n) => { reconnect.notify = n; return () => {}; }, () => reconnect.count) };
 });
-vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('../context/SamSyncDataContext', () => ({
   useSamSyncData: () => ({
     users: [{ id: 'u1', fullName: 'Olive Owner', isActive: true }],
@@ -207,6 +208,34 @@ describe('Problems', () => {
     await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/problems/p2"]')!.click());
     expect(box().value).toBe('None');
     expect(container.textContent).not.toContain('Unsaved Changes');
+    done();
+  });
+
+  it('keeps the loaded problem when a reload fails, unless it is gone', async () => {
+    let answer: () => Promise<unknown> = () => Promise.reject({ status: 0 });
+    vi.mocked(apiJson).mockImplementation(() => answer() as never);
+    const reload = () => act(async () => { reconnect.count += 1; reconnect.notify(); });
+    const { container, done } = await render(
+      <Routes><Route path="/problems/:id" element={<ProblemDetailPage />} /></Routes>, '/problems/p1');
+    // Nothing was ever loaded
+    expect(container.textContent).toContain('Problem not found');
+
+    answer = () => Promise.resolve(detail);
+    await reload();
+    const box = () => container.querySelector<HTMLTextAreaElement>('#problem-workaround')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), 'Reinstall');
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    answer = () => Promise.reject({ status: 500 });
+    await reload();
+    expect(box().value).toBe('Reinstall');
+    expect(showToast).toHaveBeenCalledWith("The problem couldn't be refreshed.", 'error');
+
+    answer = () => Promise.reject({ status: 404 });
+    await reload();
+    expect(container.textContent).toContain('Problem not found');
     done();
   });
 

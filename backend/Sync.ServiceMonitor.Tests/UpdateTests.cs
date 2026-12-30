@@ -290,6 +290,16 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal(0, imported.SettingsRevision);
     }
 
+    [Fact]
+    public void A_heartbeat_reports_the_version_and_the_saved_settings()
+    {
+        var payload = new HeartbeatPayload(null, null, "S1", null, null, 0, 1, 1, [], [], [], null, DateTimeOffset.UtcNow)
+            .Reporting("2.1.5", new MonitorOptions { SettingsRevision = 4, IntervalSeconds = 600 });
+
+        Assert.Equal(("2.1.5", 4, 600), (payload.AgentVersion, payload.SettingsRevision, payload.IntervalSeconds));
+        Assert.Null(payload.Update);
+    }
+
     // ---- The updater ----
 
     private void Stage(string phase = UpdatePhases.Staged, bool lastGood = true)

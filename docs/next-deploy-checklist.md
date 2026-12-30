@@ -44,6 +44,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 | 108 | ITXM Specialist becomes a typed name with a self-maintaining list (#535); copies each customer's ITXM user or old list name into it, old columns kept | **Changes existing rows** |
 | 124 | SLA policy a managed service customer can pick for case escalations (#547); empty for everyone, so no limit changes until an Admin adds policies and someone picks one | Before images |
 | 136 | Parent account and contact "reports to" columns (#556); empty for everyone, no new grants | Before images (every app maps the columns) |
+| 166 | Service Monitor releases, per-server update state and customers with updates off ([design/monitor-updates.md](design/monitor-updates.md)); only new tables | Before images |
 
 - [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop. Expected and harmless: "has changed since it was recorded" for 001, 011, 012, 013, 020 and 023 (#514 made their `CREATE ROLE` race-safe; they stay `Skip`, and the roles already exist).
 - [ ] 5. Apply: `infra\deploy.ps1` with `-ApplyDatabase` does live and demo in step 6, or run the two commands without `-DryRun`.
@@ -61,6 +62,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 
 ## Smoke checks
 
+- [ ] 7a. Service Monitor updates (#755): the images need the private blob container `monitor-releases`, which `main.bicep` adds (step 7 with `-Infrastructure`; the admin app also makes it on the first release check). No new roles. Until a signing key is in `update-keys.json` the console says signed releases aren't set up.
 - [ ] 8. Every app is on the new sha and `Healthy`; both Flexera jobs show the new image.
 - [ ] 9. Sign in to SAMSync, ORBIT and the Admin console. Open Accounts, Cases and an account; save a note and a case change (proves 063).
 - [ ] 10. Admin console, Import: dry run a small customers CSV, apply it, then undo the batch.

@@ -2,7 +2,7 @@ import { doesWork } from '../data/people';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Search, Trash2, Layers, RotateCcw } from 'lucide-react';
-import { apiJson } from '../api/client';
+import { apiJson, type ApiError } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -393,15 +393,26 @@ export const ProblemDetailPage: React.FC = () => {
     setDraft((d) => (replace ? next : keepEdits(d, base, next)));
   };
 
+  const loadedId = useRef('');
   useEffect(() => {
     let live = true;
     apiJson<ProblemDetail>(`/problems/${encodeURIComponent(id)}`, role)
-      .then((p) => live && show(p))
-      .catch(() => live && setFailed(true));
+      .then((p) => {
+        if (!live) return;
+        loadedId.current = id;
+        setFailed(false);
+        show(p);
+      })
+      .catch((e: ApiError) => {
+        if (!live) return;
+        // A failed reload must not take away the form and its unsaved edits
+        if (e.status !== 404 && loadedId.current === id) showToast("The problem couldn't be refreshed.", 'error');
+        else setFailed(true);
+      });
     return () => {
       live = false;
     };
-  }, [id, role, reconnects]);
+  }, [id, role, reconnects, showToast]);
 
   const dirty = !!problem && !!draft && draft !== problem;
   useUnsavedWarning(dirty);
