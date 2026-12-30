@@ -53,20 +53,21 @@ SELECT v.k, md5('demo-sow-project-' || v.k)::uuid AS id, d.id AS account_id, d.n
        v.locked, v.waiting_on, v.age, md5('demo-contact-' || d.n)::uuid AS contact_id
 FROM (VALUES
     (1,  1, 'Snow Atlas rollout',      'New',         '11111111-1111-1111-1111-111111111103'::uuid, '11111111-1111-1111-1111-111111111105'::uuid, false, '',                              3),
-    (2,  2, 'onboarding',              'In Progress', md5('demo-user-tech-lead')::uuid,             md5('demo-user-cjt-lead')::uuid,              false, 'Customer to sign the SOW',     10),
+    (2,  2, 'Onboarding',              'In Progress', md5('demo-user-tech-lead')::uuid,             md5('demo-user-cjt-lead')::uuid,              false, 'the customer to sign the SOW', 10),
     (3,  4, 'Atlas implementation',    'In Progress', '11111111-1111-1111-1111-111111111103'::uuid, '11111111-1111-1111-1111-111111111105'::uuid, true,  '',                             30),
-    (4,  5, 'licence manager rebuild', 'In Progress', md5('demo-user-tech-lead')::uuid,             md5('demo-user-cjt-lead')::uuid,              true,  '',                             45),
+    (4,  5, 'Licence manager rebuild', 'In Progress', md5('demo-user-tech-lead')::uuid,             md5('demo-user-cjt-lead')::uuid,              true,  '',                             45),
     (5,  7, 'Microsoft 365 setup',     'Completed',   '11111111-1111-1111-1111-111111111101'::uuid, '11111111-1111-1111-1111-111111111105'::uuid, true,  '',                             60),
-    (6,  8, 'platform extension',      'In Progress', md5('demo-user-tech-lead')::uuid,             '11111111-1111-1111-1111-111111111105'::uuid, false, 'Customer to sign version 2',   50),
+    (6,  8, 'Platform extension',      'In Progress', md5('demo-user-tech-lead')::uuid,             '11111111-1111-1111-1111-111111111105'::uuid, false, 'version 2 to be signed',       50),
     (7, 10, 'Azure implementation',    'In Progress', md5('demo-user-leaver')::uuid,                md5('demo-user-cjt-lead')::uuid,              true,  '',                             40)
 ) AS v(k, n, label, status, consultant, cjt, locked, waiting_on, age)
 JOIN demo_accounts d ON d.n = v.n;
 
 -- The estimate is set from the tasks below
 INSERT INTO samsync.consultancy_projects (id, account_id, consultant_user_id, cjt_user_id, project_name, status_code, work_type_code,
-    is_chargeable, is_invoiced, revenue, gross_profit, order_ref, waiting_on, sow_required, sow_locked_at, due_on, created_at, updated_at,
+    is_chargeable, is_invoiced, revenue, gross_profit, order_ref, booked_at, waiting_on, sow_required, sow_locked_at, due_on, created_at, updated_at,
     created_by_user_id)
 SELECT id, account_id, consultant, cjt, name, status, 'Implementation', true, k = 5, 2400 + k * 350, 900 + k * 120, 'ORD-DEMO-' || (4000 + k),
+       CASE WHEN k > 1 THEN now() - (age || ' days')::interval END,
        waiting_on, true, CASE WHEN locked THEN now() - ((age - 8) || ' days')::interval END,
        CASE WHEN status <> 'Completed' THEN CURRENT_DATE + k * 9 END, now() - (age || ' days')::interval, now() - (age || ' days')::interval, consultant
 FROM sow_p
