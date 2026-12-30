@@ -71,6 +71,19 @@ public sealed class ManagedServiceProductPostgresTests
             await Execute(connection, $"UPDATE samsync.account_profiles SET is_managed_service = true WHERE account_id = '{withRenewal}'");
             Assert.Equal(off, await Tick(withRenewal));
 
+            // The old renewal ends and a new one is written by anything at all: the line goes on it and the tick stays
+            var (renewing, old, next) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            var sam = $"(SELECT id FROM shared.products WHERE product_name = '{ProductCatalog.SamIntelligence}')";
+            await Execute(connection, $"""
+                INSERT INTO shared.accounts (id, name) VALUES ('{renewing}', 'Northwind');
+                INSERT INTO shared.account_products (id, account_id, product_id) VALUES ('{renewing}', '{renewing}', {sam});
+                INSERT INTO shared.account_renewals (id, account_id, start_date, end_date) VALUES ('{old}', '{renewing}', CURRENT_DATE - 400, CURRENT_DATE - 30);
+                INSERT INTO shared.renewal_products (renewal_id, account_product_id) VALUES ('{old}', '{renewing}');
+                """);
+            Assert.Equal(off, await Tick(renewing));
+            await Execute(connection, $"INSERT INTO shared.account_renewals (id, account_id, start_date, end_date) VALUES ('{next}', '{renewing}', CURRENT_DATE - 29, CURRENT_DATE + 300)");
+            Assert.Equal(on, await Tick(renewing));
+
             // Ending the line, then adding a new one, through the repository
             var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
             async Task<T> Repo<T>(Func<PostgresSamSyncRepository, Task<T>> act)
@@ -85,6 +98,24 @@ public sealed class ManagedServiceProductPostgresTests
             await Repo(r => r.CreateAccountProductAsync(new AccountProduct { AccountId = without.ToString(), ProductName = ProductCatalog.SamIntelligence }, "admin@example.test"));
             Assert.Equal(on, await Tick(without));
             Assert.Equal(2, (await Repo(r => r.GetAccountProductsAsync())).Count(p => p.AccountId == without.ToString()));   // the old line is kept
+
+            // Through Sync, whether or not the pre-ticked line is sent: linked once, and kept
+            foreach (var (days, sent) in new[] { (600, new List<string> { renewing.ToString() }), (900, []) })
+            {
+                var made = await Repo(r => r.CreateRenewalAsync(new AccountRenewal
+                {
+                    AccountId = renewing.ToString(), ApplicableProductIds = sent,
+                    StartDate = DateTime.Today.ToString("yyyy-MM-dd"), EndDate = DateTime.Today.AddDays(days).ToString("yyyy-MM-dd"),
+                }, "admin@example.test"));
+                Assert.Equal([renewing.ToString()], made.ApplicableProductIds);
+                Assert.Equal(1L, await Scalar(connection, $"SELECT count(*) FROM shared.renewal_products WHERE renewal_id = '{made.Id}'"));
+            }
+
+            // An ended line is not carried forward
+            await Execute(connection, $"UPDATE shared.account_products SET ended_at = now() WHERE id = '{renewing}'");
+            await Execute(connection, $"INSERT INTO shared.account_renewals (account_id, start_date, end_date) VALUES ('{renewing}', CURRENT_DATE, CURRENT_DATE + 1200)");
+            Assert.Equal(off, await Tick(renewing));
+            Assert.Equal(4L, await Scalar(connection, $"SELECT count(*) FROM shared.renewal_products WHERE account_product_id = '{renewing}'"));
 
             var report = await Repo(r => DataQuality.ReadAsync(r, default));
             Assert.Equal("Fabrikam", Assert.Single(report.Checks.Single(c => c.Key == "managed-no-renewal").Items).Name);

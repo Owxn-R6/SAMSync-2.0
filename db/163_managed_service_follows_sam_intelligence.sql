@@ -131,6 +131,22 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- A new renewal carries the service forward, however it was made (Sync, an import, a connector): a line that was on an
+-- earlier renewal and hasn't been ended goes on the new one too
+CREATE OR REPLACE FUNCTION samsync.account_renewals_managed_carry() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, shared, samsync AS $$
+BEGIN
+    INSERT INTO shared.renewal_products (renewal_id, account_product_id)
+    SELECT NEW.id, ap.id FROM shared.account_products ap
+     WHERE ap.account_id = NEW.account_id AND ap.archived_at IS NULL AND ap.ended_at IS NULL
+       AND samsync.is_sam_intelligence(ap.product_id)
+       AND EXISTS (SELECT 1 FROM shared.renewal_products rp JOIN shared.account_renewals r ON r.id = rp.renewal_id
+                    WHERE rp.account_product_id = ap.id AND r.id <> NEW.id AND r.account_id = NEW.account_id
+                      AND r.archived_at IS NULL AND r.end_date <= NEW.end_date)
+    ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+
 -- Once only, before the triggers exist: afterwards an unticked customer stays unticked, so running this again adds nothing
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'account_profiles_managed_follows'
@@ -172,6 +188,10 @@ CREATE TRIGGER renewal_products_managed_follows AFTER INSERT OR DELETE OR UPDATE
 DROP TRIGGER IF EXISTS account_renewals_managed_follows ON shared.account_renewals;
 CREATE TRIGGER account_renewals_managed_follows AFTER UPDATE OF end_date, is_expired, archived_at ON shared.account_renewals
     FOR EACH ROW EXECUTE FUNCTION samsync.account_renewals_managed_follows();
+
+DROP TRIGGER IF EXISTS account_renewals_managed_carry ON shared.account_renewals;
+CREATE TRIGGER account_renewals_managed_carry AFTER INSERT ON shared.account_renewals
+    FOR EACH ROW WHEN (NEW.archived_at IS NULL) EXECUTE FUNCTION samsync.account_renewals_managed_carry();
 
 -- Sets the type on those already ticked, and ticks anyone who had the product without the tick
 SELECT samsync.recompute_managed_services();

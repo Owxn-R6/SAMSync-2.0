@@ -13,7 +13,7 @@ using Xunit;
 namespace SamSync.Api.Tests;
 
 /// <summary>
-/// Platform, platform location, managed service type, HOT level and billing schedule are dropdowns.
+/// Platform, platform location, HOT level and billing schedule are dropdowns.
 /// The API only accepts their fixed choices, and platform and location must be saved.
 /// </summary>
 public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> factory)
@@ -48,16 +48,6 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
         Assert.Empty(AccountFieldOptions.Validate(account, existing: null));
     }
 
-    [Fact]
-    public void A_new_managed_service_type_needs_a_managed_account()
-    {
-        var notManaged = new Account { Name = "Example", ManagedServiceType = "Tier 1" };
-        Assert.True(AccountFieldOptions.Validate(notManaged, existing: new Account { Name = "Example" }).ContainsKey(nameof(Account.ManagedServiceType)));
-        Assert.Empty(AccountFieldOptions.Validate(new Account { Name = "Example", ManagedServiceType = "Tier 1", IsManagedService = true }, existing: null));
-        // A type saved before the rule doesn't block other edits.
-        Assert.Empty(AccountFieldOptions.Validate(notManaged, existing: new Account { Name = "Example", ManagedServiceType = "Tier 1" }));
-    }
-
     [Theory]
     [InlineData("Snow Atlas", "Local")]        // SLM location on Atlas
     [InlineData("SLM", "UK South")]            // Atlas location on SLM
@@ -82,7 +72,6 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
         foreach (var change in new Action<Account>[]
         {
             a => a.Platform = "Made Up Platform",
-            a => a.ManagedServiceType = "Tier 3",
             a => a.HotEscalationLevel = "<script>alert(1)</script>",
             a => { a.Platform = "Xensam"; a.PlatformLocation = "UK South"; },
         })

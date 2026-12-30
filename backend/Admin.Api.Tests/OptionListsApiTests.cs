@@ -137,16 +137,16 @@ public sealed class OptionListsApiTests(WebApplicationFactory<Program> factory) 
     {
         await using var db = Db(_liveName);
         db.LookupCatalog.AddRange(
-            new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ManagedServiceType, Code = "q", DisplayName = "QBR", SortOrder = 10 },
-            new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ManagedServiceType, Code = "o", DisplayName = "Old Tier", SortOrder = 20, IsActive = false });
+            new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ActivityType, Code = "q", DisplayName = "QBR", SortOrder = 10 },
+            new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ActivityType, Code = "o", DisplayName = "Old Tier", SortOrder = 20, IsActive = false });
         await db.SaveChangesAsync();
 
-        Assert.Equal(("QBR", false), await OptionLists.EnsureValueAsync(db, OptionLists.ManagedServiceType, " qbr "));
-        Assert.Equal(("Old Tier", false), await OptionLists.EnsureValueAsync(db, OptionLists.ManagedServiceType, "old  tier"));   // retired: matched, not revived
-        Assert.Equal(("Tier 9", true), await OptionLists.EnsureValueAsync(db, OptionLists.ManagedServiceType, " Tier  9"));
-        Assert.Null(await OptionLists.EnsureValueAsync(db, OptionLists.ManagedServiceType, "  "));
+        Assert.Equal(("QBR", false), await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, " qbr "));
+        Assert.Equal(("Old Tier", false), await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, "old  tier"));   // retired: matched, not revived
+        Assert.Equal(("Tier 9", true), await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, " Tier  9"));
+        Assert.Null(await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, "  "));
         Assert.Throws<ArgumentException>(() => OptionLists.EnsureValueAsync(db, "Platform", "X").GetAwaiter().GetResult());
-        Assert.Equal(["QBR", "Tier 9"], (await OptionLists.OfferedAsync(db))[OptionLists.ManagedServiceType]);
+        Assert.Equal(["QBR", "Tier 9"], (await OptionLists.OfferedAsync(db))[OptionLists.ActivityType]);
         Assert.Equal(30, db.LookupCatalog.Single(l => l.DisplayName == "Tier 9").SortOrder);
     }
 
