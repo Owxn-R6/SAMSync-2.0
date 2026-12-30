@@ -78,8 +78,13 @@ describe('ProductDrawer picker', () => {
     expect(options()).toEqual(['SaaS Module', 'IT Visibility', 'Aternity', 'Mystery']);
   });
 
-  it('shows everything when nothing in the catalogue is for the platform', () => {
+  it('offers IT Visibility to a Flexera One customer', () => {
     show(['Flexera One']);
+    expect(options()).toEqual(['IT Visibility', 'Mystery']);
+  });
+
+  it('shows everything when nothing in the catalogue is for the platform', () => {
+    show(['Zluri']);
     expect(options()).toHaveLength(4);
   });
 
@@ -100,7 +105,8 @@ describe('ProductDrawer picker', () => {
     expect(productPlatform('All Snow')).toEqual(['Snow Atlas', 'SLM', 'SPE']);
     expect(productPlatform('SIM Connector')).toEqual(['Snow Atlas', 'SLM', 'SPE']);
     expect(productPlatform('Atlas Connector')).toEqual(['Snow Atlas']);
-    expect(productPlatform('Platform')).toEqual(['Snow Atlas', 'SLM', 'SPE', 'Flexera One']);
+    expect(productPlatform('Platform')).toEqual(['SLM', 'SPE']);
+    expect(productPlatform('Flexera One')).toEqual(['Flexera One']);
     expect(productPlatform('Unheard of')).toEqual([]);
     expect(customerPlatforms({ platform: 'SPE' })).toEqual(['SPE']);
     expect(customerPlatforms({ platform: '' })).toEqual([]);

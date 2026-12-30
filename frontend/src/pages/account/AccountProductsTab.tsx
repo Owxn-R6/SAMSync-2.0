@@ -4,10 +4,14 @@ import type { TableControls } from '../../components/useTableControls';
 import { AccountProduct, AccountRenewal } from '../../types';
 import { linkedRenewal } from './accountTables';
 import { formatDate } from '../../utils/localDate';
-import { SAM_INTELLIGENCE } from '../../data/productPlatforms';
+import { productTree, SAM_INTELLIGENCE } from '../../data/productPlatforms';
 
 interface Props {
   table: TableControls<AccountProduct>;
+  /** All the customer's products, whatever the table's filters show. */
+  products: AccountProduct[];
+  /** From customerPlatforms(account). */
+  platforms: string[];
   renewals: AccountRenewal[];
   canWrite: boolean;
   onNew: () => void;
@@ -15,7 +19,47 @@ interface Props {
 }
 
 /** The account's products and the renewal covering each. */
-export function AccountProductsTab({ table, renewals, canWrite, onNew, onEnd }: Props) {
+export function AccountProductsTab({ table, products, platforms, renewals, canWrite, onNew, onEnd }: Props) {
+  const row = (p: AccountProduct, className?: string) => {
+    const linked = linkedRenewal(renewals, p);
+    const alloc = linked?.productAllocations.find((a) => a.productId === p.id);
+    return (
+      <tr key={p.id} className={className}>
+        <td style={{ fontWeight: 600 }}>
+          {p.productName}
+          {p.source === 'SnowAtlas' && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)', marginLeft: 6 }}>(Snow Atlas licence)</span>}
+          {p.endedAt && <span className="badge badge-red" style={{ marginLeft: 6 }}>Ended {formatDate(p.endedAt)}</span>}
+          {canWrite && p.productName === SAM_INTELLIGENCE && !p.endedAt && (
+            <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => onEnd(p)}>End</button>
+          )}
+        </td>
+        <td>{p.productSet}</td>
+        <td>{p.orderReference}</td>
+        <td>
+          {linked ? (
+            <span className={`badge ${linked.expired ? 'badge-red' : 'badge-green'}`}>
+              {formatDate(linked.startDate)} &rarr; {formatDate(linked.endDate)} ({linked.expired ? 'Expired' : 'Active'})
+            </span>
+          ) : (
+            <span className="badge badge-gray">Unlinked</span>
+          )}
+        </td>
+        <td>
+          {linked
+            ? (alloc?.licenseCount ?? linked.licenseCount).toLocaleString()
+            : '—'}
+        </td>
+        <td>
+          <span className={`badge ${p.passedPortalTest ? 'badge-green' : 'badge-amber'}`}>
+            Portal: {p.passedPortalTest ? 'Yes' : 'No'}
+          </span>{' '}
+          <span className={`badge ${p.passedAggregationTest ? 'badge-green' : 'badge-red'}`}>
+            Agg: {p.passedAggregationTest ? 'Yes' : 'No'}
+          </span>
+        </td>
+      </tr>
+    );
+  };
   return (
     <div className="card">
       <div className="card-header">
@@ -27,50 +71,18 @@ export function AccountProductsTab({ table, renewals, canWrite, onNew, onEnd }: 
         )}
       </div>
       <div className="card-body">
-        <table className="data-table">
+        <table className="data-table product-tree">
           <SortFilterHead table={table} />
-          <tbody>
-            {table.rows.map((p) => {
-              const linked = linkedRenewal(renewals, p);
-              const alloc = linked?.productAllocations.find((a) => a.productId === p.id);
-              return (
-                <tr key={p.id}>
-                  <td style={{ fontWeight: 600 }}>
-                    {p.productName}
-                    {p.source === 'SnowAtlas' && <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)', marginLeft: 6 }}>(Snow Atlas licence)</span>}
-                    {p.endedAt && <span className="badge badge-red" style={{ marginLeft: 6 }}>Ended {formatDate(p.endedAt)}</span>}
-                    {canWrite && p.productName === SAM_INTELLIGENCE && !p.endedAt && (
-                      <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => onEnd(p)}>End</button>
-                    )}
-                  </td>
-                  <td>{p.productSet}</td>
-                  <td>{p.orderReference}</td>
-                  <td>
-                    {linked ? (
-                      <span className={`badge ${linked.expired ? 'badge-red' : 'badge-green'}`}>
-                        {formatDate(linked.startDate)} &rarr; {formatDate(linked.endDate)} ({linked.expired ? 'Expired' : 'Active'})
-                      </span>
-                    ) : (
-                      <span className="badge badge-gray">Unlinked</span>
-                    )}
-                  </td>
-                  <td>
-                    {linked
-                      ? (alloc?.licenseCount ?? linked.licenseCount).toLocaleString()
-                      : '—'}
-                  </td>
-                  <td>
-                    <span className={`badge ${p.passedPortalTest ? 'badge-green' : 'badge-amber'}`}>
-                      Portal: {p.passedPortalTest ? 'Yes' : 'No'}
-                    </span>{' '}
-                    <span className={`badge ${p.passedAggregationTest ? 'badge-green' : 'badge-red'}`}>
-                      Agg: {p.passedAggregationTest ? 'Yes' : 'No'}
-                    </span>
-                  </td>
+          {productTree(table.rows, products, platforms).map((section) => (
+            <tbody key={section.heading ?? ''}>
+              {section.heading && (
+                <tr className={section.sub ? 'tree-sub' : undefined}>
+                  <th scope="rowgroup" colSpan={table.columns.length}>{section.heading}</th>
                 </tr>
-              );
-            })}
-          </tbody>
+              )}
+              {section.products.map((p) => row(p, section.heading ? (section.sub ? 'tree-sub-item' : 'tree-item') : undefined))}
+            </tbody>
+          ))}
         </table>
       </div>
     </div>

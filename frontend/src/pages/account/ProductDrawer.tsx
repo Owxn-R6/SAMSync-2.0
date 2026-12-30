@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Save, X } from 'lucide-react';
 import { CatalogProduct, groupCatalogBySet } from '../../data/accountFieldOptions';
-import { productPlatform } from '../../data/productPlatforms';
+import { catalogPlatforms, productPlatform } from '../../data/productPlatforms';
 import { AccountProduct } from '../../types';
 import { Combobox } from '../../components/Combobox';
 
@@ -22,12 +22,12 @@ interface Props {
 export function ProductDrawer({ product: addingProduct, onChange: setAddingProduct, catalog: productCatalog, catalogError, platforms, addedNames, onSubmit, onClose }: Props) {
   const [showAll, setShowAll] = useState(false);
   const onPlatform = (p: CatalogProduct) => {
-    const of = productPlatform(p.productSet);
+    const of = catalogPlatforms(p);
     return of.length === 0 || of.some((x) => platforms.includes(x));
   };
   // No toggle when the platform matches nothing in the catalogue (or everything): the full list shows
   const canFilter =
-    productCatalog.some((p) => productPlatform(p.productSet).some((x) => platforms.includes(x))) &&
+    productCatalog.some((p) => catalogPlatforms(p).some((x) => platforms.includes(x))) &&
     !productCatalog.every(onPlatform);
   const offered =
     canFilter && !showAll
