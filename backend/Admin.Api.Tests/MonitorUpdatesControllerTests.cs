@@ -127,6 +127,7 @@ public sealed class MonitorUpdatesControllerTests(WebApplicationFactory<Program>
         Assert.Equal(200, Status(await Api().Retry(new([server]), default)));
         Assert.Equal((null, null, null), (monitor.FailedVersion, monitor.UpdateState, monitor.UpdateError));
         Assert.Equal(400, Status(await Api().Settings(new([server], 30, null, null, null), default)));
+        Assert.Equal(400, Status(await Api().Settings(new([server], 901, null, null, null), default)));
         Assert.Equal(400, Status(await Api().Settings(new([server], null, null, null, [new(@"\\host\share", false)]), default)));
         Assert.Equal(400, Status(await Api().Settings(new([server], null, null, ["Server=x;Password=y"], null), default)));
         Assert.Equal(200, Status(await Api().Settings(new([server], 600, null, null, null), default)));

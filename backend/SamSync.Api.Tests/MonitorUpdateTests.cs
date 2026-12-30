@@ -84,6 +84,10 @@ public sealed class MonitorUpdateTests(WebApplicationFactory<Program> factory) :
     [InlineData(@"C:\a\\b", false)]
     [InlineData(@"C:\logs\CON", false)]
     [InlineData(@"C:\a.\b", false)]
+    [InlineData(@"C:\a \b", false)]
+    [InlineData(@"C:\nul.txt", false)]
+    [InlineData(@"C:\Lpt9\x", false)]
+    [InlineData(@"C:\console\com10", true)]
     [InlineData(@"C:\", true)]
     [InlineData(@"\\server\share", false)]
     [InlineData(@"\\?\C:\x", false)]
@@ -95,6 +99,13 @@ public sealed class MonitorUpdateTests(WebApplicationFactory<Program> factory) :
     [InlineData(@"C:\a:stream", false)]
     [InlineData("Server=db;Password=x", false)]
     public void Pushed_folders_are_local_drive_paths(string path, bool ok) => Assert.Equal(ok, MonitorRules.IsLocalFolderPath(path));
+
+    [Fact]
+    public void Pushed_folders_stop_at_260_characters()
+    {
+        Assert.True(MonitorRules.IsLocalFolderPath(@"C:\" + new string('a', 257)));
+        Assert.False(MonitorRules.IsLocalFolderPath(@"C:\" + new string('a', 258)));
+    }
 
     [Fact]
     public void Heartbeat_extras_are_checked_and_old_agents_still_pass()

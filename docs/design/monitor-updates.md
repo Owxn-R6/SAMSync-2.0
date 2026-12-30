@@ -66,5 +66,6 @@ Release: current version, "Check for new release" (the Admin API downloads the t
 in the private blob container monitor-releases by version, never overwriting), Approve for test group, Release to everyone, Pause/Resume.
 Servers: version, update state and error, settings revision applied/pending, test group tick, Install now, Retry, "Needs a manual install" when no version is reported.
 Settings: edit one server, or several at once (only the fields you choose change). Shows what the server reports now beside what is pending.
+The console pushes a check-in interval of 60 to 900 seconds only: a server is Late after 30 minutes, so a longer one would look unhealthy. The agent still accepts up to 3600.
 Customers: updates on/off.
 Every action goes in shared.audit_log. Off while the console is on demo data.
