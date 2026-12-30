@@ -75,6 +75,42 @@ public class DefaultPowerAppsTemplateSeederTests
     }
 
     [Fact]
+    public async Task SeedDatabaseAsync_AddsTheVatLineToStoredSowTemplates()
+    {
+        var options = new DbContextOptionsBuilder<SamSyncDbContext>()
+            .UseInMemoryDatabase($"doc-seeder-{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new SamSyncDbContext(options);
+        await DefaultPowerAppsTemplateSeeder.SeedDatabaseAsync(db);
+
+        // As stored before the VAT number: the generic SOW without the row, the by-type SOW without the table.
+        var sows = await db.DocumentTemplates.Where(t => t.DocumentType == "Statement of Work").ToListAsync();
+        foreach (var tpl in sows)
+        {
+            var schema = DocumentSchemaJson.DeserializeTemplate(tpl.SchemaJson);
+            var agreement = schema.Sections.Single(s => s.SectionKey == "sow-agreement");
+            foreach (var block in agreement.Blocks) block.StaticRows?.RemoveAll(r => r.Cells.Values.Any(c => c.Contains("supplier_vat_number")));
+            agreement.Blocks.RemoveAll(b => b.StaticRows is { Count: 0 });
+            tpl.SchemaJson = DocumentSchemaJson.SerializeTemplate(schema);
+            Assert.DoesNotContain("supplier_vat_number", tpl.SchemaJson);
+        }
+        await db.SaveChangesAsync();
+
+        await DefaultPowerAppsTemplateSeeder.SeedDatabaseAsync(db);
+        await DefaultPowerAppsTemplateSeeder.SeedDatabaseAsync(db);
+
+        Assert.Equal(2, sows.Count);
+        foreach (var tpl in await db.DocumentTemplates.Where(t => t.DocumentType == "Statement of Work").ToListAsync())
+        {
+            var input = new DocumentModelInput();
+            var ctx = new DocumentDataResolver().ResolveFromModel(input);
+            var html = new DocumentHtmlRenderer(new SupplierDetails(VatNumber: "GB 000 0000 00"))
+                .Render(DocumentSchemaJson.DeserializeTemplate(tpl.SchemaJson), null, ctx).IndexHtml;
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "GB 000 0000 00"));
+        }
+    }
+
+    [Fact]
     public async Task SeedDatabaseAsync_IsIdempotentAcrossRepeatedRuns()
     {
         var options = new DbContextOptionsBuilder<SamSyncDbContext>()
