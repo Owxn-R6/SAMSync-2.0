@@ -32,6 +32,7 @@ public static class DocumentsServiceCollectionExtensions
         if (!string.IsNullOrWhiteSpace(storageAccountUrl))
         {
             var trimmedStorageUrl = storageAccountUrl.Trim();
+            services.AddSingleton<IMonitorReleaseStore>(new AzureBlobMonitorReleaseStore(trimmedStorageUrl));
             services.AddSingleton<IDocumentBlobStore>(sp =>
                 new AzureBlobDocumentStore(
                     trimmedStorageUrl,
@@ -40,6 +41,7 @@ public static class DocumentsServiceCollectionExtensions
         else
         {
             services.AddSingleton<IDocumentBlobStore, InMemoryDocumentBlobStore>();
+            services.AddSingleton<IMonitorReleaseStore, InMemoryMonitorReleaseStore>();
         }
 
         return services;

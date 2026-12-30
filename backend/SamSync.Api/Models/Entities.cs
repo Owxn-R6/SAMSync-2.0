@@ -551,6 +551,19 @@ public sealed class ServerHeartbeatRequest
     public List<ServerFolderStatus>? Folders { get; set; }
     public ServerDatabaseStatus? Database { get; set; }
     public DateTimeOffset? CheckedAt { get; set; }
+    // Monitor updates and pushed settings (#755). Older agents send none of these
+    public string? AgentVersion { get; set; }
+    public int? SettingsRevision { get; set; }
+    public int? IntervalSeconds { get; set; }
+    public MonitorUpdateReport? Update { get; set; }
+    public string? SettingsError { get; set; }
+}
+
+public sealed class MonitorUpdateReport
+{
+    public string Version { get; set; } = string.Empty;
+    public string State { get; set; } = string.Empty;
+    public string? Error { get; set; }
 }
 
 public sealed class ServerImpactedAccount
