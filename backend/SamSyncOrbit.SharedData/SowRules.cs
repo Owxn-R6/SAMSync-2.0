@@ -135,11 +135,17 @@ public static class SowRules
             if (keys.Add(key = key.ToLowerInvariant())) tasks.Add(new SowTask(key, name, Math.Min(hours, MostHours), group + tasks.Count(t => t.SortOrder >= group && t.SortOrder < group + 10_000) * 10));
         }
 
-        // Implementation's steps come from the SOW's items. The SOW task covers the estimate
+        // A created SOW's items are Implementation's steps; overridden without one, it has the standard list. The SOW task covers the estimate
         var steps = template is not null ? template.Tasks.Select(t => (TaskName: t.Name.Trim(), t.EstimatedHours))
-            : string.Equals(workType?.Trim(), "Implementation", StringComparison.OrdinalIgnoreCase) ? []
+            : Created(lines) && string.Equals(workType?.Trim(), "Implementation", StringComparison.OrdinalIgnoreCase) ? []
             : StandardSteps(workType).Where(s => s.TaskName != "Statement of Work & Effort Estimate");
-        foreach (var (name, hours) in steps) Add($"step:{name}", name, hours, StepSort);
+        foreach (var (name, hours) in steps)
+        {
+            // A template can name two tasks alike: both are made
+            var key = $"step:{name}";
+            for (var n = 2; keys.Contains(key.ToLowerInvariant()); n++) key = $"step:{name}#{n}";
+            Add(key, name, hours, StepSort);
+        }
 
         var current = Current(lines);
         var (platforms, ssos, connectors, extenders) = (Named(current, "Platform"), Named(current, "SSO"), Named(current, "Connector"), Quantity(current, "Extenders"));
@@ -286,7 +292,7 @@ public static class SowRules
 
     /// <summary>
     /// Until the SOW is locked, its tasks follow it: missing ones are added, and this version's ones whose item is gone are
-    /// archived. A task that stays keeps its name, hours and person. Leaves the changes for the caller to save.
+    /// archived unless somebody has started or booked them. A task that stays keeps its name, hours and person. Leaves the changes for the caller to save.
     /// </summary>
     public static async Task SyncTasksAsync(SamSyncDbContext db, SamConsultancyProject project, IReadOnlyCollection<SamSowLine> lines,
         IReadOnlyList<ProjectTemplate> templates, Guid? actorId, DateTimeOffset now, CancellationToken ct)
@@ -297,7 +303,8 @@ public static class SowRules
         var version = Version(lines);
         var have = (await db.ConsultancyTasks.Where(t => t.ProjectId == project.Id && t.ArchivedAt == null && t.SowKey != "").ToListAsync(ct))
             .ToDictionary(t => t.SowKey);
-        foreach (var gone in have.Values.Where(t => t.SowVersion == version && t.SowKey != SowTaskKey && wanted.All(w => w.Key != t.SowKey)))
+        foreach (var gone in have.Values.Where(t => t.SowVersion == version && t.SowKey != SowTaskKey
+                     && t.StatusCode == NewStatus && t.BookedAt is null && wanted.All(w => w.Key != t.SowKey)))
             (gone.ArchivedAt, gone.UpdatedAt, gone.UpdatedByUserId) = (now, now, actorId);
         foreach (var w in wanted)
         {

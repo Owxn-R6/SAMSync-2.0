@@ -38,6 +38,7 @@ public sealed class SowProjectsTests
         { "Implementation", [], false, "Create the statement of work|2" },
         { "Implementation", [L("Not included", "Other", "Oracle")], false, "Create the statement of work|2" },
         { "Implementation", Everything, false, Build + Items },
+        { "Implementation", [], true, Build + "Kick-Off & Architecture Design Workshop|4;Core Server / Connector Deployment|8;Discovery & Inventory Source Integration|6;UAT Validation & Knowledge Transfer|4;Production Handover & Closure|2;Create the build sheet|2" },
         { "Scoping", [L("Agreed", "Devices", quantity: 1)], false, Build + "Scoping & Requirements Review|2;Create the build sheet|2" },
         { "Upgrade", [], true, Build + "Pre-Upgrade Snapshot & Compatibility Check|2;Staging Upgrade & Smoke Tests|4;Production Maintenance Window Upgrade|4;Connector & Data Feed Verification|2;Post-Upgrade Sign-Off|2;Create the build sheet|2" },
         { "Implementation", [L("Agreed", "Extenders", quantity: 20), L("Added", "Extenders", quantity: 5)], false, Build + "Set up 25 Extenders|25;Test 25 Extenders|12.5;Create the build sheet|2" },
@@ -59,6 +60,8 @@ public sealed class SowProjectsTests
     {
         var template = new ProjectTemplate(Guid.NewGuid(), "Quick", [new("Contoso step", 3, 7)]);
         Assert.Equal(["Create the statement of work", "Contoso step", "Create the build sheet"], SowRules.Tasks("Upgrade", template, [], true).Select(t => t.Name));
+        var twice = template with { Tasks = [new("Contoso step", 3, 7), new("contoso step", 5, 7)] };
+        Assert.Equal([3m, 5m], SowRules.Tasks("Upgrade", twice, [], true).Where(t => t.Key.StartsWith("step:")).Select(t => t.Hours));
     }
 
     private static ClaimsPrincipal User(string email, string role)
@@ -224,12 +227,17 @@ public sealed class SowProjectsTests
         Assert.Equal(("Customer is waiting", "Lee Lead"), (over.GetProperty("override").GetProperty("reason").GetString(), over.GetProperty("override").GetProperty("by").GetString()));
         Assert.True(await db.AuditLogs.AnyAsync(a => a.Action == "SowOverridden" && a.EntityId == otherId));
         list = await Tasks(other.Id);
-        Assert.Equal(["sow", "build"], list.Select(t => t.SowKey));
+        const string kickOff = "step:kick-off & architecture design workshop";
+        Assert.Equal((7, kickOff), (list.Count, list[1].SowKey));
+        await Change(By(list, kickOff), t => t.BookedDate = "2027-03-04");
         await Change(By(list, "build"), t => t.BookedDate = "2027-03-04");
         other.Status = "Completed";
         Assert.Equal("Completed", (await repo.UpdateProjectAsync(other.Id, other, lead.Email))!.Status);
         // With nothing in the SOW there is nothing to lock, so it can still be written down
         Assert.False(Body(await sow.Get(otherId, default)).GetProperty("locked").GetBoolean());
+        // Writing it down then: the standard steps go, except the one somebody booked
+        Body(await Add(otherId, Item("Agreed", "Platform", "Snow Atlas")));
+        Assert.Equal(["sow", kickOff, "platform:snow atlas", "test:platform:snow atlas", "build"], (await Tasks(other.Id)).Select(t => t.SowKey));
 
         // Not required: no SOW rules, but still only SAM Technical (#772). Somebody already saved on a task stays
         var old = new SamConsultancyProject { Id = Guid.NewGuid(), AccountId = account.Id, ProjectName = "Old" };
@@ -242,8 +250,13 @@ public sealed class SowProjectsTests
         loose = (await Tasks(old.Id.ToString())).Single();
         Assert.Equal((null, "", (string?)null), (loose.SowVersion, loose.SowKey, loose.BlockedReason));
         Assert.Equal("Completed", (await Change(loose, t => t.Status = "Completed"))!.Status);
+        // In bulk, one task that would newly go to them refuses the lot
+        var second = await repo.CreateTaskAsync(new ConsultancyTask { ProjectId = old.Id.ToString(), TaskName = "Second" }, lead.Email);
+        Assert.Equal(SowRules.WrongTeam, await Refused(() => tasksApi.BulkUpdate(new BulkTaskRequest([loose.Id, second.Id], null, ann.Id.ToString(), "2027-02-01"), default)));
+        db.ChangeTracker.Clear();
+        Assert.Equal([(ann.Id.ToString(), "2027-01-04"), ("", "")], (await Tasks(old.Id.ToString())).Select(t => (t.AssignedUserId, t.BookedDate)));
         Assert.Contains("Start with when it was signed", Error(await Add(old.Id, Item("Agreed", "Connector", "AWS"))));
-        Assert.Single(await Tasks(old.Id.ToString()));
+        Assert.Equal(2, (await Tasks(old.Id.ToString())).Count);
         // The code running before this deploy reads hours as a whole number
         await using var conn = new NpgsqlConnection(connection);
         await conn.OpenAsync();
