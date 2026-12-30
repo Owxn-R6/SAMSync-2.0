@@ -103,7 +103,7 @@ public sealed class VendorReleasesController(IVendorReleaseStore store, ILogger<
         if (request.Save)
         {
             await store.SaveAsync(page, DateTimeOffset.UtcNow, ct);
-            logger.LogInformation("Saved release notes page {Url} ({Count} releases) from the Sync button.", page.Url, releases.Count);
+            logger.LogInformation("Saved release notes page {Url} ({Count} releases) from the Sync button.", page.Url.ReplaceLineEndings(" "), releases.Count);
         }
 
         return Ok(new
