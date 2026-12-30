@@ -95,6 +95,8 @@ public sealed record SowClauseLibrary(
                 }));
             }
 
+            // The agreement clause names the other registered details; only the VAT number needs its own line.
+            if (info.SectionKey == "sow-agreement") blocks.Add(SowTemplate.VatTable(Generic("sow-agreement")));
             if (info.SectionKey == "sow-effort") blocks.Insert(1, DaysTable(Generic("sow-effort").Blocks[0]));
             sections.Add(SowTemplate.Section(info.SectionKey, info.Title, 1, null, [.. blocks]));
         }

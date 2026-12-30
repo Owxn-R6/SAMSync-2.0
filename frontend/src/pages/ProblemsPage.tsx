@@ -1,7 +1,7 @@
 import { doesWork } from '../data/people';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save, Search, Trash2, Layers } from 'lucide-react';
+import { ArrowLeft, Save, Search, Trash2, Layers, RotateCcw } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
@@ -19,6 +19,9 @@ import { formatDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
 import { confirmDialog } from '../components/confirmDialog';
 import { showThem } from '../utils/drill';
+import { CopyButton } from '../components/CopyButton';
+import { useSaveShortcut } from '../hooks/useSaveShortcut';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 
 // Issue #485: problems (one issue hitting several customers) and the suggested groupings to accept or dismiss
 // (GET/POST /api/problems...). Problems live in Sync only; nothing here is sent to ServiceNow.
@@ -65,6 +68,15 @@ export interface ProblemDetail {
   vendorCases: LinkedCase[];
   customers: { id: string; name?: string | null; caseCount: number }[];
 }
+
+const EDITABLE = ['title', 'description', 'status', 'ownerUserId', 'product', 'rootCause', 'workaround'] as const;
+
+/** A newer server copy of the same problem, with the fields the user has changed since `base` kept on top. */
+const keepEdits = (draft: ProblemDetail | null, base: ProblemDetail | null, next: ProblemDetail): ProblemDetail => {
+  if (!draft || !base || base.id !== next.id) return next;
+  const edited = EDITABLE.filter((k) => draft[k] !== base[k]);
+  return edited.length ? { ...next, ...Object.fromEntries(edited.map((k) => [k, draft[k]])) } : next;
+};
 
 const errorText = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
@@ -113,7 +125,12 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
           <button
             type="button"
             className="btn"
-            onClick={() => act(() => apiJson('/problems/suggestions/refresh', role, { method: 'POST' }), "Couldn't look for problems.")}
+            onClick={() =>
+              act(async () => {
+                await apiJson('/problems/suggestions/refresh', role, { method: 'POST' });
+                showToast('Looked again for problems');
+              }, "Couldn't look for problems.")
+            }
           >
             Look again
           </button>
@@ -367,9 +384,13 @@ export const ProblemDetailPage: React.FC = () => {
   const canWrite = can('cases:write');
   const canDelete = can('cases:delete');
 
-  const show = (p: ProblemDetail) => {
-    setProblem(p);
-    setDraft(p);
+  const server = useRef<ProblemDetail | null>(null);
+  // `replace` after a save; every other new copy keeps the edits that aren't saved yet
+  const show = (next: ProblemDetail, replace = false) => {
+    const base = server.current;
+    server.current = next;
+    setProblem(next);
+    setDraft((d) => (replace ? next : keepEdits(d, base, next)));
   };
 
   useEffect(() => {
@@ -381,6 +402,24 @@ export const ProblemDetailPage: React.FC = () => {
       live = false;
     };
   }, [id, role, reconnects]);
+
+  const dirty = !!problem && !!draft && draft !== problem;
+  useUnsavedWarning(dirty);
+  const base = `/problems/${encodeURIComponent(id)}`;
+  const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, failedText: string, done?: string) => {
+    try {
+      show(await apiJson<ProblemDetail>(path, role, { method, body }), method === 'PUT');
+      if (done) showToast(done);
+    } catch (err) {
+      showToast(errorText(err, failedText), 'error');
+    }
+  };
+  const saveDraft = () => {
+    if (!draft) return;
+    const { title, description, status, ownerUserId, product, rootCause, workaround } = draft;
+    void send(base, 'PUT', { title, description, status, ownerUserId: ownerUserId || null, product, rootCause, workaround }, "The problem wasn't saved.", 'Saved');
+  };
+  useSaveShortcut(dirty && canWrite && !!draft?.title.trim(), saveDraft);
 
   if (failed) {
     return (
@@ -394,15 +433,6 @@ export const ProblemDetailPage: React.FC = () => {
   }
   if (!problem || !draft) return <p>Loading problem…</p>;
 
-  const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, failedText: string, done?: string) => {
-    try {
-      show(await apiJson<ProblemDetail>(path, role, { method, body }));
-      if (done) showToast(done);
-    } catch (err) {
-      showToast(errorText(err, failedText), 'error');
-    }
-  };
-  const base = `/problems/${encodeURIComponent(problem.id)}`;
   const field = (key: 'title' | 'product' | 'description' | 'rootCause' | 'workaround') => ({
     value: draft[key] ?? '',
     disabled: !canWrite,
@@ -411,8 +441,7 @@ export const ProblemDetailPage: React.FC = () => {
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const { title, description, status, ownerUserId, product, rootCause, workaround } = draft;
-    void send(base, 'PUT', { title, description, status, ownerUserId: ownerUserId || null, product, rootCause, workaround }, "The problem wasn't saved.", 'Saved');
+    saveDraft();
   };
 
   const linkCase = (e: React.FormEvent) => {
@@ -423,10 +452,15 @@ export const ProblemDetailPage: React.FC = () => {
       return;
     }
     setCaseNumber('');
-    void send(`${base}/cases`, 'POST', { caseId: found.id }, "The case wasn't linked.");
+    void send(`${base}/cases`, 'POST', { caseId: found.id }, "The case wasn't linked.", `Linked ${found.caseNumber}`);
   };
 
-  const unlink = canDelete ? (c: LinkedCase) => void send(`${base}/cases/${c.id}`, 'DELETE', undefined, "The case wasn't unlinked.") : undefined;
+  const unlink = canDelete
+    ? async (c: LinkedCase) => {
+        if (!(await confirmDialog({ title: 'Unlink case?', message: `${c.caseNumber} will be unlinked from this problem. The case itself stays as it is.`, confirmLabel: 'Unlink case' }))) return;
+        void send(`${base}/cases/${c.id}`, 'DELETE', undefined, "The case wasn't unlinked.", `Unlinked ${c.caseNumber}`);
+      }
+    : undefined;
 
   const remove = async () => {
     if (!(await confirmDialog({ title: 'Delete problem?', message: `${problem.title} will be deleted. Its cases stay as they are. This can't be undone.`, confirmLabel: 'Delete problem', danger: true }))) return;
@@ -443,7 +477,10 @@ export const ProblemDetailPage: React.FC = () => {
       <Link className="breadcrumb-link" to="/problems"><ArrowLeft size={15} /> Problems</Link>
       <div className="page-header">
         <div>
-          <h1>{problem.title}</h1>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <h1>{problem.title}</h1>
+            <CopyButton value={window.location.href} label="Copy link to this problem" />
+          </div>
           <p className="page-desc">
             {problem.status} · affects {problem.customers.length} customer{problem.customers.length === 1 ? '' : 's'}
           </p>
@@ -490,7 +527,13 @@ export const ProblemDetailPage: React.FC = () => {
             <label htmlFor="problem-workaround">Workaround</label>
             <textarea id="problem-workaround" rows={2} maxLength={8000} {...field('workaround')} />
           </div>
-          {canWrite && <button type="submit" className="btn btn-primary"><Save size={14} /> Save</button>}
+          {canWrite && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button type="submit" className="btn btn-primary" disabled={!dirty}><Save size={14} /> Save</button>
+              <button type="button" className="btn" disabled={!dirty} onClick={() => setDraft(problem)}><RotateCcw size={14} /> Discard</button>
+              {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+            </div>
+          )}
         </div>
       </form>
 

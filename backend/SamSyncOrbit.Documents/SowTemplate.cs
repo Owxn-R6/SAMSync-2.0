@@ -16,6 +16,14 @@ internal static class SowTemplate
     private const string Itv = "IT Visibility";
     private const string Cmdb = "CMDB integration via IT Visibility";
 
+    // The supplier table cut down to its VAT line.
+    internal static DocumentBlock VatTable(DocumentSectionInstance agreement)
+    {
+        var table = agreement.Blocks.Single(b => b.StaticRows is not null);
+        table.StaticRows!.RemoveAll(r => !r.Cells.Values.Any(c => c.Contains("supplier_vat_number")));
+        return table;
+    }
+
     public static DocumentTemplateSchema Build() => new()
     {
         PageSettings = new PageSettings { Size = "A4", ShowFooter = true, ShowPageNumbers = true },
@@ -114,7 +122,8 @@ internal static class SowTemplate
             Rows(["Supplier details", ""], null, null,
                 Row(IsSet("supplier_registered_name"), "Registered name", "{{answers.supplier_registered_name}}"),
                 Row(IsSet("supplier_company_number"), "Company number", "{{answers.supplier_company_number}}"),
-                Row(IsSet("supplier_registered_address"), "Registered address", "{{answers.supplier_registered_address}}"))),
+                Row(IsSet("supplier_registered_address"), "Registered address", "{{answers.supplier_registered_address}}"),
+                Row(IsSet("supplier_vat_number"), "VAT number", "{{answers.supplier_vat_number}}"))),
 
         Section("sow-introduction", "Introduction", 1, null),
         Section("sow-purpose", "Document Purpose", 2, null,
