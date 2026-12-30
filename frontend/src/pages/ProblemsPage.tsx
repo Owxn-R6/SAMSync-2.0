@@ -1,5 +1,5 @@
 import { doesWork } from '../data/people';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Search, Trash2, Layers, RotateCcw } from 'lucide-react';
 import { apiJson } from '../api/client';
@@ -68,6 +68,15 @@ export interface ProblemDetail {
   vendorCases: LinkedCase[];
   customers: { id: string; name?: string | null; caseCount: number }[];
 }
+
+const EDITABLE = ['title', 'description', 'status', 'ownerUserId', 'product', 'rootCause', 'workaround'] as const;
+
+/** A newer server copy of the same problem, with the fields the user has changed since `base` kept on top. */
+const keepEdits = (draft: ProblemDetail | null, base: ProblemDetail | null, next: ProblemDetail): ProblemDetail => {
+  if (!draft || !base || base.id !== next.id) return next;
+  const edited = EDITABLE.filter((k) => draft[k] !== base[k]);
+  return edited.length ? { ...next, ...Object.fromEntries(edited.map((k) => [k, draft[k]])) } : next;
+};
 
 const errorText = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
@@ -375,9 +384,13 @@ export const ProblemDetailPage: React.FC = () => {
   const canWrite = can('cases:write');
   const canDelete = can('cases:delete');
 
-  const show = (p: ProblemDetail) => {
-    setProblem(p);
-    setDraft(p);
+  const server = useRef<ProblemDetail | null>(null);
+  // `replace` after a save; every other new copy keeps the edits that aren't saved yet
+  const show = (next: ProblemDetail, replace = false) => {
+    const base = server.current;
+    server.current = next;
+    setProblem(next);
+    setDraft((d) => (replace ? next : keepEdits(d, base, next)));
   };
 
   useEffect(() => {
@@ -395,10 +408,7 @@ export const ProblemDetailPage: React.FC = () => {
   const base = `/problems/${encodeURIComponent(id)}`;
   const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, failedText: string, done?: string) => {
     try {
-      const next = await apiJson<ProblemDetail>(path, role, { method, body });
-      // Linking or unlinking a case keeps any field edits that aren't saved yet
-      setProblem(next);
-      setDraft((d) => (method === 'PUT' || !d || d === problem ? next : { ...d, cases: next.cases, vendorCases: next.vendorCases, customers: next.customers }));
+      show(await apiJson<ProblemDetail>(path, role, { method, body }), method === 'PUT');
       if (done) showToast(done);
     } catch (err) {
       showToast(errorText(err, failedText), 'error');

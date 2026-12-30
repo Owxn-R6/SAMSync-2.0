@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiJson } from '../api/client';
 import { ProblemBadges, ProblemCount, ProblemMatchBanner } from '../components/ProblemBadges';
@@ -16,6 +16,11 @@ vi.mock('../auth/RoleContext', () => ({
     currentUserName: 'Kim Test', isAuthenticatedMode: false }),
 }));
 vi.mock('../api/client', () => ({ apiJson: vi.fn() }));
+const reconnect = vi.hoisted(() => ({ count: 0, notify: () => {} }));
+vi.mock('../api/connection', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return { useReconnectCount: () => useSyncExternalStore((n) => { reconnect.notify = n; return () => {}; }, () => reconnect.count) };
+});
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../context/SamSyncDataContext', () => ({
   useSamSyncData: () => ({
@@ -178,6 +183,30 @@ describe('Problems', () => {
     // Unlinking keeps the edit that isn't saved yet
     expect(box.value).toBe('Reinstall');
     expect(container.textContent).toContain('Unsaved Changes');
+    done();
+  });
+
+  it('keeps unsaved edits over a reconnect reload, but not on another problem', async () => {
+    let server = detail;
+    vi.mocked(apiJson).mockImplementation((path: string) =>
+      Promise.resolve(path === '/problems/p2' ? { ...detail, id: 'p2', title: 'Other', workaround: 'None' } : server) as never);
+    const { container, done } = await render(
+      <Routes><Route path="/problems/:id" element={<><Link to="/problems/p2">Next</Link><ProblemDetailPage /></>} /></Routes>, '/problems/p1');
+    const box = () => container.querySelector<HTMLTextAreaElement>('#problem-workaround')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), 'Reinstall');
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    server = { ...detail, title: 'Renamed by someone else' };
+    await act(async () => { reconnect.count += 1; reconnect.notify(); });
+    expect(box().value).toBe('Reinstall');
+    expect(container.querySelector<HTMLInputElement>('#problem-title')!.value).toBe('Renamed by someone else');
+    expect(container.textContent).toContain('Unsaved Changes');
+
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/problems/p2"]')!.click());
+    expect(box().value).toBe('None');
+    expect(container.textContent).not.toContain('Unsaved Changes');
     done();
   });
 

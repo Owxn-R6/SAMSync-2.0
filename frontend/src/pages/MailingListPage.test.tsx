@@ -87,6 +87,35 @@ describe('MailingListPage', () => {
     container.remove();
   });
 
+  it('ignores a preview or export that arrives after a filter changed', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    await act(async () => root.render(<MemoryRouter><MailingListPage /></MemoryRouter>));
+    const submit = () => act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const changeFilter = () => act(async () => container.querySelector<HTMLInputElement>('#mailing-lead-only')!.click());
+    const press = (text: string) => act(async () => [...container.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
+    const normal = apiJson.getMockImplementation()!;
+    let arrive!: () => Promise<void>;
+    const holdNext = () => apiJson.mockImplementationOnce((...args) => new Promise((resolve) => {
+      arrive = () => act(async () => resolve(await normal(...args)));
+    }));
+
+    holdNext();
+    await submit();
+    await changeFilter();
+    await arrive();
+    expect(container.textContent).not.toContain('people to email');
+
+    await submit();
+    holdNext();
+    await press('Get the BCC list');
+    await changeFilter();
+    await arrive();
+    expect(container.querySelector('#mailing-bcc')).toBeNull();
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it('renders returned filter options, combines active filters on preview and export, updates count, and clears', async () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
