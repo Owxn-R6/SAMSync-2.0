@@ -14,11 +14,14 @@ const user = (over: object) => ({
 
 let root: Root;
 let puts: unknown[];
+let deletes: unknown[];
 
 function serve(users: object[], handover?: object) {
   puts = [];
+  deletes = [];
   vi.stubGlobal('fetch', vi.fn((path: string, init: RequestInit = {}) => {
     if (init.method === 'PUT') puts.push(JSON.parse(init.body as string));
+    if (init.method === 'DELETE') deletes.push(JSON.parse(init.body as string));
     const body = path.includes('/handover') ? handover : path.endsWith('/access-requests') ? { requests: [] } : path.endsWith('/api/users') ? users : [];
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
   }));
@@ -83,3 +86,47 @@ describe('Team move', () => {
   });
 });
 
+
+describe('Leaving (issue #782)', () => {
+  const work = {
+    items: [
+      { type: 'project', id: 'p1', kind: 'projects', label: 'Project: Alpha', canKeep: false, canLeave: true },
+      { type: 'renewal', id: 'r1', kind: 'renewals', label: 'Renewal: Beta', canKeep: false, canLeave: true },
+    ],
+    people: [{ id: 'u2', fullName: 'Bob Day', kinds: ['projects', 'renewals'] }],
+  };
+  const open = async () => {
+    serve([user({ teamName: 'SAM Technical' })], work);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root.render(<MemoryRouter><UsersPage currentUserId="admin" onToast={() => {}} onRequestsChanged={async () => {}} /></MemoryRouter>));
+    const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+    const blank = (id: string) => host.querySelector<HTMLInputElement>(`[id="${id}"]`)!.value;
+    return { host, button, blank };
+  };
+
+  it('offers the handover when switching an account off, and nothing has to be chosen', async () => {
+    const { host, button, blank } = await open();
+    await act(async () => host.querySelector<HTMLButtonElement>('button[title="Edit user"]')!.click());
+    const active = [...host.querySelectorAll('input[type="checkbox"]')].find((i) => i.parentElement!.textContent?.includes('Account active')) as HTMLInputElement;
+    await act(async () => active.click());
+    await act(async () => button('Save Changes').click());
+
+    expect(puts).toEqual([]);
+    expect([blank('project:p1'), blank('renewal:r1')]).toEqual(['Leave and flag', 'Leave with Ann Lee']);
+    expect(button('Switch off').disabled).toBe(false);
+    await act(async () => button('Switch off').click());
+    expect(puts).toEqual([expect.objectContaining({ isActive: false, handovers: [] })]);
+  });
+
+  it('offers it when archiving, and sends the choices with the delete', async () => {
+    const { host, button, blank } = await open();
+    await act(async () => host.querySelector<HTMLButtonElement>('button[title="Archive user"]')!.click());
+    expect(deletes).toEqual([]);
+    expect(blank('project:p1')).toBe('Leave and flag');
+    await chooseOption(host.querySelector<HTMLElement>('[id="renewal:r1"]')!, 'u2');
+    await act(async () => button('Archive').click());
+    expect(deletes).toEqual([{ handovers: [{ type: 'renewal', id: 'r1', toUserId: 'u2' }] }]);
+  });
+});

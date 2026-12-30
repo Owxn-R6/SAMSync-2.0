@@ -50,6 +50,8 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [isActive, setIsActive] = useState(true);
   const [canBeAssigned, setCanBeAssigned] = useState(true);
   const [handover, setHandover] = useState<HandoverPreview | null>(null);
+  const [archiving, setArchiving] = useState<{ user: AdminUser; preview: HandoverPreview } | null>(null);
+  const leaving = !!editing?.isActive && !isActive;
 
   const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
   const [linkNotice, setLinkNotice] = useState<{ email: string; result: LinkResult } | null>(null);
@@ -126,9 +128,11 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     e?.preventDefault();
     try {
       if (editing) {
-        // A team move with open work stops here first, to hand it over
-        if (!handovers && teamName !== editing.teamName) {
-          const preview = await adminApi.get<HandoverPreview>(`/api/users/${editing.id}/handover?teamName=${encodeURIComponent(teamName)}`);
+        // A team move or a switch-off with open work stops here first, to hand it over
+        if (!handovers && (leaving || teamName !== editing.teamName)) {
+          const preview = leaving
+            ? await leavingWork(editing.id)
+            : await adminApi.get<HandoverPreview>(`/api/users/${editing.id}/handover?teamName=${encodeURIComponent(teamName)}`);
           if (preview.items.length) {
             setHandover(preview);
             return;
@@ -200,15 +204,33 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     }
   };
 
-  const handleArchive = async (u: AdminUser) => {
-    if (!(await confirmDialog({ title: `Archive ${u.fullName}?`, message: 'They will lose access to both Sync and ORBIT.', confirmLabel: 'Archive' }))) return;
+  // A server from before #782 can't say what may be left, so nothing is offered there
+  const leavingWork = async (id: string): Promise<HandoverPreview> => {
+    const preview = await adminApi.get<HandoverPreview>(`/api/users/${id}/handover?leaving=true`);
+    return preview.items.some((i) => i.canLeave !== undefined) ? preview : { items: [], people: [] };
+  };
+
+  const archive = async (u: AdminUser, handovers?: HandoverChoice[]) => {
     try {
-      await adminApi.del(`/api/users/${u.id}`);
+      await adminApi.del(`/api/users/${u.id}`, handovers && { handovers });
+      setArchiving(null);
       onToast(`Archived ${u.fullName}`);
       await loadAll();
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Archive failed.', 'error');
     }
+  };
+
+  const handleArchive = async (u: AdminUser) => {
+    try {
+      const preview = await leavingWork(u.id);
+      // With open work, the handover step is the confirmation
+      if (preview.items.length) return setArchiving({ user: u, preview });
+    } catch (err) {
+      return onToast(err instanceof ApiError ? err.message : 'Archive failed.', 'error');
+    }
+    if (await confirmDialog({ title: `Archive ${u.fullName}?`, message: 'They will lose access to both Sync and ORBIT.', confirmLabel: 'Archive' }))
+      await archive(u);
   };
 
   // Issue #580: export what we hold about a staff user, or remove their personal details for good. Each needs a reason, audited
@@ -653,6 +675,20 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
 
       </TabPanel>
 
+      {archiving && (
+        <div className="modal-backdrop">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="archive-title"
+            onKeyDown={(e) => e.key === 'Escape' && setArchiving(null)}>
+            <div className="modal-header">
+              <h2 id="archive-title">Archive {archiving.user.fullName}</h2>
+              <button type="button" className="btn btn-sm" autoFocus onClick={() => setArchiving(null)} aria-label="Close"><X size={14} /></button>
+            </div>
+            <TeamHandover name={archiving.user.fullName} teamName="" preview={archiving.preview} leaving="Archive" onCancel={() => setArchiving(null)}
+              onConfirm={(choices) => void archive(archiving.user, choices)} />
+          </div>
+        </div>
+      )}
+
       {modalOpen && (
         <div className="modal-backdrop">
           <div className="modal">
@@ -661,7 +697,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)} aria-label="Close"><X size={14} /></button>
             </div>
             {handover && (
-              <TeamHandover name={fullName} teamName={teamName} preview={handover} onCancel={() => setHandover(null)}
+              <TeamHandover name={fullName} teamName={teamName} preview={handover} leaving={leaving ? 'Switch off' : undefined} onCancel={() => setHandover(null)}
                 onConfirm={(choices) => void saveUser(undefined, choices)} />
             )}
             <form onSubmit={(e) => void saveUser(e)} hidden={!!handover}>
