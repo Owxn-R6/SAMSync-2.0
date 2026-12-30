@@ -7,6 +7,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- MonitorTestBuild is for CI's end-to-end update test only: its own signing key and a short health wait.
+       Build properties only, so nothing on a real server can change which keys are trusted. -->
+  <PropertyGroup>
+    <DefineConstants Condition="'$(MonitorTestBuild)' == 'true'">$(DefineConstants);MONITOR_TEST_BUILD</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="update-keys.json" LogicalName="update-keys.json" Condition="'$(MonitorTestBuild)' != 'true'" />
+    <EmbeddedResource Include="$(TestUpdateKeysFile)" LogicalName="update-keys.json" Condition="'$(MonitorTestBuild)' == 'true'" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />

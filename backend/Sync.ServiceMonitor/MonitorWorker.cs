@@ -19,6 +19,10 @@ public sealed class MonitorWorker : BackgroundService
 
     private MonitorOptions? _activeOptions;
     private IHeartbeatClient? _activeClient;
+    private static readonly TimeSpan UpdateRetry = TimeSpan.FromSeconds(30);
+    private readonly UpdateAgent? _updates;
+    private readonly ISecretProtector? _protector;
+    private string? _settingsError;
 
     public MonitorWorker(
         IHostMetricsProbe hostProbe,
@@ -48,8 +52,12 @@ public sealed class MonitorWorker : BackgroundService
         IMonitorConfigProvider configProvider,
         Func<MonitorOptions, IHeartbeatClient> heartbeatFactory,
         ILogger<MonitorWorker> logger,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        UpdateAgent? updates = null,
+        ISecretProtector? protector = null)
     {
+        _updates = updates;
+        _protector = protector;
         _hostProbe = hostProbe;
         _serviceProbe = serviceProbe;
         _folderProbe = folderProbe;
@@ -78,6 +86,7 @@ public sealed class MonitorWorker : BackgroundService
         var folders = _folderProbe.Probe(opts.Folders ?? [], now);
         var database = await _databaseProbe.ProbeAsync(opts.Database, ct);
 
+        var report = _updates?.Report();
         var payload = new HeartbeatPayload(
             ServerId: string.IsNullOrWhiteSpace(opts.ServerId) ? null : opts.ServerId.Trim(),
             AccountId: string.IsNullOrWhiteSpace(opts.AccountId) ? null : opts.AccountId.Trim(),
@@ -91,10 +100,42 @@ public sealed class MonitorWorker : BackgroundService
             Services: services,
             Folders: folders,
             Database: database,
-            CheckedAt: now);
+            CheckedAt: now,
+            AgentVersion: _updates?.InstalledVersion,
+            SettingsRevision: opts.SettingsRevision,
+            IntervalSeconds: Math.Max(10, opts.IntervalSeconds),
+            Update: report,
+            SettingsError: _settingsError);
 
         await client.SendHeartbeatAsync(payload, ct);
         _logger.LogInformation("Sent Sync monitor heartbeat for {ServerName}.", payload.ServerName);
+
+        if (_updates is not null && client is IUpdateClient updateClient)
+        {
+            _updates.HeartbeatAccepted(report);
+            try
+            {
+                await CheckForUpdateAsync(updateClient, opts, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Could not check Sync for updates.");
+            }
+        }
+    }
+
+    private async Task CheckForUpdateAsync(IUpdateClient client, MonitorOptions opts, CancellationToken ct)
+    {
+        var response = await client.CheckForUpdateAsync(_updates!.InstalledVersion, opts.SettingsRevision, ct);
+        if (response is null) return;
+
+        if (_configProvider is not null && _protector is not null)
+        {
+            _settingsError = response.Settings?.Apply(_configProvider.ConfigPath, _protector);
+            if (_settingsError is not null) _logger.LogWarning("Settings from Sync were not applied: {Reason}", _settingsError);
+        }
+
+        if (response.Update is { } offer) _updates.Offer(offer, client, ct);
     }
 
     private IHeartbeatClient ResolveHeartbeatClient(MonitorOptions opts)
@@ -118,6 +159,7 @@ public sealed class MonitorWorker : BackgroundService
             var configured = current.IsConfigured(out _);
             var waitSeconds = configured ? Math.Max(10, current.IntervalSeconds) : 30;
 
+            var delay = TimeSpan.FromSeconds(waitSeconds);
             try
             {
                 await RunOnceAsync(stoppingToken);
@@ -128,12 +170,14 @@ public sealed class MonitorWorker : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Sync monitor heartbeat failed; will retry in {IntervalSeconds}s.", waitSeconds);
+                // A waiting updater rolls back if no heartbeat gets through, so one network fault must not use up its wait
+                if (_updates?.Installing == true && delay > UpdateRetry) delay = UpdateRetry;
+                _logger.LogWarning(ex, "Sync monitor heartbeat failed; will retry in {IntervalSeconds}s.", delay.TotalSeconds);
             }
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(waitSeconds), stoppingToken);
+                await Task.Delay(delay, _clock, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

@@ -12,6 +12,8 @@
     <!-- Public installer properties editable in the embedded wizard or via msiexec /qn -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <Property Id="CONFIG_FILE" Secure="yes" />
+    <!-- The self-updater passes 1 so that putting a version back (uninstall, then install) never writes defaults -->
+    <Property Id="KEEP_SETTINGS" Secure="yes" />
     <Property Id="SYNC_BASE_URL" Value="https://" />
     <Property Id="CLIENT_ID" Secure="yes" />
     <Property Id="CLIENT_SECRET" Hidden="yes" Secure="yes" />
@@ -56,7 +58,7 @@
 
     <InstallExecuteSequence>
       <!-- The properties above always hold defaults, so an upgrade or repair keeps config.json unless it is given a setup file or a sign-in -->
-      <Custom Action="ApplyInstallConfig" Before="StartServices" Condition="NOT (REMOVE=&quot;ALL&quot;) AND ((NOT Installed AND NOT WIX_UPGRADE_DETECTED) OR CONFIG_FILE OR CLIENT_ID)" />
+      <Custom Action="ApplyInstallConfig" Before="StartServices" Condition="NOT (REMOVE=&quot;ALL&quot;) AND NOT (KEEP_SETTINGS=&quot;1&quot;) AND ((NOT Installed AND NOT WIX_UPGRADE_DETECTED) OR CONFIG_FILE OR CLIENT_ID)" />
     </InstallExecuteSequence>
 
     <StandardDirectory Id="ProgramFiles64Folder">

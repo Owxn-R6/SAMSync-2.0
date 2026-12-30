@@ -1,9 +1,19 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sync.ServiceMonitor;
+
+// The one-time SYSTEM task starts a copy of this program with --apply-update
+if (args.Contains("--apply-update"))
+{
+    var files = new UpdateFiles(UpdateFiles.DefaultDirectory);
+    if (!files.Runner.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase)) return 1;
+    await new Updater(files, new WindowsUpdateSystem(files), UpdateKeys.Load(), MonitorConfigStore.ResolveConfigPath(args)).RunAsync();
+    return 0;
+}
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -36,6 +46,18 @@ builder.Services.AddSingleton<Func<MonitorOptions, IHeartbeatClient>>(sp =>
         sp.GetRequiredService<HttpClient>(),
         Options.Create(opts),
         sp.GetRequiredService<TimeProvider>()));
+// Only the installed Windows service updates itself, never a console or development run
+builder.Services.AddSingleton(sp =>
+{
+    var files = new UpdateFiles(UpdateFiles.DefaultDirectory);
+    return new UpdateAgent(
+        files,
+        new WindowsUpdateSystem(files),
+        UpdateKeys.Load(),
+        typeof(UpdateAgent).Assembly.GetName().Version!.ToString(3),
+        sp.GetRequiredService<ILogger<UpdateAgent>>(),
+        sp.GetRequiredService<TimeProvider>());
+});
 builder.Services.AddHostedService(sp => new MonitorWorker(
     sp.GetRequiredService<IHostMetricsProbe>(),
     sp.GetRequiredService<IServiceProbe>(),
@@ -44,7 +66,10 @@ builder.Services.AddHostedService(sp => new MonitorWorker(
     sp.GetRequiredService<IMonitorConfigProvider>(),
     sp.GetRequiredService<Func<MonitorOptions, IHeartbeatClient>>(),
     sp.GetRequiredService<ILogger<MonitorWorker>>(),
-    sp.GetRequiredService<TimeProvider>()));
+    sp.GetRequiredService<TimeProvider>(),
+    WindowsServiceHelpers.IsWindowsService() ? sp.GetRequiredService<UpdateAgent>() : null,
+    sp.GetRequiredService<ISecretProtector>()));
 
 var host = builder.Build();
 await host.RunAsync();
+return 0;

@@ -388,6 +388,7 @@ public sealed class ConfiguratorForm : Form
 
         return new MonitorOptions
         {
+            SettingsRevision = _options.SettingsRevision,
             SyncBaseUrl = _syncUrlBox.Text.Trim(),
             AllowInsecureHttpForDev = _allowHttpCheck.Checked,
             ClientId = _clientIdBox.Text.Trim(),
