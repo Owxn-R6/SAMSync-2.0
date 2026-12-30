@@ -110,6 +110,14 @@ public sealed partial class PostgresSamSyncRepository
 
     public async Task<ServiceNowAccountMapping?> UpdateMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct = default)
     {
+        // All or nothing: a new customer is never left behind without its mapping
+        ServiceNowAccountMapping? saved = null;
+        await InTransactionAsync(async () => (saved = await SaveMappingAsync(id, updated, actorEmail, ct)) is not null, ct);
+        return saved;
+    }
+
+    private async Task<ServiceNowAccountMapping?> SaveMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct)
+    {
         if (!Guid.TryParse(id, out var mapId)) return null;
         var entity = await db.AccountIdentifiers.FirstOrDefaultAsync(m => m.Id == mapId && m.ArchivedAt == null, ct);
         if (entity is null) return null;
