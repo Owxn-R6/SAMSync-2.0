@@ -121,7 +121,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <span className={`pill ${health?.mode === 'postgres' ? (health.databaseConnected ? 'pill-green' : 'pill-red') : 'pill-info'}`}>
-            {health?.mode === 'postgres' ? (health.databaseConnected ? 'PostgreSQL Live' : 'DB Disconnected') : 'Local Demo Mode'}
+            {health?.mode === 'postgres' ? (health.databaseConnected ? 'Database connected' : 'DB Disconnected') : 'Local Demo Mode'}
           </span>
           <button
             type="button"
