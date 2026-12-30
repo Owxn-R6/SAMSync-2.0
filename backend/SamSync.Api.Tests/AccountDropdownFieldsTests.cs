@@ -271,7 +271,7 @@ public sealed class ProductCatalogTests(WebApplicationFactory<Program> factory)
     [Fact]
     public void Catalogue_has_unique_names_and_every_entry_has_a_set_and_vendor()
     {
-        Assert.Equal(101, ProductCatalog.Products.Count);
+        Assert.Equal(105, ProductCatalog.Products.Count);
         Assert.Equal(ProductCatalog.Products.Count, ProductCatalog.Products.Select(p => p.ProductName).Distinct().Count());
         Assert.All(ProductCatalog.Products, p =>
         {

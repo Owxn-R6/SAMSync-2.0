@@ -1754,6 +1754,31 @@ table.data-table tbody tr.clickable {
   cursor: pointer;
 }
 
+/* Products tab tree: Platform, its sub-groups, their products */
+table.data-table.product-tree tbody:not(:last-child) tr:last-child td {
+  border-bottom: 1px solid var(--border);
+}
+
+table.data-table.product-tree th[scope='rowgroup'] {
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 13px;
+}
+
+table.data-table.product-tree tr.tree-sub th,
+table.data-table.product-tree tr.tree-item td:first-child {
+  padding-left: 40px;
+}
+
+table.data-table.product-tree tr.tree-sub th {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+table.data-table.product-tree tr.tree-sub-item td:first-child {
+  padding-left: 60px;
+}
+
 table.data-table tbody tr:focus-within {
   background: var(--accent-soft);
 }

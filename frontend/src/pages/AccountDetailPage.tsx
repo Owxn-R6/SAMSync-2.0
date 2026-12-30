@@ -628,7 +628,7 @@ export const AccountDetailPage: React.FC = () => {
         )}
 
         {tab === 'products' && (
-          <AccountProductsTab table={productTable} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} onEnd={(x) => void handleEndProduct(x)} />
+          <AccountProductsTab table={productTable} products={tabProducts} platforms={customerPlatforms(sourceAccount)} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} onEnd={(x) => void handleEndProduct(x)} />
         )}
 
         {tab === 'consultancy' && (
