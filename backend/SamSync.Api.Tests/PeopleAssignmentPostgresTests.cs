@@ -92,6 +92,11 @@ public sealed class PeopleAssignmentPostgresTests
             Assert.Equal("Someone Else", (await repo.UpdateActivityAsync(shown.Id, shown, Actor))!.FollowUpOwner);
             shown.FollowUpOwner = "";
             Assert.Null((await repo.UpdateActivityAsync(shown.Id, shown, Actor))!.FollowUpOwner);
+
+            // A document doesn't start with a maker whose team doesn't do projects
+            (await db.Users.SingleAsync(u => u.Email == Actor)).TeamName = "Customer Journey";
+            await db.SaveChangesAsync();
+            Assert.Equal("", (await repo.CreateDocumentAsync(new SamDocument { DocumentName = "Plan", AccountId = accountId.ToString() }, Actor)).Consultant);
         }
         finally
         {

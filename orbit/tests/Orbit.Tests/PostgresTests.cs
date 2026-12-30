@@ -327,8 +327,15 @@ UPDATE orbit.configurations SET value_json = jsonb_set(value_json, '{work}', '{"
             Check("a name two customers share is refused, saying so, and nothing is saved", save("Twin Ltd", new SharedChange { Am = "X" }).Contains("more than one customer called Twin Ltd") && work.Read()[0] == before);
             Check("as is a customer SAMSync doesn't have, or a person it doesn't know", save("Nobody Ltd", new SharedChange { Am = "X" }).Contains("no customer called Nobody Ltd")
                 && save("Fabrikam Ltd", new SharedChange { Am = "Not Saved", Cjt = "Nobody Here" }).Contains("nobody called Nobody Here") && (string)One(owner, "SELECT account_manager FROM shared.accounts WHERE name = 'Fabrikam Ltd'") == "Fay Lee");
+            Do(owner, "UPDATE shared.users SET team_name = NULL WHERE full_name = 'Kim Test'");   // SAM Technical, so no analyst or CJT contact until then
             Check("contacts land on the customer's profile as Sync users, made if they had none", save("Fabrikam Ltd", new SharedChange { Intel = "Kim Test", Cjt = "Kim Test" }) == ""
                 && (string)One(owner, "SELECT i.full_name || u.full_name || (p.intel_analyst_lookup_id IS NULL) FROM samsync.account_profiles p JOIN shared.users i ON i.id = p.intel_analyst_user_id JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.account_id = '22222222-2222-2222-2222-222222222222'") == "Kim TestKim Testtrue");
+            Do(owner, "UPDATE shared.users SET team_name = 'Delivery' WHERE full_name = 'Kim Test'");
+            Check("somebody whose team doesn't do that work can't be newly made analyst, CJT contact or consultant, as in Sync",
+                save("Northwind Ltd", new SharedChange { Intel = "Kim Test" }).Contains("team (Delivery) doesn't do that work") && save("Brand Other Ltd", new SharedChange { Add = true, Cjt = "Kim Test" }).Contains("doesn't do that work")
+                && save("Fabrikam Ltd", new SharedChange { Align = "Kim Test" }).Contains("doesn't do that work") && (long)One(owner, "SELECT count(*) FROM shared.accounts WHERE name = 'Brand Other Ltd'") == 0);
+            Check("but who a customer already has can be saved again", save("Fabrikam Ltd", new SharedChange { Intel = "Kim Test", Cjt = "Kim Test" }) == "");
+            Do(owner, "UPDATE shared.users SET team_name = 'SAM Technical' WHERE full_name = 'Kim Test'");
             Check("a consultant with no open project in SAMSync stays ORBIT's alone", save("Fabrikam Ltd", new SharedChange { Align = "Kim Test" }) == "" && One(owner, "SELECT consultant_user_id FROM samsync.consultancy_projects WHERE project_name = 'Done'") is DBNull);
             Check("a customer added in ORBIT is added to SAMSync once", save("Brand New Ltd", new SharedChange { Add = true, Am = "Bo" }) == "" && save("Brand New Ltd", new SharedChange { Add = true }) == ""
                 && (long)One(owner, "SELECT count(*) FROM shared.accounts WHERE name = 'Brand New Ltd' AND account_manager = 'Bo'") == 1);

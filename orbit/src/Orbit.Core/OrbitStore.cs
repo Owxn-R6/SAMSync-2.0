@@ -256,12 +256,19 @@ public class OrbitStore
     //   Support    everyday work, but never the aligned consultant, as in Sync's ConsultancyWrite (owner decision, 25 Dec)
     static void Follow(Dictionary<string, object> p, Visitor v)
     {
-        string role = v.Role ?? "", team = Regex.Replace((v.Team ?? "").ToLowerInvariant(), "[^a-z]", ""), home, name = Regex.Replace((v.Name ?? "").Trim(), @"\s+", " "), email = (v.Email ?? "").Trim().ToLowerInvariant();
-        if (team.EndsWith("team")) team = team.Substring(0, team.Length - 4);
+        string role = v.Role ?? "", name = Regex.Replace((v.Name ?? "").Trim(), @"\s+", " "), email = (v.Email ?? "").Trim().ToLowerInvariant();
         p["name"] = name == "" ? email : name.Length > 60 ? name.Substring(0, 60) : name; p["user"] = email;
-        p["home"] = TeamNames.TryGetValue(team, out home) ? home : ""; p["areas"] = Teams.ToList(); p["active"] = true;
+        p["home"] = TeamOf(v.Team); p["areas"] = Teams.ToList(); p["active"] = true;
         p["admin"] = role == "Admin"; p["view"] = !new[] { "Admin", "Lead", "Consultant", "Support", "CJT" }.Contains(role);
         p["support"] = role == "Support";
+    }
+
+    /// <summary>The team k a typed team name means, or "" for no team.</summary>
+    public static string TeamOf(string typed)
+    {
+        string team = Regex.Replace((typed ?? "").ToLowerInvariant(), "[^a-z]", ""), home;
+        if (team.EndsWith("team")) team = team.Substring(0, team.Length - 4);
+        return TeamNames.TryGetValue(team, out home) ? home : "";
     }
 
     static bool FromSamSync(string id) { return id.StartsWith("samsync:", StringComparison.Ordinal); }
