@@ -2,7 +2,7 @@
 /* Consultants run their projects in Sync, and ORBIT shows what's there: the steps, who has them, what's holding them up and when they finish. Nothing here can be ticked or changed.
    When a project is signed off in Sync, the customer moves across to Customer health by themselves. Customer Journey's pages read the same projects, so both teams always see the same thing */
 // Every open project, filled by joinSamSync (shared/samsync.js): c customer, scope its name, work the type (Implementation, Upgrade...), who the consultant, status, booked and due (yyyy-MM-dd),
-// wait what we need from the customer, steps [{ name, done, now, who, day }], note { text, at, who } the last one written, or no steps when ORBIT can't read them. All of it is typed by people: always E()
+// wait what we need from the customer, cjt who in Customer Journey manages it, steps [{ name, done, now, who, day }], note { text, at, who } the last one written, or no steps when ORBIT can't read them. All of it is typed by people: always E()
 const PROJ = [];
 // These aren't setting a customer up, so they never hide somebody's health page. KEEP IN STEP: ConsultancyWorkTypes in backend/SamSync.Api/Models/AccountFieldOptions.cs
 const NOT_SETUP = /^(healthcheck|scoping|upgrade)$/i;
@@ -23,16 +23,17 @@ const nextTask = (p) => (p.wait ? `Waiting for ${p.wait}` : signingOff(p) ? 'Wai
 const stage = (p) => (p.steps && p.steps.length ? `${stepsDone(p)} of ${p.steps.length} done` : p.status || 'Open');
 const toGo = (p) => (p.steps && p.steps.length ? p.steps.length - stepsDone(p) : 999);   // steps left, for closest-to-finishing-first
 // Implementations signed off in the last 90 days, newest first: { c, scope, who, day }
-const justDone = () => allCust().flatMap((c) => ((c.ss && c.ss.projects) || []).filter((p) => !p.open && p.finished && !NOT_SETUP.test(p.work || '') && Date.now() - Date.parse(p.finished) < 91 * 864e5).map((p) => ({ c: c.n, scope: p.name || p.work, who: p.who || '', day: p.finished }))).sort((a, b) => b.day.localeCompare(a.day));
+const justDone = () => allCust().flatMap((c) => ((c.ss && c.ss.projects) || []).filter((p) => !p.open && p.finished && !NOT_SETUP.test(p.work || '') && Date.now() - Date.parse(p.finished) < 91 * 864e5).map((p) => ({ c: c.n, scope: p.name || p.work, who: p.who || '', cjt: p.cjt || '', day: p.finished }))).sort((a, b) => b.day.localeCompare(a.day));
 const projBar = (p) => (p.steps && p.steps.length ? `<span class="sbar"><i class="fill p" style="width:${Math.max(3, Math.round((100 * stepsDone(p)) / p.steps.length))}%"></i></span>` : '');
+const projCjt = (p) => (p.cjt ? `CJT: ${E(p.cjt)}` : '<i class="none">Needs a CJT</i>');
 // The steps as a list, on the customer's page
 const projSteps = (p) => (p.steps && p.steps.length ? `<ol class="stasks">${p.steps.map((s) => { const on = s === stepNow(p); return `<li class="${s.done ? 'done' : on ? (p.wait ? 'now hold' : 'now') : ''}"><span class="pk">${s.done ? '✓' : ''}</span><b>${E(s.name)}</b><small>${s.done ? 'Done' : on ? (p.wait ? 'On hold' : 'Next') : ''}${!s.done && s.who && s.who !== p.who ? ` ${E(s.who)}` : ''}${!s.done && s.day ? ` ${projDay(s.day)}` : ''}</small></li>`; }).join('')}</ol>` : '<p class="hint last">No steps have been added to it in Sync yet.</p>');
 
 /* ---------- the page ---------- */
 function implList() {
   const mine = (p) => !S.pm || p.who === ME.name, open = PROJ.filter(mine).sort((a, b) => toGo(a) - toGo(b)), shut = justDone().filter(mine);
-  const row = (p, end) => `<button class="irow" data-c="${E(p.c)}" data-open="1"><span class="iname">${custBadge(find(p.c))}<span><b>${E(p.c)}</b><small>${E(p.scope)}</small>${p.id && mnAsks().some((j) => j.on === mnOn(p)) ? '<small class="mn-hlp">Asked for help</small>' : ''}</span></span><span class="iwho">${p.who ? E(p.who) : '<i class="none">Nobody yet</i>'}</span>${end}<span class="chev">›</span></button>`;
-  const head = '<div class="irow ihd"><span>Customer</span><span>SAM Technical consultant aligned</span><span>Progress</span><span>Finishes</span><span></span></div>';
+  const row = (p, end) => `<button class="irow" data-c="${E(p.c)}" data-open="1"><span class="iname">${custBadge(find(p.c))}<span><b>${E(p.c)}</b><small>${E(p.scope)}</small>${p.id && mnAsks().some((j) => j.on === mnOn(p)) ? '<small class="mn-hlp">Asked for help</small>' : ''}</span></span><span class="iwho">${p.who ? E(p.who) : '<i class="none">Nobody yet</i>'}<small>${projCjt(p)}</small></span>${end}<span class="chev">›</span></button>`;
+  const head = '<div class="irow ihd"><span>Customer</span><span>SAM Technical consultant aligned and CJT</span><span>Progress</span><span>Finishes</span><span></span></div>';
   return `<section class="wsec"><h3>In progress<em>${open.length}</em><small>closest to finishing first</small></h3><div class="card wcard">${open.length ? head + open.map((p) => row(p, `<span class="iprog">${projBar(p)}<small class="${p.wait || signingOff(p) ? 'hold' : ''}">${p.steps && p.steps.length ? `${stage(p)}, ${signingOff(p) || p.wait ? 'w' + E(nextTask(p)).slice(1) : 'next: ' + E(nextTask(p))}` : E(nextTask(p))}</small></span><span class="iwho ${p.due && Date.parse(p.due) < Date.now() - 864e5 ? 'late' : ''}">${projDay(p.due) || 'No date yet'}</span>`)).join('') : '<p class="tnone">No open projects.</p>'}</div></section>
     ${shut.length ? `<section class="wsec"><h3>Signed off<em>${shut.length}</em><small>in the last 90 days, and looked after like everybody else now</small></h3><div class="card wcard">${shut.map((p) => row(p, `<span class="iprog idone"><span class="pk">✓</span><small>Signed off</small></span><span class="iwho">${projDay(p.day)}</span>`)).join('')}</div></section>` : ''}`;
 }

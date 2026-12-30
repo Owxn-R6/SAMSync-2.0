@@ -174,9 +174,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string LocalAm = "SELECT id::text FROM shared.accounts WHERE archived_at IS NULL AND account_manager_set_locally_at IS NOT NULL";
     // due_on and waiting_on are db/118's, completed_at db/111's. Read through to_jsonb so this still works before it has run
     public const string Projects = "SELECT cp.account_id::text, cp.project_name, COALESCE(st.display_name, cp.status_code), cp.work_type_code, u.full_name, cp.id::text, to_char(cp.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'),"
-        + " to_jsonb(cp) ->> 'due_on', to_jsonb(cp) ->> 'waiting_on', to_char((to_jsonb(cp) ->> 'completed_at')::timestamptz AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') FROM samsync.consultancy_projects cp"
+        + " to_jsonb(cp) ->> 'due_on', to_jsonb(cp) ->> 'waiting_on', to_char((to_jsonb(cp) ->> 'completed_at')::timestamptz AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), cj.full_name FROM samsync.consultancy_projects cp"
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
-        + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
+        + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id LEFT JOIN shared.users cj ON cj.id = (to_jsonb(cp) ->> 'cjt_user_id')::uuid WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 
     // What was agreed in each project's SOW, oldest first. Only the current version's lines that still count: Sync keeps the older versions and the ones that were taken back (SowRules.Current).
     // version is db/168's, read through to_jsonb so this still works before it has run
@@ -312,7 +312,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         {
             var p = new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } };
             if (r.Length < 10) return p;
-            string at = s(r[5]); p["id"] = at; p["booked"] = s(r[6]); p["due"] = s(r[7]); p["wait"] = s(r[8]); p["finished"] = s(r[9]);
+            string at = s(r[5]); p["id"] = at; p["booked"] = s(r[6]); p["due"] = s(r[7]); p["wait"] = s(r[8]); p["finished"] = s(r[9]); p["cjt"] = r.Length > 10 ? s(r[10]) : "";
             if (J.Steps != null) p["steps"] = stepsOf[at].Select(t => new Dictionary<string, object> { { "name", s(t[1]) }, { "done", Closed.Contains(s(t[2])) }, { "now", s(t[2]) == "In Progress" || s(t[2]) == "InProgress" }, { "who", s(t[3]) }, { "day", s(t[4]) }, { "on", t.Length > 5 && Closed.Contains(s(t[2])) ? s(t[5]) : "" } }).ToList();
             var note = noteOf[at].FirstOrDefault(); if (note != null) p["note"] = new Dictionary<string, object> { { "text", s(note[1]) }, { "at", when(note[2]) }, { "who", s(note[3]) } };
             return p;

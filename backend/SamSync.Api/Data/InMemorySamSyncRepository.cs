@@ -278,6 +278,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         if (string.IsNullOrEmpty(project.ConsultantUserId))
             project.ConsultantUserId = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.Id ?? string.Empty;
         (project.ConsultantUserId, project.Consultant) = Person(project.ConsultantUserId, null, null, null);
+        (project.CjtUserId, project.Cjt) = Person(project.CjtUserId, null, null, null);
         store.Projects.Insert(0, project);
         return Task.FromResult(project);
     }
@@ -288,6 +289,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         if (idx < 0) return Task.FromResult<ConsultancyProject?>(null);
         updated.Id = id;
         (updated.ConsultantUserId, updated.Consultant) = Person(updated.ConsultantUserId, null, null, null);
+        (updated.CjtUserId, updated.Cjt) = Person(updated.CjtUserId, null, null, null);
         store.Projects[idx] = updated;
         return Task.FromResult<ConsultancyProject?>(updated);
     }

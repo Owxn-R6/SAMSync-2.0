@@ -58,7 +58,7 @@ function jnTeams(c) {
 }
 const jnSaid = (c) => { const l = jnSpoke(c).slice(0, 3); return jnCard2('What was said', `${l.map((s) => `<div class="jn-sd"><b>${E(s.kind)}, ${jnShort(s.d)}</b>${s.who ? `<small>${E(s.who)}</small>` : ''}<p>${E(s.outcome || s.summary)}</p>${s.next && !s.done ? `<p class="a"><i class="dot a"></i>By ${jnShort(jnD(s.next))}${s.nextWho ? `, ${E(s.nextWho)}` : ''}</p>` : ''}</div>`).join('') || '<p class="jn-tx">Nobody has written up a call yet.</p>'}<div class="jn-ac">${jnBtn(c, ['Write up a call', 'write'])}</div>`, SAMFEED && SAMFEED.at ? `Same as Sync, ${ago(SAMFEED.at)}` : ''); };
 // Their implementation, with the same steps the consultants tick in Sync
-const jnProj = (c) => { const p = projOf(c); return p ? jnCard2(E(p.scope), `${projBar(p)}<p class="jn-tx">${p.who ? `With ${E(p.who)}` : 'No consultant aligned yet'}${p.due ? `, finishing ${projDay(p.due)}` : ''}.${p.wait ? ` On hold for: <b>${E(p.wait)}</b>.` : ''}</p>${projSteps(p)}`, E(stage(p))) + projNote(p) : ''; };
+const jnProj = (c) => { const p = projOf(c); return p ? jnCard2(E(p.scope), `${projBar(p)}<p class="jn-tx">${p.who ? `With ${E(p.who)}` : 'No consultant aligned yet'}${p.due ? `, finishing ${projDay(p.due)}` : ''}. ${projCjt(p)}.${p.wait ? ` On hold for: <b>${E(p.wait)}</b>.` : ''}</p>${projSteps(p)}`, E(stage(p))) + projNote(p) : ''; };
 const jnPacks = (c) => (jnOn() && c.ss ? `<section class="card jn-rp reveal" style="--i:4"><h2>Reports</h2>${jnRepKinds(c).map((k) => `<button class="btn sm q" data-jn="report" data-c="${E(c.n)}" data-id="${k}">${JN_REP[k][0]}</button>`).join('')}</section>` : '');
 
 function jnCustPage(c) {

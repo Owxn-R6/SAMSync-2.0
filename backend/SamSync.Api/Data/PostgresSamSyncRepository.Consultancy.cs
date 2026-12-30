@@ -15,7 +15,7 @@ public sealed partial class PostgresSamSyncRepository
             .OrderByDescending(p => p.CreatedAt)
             .ToListAsync(ct);
         var accountIds = projects.Select(p => p.AccountId).Distinct().ToList();
-        var userIds = projects.Select(p => p.ConsultantUserId).OfType<Guid>().Distinct().ToList();
+        var userIds = projects.SelectMany(p => new[] { p.ConsultantUserId, p.CjtUserId }).OfType<Guid>().Distinct().ToList();
         var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
@@ -29,6 +29,8 @@ public sealed partial class PostgresSamSyncRepository
             AccountName = accounts.TryGetValue(p.AccountId, out var an) ? an : string.Empty,
             Consultant = p.ConsultantUserId is Guid cu && users.TryGetValue(cu, out var cn) ? cn : string.Empty,
             ConsultantUserId = p.ConsultantUserId?.ToString() ?? string.Empty,
+            Cjt = p.CjtUserId is Guid cj && users.TryGetValue(cj, out var cjtName) ? cjtName : string.Empty,
+            CjtUserId = p.CjtUserId?.ToString() ?? string.Empty,
             Status = p.StatusCode,
             WorkType = p.WorkTypeCode,
             EstimatedHours = p.EstimatedHours,
@@ -69,6 +71,7 @@ public sealed partial class PostgresSamSyncRepository
             AccountId = accountId,
             // Whoever creates it, unless they pick someone
             ConsultantUserId = UserIdOf(project.ConsultantUserId) ?? (TeamWork.Allows(actor?.TeamName, TeamWork.Projects) ? actor?.Id : null),
+            CjtUserId = UserIdOf(project.CjtUserId),
             ProjectName = project.ProjectName,
             StatusCode = string.IsNullOrWhiteSpace(project.Status) ? "New" : project.Status,
             WorkTypeCode = string.IsNullOrWhiteSpace(project.WorkType) ? "Healthcheck" : project.WorkType,
@@ -114,6 +117,8 @@ public sealed partial class PostgresSamSyncRepository
         project.AccountId = accountId.ToString();
         project.ConsultantUserId = entity.ConsultantUserId?.ToString() ?? string.Empty;
         project.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
+        project.CjtUserId = entity.CjtUserId?.ToString() ?? string.Empty;
+        project.Cjt = await UserNameAsync(entity.CjtUserId, ct);
         return project;
     }
 
@@ -136,6 +141,7 @@ public sealed partial class PostgresSamSyncRepository
         entity.ProjectName = updated.ProjectName;
         // Issue #486: a changed consultant used to be dropped without a word
         entity.ConsultantUserId = UserIdOf(updated.ConsultantUserId);
+        entity.CjtUserId = UserIdOf(updated.CjtUserId);
         entity.StatusCode = updated.Status;
         entity.WorkTypeCode = updated.WorkType;
         entity.EstimatedHours = updated.EstimatedHours;
@@ -158,6 +164,7 @@ public sealed partial class PostgresSamSyncRepository
         (updated.SowRequired, updated.SowState, updated.TaskTemplateId) = (entity.SowRequired, SowRules.State(lines), entity.TaskTemplateId);
         updated.WaitingOn = entity.WaitingOn;
         updated.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
+        updated.Cjt = await UserNameAsync(entity.CjtUserId, ct);
         return updated;
     }
 
