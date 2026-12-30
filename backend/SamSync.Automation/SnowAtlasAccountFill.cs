@@ -101,6 +101,7 @@ public static class SnowAtlasAccountFill
                 {
                     Id = Guid.NewGuid(),
                     AccountId = accountId,
+                    Source = "connector",
                     Note = effectiveNotePrefix + licence.Ref,
                     CreatedAt = readAt,
                 };

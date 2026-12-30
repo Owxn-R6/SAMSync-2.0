@@ -74,6 +74,7 @@ public sealed class SnowAtlasAccountFillTests
         var today = LondonClock.Today();
         Assert.Equal((1500, false, today.AddDays(65), today.AddDays(-300)), (platform.LicenseCount, platform.IsExpired, platform.EndDate, platform.StartDate));
         Assert.Equal(2, await _db.AccountRenewals.CountAsync());
+        Assert.All(rows, r => Assert.Equal("connector", r.Renewal!.Source));   // db/163: these never take on SAM Intelligence
         Assert.Equal(2, await _db.RenewalProducts.CountAsync());
         Assert.Equal(["Snow Atlas Platform", "Snow Atlas SaaS Management"], await _db.Products.OrderBy(p => p.ProductName).Select(p => p.ProductName).ToListAsync());
     }

@@ -31,18 +31,23 @@ public sealed class ManagedServiceProductPostgresTests
             var managed = scripts.Single(f => f.EndsWith("163_managed_service_follows_sam_intelligence.sql", StringComparison.Ordinal));
             foreach (var script in scripts.Where(f => string.CompareOrdinal(f, managed) < 0)) await Execute(connection, await File.ReadAllTextAsync(script));
 
-            // Two ticked customers from before the script: one with a current renewal, one with none
-            Guid withRenewal = Guid.NewGuid(), without = Guid.NewGuid(), renewal = Guid.NewGuid();
+            // Two ticked customers from before the script: one with a current renewal, one with none. The first also has a
+            // licence renewal a connector made, ending later
+            Guid withRenewal = Guid.NewGuid(), without = Guid.NewGuid(), renewal = Guid.NewGuid(), licence = Guid.NewGuid();
             await Execute(connection, $"""
                 INSERT INTO shared.accounts (id, name) VALUES ('{withRenewal}', 'Contoso'), ('{without}', 'Fabrikam');
                 INSERT INTO samsync.account_profiles (account_id, is_managed_service) VALUES ('{withRenewal}', true), ('{without}', true);
                 INSERT INTO shared.account_renewals (id, account_id, start_date, end_date) VALUES ('{renewal}', '{withRenewal}', CURRENT_DATE - 30, CURRENT_DATE + 30);
+                INSERT INTO shared.products (id, product_name, product_set, product_vendor) VALUES ('{licence}', 'Licence', 'Snow', 'x');
+                INSERT INTO shared.account_products (id, account_id, product_id, source) VALUES ('{licence}', '{withRenewal}', '{licence}', 'SnowAtlas');
+                INSERT INTO shared.account_renewals (id, account_id, start_date, end_date) VALUES ('{licence}', '{withRenewal}', CURRENT_DATE - 30, CURRENT_DATE + 900);
+                INSERT INTO shared.renewal_products (renewal_id, account_product_id) VALUES ('{licence}', '{licence}');
                 """);
             var sql = await File.ReadAllTextAsync(managed);
             await Execute(connection, sql);
             await Execute(connection, sql);   // safe to run again
 
-            const string lines = "SELECT count(*) FROM shared.account_products";
+            const string lines = "SELECT count(*) FROM shared.account_products WHERE source IS NULL";
             async Task<string> Tick(Guid id) => (string)(await Scalar(connection,
                 $"SELECT is_managed_service::text || '|' || coalesce(managed_service_type, '') FROM samsync.account_profiles WHERE account_id = '{id}'"))!;
             const string on = "true|SAM Intelligence", off = "false|";
@@ -83,6 +88,10 @@ public sealed class ManagedServiceProductPostgresTests
             Assert.Equal(off, await Tick(renewing));
             await Execute(connection, $"INSERT INTO shared.account_renewals (id, account_id, start_date, end_date) VALUES ('{next}', '{renewing}', CURRENT_DATE - 29, CURRENT_DATE + 300)");
             Assert.Equal(on, await Tick(renewing));
+
+            // A connector's licence renewal doesn't take the line, however far ahead it ends
+            await Execute(connection, $"INSERT INTO shared.account_renewals (account_id, start_date, end_date, source) VALUES ('{renewing}', CURRENT_DATE, CURRENT_DATE + 2000, 'connector')");
+            Assert.Equal(2L, await Scalar(connection, $"SELECT count(*) FROM shared.renewal_products WHERE account_product_id = '{renewing}'"));
 
             // Ending the line, then adding a new one, through the repository
             var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;

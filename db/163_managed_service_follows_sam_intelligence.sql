@@ -6,6 +6,14 @@
 -- Safe to run more than once. Run before the new code.
 BEGIN;
 
+-- 'connector' on the renewal a connector makes for each licence, null when a person made it. Those never take on SAM Intelligence
+ALTER TABLE shared.account_renewals ADD COLUMN IF NOT EXISTS source text;
+-- The ones made before this: nobody created them and they carry a connector's licence
+UPDATE shared.account_renewals r SET source = 'connector'
+ WHERE r.source IS NULL AND r.created_by_user_id IS NULL
+   AND EXISTS (SELECT 1 FROM shared.renewal_products rp JOIN shared.account_products ap ON ap.id = rp.account_product_id
+                WHERE rp.renewal_id = r.id AND ap.source IS NOT NULL);
+
 -- The fixed id keeps a fresh live and demo database the same; an existing row of that name is left as it is
 INSERT INTO shared.products (id, product_name, product_set, product_vendor, is_connector)
 VALUES (md5('product-sam-intelligence')::uuid, 'SAM Intelligence', 'Snow', 'Softcat', false)
@@ -131,8 +139,8 @@ BEGIN
     RETURN NULL;
 END $$;
 
--- A new renewal carries the service forward, however it was made (Sync, an import, a connector): a line that was on an
--- earlier renewal and hasn't been ended goes on the new one too
+-- A renewal a person makes (Sync, an import) carries the service forward: a line that was on an earlier renewal and
+-- hasn't been ended goes on the new one too
 CREATE OR REPLACE FUNCTION samsync.account_renewals_managed_carry() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, shared, samsync AS $$
 BEGIN
@@ -168,6 +176,7 @@ DO $$ BEGIN
           FROM added a
          CROSS JOIN LATERAL (SELECT id FROM shared.account_renewals
                               WHERE account_id = a.account_id AND archived_at IS NULL AND NOT is_expired
+                                AND source IS DISTINCT FROM 'connector'
                                 AND end_date >= (now() AT TIME ZONE 'Europe/London')::date
                               ORDER BY end_date DESC, id LIMIT 1) r;
     END IF;
@@ -191,7 +200,7 @@ CREATE TRIGGER account_renewals_managed_follows AFTER UPDATE OF end_date, is_exp
 
 DROP TRIGGER IF EXISTS account_renewals_managed_carry ON shared.account_renewals;
 CREATE TRIGGER account_renewals_managed_carry AFTER INSERT ON shared.account_renewals
-    FOR EACH ROW WHEN (NEW.archived_at IS NULL) EXECUTE FUNCTION samsync.account_renewals_managed_carry();
+    FOR EACH ROW WHEN (NEW.archived_at IS NULL AND NEW.source IS DISTINCT FROM 'connector') EXECUTE FUNCTION samsync.account_renewals_managed_carry();
 
 -- Sets the type on those already ticked, and ticks anyone who had the product without the tick
 SELECT samsync.recompute_managed_services();
