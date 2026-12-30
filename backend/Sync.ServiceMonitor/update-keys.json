@@ -1,1 +1,6 @@
-[]
+[
+  {
+    "keyId": "monitor-update-1",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwF1EFY2UR3zwxKS96fBf2g4v9TYf\nMe7Hkc36v9xBStrWaJRjCm64AguqtzYPaNKn6zJGfU2XivZFq2f7odOHJw==\n-----END PUBLIC KEY-----\n"
+  }
+]

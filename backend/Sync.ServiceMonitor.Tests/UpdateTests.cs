@@ -102,7 +102,13 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
-    public void The_shipped_key_list_loads() => Assert.NotNull(UpdateKeys.Load());
+    public void The_shipped_key_accepts_a_release_signed_by_Key_Vault()
+    {
+        // The manifest and signature of the real 2.1.29 release
+        var manifest = Encoding.UTF8.GetBytes("""{"schema":1,"product":"Sync.ServiceMonitor","version":"2.1.29","commit":"3461664651dee8f3c825eb92cb7216e025179853","msiSha256":"0a6874d0932396216f276c626d47570a4a841282d841118656c035d318c9dd25","msiSize":47911776,"builtAt":"2026-12-30T12:21:40Z"}""");
+        var signature = Convert.FromBase64String("XTgnn1mHYYFmhDbMtRM7oO95ONNQtPOoTUDaBt8IHYI8Zp47QDepPXTGcjhglmwvQrcOa3EftzpbQs246Lh2DQ==");
+        Assert.Equal("2.1.29", UpdateManifest.Verify(manifest, "monitor-update-1", signature, UpdateKeys.Load()).Version);
+    }
 
     [Fact]
     public void OpenVerified_rejects_a_wrong_size_hash_or_version_and_holds_the_file()
