@@ -100,8 +100,8 @@ export const ServerMonitorSettingsDialog: React.FC<{
             <p>Only the ticked settings change. Sign-ins and database connections stay on the server and can&apos;t be changed from here.</p>
             {section('interval', 'check-in interval', (
               <div className="field">
-                <label htmlFor="monitor-interval">Seconds between check-ins (60 to 900)</label>
-                <input id="monitor-interval" type="number" min={60} max={900} required value={interval} onChange={(e) => setIntervalSeconds(e.target.value)} />
+                <label htmlFor="monitor-interval">Seconds between check-ins (60 to 600)</label>
+                <input id="monitor-interval" type="number" min={60} max={600} required value={interval} onChange={(e) => setIntervalSeconds(e.target.value)} />
               </div>
             ))}
             {section('purpose', 'role', (

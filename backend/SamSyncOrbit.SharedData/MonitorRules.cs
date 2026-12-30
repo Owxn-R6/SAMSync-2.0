@@ -14,8 +14,8 @@ public static partial class MonitorRules
     public const string Testing = "Testing";
     public const string Released = "Released";
     public const int MinIntervalSeconds = 60;
-    // Well under SamMasterServer.LateAfter (30 minutes), or a healthy server would show as Late. The agent accepts up to 3600
-    public const int MaxIntervalSeconds = 900;
+    // A monitor goes Amber after 15 minutes without a check-in (ServerMonitorRules.ApplyStaleness), so stay well under. The agent accepts up to 3600
+    public const int MaxIntervalSeconds = 600;
     public const int MaxServices = 50;
     public const int MaxFolders = 20;
     public const int WindowStartHour = 20;
