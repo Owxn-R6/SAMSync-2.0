@@ -30,6 +30,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/ahead.test.js` | What's coming for a customer, on Over time: a fall is only carried on when it's real, a rise never is, and no customer can see it. Run the same way |
 | `tests/monday.test.js` | The Monday meeting: the right week on any day, who's stuck and why, jobs that carry over until they're ticked off, and no customer's name when names are hidden. Run the same way |
 | `tests/phone.test.js` | ORBIT on a phone: a laptop can't be changed by it, every page is still there, and swiping does what the buttons do. Run the same way |
+| `tests/trailer.test.js` | The trailer: it opens, plays and closes, for admins only, and the film is one every browser can play and GitHub will take. Run the same way |
 | `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |
 | `tests/how-it-flows.test.js` | How ORBIT works: it only says ORBIT reads what it really does, and only those send lights. Run the same way |
