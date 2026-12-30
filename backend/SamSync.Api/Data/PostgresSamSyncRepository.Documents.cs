@@ -91,7 +91,7 @@ public sealed partial class PostgresSamSyncRepository
         }
 
         // Whoever creates it, unless they pick someone
-        var consultantId = UserIdOf(doc.ConsultantUserId) ?? actor?.Id;
+        var consultantId = UserIdOf(doc.ConsultantUserId) ?? (TeamWork.Allows(actor?.TeamName, TeamWork.Projects) ? actor?.Id : null);
 
         var customFieldsJson = string.IsNullOrWhiteSpace(doc.CustomFieldsJson) ? "{}" : doc.CustomFieldsJson;
 
