@@ -8,7 +8,8 @@ export function productPlatform(productSet: string): readonly string[] {
   if (['Atlas', 'Atlas Connector'].includes(productSet)) return ['Snow Atlas'];
   // Integration Manager (SIM) connectors feed SLM/SPE and Snow Atlas alike
   if (['Snow', 'All Snow', 'SIM Connector', 'Connector'].includes(productSet)) return ['Snow Atlas', 'SLM', 'SPE'];
-  if (productSet === 'Platform') return ['SLM', 'SPE'];
+  // The primary product: these platforms are its sub-products
+  if (productSet === 'Platform') return ['Snow Atlas', 'SLM', 'SPE', 'Flexera One'];
   if (/^SLM\b/.test(productSet)) return ['SLM'];
   if (/^SPE\b/.test(productSet)) return ['SPE'];
   if (productSet === 'Xensam') return ['Xensam'];
