@@ -102,7 +102,7 @@ public static class RulePreview
                 case "spawn_tasks":
                 {
                     var (_, toSeed) = await ScheduledAutomationWorker.ProjectsToSeedAsync(db, rule.ConditionsJson, ct);
-                    var tasks = toSeed.Sum(p => ScheduledAutomationWorker.GetTaskTemplates(p.WorkTypeCode).Count);
+                    var tasks = toSeed.Sum(p => SowRules.StandardSteps(p.WorkTypeCode).Count);
                     Add(type, $"Would create {tasks} task(s) on {toSeed.Count} project(s).",
                         toSeed.Select(p => $"{Customer(p.AccountId)}: {p.ProjectName} ({p.WorkTypeCode})"));
                     break;

@@ -35,8 +35,9 @@ public static class WorkHandover
         var tasks = await db.ConsultancyTasks.Where(t => t.AssignedUserId == userId && t.ArchivedAt == null && t.StatusCode != Playbooks.Done
             && !db.ConsultancyProjects.Any(p => p.Id == t.ProjectId && (p.ArchivedAt != null
                 || db.Accounts.Any(a => a.Id == p.AccountId && (a.ArchivedAt != null || a.RetiredAt != null))))).ToListAsync(ct);
+        var sowProjects = await db.ConsultancyProjects.AsNoTracking().Where(p => p.SowRequired).Select(p => p.Id).ToListAsync(ct);
         foreach (var t in tasks)
-            Add("task", t.Id, TeamWork.Tasks, $"Task: {t.TaskName}", "consultancy_tasks", to => { t.AssignedUserId = to.Id; t.UpdatedAt = now; });
+            Add("task", t.Id, t.ProjectId is Guid of && sowProjects.Contains(of) ? TeamWork.ProjectTasks : TeamWork.Tasks, $"Task: {t.TaskName}", "consultancy_tasks", to => { t.AssignedUserId = to.Id; t.UpdatedAt = now; });
 
         var renewals = await db.AccountRenewals.Where(r => r.OwnerUserId == userId && r.Outcome == "Open").ToListAsync(ct);
         foreach (var r in renewals.Where(r => Live(r.AccountId)))

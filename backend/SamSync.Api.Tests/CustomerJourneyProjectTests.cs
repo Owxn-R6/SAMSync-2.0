@@ -60,10 +60,13 @@ public sealed class CustomerJourneyProjectTests
 
             var project = await repo.CreateProjectAsync(new ConsultancyProject
             {
-                AccountId = accountId.ToString(), ProjectName = "Install", Status = "In Progress", DueDate = "2027-01-14", WaitingOn = "  a list of servers ",
+                AccountId = accountId.ToString(), ProjectName = "Install", DueDate = "2027-01-14", WaitingOn = "  a list of servers ",
             }, Actor);
             Assert.Equal(("2027-01-14", "a list of servers"), (project.DueDate, project.WaitingOn));
             Assert.Null(await CompletedAt());
+            // This is about the days: a project from before SOWs drove tasks
+            await Execute(connection, "UPDATE samsync.consultancy_projects SET sow_required = false");
+            db.ChangeTracker.Clear();
 
             // Nothing holding it up any more, and no finish day. Then it's finished, and a later edit doesn't move that day
             project.DueDate = project.WaitingOn = "";

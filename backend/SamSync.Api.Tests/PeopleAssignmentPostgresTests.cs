@@ -45,6 +45,10 @@ public sealed class PeopleAssignmentPostgresTests
             project.Consultant = "typed text is ignored";
             Assert.Equal("Ann Lee", (await repo.UpdateProjectAsync(project.Id, project, Actor))!.Consultant);
 
+            // This is about who is saved: a project from before SOWs drove tasks
+            await db.ConsultancyProjects.ExecuteUpdateAsync(s => s.SetProperty(p => p.SowRequired, false));
+            db.ChangeTracker.Clear();
+
             var task = await repo.CreateTaskAsync(new ConsultancyTask { ProjectId = project.Id, TaskName = "Kick-off", AssignedUserId = bob.Id.ToString() }, Actor);
             Assert.Equal("Bob Day", task.AssignedTo);
             task.AssignedUserId = "";
@@ -74,7 +78,7 @@ public sealed class PeopleAssignmentPostgresTests
 
             db.ChangeTracker.Clear();
             Assert.Equal("Ann Lee", (await repo.GetProjectsAsync()).Single().Consultant);
-            Assert.Equal("", (await repo.GetTasksAsync()).Single().AssignedUserId);
+            Assert.Equal("", (await repo.GetTasksAsync()).Single(t => t.Id == task.Id).AssignedUserId);
             Assert.Equal(ann.Id.ToString(), (await repo.GetDocumentsAsync()).Single().ConsultantUserId);
             Assert.Equal(ann.Id.ToString(), (await repo.GetCasesAsync()).Single().AssignedUserId);
             // The stored name follows the user, so anything reading the text column still sees who it is

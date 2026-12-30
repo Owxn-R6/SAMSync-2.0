@@ -29,8 +29,10 @@ public sealed partial class PostgresSamSyncRepository(
     }
 
     public Task<bool> InTransactionAsync(Func<Task<bool>> work, CancellationToken ct = default)
+        // Already inside one (a bulk change): the outer one commits or rolls back
+        => db.Database.CurrentTransaction is not null ? work()
         // A transaction of our own has to run inside the retrying execution strategy, or Npgsql refuses it.
-        => db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        : db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;

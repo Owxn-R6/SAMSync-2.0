@@ -541,6 +541,9 @@ public static class BulkImport
             products = await db.Products.AsNoTracking().ToListAsync(ct);
             products.ForEach(p => names[p.Id] = p.ProductName);
         }
+        // Projects that need a SOW are held before anything is read, so its rules hold until this is saved (SowRules)
+        if (type.Key is "consultancy" or "tasks" && db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlRawAsync("SELECT 1 FROM samsync.consultancy_projects WHERE sow_required AND archived_at IS NULL FOR UPDATE", ct);
         var projects = new Lookup<SamConsultancyProject>(p => $"{p.AccountId}|{p.ProjectName.Trim()}");
         if (type.Key is "consultancy" or "tasks")
             (await db.ConsultancyProjects.Where(p => p.ArchivedAt == null).ToListAsync(ct)).ForEach(p => { projects.Add(p); names[p.Id] = p.ProjectName; });
@@ -816,6 +819,8 @@ public static class BulkImport
                 extras = await PlanPlatforms(onPlatforms.Id);
 
             errors.AddRange(Validate(type.Key, entity, before, profile, names, offered.ToDictionary(l => l.Key, l => (IReadOnlyList<string>)l.Value)));
+            if (errors.Count == 0 && (existing is null || rowChanges.Count > 0) && await SowProblemAsync(db, entity, existing is null, ct) is { } refused)
+                errors.Add(refused);
             var action = errors.Count > 0 ? "error" : existing is null ? "create" : rowChanges.Count == 0 ? "skip" : "update";
             results.Add(new(rowNumber, action, Describe(type.Key, entity, names), errors, rowChanges));
             if (action is "skip" or "error") continue;
@@ -1101,6 +1106,26 @@ public static class BulkImport
                     s.RespondedOn > LondonClock.Today() ? "Answered on can't be in the future." : null }.OfType<string>();
             default:
                 return [$"Unknown record type {type}."];
+        }
+    }
+
+    /// <summary>What the SOW's rules refuse about a changed project or task (SowRules). Also puts a new task in its place.</summary>
+    private static async Task<string?> SowProblemAsync(SamSyncDbContext db, object entity, bool added, CancellationToken ct)
+    {
+        var entry = db.Entry(entity);
+        T Was<T>(string property) => (T)entry.Property(property).OriginalValue!;
+        if (entity is SamConsultancyProject project && !added && project.SowRequired)
+            return SowRules.ProjectStatusProblem(project, await SowRules.LinesAsync(db, project.Id, ct), Was<string>(nameof(project.StatusCode)), project.StatusCode);
+        if (entity is not SamConsultancyTask { ProjectId: Guid projectId } task) return null;
+        var before = added ? null : new SowTaskBefore(Was<string>(nameof(task.StatusCode)), Was<DateTimeOffset?>(nameof(task.BookedAt)), Was<Guid?>(nameof(task.AssignedUserId)));
+        try
+        {
+            await SowRules.CheckTaskAsync(db, await db.ConsultancyProjects.FirstOrDefaultAsync(p => p.Id == projectId, ct), task, before, ct);
+            return null;
+        }
+        catch (SowRefusedException e)
+        {
+            return e.Message;
         }
     }
 

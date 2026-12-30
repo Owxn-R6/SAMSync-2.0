@@ -251,6 +251,12 @@ public sealed class ConsultancyProject
     /// <summary>When it was completed, as a UTC time, or empty when not completed or completed before this was recorded. Read-only.</summary>
     public string CompletedAt { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
+    /// <summary>The statement of work drives its tasks (SowRules). Read-only.</summary>
+    public bool SowRequired { get; set; }
+    /// <summary>"None", "Created" or "Signed". Read-only.</summary>
+    public string SowState { get; set; } = "None";
+    /// <summary>The admin template picked when it was created; it can't be changed after.</summary>
+    public string TaskTemplateId { get; set; } = string.Empty;
 }
 
 public sealed class ConsultancyTask
@@ -260,8 +266,15 @@ public sealed class ConsultancyTask
     public string ProjectName { get; set; } = string.Empty;
     public string TaskName { get; set; } = string.Empty;
     public string Status { get; set; } = "New";
-    public int EstimatedHours { get; set; }
+    public decimal EstimatedHours { get; set; }
     public string BookedDate { get; set; } = string.Empty;
+    // Read-only, set by the SOW
+    public int SortOrder { get; set; }
+    public string SowKey { get; set; } = string.Empty;
+    public int? SowVersion { get; set; }
+    public bool OutOfDate { get; set; }
+    /// <summary>Why it can't be booked or completed now, or null.</summary>
+    public string? BlockedReason { get; set; }
     /// <summary>The assignee's name. Read-only: set AssignedUserId (issue #486).</summary>
     public string AssignedTo { get; set; } = string.Empty;
     public string AssignedUserId { get; set; } = string.Empty;

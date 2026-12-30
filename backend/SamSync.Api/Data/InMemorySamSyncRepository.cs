@@ -298,6 +298,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyList<ConsultancyTask>> GetTasksAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ConsultancyTask>>(store.Tasks);
 
+    // No project here needs a SOW, so nothing is ever flagged
+    public Task<ConsultancyTask?> ConfirmTaskAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Tasks.FirstOrDefault(t => t.Id == id));
+
     public Task<ConsultancyTask> CreateTaskAsync(ConsultancyTask task, string actorEmail, CancellationToken ct = default)
     {
         task.Id = string.IsNullOrWhiteSpace(task.Id) ? $"tsk-{Guid.NewGuid():N}"[..12] : task.Id;
