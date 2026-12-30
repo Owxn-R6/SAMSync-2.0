@@ -118,8 +118,14 @@ public sealed class MonitorUpdatesControllerTests(WebApplicationFactory<Program>
         await _db.SaveChangesAsync();
         Assert.Equal(409, Status(await Api().Settings(new([server], 600, null, null, null), default))); // needs a manual install
 
-        _db.MonitorServers.Add(new SamMonitorServer { ServerId = server, AgentVersion = "2.1.50", IntervalSeconds = 300 });
+        var monitor = _db.MonitorServers.Add(new SamMonitorServer { ServerId = server, AgentVersion = "2.1.50" }).Entity;
         await _db.SaveChangesAsync();
+        Assert.Equal(409, Status(await Api().Settings(new([server], null, "SLM", null, null), default))); // interval not reported
+        monitor.IntervalSeconds = 300;
+        (monitor.FailedVersion, monitor.UpdateState, monitor.UpdateError) = ("2.1.57", "failed", "no");
+        await _db.SaveChangesAsync();
+        Assert.Equal(200, Status(await Api().Retry(new([server]), default)));
+        Assert.Equal((null, null, null), (monitor.FailedVersion, monitor.UpdateState, monitor.UpdateError));
         Assert.Equal(400, Status(await Api().Settings(new([server], 30, null, null, null), default)));
         Assert.Equal(400, Status(await Api().Settings(new([server], null, null, null, [new(@"\\host\share", false)]), default)));
         Assert.Equal(400, Status(await Api().Settings(new([server], null, null, ["Server=x;Password=y"], null), default)));

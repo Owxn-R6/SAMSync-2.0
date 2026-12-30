@@ -79,7 +79,11 @@ public sealed class MonitorUpdateTests(WebApplicationFactory<Program> factory) :
 
     [Theory]
     [InlineData(@"C:\Snow\Data", true)]
-    [InlineData("d:/in", true)]
+    [InlineData("d:/in", false)]
+    [InlineData(@"d:\in\", true)]
+    [InlineData(@"C:\a\\b", false)]
+    [InlineData(@"C:\logs\CON", false)]
+    [InlineData(@"C:\a.\b", false)]
     [InlineData(@"C:\", true)]
     [InlineData(@"\\server\share", false)]
     [InlineData(@"\\?\C:\x", false)]
@@ -149,12 +153,19 @@ public sealed class MonitorUpdateTests(WebApplicationFactory<Program> factory) :
         Assert.True(row.UpdateError!.Length <= 200);
         Assert.Null(await Offer());
 
-        row.FailedVersion = null; // Retry
-        await db.SaveChangesAsync();
-        await updates.RecordReportAsync(server, report); // the old failure, sent again
-        Assert.Equal("2.1.57", await Offer());
-        await updates.RecordReportAsync(server, report); // it failed a second time
+        report.Update = null; // accepted, so no longer sent: nothing changes
+        await updates.RecordReportAsync(server, report);
+        Assert.Equal("failed", row.UpdateState);
+        Assert.NotNull(row.UpdateError);
         Assert.Null(await Offer());
+
+        (row.FailedVersion, row.UpdateState, row.UpdateError) = (null, null, null); // Retry
+        await db.SaveChangesAsync();
+        Assert.Equal("2.1.57", await Offer());
+
+        report.Update = new() { Version = "2.1.99", State = "healthy" }; // never offered here
+        await updates.RecordReportAsync(server, report);
+        Assert.Null(row.UpdateState);
     }
 
     [Fact]

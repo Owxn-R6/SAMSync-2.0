@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS samsync.monitor_servers (
     update_error        text,
     settings_error      text,
     reported_at         timestamptz,
+    offered_version     text,
     test_group          boolean NOT NULL DEFAULT false,
     install_now_version text,
     failed_version      text,

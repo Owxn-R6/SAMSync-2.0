@@ -31,6 +31,8 @@ public sealed class SamMonitorServer
     public string? SettingsError { get; set; }
     public DateTimeOffset? ReportedAt { get; set; }
     public bool TestGroup { get; set; }
+    /// <summary>The version last offered to this server: a finished update state for any other is ignored.</summary>
+    public string? OfferedVersion { get; set; }
     public string? InstallNowVersion { get; set; }
     /// <summary>The version that failed or rolled back here: not offered again until Retry.</summary>
     public string? FailedVersion { get; set; }

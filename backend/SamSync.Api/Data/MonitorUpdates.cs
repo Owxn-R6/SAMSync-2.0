@@ -38,10 +38,11 @@ public sealed class MonitorUpdates(IServiceProvider services, TimeProvider? cloc
         row.AppliedRevision = heartbeat.SettingsRevision ?? 0;
         row.SettingsError = ServerMonitorRules.SanitizeDatabaseError(heartbeat.SettingsError);
         row.ReportedAt = Now;
-        if (heartbeat.Update is { } update)
+        // No update means no change: a finished state is sent until accepted, then dropped. Only Retry clears a failure.
+        // A finished state counts only for the version this server was last offered
+        if (heartbeat.Update is { } update && (update.State is "downloading" or "installing" || update.Version == row.OfferedVersion))
         {
-            // Only a change counts, so the same report sent again after Retry doesn't block the version again
-            if ((update.Version != row.UpdateVersion || update.State != row.UpdateState) && update.State is "failed" or "rolledBack")
+            if (update.State is "failed" or "rolledBack")
             {
                 row.FailedVersion = update.Version;
                 row.InstallNowVersion = null;
@@ -67,11 +68,10 @@ public sealed class MonitorUpdates(IServiceProvider services, TimeProvider? cloc
 
         var release = await OfferedAsync(db, serverId, row, installedVersion, ct);
         if (release is null) return new(null, settings);
-        // Offered again after Retry: the old failure is forgotten, so a second one is noticed
-        if (row is { UpdateState: "failed" or "rolledBack" } && row.UpdateVersion == release.Version)
+        // Offered only when it has a row: the offer rules need the version the monitor reported
+        if (row is not null && row.OfferedVersion != release.Version)
         {
-            row.UpdateState = null;
-            row.UpdateError = null;
+            row.OfferedVersion = release.Version;
             await db.SaveChangesAsync(ct);
         }
         return new(new(release.Version, Convert.ToBase64String(release.Manifest), release.KeyId, release.Signature), settings);

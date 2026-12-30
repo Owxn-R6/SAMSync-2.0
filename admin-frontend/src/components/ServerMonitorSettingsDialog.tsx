@@ -24,7 +24,7 @@ const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boo
 const paths = (s: MonitorSettings, isErrorFolder: boolean) => s.folders.filter((f) => f.isErrorFolder === isErrorFolder).map((f) => f.path);
 const list = (items: string[]) => items.join(', ') || 'none';
 const describe: Record<Field, (s: MonitorSettings) => string> = {
-  interval: (s) => `${s.intervalSeconds} seconds`,
+  interval: (s) => (s.intervalSeconds ? `${s.intervalSeconds} seconds` : 'not known'),
   purpose: (s) => s.purpose,
   services: (s) => list(s.services),
   folders: (s) => `watched: ${list(paths(s, false))}; error folders: ${list(paths(s, true))}`,
@@ -40,7 +40,7 @@ export const ServerMonitorSettingsDialog: React.FC<{
 }> = ({ serverNames, reported, pending, onSave, onClose }) => {
   const start = pending ?? reported;
   const [change, setChange] = useState<Record<Field, boolean>>({ interval: false, purpose: false, services: false, folders: false });
-  const [interval, setIntervalSeconds] = useState(String(start?.intervalSeconds ?? 300));
+  const [interval, setIntervalSeconds] = useState(String(start?.intervalSeconds || 300));
   const [purpose, setPurpose] = useState(start?.purpose ?? ROLES[0]);
   const [services, setServices] = useState(start?.services.join('\n') ?? '');
   const [queues, setQueues] = useState(start ? paths(start, false).join('\n') : '');

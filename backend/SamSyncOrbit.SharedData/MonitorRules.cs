@@ -51,19 +51,23 @@ public static partial class MonitorRules
         return installNowVersion == releaseVersion || InInstallWindow(now);
     }
 
-    /// <summary>An absolute folder on a local drive: never UNC or a device path, no "..", no streams or wildcards.</summary>
+    [GeneratedRegex(@"\A(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|\z)", RegexOptions.IgnoreCase)]
+    private static partial Regex ReservedNameRegex();
+
+    /// <summary>A drive letter path only: no UNC or device paths, no "..". KEEP IN STEP with the agent's PushedSettings.IsLocalFolder.</summary>
     public static bool IsLocalFolderPath(string? path)
     {
-        if (path is null || path.Length is < 3 or > 500) return false;
-        if (!char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] is not ('\\' or '/')) return false;
+        if (path is null || path.Length is < 3 or > 260) return false;
+        if (!char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\') return false;
         var rest = path[3..];
-        if (rest.Any(c => char.IsControl(c) || c is ':' or '*' or '?' or '"' or '<' or '>' or '|')) return false;
-        return rest.Split('\\', '/').All(part => part.Length == 0 || part.TrimEnd(' ', '.').Length > 0);
+        if (rest.Any(c => char.IsControl(c) || c is '<' or '>' or ':' or '"' or '|' or '?' or '*' or '/')) return false;
+        return rest.Length == 0 || rest.TrimEnd('\\').Split('\\')
+            .All(part => part.Length > 0 && part[^1] is not ('.' or ' ') && !ReservedNameRegex().IsMatch(part));
     }
 
     // No \ / ; = : a service name never has them, and a connection string can't be written without them
     private static bool IsServiceName(string? name) =>
-        !string.IsNullOrWhiteSpace(name) && name.Length <= 200 && !name.Any(c => char.IsControl(c) || c is '\\' or '/' or ';' or '=');
+        !string.IsNullOrWhiteSpace(name) && name.Length <= 256 && !name.Any(c => char.IsControl(c) || c is '\\' or '/' or ';' or '=');
 
     /// <summary>Why these settings can't be pushed, or null. The agent checks them again.</summary>
     public static string? Validate(MonitorSettings s)

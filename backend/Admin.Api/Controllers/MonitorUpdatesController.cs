@@ -257,7 +257,9 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
         if (servers is null) return bad!;
         foreach (var (_, row) in servers)
         {
-            if (row is not null) row.FailedVersion = null;
+            if (row is null) continue;
+            row.FailedVersion = null;
+            if (row.UpdateState is "failed" or "rolledBack") (row.UpdateState, row.UpdateError) = (null, null);
         }
         Audit(db, "MonitorRetry", "monitor_servers", Only(payload.ServerIds), new { payload.ServerIds });
         await db.SaveChangesAsync(ct);
@@ -278,6 +280,9 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
             if (row?.AgentVersion is null) return Conflict(new { error = $"{server.ServerName} needs a manual install before its settings can be changed. Nothing was changed." });
             // Unchosen fields keep what is waiting to be applied, otherwise what the server reports
             var keep = (row.SettingsRevision > row.AppliedRevision ? Pushed(row) : null) ?? Reported(server, row);
+            // Every field is sent, so one the server hasn't reported can't be guessed
+            if (payload.IntervalSeconds is null && keep.IntervalSeconds == 0)
+                return Conflict(new { error = $"{server.ServerName} hasn't reported its check-in interval yet. Choose one, or wait for its next check-in. Nothing was changed." });
             var settings = new MonitorSettings(
                 payload.IntervalSeconds ?? keep.IntervalSeconds,
                 payload.Purpose ?? keep.Purpose,
@@ -341,7 +346,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     private sealed record ReportedService(string? ServiceName);
 
     private static MonitorSettings Reported(SamMasterServer s, SamMonitorServer m) => new(
-        m.IntervalSeconds ?? 300,
+        m.IntervalSeconds ?? 0, // 0: not reported
         s.ServerPurpose,
         List<ReportedService>(s.ServicesJson).Select(x => x.ServiceName ?? "").ToList(),
         List<ReportedFolder>(s.FoldersJson).Select(x => new MonitorFolder(x.Path ?? "", x.IsErrorFolder)).ToList());
