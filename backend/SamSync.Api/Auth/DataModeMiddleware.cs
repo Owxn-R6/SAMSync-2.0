@@ -4,6 +4,13 @@ using SamSyncOrbit.SharedData;
 namespace SamSync.Api.Auth;
 
 /// <summary>
+/// Issue #784: what server monitors call. Their own sign-in (an API client) always works on live, whatever the switch
+/// says. A person calling the same route follows the switch.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class AlwaysLiveDataAttribute : Attribute;
+
+/// <summary>
 /// Issue #140: decides, for each request, whether customer data comes from the live or the demo database.
 /// Runs after authentication (which always reads users from live). If the mode can't be read, or demo is on without a
 /// demo database, the request gets 503: it never falls back to live data.
@@ -21,6 +28,14 @@ public sealed class DataModeMiddleware(RequestDelegate next, ILogger<DataModeMid
         var reader = context.RequestServices.GetService<DataModeReader>();
         if (reader is null)
         {
+            await next(context);
+            return;
+        }
+
+        if (context.GetEndpoint()?.Metadata.GetMetadata<AlwaysLiveDataAttribute>() is not null
+            && context.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient))
+        {
+            context.RequestServices.GetRequiredService<ActiveDataMode>().Set(DataModes.Live);
             await next(context);
             return;
         }

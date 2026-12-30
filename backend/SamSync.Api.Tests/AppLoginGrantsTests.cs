@@ -104,7 +104,7 @@ public sealed class AppLoginGrantsTests
             ("shared.impersonation_handoffs", "SID"), ("shared.password_links", "SIUD"), ("shared.app_settings", "SIU"), ("shared.audit_log", "SI U(diff_json)"), ("shared.cases", "S U(assigned_user_id,updated_at,updated_by_user_id)"),
             ("shared.case_summaries", "S"), ("shared.account_renewals", "SIU"), ("shared.account_products", "SIU"), ("shared.products", "S"),
             ("samsync.custom_reports", "S"),
-            ("platform.connection_secrets", "SIUD"), ("platform.servicenow_code_mappings", "SIUD"), ("platform.servicenow_auto_raise", "SIU"),
+            ("platform.connection_secrets", "SIUD"), ("platform.servicenow_code_mappings", "SIUD"), ("platform.servicenow_auto_raise", "SIU"), ("platform.live_lock", "SIU"),
             ("platform.dataset_poll_runs", "SIU"), ("platform.dataset_poll_run_items", "SIU"), ("platform.bulk_import_batches", "SIU"), ("platform.scheduled_job_state", "SIU"),
             ("shared.contact_survey_responses", "SIU"),
             ("platform.outbound_sync_jobs", "SIU"), ("platform.outbox_events", "SI"), ("platform.app_events", "I"),

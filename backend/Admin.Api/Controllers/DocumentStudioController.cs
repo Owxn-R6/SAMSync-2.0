@@ -177,6 +177,7 @@ public sealed partial class DocumentStudioController(
         => Ok(new { clauses = SowClauseLibrary.Load().Clauses });
 
     [HttpGet("accounts")]
+    [LiveDataOnly]
     public async Task<IActionResult> GetAccounts(CancellationToken ct)
     {
         var db = services.GetService<SamSyncDbContext>();
@@ -1238,6 +1239,7 @@ public sealed partial class DocumentStudioController(
         [FromBody] PreviewTemplatePayload? payload,
         CancellationToken ct)
     {
+        if (await NamesLiveRecordAsync(payload, ct)) return LiveDataOnlyAttribute.Refused();
         var rendered = await RenderTemplateBundleAsync(id, payload, ct);
         if (rendered is null)
         {
@@ -1261,6 +1263,7 @@ public sealed partial class DocumentStudioController(
         [FromBody] PreviewTemplatePayload? payload,
         CancellationToken ct)
     {
+        if (await NamesLiveRecordAsync(payload, ct)) return LiveDataOnlyAttribute.Refused();
         var rendered = await RenderTemplateBundleAsync(id, payload, ct);
         if (rendered is null)
         {
@@ -1272,11 +1275,16 @@ public sealed partial class DocumentStudioController(
         return File(pdfBytes, "application/pdf", $"{Slugify(template.TemplateKey, "template")}-test.pdf");
     }
 
+    // Made-up sample data renders while locked; naming a customer or one of their documents would read them
+    private async Task<bool> NamesLiveRecordAsync(PreviewTemplatePayload? payload, CancellationToken ct)
+        => (payload?.AccountId is not null || payload?.DocumentId is not null) && await LiveDataOnlyAttribute.IsLockedAsync(services, ct);
+
     // -------------------------------------------------------------------------
     // 6. Generated Artifacts & Snapshot History
     // -------------------------------------------------------------------------
 
     [HttpGet("history")]
+    [LiveDataOnly]
     public async Task<IActionResult> GetHistory(CancellationToken ct)
     {
         var db = services.GetService<SamSyncDbContext>();
@@ -1409,6 +1417,7 @@ public sealed partial class DocumentStudioController(
     }
 
     [HttpGet("snapshots/{snapshotId:guid}/pdf")]
+    [LiveDataOnly]
     public async Task<IActionResult> DownloadSnapshotPdf(Guid snapshotId, CancellationToken ct)
     {
         DocumentSnapshot? snapshot;

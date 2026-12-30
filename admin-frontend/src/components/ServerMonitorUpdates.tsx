@@ -31,7 +31,6 @@ interface Server {
 }
 
 interface Updates {
-  demo: boolean;
   signedReleases: boolean;
   release: Release | null;
   downloaded: { version: string; builtAt: string } | null;
@@ -88,7 +87,7 @@ export const ServerMonitorUpdates: React.FC = () => {
   if (!data) return error ? <p role="alert">Could not load updates: {error}</p> : <p>Loading updates…</p>;
 
   const { release, downloaded, servers, customers } = data;
-  const off = busy || data.demo;
+  const off = busy;
   const chosen = servers.filter((s) => selected.includes(s.id));
 
   const releaseToEveryone = async () => {
@@ -116,7 +115,6 @@ export const ServerMonitorUpdates: React.FC = () => {
 
   return (
     <>
-      {data.demo && <p role="note">Updates and settings are off while Sync and ORBIT show demo data.</p>}
       <div role="status">{message}</div>
       {error && <p role="alert">{error}</p>}
 

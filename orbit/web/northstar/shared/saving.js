@@ -16,7 +16,15 @@ if (IN_APP) window.chrome.webview.addEventListener('message', (e) => { const m =
 function send(q, ms = 20000) {
   if (IN_APP) return new Promise((done) => { const id = ++SENT; WAITING[id] = done; win(`api:${id}:${JSON.stringify(q)}`); setTimeout(() => { if (WAITING[id]) { delete WAITING[id]; done(OFFLINE); } }, ms); });
   if (location.protocol === 'file:') return Promise.resolve(OFFLINE);
-  return fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) }).then((r) => { showDataMode(r.headers.get('X-Orbit-Data-Mode')); return r.status === 401 ? { ok: false, code: 'signin', error: 'Your Microsoft sign-in has run out. Refresh this page to sign in again.' } : r.json(); });
+  return fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orbit-Data-Mode': DATA_MODE || '' }, body: JSON.stringify(q) }).then((r) => { showDataMode(r.headers.get('X-Orbit-Data-Mode')); return r.status === 401 ? { ok: false, code: 'signin', error: 'Your Microsoft sign-in has run out. Refresh this page to sign in again.' } : r.json(); });
+}
+// Issue #784: while live is unlocked, a small notice. Admins get a link to lock it: ORBIT itself can't
+function showUnlocked(mode) {
+  let n = document.getElementById('live-unlocked');
+  if (mode !== 'live') { if (n) n.remove(); return; }
+  if (!n) { n = document.createElement('div'); n.id = 'live-unlocked'; n.setAttribute('role', 'status'); document.body.append(n); }
+  const admin = typeof ME !== 'undefined' && ME.console, html = 'Live data is unlocked' + (admin ? ` <a href="${E(ME.console.replace(/\/?$/, '/') + 'settings#data-mode')}" target="_blank" rel="noopener noreferrer">Lock it in the admin console</a>` : '');
+  if (n.dataset.html !== html) { n.dataset.html = html; n.innerHTML = html; }
 }
 // Issue #140: a banner on every page while the admin console has ORBIT showing the demo database (OrbitWeb.cs sends the header)
 let DATA_MODE = null;
@@ -24,6 +32,7 @@ function showDataMode(mode) {
   // What's on screen came from the other database: start again rather than mix live and demo customers
   if (mode && DATA_MODE && mode !== DATA_MODE && mode !== 'unknown') { location.reload(); return; }
   if (mode && mode !== 'unknown') DATA_MODE = mode;
+  showUnlocked(mode);
   let b = document.getElementById('demo-banner');
   if (mode !== 'demo') { if (b) b.remove(); return; }
   if (b) return;

@@ -1,5 +1,6 @@
 import { RoleName } from '../types';
 import { checkConnection } from './connection';
+import { reportDataMode } from './dataMode';
 
 export interface ApiResult<T> {
   data: T;
@@ -118,6 +119,7 @@ export async function fetchWithTimeout(
       credentials: 'include',
       signal: controller.signal,
     });
+    reportDataMode(res.headers?.get('X-SamSync-Data-Mode'));
     if (res.status >= 502 && res.status <= 504) void checkConnection();
     return res;
   } catch {

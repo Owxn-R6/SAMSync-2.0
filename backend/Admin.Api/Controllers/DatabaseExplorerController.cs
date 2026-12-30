@@ -24,7 +24,7 @@ public sealed class DatabaseExplorerController(IServiceProvider services) : Cont
     [HttpGet]
     public async Task<IActionResult> Structure([FromQuery] string? db, CancellationToken ct)
     {
-        var (context, error) = Open(db);
+        var (context, error) = await OpenAsync(db, ct);
         if (error is not null) return error;
         await using var _ = context!.Owned;
         var (tables, connectedAs) = await DatabaseCatalog.RunReadOnlyAsync(context.Db,
@@ -35,7 +35,7 @@ public sealed class DatabaseExplorerController(IServiceProvider services) : Cont
     [HttpGet("rows")]
     public async Task<IActionResult> Rows([FromQuery] string? db, [FromQuery] string? schema, [FromQuery] string? table, CancellationToken ct)
     {
-        var (context, error) = Open(db);
+        var (context, error) = await OpenAsync(db, ct);
         if (error is not null) return error;
         await using var _ = context!.Owned;
         DbPreview? preview;
@@ -72,10 +72,11 @@ public sealed class DatabaseExplorerController(IServiceProvider services) : Cont
 
     private sealed record Target(string Name, SamSyncDbContext Db, IAsyncDisposable? Owned);
 
-    private (Target?, IActionResult?) Open(string? db)
+    private async Task<(Target?, IActionResult?)> OpenAsync(string? db, CancellationToken ct)
     {
         var name = string.IsNullOrWhiteSpace(db) ? DataModes.Live : db.Trim().ToLowerInvariant();
         if (!DataModes.IsKnown(name)) return (null, BadRequest(new { error = "db must be 'live' or 'demo'." }));
+        if (name == DataModes.Live && await LiveDataOnlyAttribute.IsLockedAsync(services, ct)) return (null, LiveDataOnlyAttribute.Refused());
         var live = services.GetService<SamSyncDbContext>();
         if (live is null || !live.Database.IsNpgsql()) return (null, Conflict(new { error = "The database explorer needs the PostgreSQL database." }));
         if (name == DataModes.Live) return (new Target(name, live, null), null);
@@ -211,7 +212,10 @@ public static partial class DatabaseCatalog
             """, r =>
             {
                 var name = r.GetString(1);
-                tables[r.GetFieldValue<uint>(0)].Columns.Add(new DbColumn(name, r.GetString(2), r.GetBoolean(3), r.IsDBNull(4) ? null : r.GetString(4), IsSecretLike(name)));
+                var table = tables[r.GetFieldValue<uint>(0)];
+                // The live data lock (db/171): none of its values are ever shown
+                var hidden = IsSecretLike(name) || table is { Schema: "platform", Name: "live_lock" };
+                table.Columns.Add(new DbColumn(name, r.GetString(2), r.GetBoolean(3), r.IsDBNull(4) ? null : r.GetString(4), hidden));
             }, ct);
 
         await Each(conn, $"""

@@ -393,6 +393,7 @@ public sealed class AutomationController(
     }
 
     [HttpPost("rules/test-run")]
+    [LiveDataOnly] // it lists the matching customers and records
     public async Task<IActionResult> TestRun([FromBody] SaveAutomationRulePayload payload, [FromQuery] Guid? ruleId, [FromQuery] string? record, CancellationToken ct)
     {
         if (record is { Length: > 100 }) return BadRequest(new { error = "The record number or ID is too long." });

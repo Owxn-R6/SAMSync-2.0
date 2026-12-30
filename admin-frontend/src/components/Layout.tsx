@@ -17,6 +17,8 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { useOnChange } from '../hooks/useOnChange';
 import { useHashScroll } from '../hooks/useHashScroll';
 import { NavSearch } from './NavSearch';
+import { LockedNotice, UnlockedBar } from './LiveLock';
+import { isLocked, useDataMode } from '../hooks/useDataMode';
 import { GROUPS, HOME, NavPage, groupAt, pageAt } from './nav';
 
 interface LayoutProps {
@@ -27,6 +29,9 @@ interface LayoutProps {
 }
 
 const NAV_KEY = 'samsync_admin_nav';
+
+// Issue #784: whole pages that only work on live. Database and Document Studio lock their own live parts
+const LIVE_PAGES = ['/connections', '/import'];
 
 /** The open groups and the folded sidebar, as last left in this browser. */
 function savedNav(): { open: string[]; folded: boolean } {
@@ -55,6 +60,8 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
     }
   });
   const apiDown = useApiDown();
+  const dataMode = useDataMode();
+  const livePage = LIVE_PAGES.includes(pageAt(location.pathname)?.to ?? '');
 
   useOnChange(location.key, () => setMobileOpen(false));
   // The current page's group opens by itself
@@ -245,10 +252,11 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
 
         <main className="page-content" id="main-content" tabIndex={-1}>
           {apiDown && <ConnectionBanner />}
+          {dataMode === 'live' && <UnlockedBar />}
           <KeptTextNotice />
           <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<div style={{ color: 'var(--muted)' }}>Loading...</div>}>
-              <Outlet />
+              {!livePage || !isLocked(dataMode) ? <Outlet /> : dataMode === null ? <div style={{ color: 'var(--muted)' }}>Loading...</div> : <LockedNotice />}
             </Suspense>
           </ErrorBoundary>
         </main>

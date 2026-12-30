@@ -15,6 +15,7 @@ namespace SamSync.Api.Controllers;
 [ApiController]
 [Route("api/servers/monitor-update")]
 [Authorize(Policy = AuthorizationPolicies.ServersHeartbeat)]
+[AlwaysLiveData]
 public sealed class MonitorUpdateController(MonitorUpdates updates, IMonitorReleaseStore store) : ControllerBase
 {
     private Guid? BoundServer => Guid.TryParse(User.FindFirstValue(ApiClientAuthService.ServerIdClaim), out var id) ? id : null;

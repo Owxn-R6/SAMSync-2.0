@@ -15,6 +15,7 @@ namespace Admin.Api.Controllers;
 [ApiController]
 [Route("api/connections")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
+[LiveDataOnly]
 public sealed class ConnectionDatasetsController(IServiceProvider services) : ConnectionsControllerBase
 {
     private static readonly string[] ValidDirections =

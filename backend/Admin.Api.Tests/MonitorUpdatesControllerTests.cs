@@ -107,7 +107,7 @@ public sealed class MonitorUpdatesControllerTests(WebApplicationFactory<Program>
     }
 
     [Fact]
-    public async Task Settings_change_only_the_chosen_fields_and_demo_data_refuses()
+    public async Task Settings_change_only_the_chosen_fields()
     {
         var server = Guid.NewGuid();
         _db.MasterServers.Add(new SamMasterServer
@@ -136,12 +136,6 @@ public sealed class MonitorUpdatesControllerTests(WebApplicationFactory<Program>
         Assert.Equal(1, row.SettingsRevision);
         var pushed = JsonSerializer.Deserialize<MonitorSettings>(row.SettingsJson!, JsonSerializerOptions.Web)!;
         Assert.Equal((600, "SIM", "Svc", @"C:\in"), (pushed.IntervalSeconds, pushed.Purpose, pushed.Services.Single(), pushed.Folders.Single().Path));
-
-        _db.AppSettings.Add(new SharedAppSetting { Key = DataModes.SettingKey, Value = DataModes.Demo });
-        await _db.SaveChangesAsync();
-        Assert.Equal(409, Status(await Api().Check(default)));
-        Assert.Equal(409, Status(await Api().Settings(new([server], 600, null, null, null), default)));
-        Assert.Contains("\"demo\":true", Body(await Api().Get(default)));
     }
 
     [Theory]

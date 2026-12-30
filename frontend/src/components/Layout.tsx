@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   Activity,
@@ -39,6 +39,7 @@ import { useOnChange } from './useOnChange';
 import { usePageContent } from '../context/PageContentContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { LoadErrorBanner } from './LoadErrorBanner';
+import { reportDataMode, useDataMode } from '../api/dataMode';
 import { ConnectionBanner } from './ConnectionBanner';
 import { KeptTextNotice } from './KeptTextNotice';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -169,9 +170,8 @@ export const Layout: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(isAuthenticatedMode);
   const [adminConsoleUrl, setAdminConsoleUrl] = useState<string | null>(null);
-  // Issue #140: 'demo' while the admin console has SAMSync on the demo database
-  const [dataSource, setDataSource] = useState<string | null>(null);
-  const lastDataSource = useRef<string | null>(null);
+  // Issue #140: 'demo' while the admin console has SAMSync on the demo database. Null until the API has said
+  const dataSource = useDataMode();
   // ORBIT's address comes from the API. Running on this PC with no API (demo), it points at ORBIT's local test server instead
   const [orbitUrl, setOrbitUrl] = useState<string | null>(
     import.meta.env.DEV ? 'http://localhost:8797/northstar/index.html' : null
@@ -215,12 +215,7 @@ export const Layout: React.FC = () => {
               orbitUrl?: string | null;
               dataSource?: string;
             } | null;
-            if (!cancelled && data?.dataSource) {
-              // Loaded data belongs to the old database: reload rather than mix live and demo records on screen.
-              if (lastDataSource.current && lastDataSource.current !== data.dataSource) window.location.reload();
-              lastDataSource.current = data.dataSource;
-              setDataSource(data.dataSource);
-            }
+            if (!cancelled) reportDataMode(data?.dataSource);
             if (!cancelled && data && typeof data.adminConsoleUrl === 'string' && data.adminConsoleUrl) {
               setAdminConsoleUrl(data.adminConsoleUrl);
             }
@@ -236,7 +231,9 @@ export const Layout: React.FC = () => {
 
     checkHealth();
 
-    const intervalId = window.setInterval(checkHealth, 60_000);
+    // Issue #784: a live/demo switch shows within about 10 seconds, and as soon as a hidden tab is looked at again
+    const intervalId = window.setInterval(checkHealth, 10_000);
+    document.addEventListener('visibilitychange', checkHealth);
     const onOnline = () => checkHealth();
     const onOffline = () => setApiConnected(false);
     window.addEventListener('online', onOnline);
@@ -245,6 +242,7 @@ export const Layout: React.FC = () => {
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', checkHealth);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
@@ -396,12 +394,14 @@ export const Layout: React.FC = () => {
             <span className="nav-label">Quick help</span>
             <span
               className="status-inline nav-label sidebar-live"
-              title={dataSource === 'demo' ? 'Demo data' : apiConnected ? 'Connected to API' : 'Offline demo mode'}
+              title={dataSource === 'demo' ? 'Demo data' : apiConnected && !dataSource ? 'Checking' : apiConnected ? 'Connected to API' : 'Offline demo mode'}
             >
-              <span className={`status-dot ${apiConnected && dataSource !== 'demo' ? 'dot-green' : 'dot-amber'}`} aria-hidden="true" />
+              <span className={`status-dot ${apiConnected && dataSource === 'live' ? 'dot-green' : 'dot-amber'}`} aria-hidden="true" />
               <span>
                 {dataSource === 'demo'
                   ? 'Demo'
+                  : apiConnected && !dataSource
+                  ? 'Checking'
                   : isAuthenticatedMode
                   ? apiConnected
                     ? 'Live'
@@ -534,6 +534,18 @@ export const Layout: React.FC = () => {
           {dataSource === 'demo' && (
             <div className="demo-data-banner" role="status">
               Demo data: every customer here is made up. Nothing you see or change is live.
+            </div>
+          )}
+
+          {/* Issue #784: no lock button here. Only the admin console's database login may change the switch */}
+          {dataSource === 'live' && isAuthenticatedMode && (
+            <div className="live-data-notice" role="status">
+              Live data is unlocked
+              {canManageUsers && adminConsoleUrl && (
+                <a href={`${adminConsoleUrl.replace(/\/?$/, '/')}settings#data-mode`} target="_blank" rel="noreferrer">
+                  Lock it in the Admin console
+                </a>
+              )}
             </div>
           )}
 

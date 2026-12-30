@@ -28,6 +28,7 @@ public sealed class AdversarialMustChangePasswordTests(WebApplicationFactory<Pro
         builder.UseSetting("AUTH_SIGNING_KEY", TestSigningKey);
         builder.ConfigureTestServices(services =>
         {
+            services.ReadsLive();
             services.AddSingleton(new TemporaryPasswordFlag(mustChange));
             services.AddTransient<TestAdminAuthHandler>();
             services.PostConfigure<AuthenticationOptions>(opts =>

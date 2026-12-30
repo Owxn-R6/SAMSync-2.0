@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { LockedNotice } from '../components/LiveLock';
+import { isLockedError } from '../hooks/useDataMode';
 import {
   DbPreview,
   DbStructure,
@@ -90,6 +92,7 @@ export const DatabaseExplorerPage: React.FC = () => {
   const [db, setDb] = useState<'live' | 'demo'>('live');
   const [data, setData] = useState<DbStructure | null>(null);
   const [error, setError] = useState('');
+  const [locked, setLocked] = useState(false);
   const [search, setSearch] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [preview, setPreview] = useState<DbPreview | null>(null);
@@ -101,10 +104,12 @@ export const DatabaseExplorerPage: React.FC = () => {
       .then((d) => {
         setData(d);
         setError('');
+        setLocked(false);
       })
       .catch((e: Error) => {
         setData(null);
-        setError(e.message);
+        setLocked(isLockedError(e));
+        setError(isLockedError(e) ? '' : e.message);
       });
 
   useEffect(() => {
@@ -175,6 +180,7 @@ export const DatabaseExplorerPage: React.FC = () => {
         </div>
       </div>
 
+      {locked && db === 'live' && <LockedNotice />}
       {error && <div className="banner banner-error" role="alert">{error}</div>}
 
       {data && (

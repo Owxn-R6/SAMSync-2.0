@@ -80,10 +80,14 @@ public sealed class NotificationsController(
         Response.Headers["X-Accel-Buffering"] = "no";
 
         var userId = TryGetCurrentUserId();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var watch = StopOnSwitchAsync(stop);
+        ct = stop.Token;
 
         try
         {
-            if (notifyClient.IsConfigured && await notifyClient.TryProxySseAsync(userId, Response, ct))
+            // Issue #784: the engine only knows live, so its stream is never passed on in demo
+            if (notifyClient.IsConfigured && !IsDemo && await notifyClient.TryProxySseAsync(userId, Response, ct))
             {
                 return;
             }
@@ -142,8 +146,36 @@ public sealed class NotificationsController(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Client disconnected cleanly
+            // The client disconnected, or the data switched and the browser reconnects
         }
+        finally
+        {
+            await stop.CancelAsync();
+            await watch;
+        }
+    }
+
+    private bool IsDemo => serviceProvider.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true };
+
+    // A stream outlives the live/demo switch, so it ends when the switch moves or can't be read
+    private async Task StopOnSwitchAsync(CancellationTokenSource stop)
+    {
+        var reader = serviceProvider.GetService<DataModeReader>();
+        if (reader is null || serviceProvider.GetService<ActiveDataMode>() is not { IsResolved: true } active) return;
+        var mode = active.Current;
+        try
+        {
+            while (await reader.GetAsync(stop.Token) == mode) await Task.Delay(TimeSpan.FromSeconds(4), stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (DataModeUnavailableException)
+        {
+            // Unreadable ends it too
+        }
+        await stop.CancelAsync();
     }
 
     [HttpPost("admin/send")]
@@ -223,7 +255,8 @@ public sealed class NotificationsController(
             await db.SaveChangesAsync(CancellationToken.None);
         }
 
-        if (notifyClient.IsConfigured)
+        // In demo the engine is skipped: it would notify real people from made-up data
+        if (notifyClient.IsConfigured && !IsDemo)
         {
             var forwardPayload = new
             {

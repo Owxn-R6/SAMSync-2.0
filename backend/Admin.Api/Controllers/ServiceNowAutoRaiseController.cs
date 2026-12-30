@@ -16,6 +16,7 @@ namespace Admin.Api.Controllers;
 [ApiController]
 [Route("api/connections/{id:guid}/auto-raise")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
+[LiveDataOnly]
 public sealed class ServiceNowAutoRaiseController(IServiceProvider services) : ConnectionsControllerBase
 {
     // KEEP IN STEP: the checks in db/069

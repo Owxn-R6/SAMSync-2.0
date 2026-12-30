@@ -210,6 +210,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
 
             builder.ConfigureTestServices(services =>
             {
+                services.ReadsLive();
                 services.AddTransient<TestAdminAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(opts =>
                 {

@@ -691,6 +691,7 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
         => await repo.DeleteServerAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
 
     [HttpPost("heartbeat")]
+    [AlwaysLiveData]
     [Authorize(Policy = AuthorizationPolicies.ServersHeartbeat)]
     public async Task<ActionResult<MasterServer>> Heartbeat([FromBody] ServerHeartbeatRequest heartbeat, [FromServices] MonitorUpdates updates, CancellationToken ct)
     {

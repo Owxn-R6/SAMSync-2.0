@@ -106,6 +106,18 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
             }
         });
         Do(owner, "UPDATE shared.app_settings SET value = 'live'");
+        // Issue #784: a page still showing demo mustn't save into live
+        WebTests.Open(s, () =>
+        {
+            string Ask(string shows)
+            {
+                var q = new HttpRequestMessage(HttpMethod.Post, WebTests.Address + "/api") { Content = new StringContent("{\"op\":\"status\"}", Encoding.UTF8, "application/json") };
+                q.Headers.Add(OrbitWeb.DataModeHeader, shows);
+                using (var r = http.Send(q)) return r.Content.ReadAsStringAsync().Result;
+            }
+            Check("a page showing the other data is told to refresh and nothing is done", Ask("demo").Contains("has just changed"));
+            Check("and one showing the same data carries on", !Ask("live").Contains("has just changed"));
+        });
     }
 
 #pragma warning disable CA2100 // only names made above, never anything typed

@@ -15,6 +15,7 @@ namespace Admin.Api.Controllers;
 [ApiController]
 [Route("api/servicenow-codes")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
+[LiveDataOnly]
 public sealed class ServiceNowCodesController(IServiceProvider services) : ControllerBase
 {
     public sealed record Payload(List<ServiceNowCodeMapping>? Mappings);

@@ -47,7 +47,7 @@ public sealed class ConnectionDefaultDatasetsTests(WebApplicationFactory<Program
     {
         var dbName = $"defaults-{Guid.NewGuid():N}";
         await using var app = factory.WithWebHostBuilder(b =>
-            b.ConfigureServices(s => s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName))));
+            b.ConfigureServices(s => s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName)))).Unlocked();
         var client = app.CreateBrowserClient();
         var accountId = await NewCustomer(client);
 

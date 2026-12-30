@@ -62,14 +62,20 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/data-mode", new { mode = "demo" })).StatusCode);
     }
 
+    // Issue #784: locking is the safe direction, so it never waits for a demo database. Unlocking needs Postgres (LiveLockTests)
     [Fact]
-    public async Task Demo_is_refused_until_a_demo_database_with_customers_exists()
+    public async Task Locking_always_works_and_says_what_is_wrong_with_the_demo_database()
     {
         Assert.Equal(HttpStatusCode.BadRequest, (await Client(true).PutAsJsonAsync("/api/data-mode", new { mode = "staging" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Client(false).PutAsJsonAsync("/api/data-mode", new { mode = "demo" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Client(true).PutAsJsonAsync("/api/data-mode", new { mode = "demo" })).StatusCode);
+        foreach (var withDemo in new[] { false, true })
+        {
+            var response = await Client(withDemo).PutAsJsonAsync("/api/data-mode", new { mode = "demo" });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("demo database", (string?)(await response.Content.ReadFromJsonAsync<JsonObject>())!["warning"]);
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await Client(true).PutAsJsonAsync("/api/data-mode", new { mode = "live", password = "x" })).StatusCode);
         await using var live = Db(_liveName);
-        Assert.Empty(live.AppSettings);
+        Assert.Equal(DataModes.Demo, (await live.AppSettings.SingleAsync()).Value);
     }
 
     [Fact]
@@ -93,14 +99,11 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal("demo", (string?)state!["mode"]);
         Assert.Equal("Test Admin", (string?)state["updatedBy"]);
 
-        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/data-mode", new { mode = "live" })).StatusCode);
-
         await using var liveCheck = Db(_liveName);
-        Assert.Equal(DataModes.Live, (await liveCheck.AppSettings.SingleAsync()).Value);
-        var audits = await liveCheck.AuditLogs.Where(a => a.Action == "DataModeChanged").OrderBy(a => a.OccurredAt).ToListAsync();
-        Assert.Equal(2, audits.Count);
-        Assert.All(audits, a => Assert.Equal(AdminDemoAuthHandler.DemoAdminId, a.ActorUserId));
-        Assert.Contains("\"to\":\"demo\"", audits[0].DiffJson);
+        Assert.Equal(DataModes.Demo, (await liveCheck.AppSettings.SingleAsync()).Value);
+        var audit = await liveCheck.AuditLogs.SingleAsync(a => a.Action == "LiveLocked");
+        Assert.Equal(AdminDemoAuthHandler.DemoAdminId, audit.ActorUserId);
+        Assert.Contains("\"to\":\"demo\"", audit.DiffJson);
         await using var demoCheck = Db(_demoName);
         Assert.True(await demoCheck.Users.AnyAsync(u => u.Id == AdminDemoAuthHandler.DemoAdminId));
         Assert.Empty(demoCheck.AppSettings);

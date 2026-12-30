@@ -1,3 +1,4 @@
+using Admin.Api.Auth;
 using System.Security.Claims;
 using System.Text.Json;
 using Admin.Api.Services;
@@ -17,6 +18,7 @@ namespace Admin.Api.Controllers;
 [ApiController]
 [Route("api/bulk-import")]
 [Authorize(Policy = BulkData.Policy)]
+[LiveDataOnly]
 public sealed class BulkImportController(IServiceProvider services) : ControllerBase
 {
     public sealed record MappingPayload(string? RecordType, string? Name, Dictionary<string, string>? Mapping);

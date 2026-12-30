@@ -25,6 +25,9 @@ for (const file of [...scripts, 'demo/demo_seed.sql']) {
 const password = `Ci!7-${randomBytes(18).toString('base64url')}`;
 const salt = randomBytes(16);
 const hash = `pbkdf2-sha256$310000$${salt.toString('base64')}$${pbkdf2Sync(password, salt, 310000, 32, 'sha256').toString('base64')}`;
+// db/171 sets demo the first time. This one database is what the tests read, so it is unlocked.
+await db.query("UPDATE shared.app_settings SET value = 'live' WHERE key = 'data_mode'");
+
 const { rows } = await db.query(
   `INSERT INTO shared.users (full_name, email, app_role, team_name) VALUES ('CI Browser Test', $1, 'Admin', 'CI')
    ON CONFLICT (email) DO UPDATE SET app_role = 'Admin' RETURNING id`,
