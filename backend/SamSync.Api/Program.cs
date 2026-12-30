@@ -32,6 +32,7 @@ builder.Services.AddHttpClient(NotifyEngineClient.SseHttpClientName, client => c
 builder.Services.AddHttpClient("customer-email", client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddSingleton<NotifyEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
+builder.Services.AddScoped<MonitorUpdates>(sp => new MonitorUpdates(sp));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(new ListCache(TimeProvider.System));
 builder.Services.AddScoped<CachedLists>();
