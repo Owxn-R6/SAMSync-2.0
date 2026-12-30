@@ -25,6 +25,8 @@ public sealed class ListCache(TimeProvider clock)
     {
         // Versions first: a write landing during the load then shows up as a new version next time, never as a stale hit
         if ((await versions())?.TryGetValue(list, out var version) != true) return await load();
+        // After a switch nothing from the other mode stays in memory
+        foreach (var other in _entries.Keys.Where(k => k.Mode != mode)) _entries.TryRemove(other, out _);
         var key = (mode, list);
         if (_entries.TryGetValue(key, out var e) && e.Variant == variant && e.Version == version
             && clock.GetUtcNow() - e.LoadedAt < SafetyTtl)

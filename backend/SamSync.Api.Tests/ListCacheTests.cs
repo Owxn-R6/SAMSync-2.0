@@ -48,11 +48,12 @@ public sealed class ListCacheTests
         var cache = Cache();
         Assert.Equal(["live load 1"], await Get(cache, "live"));
         Assert.Equal(["demo load 2"], await Get(cache, "demo"));
-        Assert.Equal(["live load 1"], await Get(cache, "live"));
+        // Issue #784: a switch drops what the other mode left behind
+        Assert.Equal(["live load 3"], await Get(cache, "live"));
 
         cache.Clear("demo");
-        Assert.Equal(["live load 1"], await Get(cache, "live"));
-        Assert.Equal(["demo load 3"], await Get(cache, "demo"));
+        Assert.Equal(["live load 3"], await Get(cache, "live"));
+        Assert.Equal(["demo load 4"], await Get(cache, "demo"));
     }
 
     [Fact]
