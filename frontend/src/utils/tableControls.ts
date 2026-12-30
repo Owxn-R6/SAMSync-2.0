@@ -5,6 +5,8 @@ import { formatDate } from './localDate';
 export type ColumnType = 'text' | 'number' | 'date';
 
 export interface TableColumn<T> {
+  /** Holds a box to fill in, so it's shown even when every row is blank. */
+  editable?: boolean;
   key: string;
   label: string;
   /** The value the column sorts and filters on. Return null for an empty cell. */
@@ -70,7 +72,7 @@ export function filterRows<T>(rows: T[], columns: TableColumn<T>[], filters: Rec
 /** Keys of columns with nothing in any of these rows. None when there are no rows to judge by. */
 export function emptyColumns<T>(rows: T[], columns: TableColumn<T>[]): string[] {
   if (rows.length === 0) return [];
-  return columns.filter((c) => rows.every((row) => String(c.value(row) ?? '').trim() === '')).map((c) => c.key);
+  return columns.filter((c) => !c.editable && rows.every((row) => String(c.value(row) ?? '').trim() === '')).map((c) => c.key);
 }
 
 /** A project's name without a leading customer name ("Acme - Upgrade" reads "Upgrade"). Display only. */

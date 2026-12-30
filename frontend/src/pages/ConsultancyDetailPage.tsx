@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useSaveShortcut } from '../hooks/useSaveShortcut';
-import { TaskAssigneePicker, TaskBookedDate, TaskFlags, TaskStatusPicker } from '../components/TaskStatusPicker';
+import { TaskAssigneePicker, TaskBookedDate, TaskFlags, TaskStatusPicker, TaskTimeTaken } from '../components/TaskStatusPicker';
 import { TaskBulkBar, TaskSelectAll } from '../components/TaskBulk';
 import { BulkCheckboxCell } from '../components/BulkEditBar';
 import { ArrowLeft, CheckSquare, FileDown, FileText, PhoneCall, Plus, RotateCcw, Save, Ticket } from 'lucide-react';
@@ -14,6 +14,8 @@ import { SowCard, type SowDetail } from '../components/SowCard';
 import { apiJson } from '../api/client';
 import { doesWork, NOBODY_FOR_CJT, personOptions } from '../data/people';
 import { inTaskOrder } from '../data/taskOrder';
+import { editableProject } from '../data/projectFlags';
+import { LeaverFlag, ProjectTimeSummary } from '../components/ProjectFlags';
 import { TechnicalPrerequisitesModal } from '../components/TechnicalPrerequisitesModal';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { NewCaseDialog } from '../components/NewCaseDialog';
@@ -31,7 +33,8 @@ const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
   { key: 'status', label: 'Status', value: (t) => t.status },
   { key: 'booked', label: 'Booked Date', value: (t) => t.bookedDate, type: 'date' },
-  { key: 'hours', label: 'Est. Hours', value: (t) => t.estimatedHours, type: 'number' },
+  { key: 'hours', label: 'Planned', value: (t) => t.estimatedHours, type: 'number' },
+  { key: 'taken', label: 'Time taken', value: (t) => t.actualHours, type: 'number' },
   { key: 'assigned', label: 'Assigned To', value: (t) => t.assignedTo },
 ];
 
@@ -66,7 +69,9 @@ export const ConsultancyDetailPage: React.FC = () => {
 
   const source = projects.find((p) => p.id === id);
   useRecordNotes('Project', [id]);
-  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
+  // Without what the server works out, so a task's time doesn't read as "Changed elsewhere"
+  const editable = useMemo(() => source && editableProject(source), [source]);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(editable);
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   // The tab lives in the address, so a link or a reload comes back to it
@@ -282,6 +287,8 @@ export const ConsultancyDetailPage: React.FC = () => {
         </button>
       </div>
 
+      <ProjectTimeSummary project={source} />
+
       {tab === 'general' && (
         <div className="split-2col">
           {/* Left Column: Project Details + Timeline */}
@@ -424,6 +431,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       name={activeDraft.consultant}
                       onChange={(consultantUserId, consultant) => patch({ consultantUserId, consultant })}
                     />
+                    {activeDraft.consultantUserId === source.consultantUserId && <div><LeaverFlag project={source} who="consultant" /></div>}
                   </div>
                   <div className="form-group">
                     <div className="label-row"><label htmlFor="prj-cjt">CJT</label><HelpTip field="projectCjt" /></div>
@@ -433,10 +441,15 @@ export const ConsultancyDetailPage: React.FC = () => {
                       name={activeDraft.cjt}
                       onChange={(cjtUserId, cjt) => patch({ cjtUserId, cjt })}
                     />
+                    {activeDraft.cjtUserId === source.cjtUserId && <div><LeaverFlag project={source} who="cjt" /></div>}
                     {personOptions(users, 'projectCjt', activeDraft.cjtUserId, activeDraft.cjt).length === 0 && <span>{NOBODY_FOR_CJT}</span>}
                   </div>
                   <div className="form-group">
                     <div className="label-row"><label htmlFor="prj-total-time-required-hours">Total Time Required (Hours)</label><HelpTip field="projectHours" /></div>
+                    {source.sowRequired && source.time ? (
+                      // The SOW's planned time is the budget
+                      <input id="prj-total-time-required-hours" className="input" readOnly value={source.time.budget} />
+                    ) : (
                     <input id="prj-total-time-required-hours"
                       className="input"
                       type="number"
@@ -450,6 +463,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                         if (!e.target.validity.badInput) patch({ estimatedHours: Number(e.target.value) });
                       }}
                     />
+                    )}
                   </div>
                   <div className="form-group">
                     <div className="label-row"><label htmlFor="prj-project-booked-date">Project Booked Date</label><HelpTip field="bookedDate" /></div>
@@ -617,19 +631,26 @@ export const ConsultancyDetailPage: React.FC = () => {
                           <TaskBookedDate task={t} />
                         </td>
                         <td>
-                          <input aria-label={`Estimated hours of ${t.taskName}`}
-                            key={t.estimatedHours}
-                            className="input"
-                            style={{ width: 80 }}
-                            type="number"
-                            min={0}
-                            max={1000}
-                            step={0.5}
-                            disabled={!canWriteTasks}
-                            defaultValue={t.estimatedHours}
-                            onBlur={(e) => void saveHours(t, e.currentTarget)}
-                            onKeyDown={blurOnEnter}
-                          />
+                          {t.planFixed ? (
+                            <span title="The planned time is fixed once work starts. Enter the time taken instead.">{t.estimatedHours} h</span>
+                          ) : (
+                            <input aria-label={`Planned hours of ${t.taskName}`}
+                              key={t.estimatedHours}
+                              className="input"
+                              style={{ width: 80 }}
+                              type="number"
+                              min={0}
+                              max={1000}
+                              step={0.5}
+                              disabled={!canWriteTasks}
+                              defaultValue={t.estimatedHours}
+                              onBlur={(e) => void saveHours(t, e.currentTarget)}
+                              onKeyDown={blurOnEnter}
+                            />
+                          )}
+                        </td>
+                        <td>
+                          <TaskTimeTaken task={t} />
                         </td>
                         <td>
                           <TaskAssigneePicker task={t} />

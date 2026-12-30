@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
+import { apiJson } from '../../api/client';
+import { useRole } from '../../auth/RoleContext';
+import type { SowDetail } from '../../components/SowCard';
+import { asDays, daysText } from '../../components/sowHours';
 import type { DocumentProjectTask } from '../../types';
 import type { DocTabProps } from './shared';
 import { Combobox } from '../../components/Combobox';
@@ -12,6 +16,17 @@ interface Props extends DocTabProps {
 
 /** Sign-off details and the document's project tasks. */
 export const SignOffTab: React.FC<Props> = ({ draft, canEdit, patch, newTaskName, setNewTaskName }) => {
+  const { role } = useRole();
+  const [sow, setSow] = useState<{ projectId: string; hours: number }>();
+  useEffect(() => {
+    const projectId = draft.projectId;
+    if (!projectId) return;
+    void apiJson<SowDetail>(`/consultancy/${encodeURIComponent(projectId)}/sow`, role)
+      .then((d) => setSow({ projectId, hours: d?.state && d.state !== 'None' ? d.totalHours ?? 0 : 0 }))
+      .catch(() => {});
+  }, [draft.projectId, role]);
+  const sowHours = sow && sow.projectId === draft.projectId ? sow.hours : 0;
+
   const handleAddProjectTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskName.trim() || !canEdit) return;
@@ -65,11 +80,21 @@ export const SignOffTab: React.FC<Props> = ({ draft, canEdit, patch, newTaskName
               <input id="doc-number-of-days-in-hours"
                 className="input"
                 type="number"
-                step="0.5"
+                step="0.01"
                 disabled={!canEdit}
                 value={draft.daysInBusinessHours}
                 onChange={(e) => patch({ daysInBusinessHours: Number(e.target.value) })}
               />
+              {sowHours > 0 && (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                  <span id="doc-sow-total">The project&apos;s SOW totals {daysText(sowHours)}.</span>
+                  {canEdit && draft.daysInBusinessHours !== asDays(sowHours) && (
+                    <button type="button" className="btn" aria-describedby="doc-sow-total" onClick={() => patch({ daysInBusinessHours: asDays(sowHours) })}>
+                      Use this
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="form-group">
               <label htmlFor="doc-number-of-days-out-of-hours">Number of Days (Out of Hours)</label>

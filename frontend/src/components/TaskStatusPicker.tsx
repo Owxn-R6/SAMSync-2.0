@@ -47,9 +47,73 @@ export const TaskFlags: React.FC<{ task: ConsultancyTask }> = ({ task }) => {
   );
 };
 
+const takenId = (task: ConsultancyTask) => `taken-${task.id}`;
+const NEEDS_TIME = 'Enter the time taken before completing this task.';
+/** The box's text as hours: null when empty, undefined when it can't be saved. */
+const hoursIn = (box: HTMLInputElement) => {
+  const text = box.value;
+  if (box.validity.badInput) return undefined;
+  if (text === '') return null;
+  return /^\d{1,4}(\.\d{1,2})?$/.test(text) && Number(text) <= 1000 ? Number(text) : undefined;
+};
+
+/** How long the task really took. Saved on Enter or leaving the box. Nothing on a server that doesn't keep it yet. */
+export const TaskTimeTaken: React.FC<{ task: ConsultancyTask }> = ({ task }) => {
+  const { saveTask, disabled, error, setError } = useTaskSave();
+  const [, setResets] = useState(0);
+  if (task.actualHours === undefined) return <>—</>;
+  const before = task.actualHours === null ? '' : String(task.actualHours);
+
+  const commit = async (input: HTMLInputElement) => {
+    const hours = hoursIn(input);
+    if (hours === undefined) setError('Hours must be from 0 to 1000.');
+    else if (hours === task.actualHours) return;
+    else if (await saveTask({ ...task, actualHours: hours })) return;
+    input.value = before;
+    setResets((n) => n + 1);
+  };
+
+  return (
+    <>
+      <input id={takenId(task)} aria-label={`Time taken on ${task.taskName}, in hours`}
+        key={before}
+        className="input"
+        style={{ width: 80 }}
+        type="number"
+        min={0}
+        max={1000}
+        step="any"
+        disabled={disabled}
+        defaultValue={before}
+        onBlur={(e) => void commit(e.currentTarget)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+      />
+      {error}
+    </>
+  );
+};
+
 /** A task's status, saved as soon as it is picked. */
 export const TaskStatusPicker: React.FC<{ task: ConsultancyTask }> = ({ task }) => {
-  const { saveTask, disabled, error } = useTaskSave();
+  const { saveTask, disabled, error, setError } = useTaskSave();
+
+  const pick = (status: ConsultancyTask['status']) => {
+    const next = { ...task, status };
+    // Playbook tasks (no project) don't need a time
+    if (status === 'Completed' && task.projectId && task.actualHours !== undefined) {
+      // Read the box, not the saved task: what was just typed may still be on its way
+      const box = document.getElementById(takenId(task)) as HTMLInputElement | null;
+      const typed = box ? hoursIn(box) : task.actualHours;
+      if (typed === null || typed === undefined) {
+        box?.focus();
+        return setError(NEEDS_TIME);
+      }
+      next.actualHours = typed;
+    }
+    void saveTask(next);
+  };
 
   return (
     <>
@@ -58,7 +122,7 @@ export const TaskStatusPicker: React.FC<{ task: ConsultancyTask }> = ({ task }) 
         aria-describedby={task.blockedReason ? `blocked-${task.id}` : undefined}
         disabled={disabled}
         value={task.status}
-        onChange={(e) => void saveTask({ ...task, status: e.target.value as ConsultancyTask['status'] })}
+        onChange={(e) => pick(e.target.value as ConsultancyTask['status'])}
       >
         <option value="New">New</option>
         <option value="In Progress">In Progress</option>

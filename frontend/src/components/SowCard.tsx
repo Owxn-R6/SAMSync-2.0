@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext';
 import { formatDate, formatDateTime, localDate } from '../utils/localDate';
 import { Combobox } from './Combobox';
 import { confirmDialog } from './confirmDialog';
+import { daysText } from './sowHours';
 
 // What the customer agreed to, and who agreed it (GET and POST /api/consultancy/{id}/sow). Lines are only ever added: the API and
 // the database have no way to change or delete one, so a mistake is taken back with a reason and both lines stay.
@@ -29,6 +30,8 @@ export interface SowLine {
   recordedBy: string;
   takenBack: boolean;
   version?: number;
+  /** Planned hours for the item; for Extenders, for each one */
+  hours?: number | null;
 }
 
 export interface SowDetail {
@@ -41,9 +44,11 @@ export interface SowDetail {
   locked?: boolean;
   override?: { reason: string; by: string; at: string } | null;
   suggested?: { platforms: string[]; sso: string; connectors: string[] } | null;
+  totalHours?: number;
+  defaultHours?: Partial<Record<ItemType, number>>;
 }
 
-type NewLine = Partial<Pick<SowLine, 'itemType' | 'item' | 'quantity' | 'reason'>> & { kind: Kind; happenedOn: string; agreedByContactId?: string | null; takesBackId?: string };
+type NewLine = Partial<Pick<SowLine, 'itemType' | 'item' | 'quantity' | 'reason' | 'hours'>> & { kind: Kind; happenedOn: string; agreedByContactId?: string | null; takesBackId?: string };
 type Step = 'new' | 'Signed' | 'Agreed' | 'Added' | 'Left out' | 'Not included' | 'Signed off' | null;
 
 const day = (iso: string) => formatDate(iso.slice(0, 10));
@@ -56,7 +61,8 @@ const nameOf = (l: SowLine) => {
 };
 const badge: Record<Kind, string> = { Signed: 'badge-green', 'Signed off': 'badge-green', Agreed: 'badge-blue', Added: 'badge-blue', 'Left out': 'badge-amber', 'Not included': '', 'Taken back': 'badge-red' };
 const typeName: Partial<Record<ItemType, string>> = { SSO: 'Single sign-on', '': 'Other' };
-const blank = { on: '', who: '', platforms: '', sso: '', devices: '', extenders: '', connectors: '', others: '', not: '', type: 'Connector' as ItemType, item: '', quantity: '', reason: '' };
+const blank = { on: '', who: '', platforms: '', sso: '', devices: '', extenders: '', connectors: '', others: '', not: '', type: 'Connector' as ItemType, item: '', quantity: '', reason: '', hours: {} as Record<string, string> };
+const hoursKey = (type: ItemType, item: string) => `${type}:${item.toLowerCase()}`;
 
 export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
   const { role, can } = useRole();
@@ -131,6 +137,27 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
   const created = inSow.length > 0;
   const canLeave = inSow.filter((l, i) => !leftOut.some((o) => same(o, l)) && inSow.findIndex((x) => same(x, l)) === i);
   const patch = (p: Partial<typeof blank>) => setForm((f) => ({ ...f, ...p }));
+  // Only a SOW that makes the tasks has hours to plan, and only on a server that keeps them
+  const defaults = required ? detail.defaultHours : undefined;
+  const hoursText = (key: string, type: ItemType) => form.hours[key] ?? String(defaults?.[type] ?? '');
+  const hoursOf = (key: string, type: ItemType) => {
+    const text = hoursText(key, type);
+    return defaults?.[type] === undefined ? {} : { hours: text === '' ? null : Number(text) };
+  };
+  const hoursBox = (key: string, type: ItemType, label: string) => {
+    if (defaults?.[type] === undefined) return null;
+    const id = `sow-hours-${key.replace(/\W+/g, '-')}`;
+    return (
+      <div className="form-group" key={key}>
+        <label htmlFor={id}>{label}</label>
+        <input id={id} className="input" type="number" min={0} max={1000} step="any" value={hoursText(key, type)}
+          onChange={(e) => { const value = e.target.value; setForm((f) => ({ ...f, hours: { ...f.hours, [key]: value } })); }} />
+      </div>
+    );
+  };
+  const itemHours = (type: ItemType, names: string[]) => names.map((name) => hoursBox(hoursKey(type, name), type, `Hours for ${name}`));
+  // The one box of the add form keeps to its kind, whatever the name
+  const oneKey = hoursKey(form.type, '');
   const open = (s: Step) => {
     const from = s === 'new' && required ? detail.suggested : null;
     const filled = { platforms: from?.platforms.join('\n') ?? '', sso: from?.sso ?? '', connectors: from?.connectors.join('\n') ?? '' };
@@ -150,11 +177,11 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
     const counted = { itemType: form.type, item: form.item, quantity: form.quantity ? Number(form.quantity) : null };
     if (step === 'new') {
       const lines: NewLine[] = required ? [] : [{ ...base, kind: 'Signed' }];
-      const agreed = (itemType: ItemType, item: string) => lines.push({ ...base, kind: 'Agreed', itemType, item });
+      const agreed = (itemType: ItemType, item: string) => lines.push({ ...base, kind: 'Agreed', itemType, item, ...hoursOf(hoursKey(itemType, item), itemType) });
       each(form.platforms).forEach((item) => agreed('Platform', item));
       if (form.sso.trim()) agreed('SSO', form.sso.trim());
       if (form.devices) lines.push({ ...base, kind: 'Agreed', itemType: 'Devices', quantity: Number(form.devices) });
-      if (form.extenders) lines.push({ ...base, kind: 'Agreed', itemType: 'Extenders', quantity: Number(form.extenders) });
+      if (form.extenders) lines.push({ ...base, kind: 'Agreed', itemType: 'Extenders', quantity: Number(form.extenders), ...hoursOf(hoursKey('Extenders', ''), 'Extenders') });
       each(form.connectors).forEach((item) => agreed('Connector', item));
       each(form.others).forEach((item) => agreed('Other', item));
       if (!lines.some((l) => l.kind === 'Agreed')) return setError('Add at least one thing they agreed to.');
@@ -168,8 +195,9 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
       const was = inSow.find((l) => l.id === form.item);
       return was && void add([{ ...base, kind: step, itemType: was.itemType, item: was.item, reason: form.reason }], 'Added to the history');
     }
-    if (step === 'Agreed') return void add([{ ...base, kind: step, ...counted }], 'Added to the SOW');
-    if (step === 'Added') void add([{ ...base, kind: step, ...counted, reason: form.reason }], 'Added to the SOW');
+    const planned = hoursOf(oneKey, form.type);
+    if (step === 'Agreed') return void add([{ ...base, kind: step, ...counted, ...planned }], 'Added to the SOW');
+    if (step === 'Added') void add([{ ...base, kind: step, ...counted, ...planned, reason: form.reason }], 'Added to the SOW');
   };
 
   // Locked: only a "work signed off" can still be taken back. A signature goes after whatever rests on it
@@ -263,17 +291,22 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
                     {required && (
                       <>
                         {text('sow-platforms', 'Platforms, one on each line', 'platforms', 'Snow Atlas')}
+                        {itemHours('Platform', each(form.platforms))}
                         <div className="form-group full">
                           <label htmlFor="sow-sso">Single sign-on provider</label>
                           <input id="sow-sso" className="input" maxLength={200} placeholder="Entra ID" value={form.sso} onChange={(e) => patch({ sso: e.target.value })} />
                         </div>
+                        {form.sso.trim() && hoursBox(hoursKey('SSO', form.sso.trim()), 'SSO', `Hours for ${form.sso.trim()}`)}
                       </>
                     )}
                     {required ? number('sow-extenders', 'Extenders', 'extenders') : number('sow-devices', 'Devices', 'devices')}
                     {required ? null : number('sow-extenders', 'Extenders', 'extenders')}
+                    {form.extenders && hoursBox(hoursKey('Extenders', ''), 'Extenders', 'Hours for each Extender')}
                     {text('sow-connectors', 'Connectors, one on each line', 'connectors', 'Microsoft 365')}
+                    {itemHours('Connector', each(form.connectors))}
                     {required && number('sow-devices', 'Devices', 'devices')}
                     {text('sow-others', 'Anything else, one on each line', 'others', 'Two days of training')}
+                    {itemHours('Other', each(form.others))}
                     {text('sow-not', 'Not included, one on each line', 'not', 'Upgrading agents after sign-off')}
                   </>
                 )}
@@ -303,6 +336,7 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
                     <input id="sow-item" className="input" required maxLength={200} value={form.item} onChange={(e) => patch({ item: e.target.value })} />
                   </div>
                 )}
+                {(step === 'Added' || step === 'Agreed') && hoursBox(oneKey, form.type, form.type === 'Extenders' ? 'Hours for each Extender' : 'Hours planned')}
                 {step === 'Left out' && (
                   <div className="form-group">
                     <label htmlFor="sow-left">What</label>
@@ -344,9 +378,14 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
               </div>
             </form>
           )}
+          {defaults && created && !!detail.totalHours && (
+            <p style={{ marginTop: 0 }}>
+              Total time: <strong>{daysText(detail.totalHours)}</strong>, including tests and the other steps. The customer only sees the total.
+            </p>
+          )}
           {(signed || rows.length > 0) && (
             <table className="data-table">
-              <thead><tr><th scope="col">What</th><th scope="col">Type</th><th scope="col">How it stands</th></tr></thead>
+              <thead><tr><th scope="col">What</th><th scope="col">Type</th>{defaults && <th scope="col">Hours</th>}<th scope="col">How it stands</th></tr></thead>
               <tbody>
                 {rows.map((l) => {
                   const left = l.kind === 'Not included' ? undefined : leftOut.find((o) => same(o, l));
@@ -354,6 +393,11 @@ export const SowCard: React.FC<{ projectId: string }> = ({ projectId }) => {
                     <tr key={l.id}>
                       <td style={{ fontWeight: 600 }}>{nameOf(l)}</td>
                       <td>{typeName[l.itemType] ?? l.itemType}</td>
+                      {defaults && (
+                        <td>
+                          {l.kind === 'Not included' || defaults[l.itemType] === undefined ? '—' : `${l.hours ?? defaults[l.itemType]} h${l.itemType === 'Extenders' ? ' each' : ''}`}
+                        </td>
+                      )}
                       <td>
                         {l.kind === 'Not included' ? 'Not included' : left ? `${l.item ? 'Left out' : 'Some left out'}: ${left.reason}` : l.kind === 'Added' ? `Agreed later, ${day(l.happenedOn)}` : 'Agreed'}
                       </td>
