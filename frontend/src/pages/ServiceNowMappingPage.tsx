@@ -7,6 +7,8 @@ import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
 import { Combobox } from '../components/Combobox';
+import { MineToggle } from '../components/MineToggle';
+import { useListState } from '../hooks/useListState';
 import { confirmDialog } from '../components/confirmDialog';
 import { formatDate } from '../utils/localDate';
 
@@ -23,7 +25,9 @@ export const ServiceNowMappingPage: React.FC = () => {
   const { mappings, accounts, updateMapping } = useSamSyncData();
   const { showToast } = useToast();
 
-  const table = useTableControls(mappings, mappingColumns);
+  const [showMapped, setShowMapped] = useListState('mappings.showMapped', false);
+  const mappedCount = mappings.filter((m) => m.status === 'Mapped').length;
+  const table = useTableControls(showMapped ? mappings : mappings.filter((m) => m.status !== 'Mapped'), mappingColumns);
 
   return (
     <div>
@@ -34,6 +38,7 @@ export const ServiceNowMappingPage: React.FC = () => {
             ServiceNow never creates customers. Map each new ServiceNow account to an existing customer, or create a new one from it.
           </p>
         </div>
+        <MineToggle id="show-mapped" label={`Show mapped (${mappedCount})`} checked={showMapped} onChange={setShowMapped} />
       </div>
 
       <div className="card">
@@ -62,9 +67,12 @@ export const ServiceNowMappingPage: React.FC = () => {
                           ) {
                             return;
                           }
-                          updateMapping(m.id, value).catch((err) =>
-                            showToast(err instanceof Error ? err.message : 'Failed to save mapping.', 'error')
-                          );
+                          try {
+                            await updateMapping(m.id, value);
+                            if (value) showToast(`${m.serviceNowAccountName} mapped.`, 'success');
+                          } catch (err) {
+                            showToast(err instanceof Error ? err.message : 'Failed to save mapping.', 'error');
+                          }
                         }}
                       >
                         <option value="">-- Select Customer --</option>
@@ -94,6 +102,13 @@ export const ServiceNowMappingPage: React.FC = () => {
                     <td>{formatDate(m.lastSeen)}</td>
                   </tr>
                 ))}
+                {table.rows.length === 0 && (
+                  <tr>
+                    <td colSpan={mappingColumns.length} className="muted">
+                      {table.isFiltered ? 'No accounts match your filters.' : 'No accounts waiting to be mapped.'}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
