@@ -158,7 +158,7 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
                 Ds(SeedIds.A1, a, "accounts"), Ds(SeedIds.A2, a, "contacts"), Ds(SeedIds.B1, b, "accounts"), Ds(SeedIds.Off, b, "contacts", enabled: false));
             await db.SaveChangesAsync();
         }
-        return (app, app.CreateBrowserClient(), [SeedIds.A1, SeedIds.A2, SeedIds.B1, SeedIds.Off]);
+        return (app.Unlocked(), app.CreateBrowserClient(), [SeedIds.A1, SeedIds.A2, SeedIds.B1, SeedIds.Off]);
     }
 
     private static SharedPlatformConnection Conn(Guid id) => new()

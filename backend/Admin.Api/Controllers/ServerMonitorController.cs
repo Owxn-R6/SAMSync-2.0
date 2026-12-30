@@ -11,6 +11,7 @@ namespace Admin.Api.Controllers;
 [ApiController]
 [Route("api/server-monitor")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
+[LiveDataOnly]
 public sealed class ServerMonitorController(IServiceProvider services) : ControllerBase
 {
     public sealed record ServerStatus(string ServerName, string Purpose, string? AccountName, DateTimeOffset? LastHeartbeat, string Status);

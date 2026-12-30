@@ -843,6 +843,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
             builder.ConfigureTestServices(services =>
             {
                 // Replace SignedCookieAuth handler with a test admin auth handler
+                services.ReadsLive();
                 services.AddTransient<TestAdminAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(opts =>
                 {

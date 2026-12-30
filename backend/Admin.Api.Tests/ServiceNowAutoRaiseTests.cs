@@ -30,7 +30,7 @@ public sealed class ServiceNowAutoRaiseTests(WebApplicationFactory<Program> fact
         db.PlatformConnections.Add(new SharedPlatformConnection { Id = Connection, PlatformType = "ServiceNow", ConnectionName = "ServiceNow", AuthMode = "None" });
         db.Accounts.AddRange(new SharedAccount { Id = Alpha, Name = "Alpha Ltd" }, new SharedAccount { Id = Beta, Name = "Beta Ltd" }, new SharedAccount { Id = Left, Name = "Left Ltd", IsActive = false });
         db.SaveChanges();
-        return app;
+        return app.Unlocked();
     }
 
     private static object Choices(bool all = true, Guid[]? accounts = null, bool amber = false, string[]? kinds = null, int readings = 2, int each = 2, int day = 10) => new

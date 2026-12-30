@@ -76,6 +76,7 @@ public sealed class RetentionController(IServiceProvider services) : ControllerB
     }
 
     [HttpPost("users/{id:guid}/export")]
+    [LiveDataOnly]
     public async Task<IActionResult> ExportUser(Guid id, [FromBody] ReasonPayload payload, CancellationToken ct)
     {
         if (Reason(payload) is not { } reason) return BadRequest(new { error = "Give a reason (up to 500 characters)." });

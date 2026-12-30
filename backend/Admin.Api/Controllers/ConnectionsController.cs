@@ -14,6 +14,7 @@ namespace Admin.Api.Controllers;
 [ApiController]
 [Route("api/connections")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
+[LiveDataOnly]
 public sealed partial class ConnectionsController(IServiceProvider services) : ConnectionsControllerBase
 {
     [GeneratedRegex(@"^[0-9a-zA-Z-]{1,127}$", RegexOptions.CultureInvariant)]

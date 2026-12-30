@@ -14,11 +14,12 @@ namespace Admin.Api.Controllers;
 
 /// <summary>
 /// Service Monitor releases, per-server updates and pushed settings (issue #755), for Connections, Server monitor.
-/// Admins only, every change audited, and off while SAMSync and ORBIT are showing demo data.
+/// Admins only, every change audited, and locked unless live data is unlocked.
 /// </summary>
 [ApiController]
 [Route("api/server-monitor")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
+[LiveDataOnly]
 public sealed class MonitorUpdatesController(IServiceProvider services, MonitorReleaseSource source, IMonitorReleaseStore store) : ControllerBase
 {
     private const int MaxServers = 500;
@@ -40,14 +41,11 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
 
     private Guid? CurrentAdminId() => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    private static Task<bool> DemoAsync(SamSyncDbContext db, CancellationToken ct) =>
-        db.AppSettings.AsNoTracking().AnyAsync(s => s.Key == DataModes.SettingKey && s.Value == DataModes.Demo, ct);
-
     [HttpGet("updates")]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
         if (Db is not { } db)
-            return Ok(new { demo = false, signedReleases = source.SignedReleasesSetUp, release = (object?)null, downloaded = (object?)null, servers = Array.Empty<object>(), customers = Array.Empty<object>() });
+            return Ok(new { signedReleases = source.SignedReleasesSetUp, release = (object?)null, downloaded = (object?)null, servers = Array.Empty<object>(), customers = Array.Empty<object>() });
 
         var releases = await db.MonitorReleases.AsNoTracking().ToListAsync(ct);
         var current = releases.FirstOrDefault(r => r.State is MonitorRules.Testing or MonitorRules.Released);
@@ -64,7 +62,6 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
 
         return Ok(new
         {
-            demo = await DemoAsync(db, ct),
             signedReleases = source.SignedReleasesSetUp,
             release = current is null ? null : new
             {
@@ -316,7 +313,6 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     private async Task<(SamSyncDbContext?, IActionResult?)> ForChangeAsync(CancellationToken ct)
     {
         if (Db is not { } db) return (null, StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Server monitor updates need the database." }));
-        if (await DemoAsync(db, ct)) return (null, Conflict(new { error = "This is off while Sync and ORBIT show demo data." }));
         return (db, null);
     }
 

@@ -57,7 +57,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                     if (o.SchemeMap.TryGetValue(AdminSignedCookieAuthHandler.SchemeName, out var scheme)) scheme.HandlerType = typeof(RoleAuthHandler);
                 });
             });
-        }).CreateBrowserClient();
+        }).Unlocked().CreateBrowserClient();
     }
 
     private static readonly Guid Casey = Guid.NewGuid();

@@ -43,7 +43,7 @@ public sealed class DatabaseExplorerTests(WebApplicationFactory<Program> factory
                     if (o.SchemeMap.TryGetValue(AdminSignedCookieAuthHandler.SchemeName, out var scheme)) scheme.HandlerType = typeof(RoleAuthHandler);
                 });
             });
-        }).CreateBrowserClient();
+        }).Unlocked().CreateBrowserClient();
     }
 
     [Theory]

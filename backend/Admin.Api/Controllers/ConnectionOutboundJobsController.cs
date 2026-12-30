@@ -14,6 +14,7 @@ namespace Admin.Api.Controllers;
 [ApiController]
 [Route("api/connections")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
+[LiveDataOnly]
 public sealed class ConnectionOutboundJobsController(IServiceProvider services) : ConnectionsControllerBase
 {
     public sealed record ProcessOutboundPayload(int BatchSize = 25);

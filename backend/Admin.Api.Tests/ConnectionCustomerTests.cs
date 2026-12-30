@@ -50,7 +50,7 @@ public sealed class ConnectionCustomerTests(WebApplicationFactory<Program> facto
     {
         var dbName = $"customers-{Guid.NewGuid():N}";
         await using var app = factory.WithWebHostBuilder(b =>
-            b.ConfigureServices(s => s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName))));
+            b.ConfigureServices(s => s.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName)))).Unlocked();
         var client = app.CreateBrowserClient();
 
         var res = await client.PostAsJsonAsync("/api/connections/customers", new { name = "Tailspin Toys", serviceNowAccountId = "sn-0042" });
