@@ -127,14 +127,14 @@ public sealed class AppLoginGrantsTests
         ["app_orbit_api"] =
         [
             ("orbit.configurations", "SIUD"), ("orbit.account_settings", "SIU"), ("orbit.intel_service", "SIUD"),
-            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("samsync.account_platforms", "S"), ("shared.licence_position_drift", "S"), ("shared.usage_anomalies", "S U(acknowledged_at,acknowledged_by,snoozed_until,updated_at)"), ("samsync.account_savings_totals", "S"),
+            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("samsync.account_platforms", "SD I(account_id,platform)"), ("shared.licence_position_drift", "S"), ("shared.usage_anomalies", "S U(acknowledged_at,acknowledged_by,snoozed_until,updated_at)"), ("samsync.account_savings_totals", "S"),
             ("shared.account_survey_summary", "S"), ("samsync.vendor_audit_open_counts", "S"), ("shared.risk_factors_known", "SIU"),
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
             ("shared.document_snapshots", "SI"), ("shared.platform_connections", "SIU"), ("shared.account_products", "SIU"),
             ("shared.products", "S"), ("shared.contacts", "S"), ("shared.cases", "S"), ("shared.vendor_case_links", "S"), ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("shared.connector_records", "S"),
             ("shared.connection_datasets", "S"), ("shared.app_settings", "S"),
-            ("samsync.account_profiles", "S I(account_id,created_by_user_id,updated_by_user_id) U(is_managed_service,intel_analyst_lookup_id,intel_analyst_user_id,cjt_contact_user_id,updated_at,updated_by_user_id)"),
+            ("samsync.account_profiles", "S I(account_id,created_by_user_id,updated_by_user_id) U(is_managed_service,intel_analyst_lookup_id,intel_analyst_user_id,cjt_contact_user_id,platform_lookup_id,platform_location_lookup_id,updated_at,updated_by_user_id)"),
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
             ("samsync.lookup_catalog", "S"), ("samsync.hot_customer_periods", "S"),
             ("samsync.services", "SIU"), ("samsync.service_promises", "SIU"), ("samsync.promise_log", "SID"),

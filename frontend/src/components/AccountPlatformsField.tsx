@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { allPlatforms, locationsFor, PLATFORMS, selectOptions } from '../data/accountFieldOptions';
 import type { Account, AccountPlatform } from '../types';
 import { Combobox } from './Combobox';
@@ -14,13 +15,23 @@ export function AccountPlatformsField({ draft, patch, canWrite }: Props) {
   const rows = allPlatforms(draft);
   const unused = PLATFORMS.find((p) => !rows.some((r) => r.platform === p));
 
+  const [refused, setRefused] = useState('');
+
   // The single platform fields always follow the main row
   const save = (next: AccountPlatform[]) => {
+    setRefused('');
     const main = next.find((r) => r.isMain);
     patch({ platforms: next, platform: main?.platform ?? '', platformLocation: main?.location ?? '' });
   };
-  const change = (index: number, row: Partial<AccountPlatform>) =>
-    save(rows.map((r, i) => (i === index ? { ...r, ...row } : r)));
+  // A change that would repeat another row isn't taken: the two would otherwise be merged without a word
+  const change = (index: number, row: Partial<AccountPlatform>) => {
+    const changed = { ...rows[index], ...row };
+    if (rows.some((r, i) => i !== index && r.platform === changed.platform && r.location === changed.location)) {
+      setRefused(`${[changed.platform, changed.location].filter(Boolean).join(' · ')} is already listed, so that row wasn't changed.`);
+      return;
+    }
+    save(rows.map((r, i) => (i === index ? changed : r)));
+  };
   const remove = (index: number) => {
     const next = rows.filter((_, i) => i !== index);
     save(next.some((r) => r.isMain) ? next : next.map((r, i) => ({ ...r, isMain: i === 0 })));
@@ -66,6 +77,7 @@ export function AccountPlatformsField({ draft, patch, canWrite }: Props) {
               </button>
             </div>
           ))}
+          {refused && <p role="alert" style={{ color: 'var(--red-fg)', margin: '0 0 6px' }}>{refused}</p>}
           {unused && (
             <button type="button" className="btn"
               onClick={() => save([...rows, { platform: unused, location: '', isMain: rows.length === 0 }])}>

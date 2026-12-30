@@ -2,7 +2,7 @@
 /* ============================================================ CONNECTIONS. Customers and their platforms are added in one place: Sources.
    ORBIT never asks which platforms a customer has. It knows from what is connected here, and everything else (the Customers list, filters,
    customer pages) reads c.plats. Saved: names and platforms only, never anything typed into a connection. */
-const PLAT_WHAT = { 'Snow Atlas': 'Snow in the cloud', 'SLM / SPE': 'Snow License Manager', 'Flexera One': 'The wider Flexera platform', 'IT Visibility': 'Hardware and software inventory', 'Flexera CCO': 'Cloud costs', Xensam: 'Software and licences', Aternity: 'How devices and apps feel to use' };
+const PLAT_WHAT = { 'Snow Atlas': 'Snow in the cloud', 'SLM / SPE': 'Snow License Manager', 'Flexera One': 'The wider Flexera platform', 'IT Visibility': 'Hardware and software inventory', 'Flexera CCO': 'Cloud costs', Xensam: 'Software and licences', Aternity: 'How devices and apps feel to use', Zluri: 'SaaS applications' };
 // ATLAS: the one platform ORBIT reads so far. Every other connection is set up in the admin console under Connections, never here:
 // ORBIT has no form, settings or sign-in for them
 const ATLAS = ['Snow Atlas'];

@@ -601,6 +601,26 @@ GRANT SELECT ON shared.products, shared.account_identifiers TO " + login + "; GR
             Do(owner, "INSERT INTO shared.platform_connections (account_id, platform_type) VALUES ('22222222-2222-2222-2222-222222222222', 'FlexeraCCO'), (NULL, 'SnowSLM'); INSERT INTO shared.platform_connections (account_id, platform_type, archived_at) VALUES ('22222222-2222-2222-2222-222222222222', 'Aternity', now())");
             Check("a customer's own connection in the admin console counts, but not a shared or removed one", (string)One(owner, "SELECT string_agg(x.id || '=' || x.kind, ',') FROM (" + SamSyncCustomers.Connected + ") x(id, kind)") == "22222222-2222-2222-2222-222222222222=FlexeraCCO");
             Check("a connected platform needs no product to be kept, and can't be taken off here", save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas", "Flexera CCO" }) == "" && save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas" }).Contains("Flexera CCO is connected in the admin console") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
+
+            // Several platforms per customer (db/161), which ORBIT saves once db/165 has run
+            var folder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder.FullName, "db", "165_orbit_saves_platforms.sql"))) folder = folder.Parent;
+            Do(owner, "ALTER TABLE samsync.account_profiles ADD COLUMN IF NOT EXISTS platform_lookup_id uuid, ADD COLUMN IF NOT EXISTS platform_location_lookup_id uuid;"
+                + " INSERT INTO samsync.lookup_catalog (category, code, display_name) VALUES ('Platform', 'snow_atlas', 'Snow Atlas'), ('Platform', 'xensam', 'Xensam'), ('Platform', 'dex', 'Dex'), ('Platform', 'zluri', 'Zluri'), ('PlatformLocation', 'uk_south', 'UK South')");
+            foreach (var script in new[] { "161_account_platforms.sql", "165_orbit_saves_platforms.sql" }) Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", script)));
+            const string Northwind = "'11111111-1111-1111-1111-111111111111'";
+            var first = (string)One(owner, "SELECT name FROM shared.accounts WHERE id = " + Northwind);
+            Do(owner, "INSERT INTO samsync.account_profiles (account_id) VALUES (" + Northwind + ") ON CONFLICT DO NOTHING; UPDATE samsync.account_profiles SET platform_lookup_id = (SELECT id FROM samsync.lookup_catalog WHERE code = 'snow_atlas'),"
+                + " platform_location_lookup_id = (SELECT id FROM samsync.lookup_catalog WHERE code = 'uk_south') WHERE account_id = " + Northwind + "; INSERT INTO samsync.account_platforms (account_id, platform) VALUES (" + Northwind + ", 'Dex'), (" + Northwind + ", 'Zluri')");
+            const string Rows = "SELECT COALESCE(string_agg(platform || CASE WHEN is_main THEN '*' ELSE '' END, ',' ORDER BY platform), '') FROM samsync.account_platforms WHERE account_id = " + Northwind;
+            const string Main = "SELECT COALESCE((SELECT display_name FROM samsync.lookup_catalog c WHERE c.id = p.platform_lookup_id), '') FROM samsync.account_profiles p WHERE p.account_id = " + Northwind;
+            Check("platforms listed in Sync save unchanged, with no product needed", save(first, new List<string> { "Snow Atlas", "Aternity", "Zluri" }) == "" && (string)One(owner, Rows) == "Dex,Snow Atlas*,Zluri");
+            var said = save(first, new List<string> { "Aternity", "Xensam" });
+            Check("one taken off in ORBIT is gone from Sync, and another becomes the main one", said == "" && (string)One(owner, Rows) == "Dex*,Xensam" && (string)One(owner, Main) == "Dex");
+            Check("Zluri is taken", save(first, new List<string> { "Aternity", "Xensam", "Zluri" }) == "" && (string)One(owner, Rows) == "Dex*,Xensam,Zluri");
+            Check("a name that isn't a platform is refused, and nothing is saved", save(first, new List<string> { "Nonsense" }).Contains("no platform called Nonsense") && (string)One(owner, Rows) == "Dex*,Xensam,Zluri");
+            Check("taking them all off leaves none, main or otherwise", save(first, new List<string>()) == "" && (string)One(owner, Rows) == "" && (string)One(owner, Main) == "");
+            Check("and the first one added is the main one", save(first, new List<string> { "Xensam" }) == "" && (string)One(owner, Rows) == "Xensam*" && (string)One(owner, Main) == "Xensam");
         }
         // Issue #435: a Snow Atlas licence that has ended (account_products.ended_at, db/073) isn't listed, and the feed still works before db/073
         string feed = "SELECT string_agg(x.name, ',' ORDER BY x.name) FROM (" + SamSyncCustomers.Products + ") x(id, name) WHERE x.id = '22222222-2222-2222-2222-222222222222'";
