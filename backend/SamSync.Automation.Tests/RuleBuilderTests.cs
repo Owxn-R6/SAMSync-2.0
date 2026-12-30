@@ -64,6 +64,9 @@ public sealed class RuleBuilderTests
             var db = scope.ServiceProvider.GetRequiredService<SamSyncDbContext>();
             db.Accounts.Add(account);
             db.ConsultancyProjects.AddRange(Project("Wanted", "Upgrade"), Project("Other", "Migration"));
+            var fromSow = Project("From its SOW", "Upgrade");
+            fromSow.SowRequired = true;
+            db.ConsultancyProjects.Add(fromSow);
             db.AutomationRules.Add(rule);
             await db.SaveChangesAsync();
         }

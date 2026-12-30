@@ -43,4 +43,11 @@ const rows = (c) => run('soRows(c0)', c).map((r) => [r.t, r.want, r.have, r.w]);
   eq(run('soList(c0)', two).map((s) => s.ref), ['SOW-2', 'SOW-1'], 'newest first, and only signed ones'); eq(rows(two), [['Jira', 'Yes', 'Yes', 'Done']], 'what is in their other SOW is not an extra in this one'); assert(run('soBox(c0)', two).includes('data-soat="p1"'));
   assert(/^1 connector agreed/.test(run('soStop(c0)', two)[0][1]), 'and what an older SOW is still waiting for is still stopping them');
 }
+// Written down but not signed yet, and the platform and single sign-on, which can't be checked
+{
+  const unsigned = cust([sow('p4', 'SOW-4', L('Agreed', 'Connector', 'Jira'))]);
+  eq([run('soList(c0)', unsigned), run('((t) => [t.v, t.s])(soTile(c0))', unsigned)], [[], ['Not signed', "The SOW in Sync isn't signed"]]); assert(run('soBox(c0)', unsigned).includes("The SOW for Alpha isn't signed"));
+  const c = cust([sow('p5', 'SOW-5', signed(), L('Agreed', 'Platform', 'Snow Atlas'), L('Agreed', 'SSO', 'Okta'))]);
+  eq(rows(c).slice(0, 2), [['Snow Atlas', 'Yes', '', 'In the SOW'], ['Single sign-on (Okta)', 'Yes', '', 'In the SOW']]); eq(run('soPast(c0)', c)[0][2], 'Snow Atlas and Single sign-on (Okta)');
+}
 console.log('SOW checks passed');

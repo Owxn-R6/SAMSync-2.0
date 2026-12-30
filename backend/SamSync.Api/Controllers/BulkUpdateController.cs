@@ -22,6 +22,7 @@ public sealed record BulkUpdateFailure(string Id, string Name, IReadOnlyList<str
 [ApiController]
 [Route("api/bulk-update")]
 [Authorize(Policy = AuthorizationPolicies.BulkData)]
+[SowRefusals]
 public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBase
 {
     public const int MaxRecords = 500;

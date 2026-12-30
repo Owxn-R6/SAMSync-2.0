@@ -551,14 +551,16 @@ public sealed partial class ScheduledAutomationWorker(
 
         foreach (var project in toSeed)
         {
-            var templates = GetTaskTemplates(project.WorkTypeCode);
+            var templates = SowRules.StandardSteps(project.WorkTypeCode);
+            // #772: only SAM Technical take project tasks
+            var assignee = project.ConsultantUserId is Guid consultant && await SowRules.TakesProjectTasksAsync(db, consultant, ct) ? project.ConsultantUserId : null;
             foreach (var (taskName, hours) in templates)
             {
                 db.ConsultancyTasks.Add(new SamConsultancyTask
                 {
                     Id = Guid.NewGuid(),
                     ProjectId = project.Id,
-                    AssignedUserId = project.ConsultantUserId,
+                    AssignedUserId = assignee,
                     TaskName = taskName,
                     StatusCode = "New",
                     EstimatedHours = hours,
@@ -599,7 +601,8 @@ public sealed partial class ScheduledAutomationWorker(
     {
         TryReadStringCondition(conditionsJson, "workType", out var workType);
         var projects = (await RuleRecords.ProjectsAsync(db, conditionsJson, ct))
-            .Where(p => p.StatusCode != "Completed"
+            // A project whose tasks come from its SOW is never given the standard list
+            .Where(p => p.StatusCode != "Completed" && !p.SowRequired
                 && (string.IsNullOrWhiteSpace(workType) || string.Equals(p.WorkTypeCode, workType, StringComparison.OrdinalIgnoreCase)))
             .ToList();
         var seeded = await RuleRecords.ProjectsWithTasksAsync(db, ct);
@@ -900,50 +903,6 @@ public sealed partial class ScheduledAutomationWorker(
                 logger.LogDebug(ex, "NotifyEngine wake-up from Automation Engine did not complete (outbox polling remains active).");
             }
         });
-    }
-
-    internal static IReadOnlyList<(string TaskName, int EstimatedHours)> GetTaskTemplates(string? workType)
-    {
-        return (workType ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "healthcheck" => new[]
-            {
-                ("Pre-Engagement Discovery & Access Check", 2),
-                ("Platform Telemetry & License Audit", 6),
-                ("Draft Healthcheck Recommendations", 4),
-                ("Customer Executive Sign-Off Presentation", 2)
-            },
-            "implementation" => new[]
-            {
-                ("Kick-Off & Architecture Design Workshop", 4),
-                ("Core Server / Connector Deployment", 8),
-                ("Discovery & Inventory Source Integration", 6),
-                ("UAT Validation & Knowledge Transfer", 4),
-                ("Production Handover & Closure", 2)
-            },
-            "migration" => new[]
-            {
-                ("Legacy Platform Inventory & Baseline", 4),
-                ("Target Environment Provisioning", 6),
-                ("Data & Connector Migration Cutover", 8),
-                ("Agent / Inventory Re-Pointing", 6),
-                ("Parity Reconciliation & Verification", 4),
-                ("Legacy Environment Decommission", 2)
-            },
-            "upgrade" => new[]
-            {
-                ("Pre-Upgrade Snapshot & Compatibility Check", 2),
-                ("Staging Upgrade & Smoke Tests", 4),
-                ("Production Maintenance Window Upgrade", 4),
-                ("Connector & Data Feed Verification", 2),
-                ("Post-Upgrade Sign-Off", 2)
-            },
-            _ => new[]
-            {
-                ("Scoping & Requirements Review", 2),
-                ("Statement of Work & Effort Estimate", 2)
-            }
-        };
     }
 
     private static bool TryReadBoolCondition(string? json, string key, out bool value)

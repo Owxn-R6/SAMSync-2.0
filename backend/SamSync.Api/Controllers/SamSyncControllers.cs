@@ -349,6 +349,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 [ApiController]
 [Route("api/consultancy")]
 [Authorize]
+[SowRefusals]
 public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerBase
 {
     // Revenue and gross profit are for finance roles (FinanceAccess). Other roles get them as 0 and can't change them.
@@ -362,6 +363,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         Chargeable = p.Chargeable, Invoiced = p.Invoiced, OrderReference = p.OrderReference,
         PurchaseOrderReference = p.PurchaseOrderReference, StatementOfWorkName = p.StatementOfWorkName,
         BookedDate = p.BookedDate, DueDate = p.DueDate, WaitingOn = p.WaitingOn, Description = p.Description,
+        SowRequired = p.SowRequired, SowState = p.SowState, TaskTemplateId = p.TaskTemplateId,
     };
 
     [HttpGet]
@@ -449,6 +451,7 @@ public sealed record BulkTaskRequest(IReadOnlyList<string>? Ids, string? Status,
 [ApiController]
 [Route("api/tasks")]
 [Authorize]
+[SowRefusals]
 public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
@@ -526,6 +529,11 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
         }, ct);
         return done ? Ok(saved) : Conflict(new { error = "A task was removed while saving, so nothing was saved." });
     }
+
+    [HttpPost("{id}/confirm")]
+    [Authorize(Policy = AuthorizationPolicies.TasksWrite)]
+    public async Task<ActionResult<ConsultancyTask>> Confirm(string id, CancellationToken ct)
+        => await repo.ConfirmTaskAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) is { } task ? Ok(task) : NotFound();
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.TasksDelete)]
