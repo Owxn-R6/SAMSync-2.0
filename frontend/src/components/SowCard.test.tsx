@@ -197,3 +197,46 @@ describe('SOW card', () => {
     unmount();
   });
 });
+
+describe('SOW card hours (#781)', () => {
+  const defaultHours = { Platform: 4, SSO: 1, Connector: 1, Extenders: 1, Other: 1 };
+  beforeEach(() => {
+    canWrite = true;
+    roleName = 'Consultant';
+    apiJson.mockClear();
+  });
+
+  it('sends the hours per item, prefilled with the default', async () => {
+    answer = { projectId: 'p1', contacts, lines: [], required: true, defaultHours, totalHours: 2 };
+    const { container, button, type, submit, unmount } = await render();
+    await act(async () => button('Add the SOW')!.click());
+    await type('#sow-platforms', 'Atlas');
+    await type('#sow-extenders', '3');
+    await type('#sow-connectors', 'AWS');
+    expect(container.querySelector<HTMLInputElement>('#sow-hours-Platform-atlas')!.value).toBe('4');
+    await type('#sow-hours-Platform-atlas', '6.5');
+    await type('#sow-hours-Extenders-', '2');
+    await submit();
+    expect(sent().map((l) => [l.itemType, l.hours])).toEqual([['Platform', 6.5], ['Extenders', 2], ['Connector', 1]]);
+    unmount();
+  });
+
+  it('shows the total in hours and days, and that the customer only sees the total', async () => {
+    answer = { projectId: 'p1', contacts, required: true, defaultHours, totalHours: 24, lines: [line('l1', 'Agreed', { itemType: 'Extenders', quantity: 3, hours: 2 })] };
+    const { container, unmount } = await render();
+    expect(container.textContent).toContain('Total time: 24 h (3.2 days)');
+    expect(container.textContent).toContain('The customer only sees the total.');
+    expect(container.textContent).toContain('2 h each');
+    unmount();
+  });
+
+  it('has no hours boxes or total on a server without them', async () => {
+    answer = { projectId: 'p1', contacts, required: true, lines: [] };
+    const { container, button, type, unmount } = await render();
+    await act(async () => button('Add the SOW')!.click());
+    await type('#sow-platforms', 'Atlas');
+    expect(container.textContent).not.toContain('Hours for');
+    expect(container.textContent).not.toContain('Total time');
+    unmount();
+  });
+});
