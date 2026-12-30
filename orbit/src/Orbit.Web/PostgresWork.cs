@@ -278,14 +278,18 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         // Issue #486: someone Sync lets work be given to. KEEP IN STEP with SamSyncCustomers.Analysts
         const string Assignable = "SELECT id FROM shared.users u WHERE full_name = @n AND is_active AND archived_at IS NULL AND COALESCE((to_jsonb(u) ->> 'can_be_assigned')::boolean, true)";
         // The team map, as on Sync's pages (TeamWork.cs, KEEP IN STEP): a new analyst is SAM Intelligence's, a CJT contact Customer Journey's, a consultant SAM Technical's,
-        // or somebody with no team. Whoever the record already has can be saved again
+        // or somebody with no team, and only one Sync lets work be given to. Whoever the record already has can be saved again
         Func<Guid, string, string, string, Guid> fits = (id, home, saved, name) =>
         {
-            using (var ask = new NpgsqlCommand("SELECT team_name FROM shared.users u WHERE id = @u AND NOT EXISTS (" + saved + ")", db, both))
+            using (var ask = new NpgsqlCommand("SELECT team_name, COALESCE((to_jsonb(u) ->> 'can_be_assigned')::boolean, true) FROM shared.users u WHERE id = @u AND NOT EXISTS (" + saved + ")", db, both))
             {
                 ask.Parameters.AddWithValue("u", id); ask.Parameters.AddWithValue("a", account);
-                string team = ask.ExecuteScalar() as string, theirs = OrbitStore.TeamOf(team);
-                if (theirs != "" && theirs != home) throw new NotShared(name + "'s team (" + team + ") doesn't do that work, so nothing was saved.");
+                using (var r = ask.ExecuteReader()) if (r.Read())
+                {
+                    if (!r.GetBoolean(1)) throw new NotShared("Sync doesn't let work be given to " + name + ", so nothing was saved.");
+                    string team = r.IsDBNull(0) ? null : r.GetString(0), theirs = OrbitStore.TeamOf(team);
+                    if (theirs != "" && theirs != home) throw new NotShared(name + "'s team (" + team + ") doesn't do that work, so nothing was saved.");
+                }
             }
             return id;
         };

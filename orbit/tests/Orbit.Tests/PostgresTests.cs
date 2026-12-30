@@ -335,7 +335,10 @@ UPDATE orbit.configurations SET value_json = jsonb_set(value_json, '{work}', '{"
                 save("Northwind Ltd", new SharedChange { Intel = "Kim Test" }).Contains("team (Delivery) doesn't do that work") && save("Brand Other Ltd", new SharedChange { Add = true, Cjt = "Kim Test" }).Contains("doesn't do that work")
                 && save("Fabrikam Ltd", new SharedChange { Align = "Kim Test" }).Contains("doesn't do that work") && (long)One(owner, "SELECT count(*) FROM shared.accounts WHERE name = 'Brand Other Ltd'") == 0);
             Check("but who a customer already has can be saved again", save("Fabrikam Ltd", new SharedChange { Intel = "Kim Test", Cjt = "Kim Test" }) == "");
-            Do(owner, "UPDATE shared.users SET team_name = 'SAM Technical' WHERE full_name = 'Kim Test'");
+            Do(owner, "ALTER TABLE shared.users ADD COLUMN can_be_assigned boolean NOT NULL DEFAULT true; UPDATE shared.users SET team_name = NULL, can_be_assigned = false WHERE full_name = 'Kim Test'");
+            Check("somebody Sync doesn't let work be given to can't be made CJT contact, but one already there can be saved again",
+                save("Northwind Ltd", new SharedChange { Cjt = "Kim Test" }) == "" && save("Brand Other Ltd", new SharedChange { Add = true, Cjt = "Kim Test" }).Contains("doesn't let work be given to Kim Test"));
+            Do(owner, "ALTER TABLE shared.users DROP COLUMN can_be_assigned; UPDATE shared.users SET team_name = 'SAM Technical' WHERE full_name = 'Kim Test'");
             Check("a consultant with no open project in SAMSync stays ORBIT's alone", save("Fabrikam Ltd", new SharedChange { Align = "Kim Test" }) == "" && One(owner, "SELECT consultant_user_id FROM samsync.consultancy_projects WHERE project_name = 'Done'") is DBNull);
             Check("a customer added in ORBIT is added to SAMSync once", save("Brand New Ltd", new SharedChange { Add = true, Am = "Bo" }) == "" && save("Brand New Ltd", new SharedChange { Add = true }) == ""
                 && (long)One(owner, "SELECT count(*) FROM shared.accounts WHERE name = 'Brand New Ltd' AND account_manager = 'Bo'") == 1);
