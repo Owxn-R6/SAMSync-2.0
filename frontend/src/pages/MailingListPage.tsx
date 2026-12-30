@@ -100,6 +100,12 @@ export const MailingListPage: React.FC = () => {
     search || leadOnly || platform || agentVersion || platformLocation || customerType || managedServiceOnly
   );
 
+  // The BCC list is built from the boxes as they are now, so a list shown for different boxes is put away
+  const putAway = () => {
+    setPreview(null);
+    setExported(null);
+  };
+
   const clearFilters = () => {
     setSearch('');
     setLeadOnly(false);
@@ -184,7 +190,7 @@ export const MailingListPage: React.FC = () => {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setExported(null);
+                putAway();
               }}
             />
           </div>
@@ -199,7 +205,7 @@ export const MailingListPage: React.FC = () => {
                 value={f.value}
                 onChange={(e) => {
                   f.set(e.target.value);
-                  setExported(null);
+                  putAway();
                 }}
               >
                 <option value="">All</option>
@@ -218,7 +224,7 @@ export const MailingListPage: React.FC = () => {
               checked={leadOnly}
               onChange={(e) => {
                 setLeadOnly(e.target.checked);
-                setExported(null);
+                putAway();
               }}
             />{' '}
             Lead contacts only
@@ -230,7 +236,7 @@ export const MailingListPage: React.FC = () => {
               checked={managedServiceOnly}
               onChange={(e) => {
                 setManagedServiceOnly(e.target.checked);
-                setExported(null);
+                putAway();
               }}
             />{' '}
             Managed service only

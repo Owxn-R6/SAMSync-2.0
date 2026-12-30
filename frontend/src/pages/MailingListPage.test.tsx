@@ -74,6 +74,15 @@ describe('MailingListPage', () => {
     expect(container.querySelector<HTMLTextAreaElement>('#mailing-bcc')!.value).toBe('alex@example.test');
     expect(container.querySelector<HTMLInputElement>('#mailing-unsubscribe')!.value).toContain('/unsubscribe#t=');
     expect(container.textContent).toContain('BCC');
+
+    // Changing the search puts the old list away, so the BCC list always matches what was shown
+    const searchBox = container.querySelector<HTMLInputElement>('#mailing-search')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchBox, 'Fabrikam');
+      searchBox.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.querySelector('#mailing-bcc')).toBeNull();
+    expect(container.textContent).not.toContain('people to email');
     act(() => root.unmount());
     container.remove();
   });

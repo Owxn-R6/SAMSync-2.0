@@ -147,6 +147,40 @@ describe('Problems', () => {
     done();
   });
 
+  it('marks unsaved edits, discards them, and asks before unlinking a case', async () => {
+    perms.del = true;
+    const { container, done } = await render(
+      <Routes><Route path="/problems/:id" element={<ProblemDetailPage />} /></Routes>, '/problems/p1');
+    const save = () => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!;
+    expect(save().disabled).toBe(true);
+
+    const box = container.querySelector<HTMLTextAreaElement>('#problem-workaround')!;
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, value);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await type('Reinstall');
+    expect(container.textContent).toContain('Unsaved Changes');
+    expect(save().disabled).toBe(false);
+    await act(async () => button(container, 'Discard')!.click());
+    expect(box.value).toBe('Restart the beacon');
+    expect(container.textContent).not.toContain('Unsaved Changes');
+
+    await type('Reinstall');
+    const answer = async (text: string) => {
+      await act(async () => button(container, 'Unlink')!.click());
+      await act(async () => button(document.querySelector<HTMLElement>('[role="alertdialog"]')!, text)!.click());
+    };
+    await answer('Cancel');
+    expect(apiJson).not.toHaveBeenCalledWith('/problems/p1/cases/c1', 'CJT', expect.anything());
+    await answer('Unlink case');
+    expect(apiJson).toHaveBeenCalledWith('/problems/p1/cases/c1', 'CJT', { method: 'DELETE', body: undefined });
+    // Unlinking keeps the edit that isn't saved yet
+    expect(box.value).toBe('Reinstall');
+    expect(container.textContent).toContain('Unsaved Changes');
+    done();
+  });
+
   it('badges a linked case and counts open problems on the customer page', async () => {
     const { container, done } = await render(<><ProblemBadges caseId="c1" /><ProblemCount accountId="a1" /></>);
     expect(apiJson).toHaveBeenCalledWith('/problems?caseId=c1', 'CJT');

@@ -185,9 +185,10 @@ const HotCustomerCard: React.FC<CardProps> = ({
   const [removing, setRemoving] = useState(false);
   const { showToast } = useToast();
   // For the inline date and level controls. The Remove HOT dialog shows its own errors.
-  const saveInline = (next: Account) =>
-    void onSave(next).catch((err) =>
-      showToast(err instanceof Error ? err.message : `Failed to save ${next.name}.`, 'error')
+  const saveInline = (next: Account, what: string) =>
+    void onSave(next).then(
+      () => showToast(`Saved ${what} for ${next.name}`),
+      (err) => showToast(err instanceof Error ? err.message : `Failed to save ${next.name}.`, 'error')
     );
   const colour = ragColour(account.hotEscalationLevel);
   const days = daysBetween(account.hotSince, null);
@@ -224,7 +225,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
             disabled={!canWrite}
             max={localDate()}
             value={account.hotSince?.slice(0, 10) ?? ''}
-            onChange={(e) => e.target.value && saveInline({ ...account, hotSince: e.target.value })}
+            onChange={(e) => e.target.value && saveInline({ ...account, hotSince: e.target.value }, 'HOT since')}
           />
           <Combobox
             className="select"
@@ -232,7 +233,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
             style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
             disabled={!canWrite}
             value={account.hotEscalationLevel ?? ''}
-            onChange={(e) => saveInline({ ...account, hotEscalationLevel: e.target.value || undefined })}
+            onChange={(e) => saveInline({ ...account, hotEscalationLevel: e.target.value || undefined }, 'HOT level')}
           >
             {!HOT_LEVELS.includes(account.hotEscalationLevel as (typeof HOT_LEVELS)[number]) && (
               <option value={account.hotEscalationLevel ?? ''}>{account.hotEscalationLevel || 'No level'}</option>
