@@ -28,7 +28,7 @@ function phMenu(open) {
 document.addEventListener('click', (e) => {
   const t = e.target; if (t.closest('[data-phmenu]')) { phMenu(!phOpen()); return; }
   // Anything in the menu that goes somewhere closes it. Light and Dark, your name and the list of platforms don't. Neither does a press on the menu itself
-  if (phOpen() && (!t.closest('.side') || t.closest('.side :is([data-ask], [data-view], [data-team-go], [data-present], [data-news], [data-pp], [data-paint], a)'))) phMenu(false);
+  if (phOpen() && (!t.closest('.side') || t.closest('.side :is([data-ask], [data-view], [data-team-go], [data-present], [data-trailer], [data-news], [data-pp], [data-paint], a)'))) phMenu(false);
 }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && phOpen()) { e.stopImmediatePropagation(); e.preventDefault(); phMenu(false); } }, true);
 PHONE.addEventListener('change', () => { if (phOpen()) phMenu(false); });

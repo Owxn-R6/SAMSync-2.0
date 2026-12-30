@@ -115,7 +115,7 @@ public static class OrbitWeb
         app.Use(async (c, next) =>
         {
             var h = c.Response.Headers;
-            h["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+            h["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
             h["Strict-Transport-Security"] = "max-age=31536000"; h["X-Content-Type-Options"] = "nosniff"; h["X-Frame-Options"] = "DENY"; h["Referrer-Policy"] = "no-referrer";
             h["Cache-Control"] = "no-cache";   // keep a copy, but ask each time whether it has changed, so an update never mixes old and new pages
             // Issue #38: Azure's probes. Live never touches the database, so a database blip doesn't restart ORBIT; ready checks it can be reached

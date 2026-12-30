@@ -35,8 +35,9 @@ const menu = () => run('shell()').split('</nav><main')[0], at = (h, list) => lis
   }
   set({ view: 'brief' }); assert(!run('shell()').split('<main')[1].includes('aria-label="Help"'));
 }
-{ // Admin things are behind your name, and Presentation only for admins who can see Technical
-  page.ME.admin = true; assert(menu().split('memenu')[1].includes('data-present="day"')); page.ME.areas = ['intel']; assert(!menu().includes('data-present')); page.ME.admin = false; assert(!menu().includes('class="adm"'));
+{ // Admin things are behind your name, and the trailer is where Presentation was, for every admin
+  page.ME.admin = true; assert(menu().split('memenu')[1].includes('data-trailer')); assert(!menu().includes('data-present') && !words(menu()).includes('Presentation')); page.ME.areas = ['intel']; assert(menu().includes('data-trailer'));
+  page.ME.admin = false; assert(!menu().includes('class="adm"') && !menu().includes('data-trailer'));
 }
 { // Customers opens on Yours when you have any, else everyone. A filter you chose yourself wins
   vm.runInContext(read('pages/customers.js').match(/^const custStart = .*$/m)[0], page);
