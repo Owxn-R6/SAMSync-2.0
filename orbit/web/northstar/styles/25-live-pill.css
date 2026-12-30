@@ -1,7 +1,7 @@
 /* The Live pill at the top of every page (shared/live-pill.js). Always dark, in both themes, so it's easy to spot and never looks like part of the page */
 /* Centred over the page, not the window: 116px is half the menu. KEEP IN STEP: the 232px menu in 11-menu-and-cards.css, and the room left for it at the top of .canvas in 24-new-look.css */
 #live { position: fixed; z-index: 5; top: 25px; left: calc(50% + 116px); width: 0; display: flex; justify-content: center; font-size: 13px; transition: opacity .2s, transform .2s; } #live.out { left: 50%; }
-#live[hidden] { display: none; } #live.msg { z-index: 10001; } #live.down:not(.msg) { opacity: 0; transform: translateY(-14px); pointer-events: none; }
+#live[hidden] { display: none; } #live.msg { z-index: 10001; } #live.down:not(.msg, :focus-within) { opacity: 0; transform: translateY(-14px); pointer-events: none; }
 .lv { flex: none; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 15px; border-radius: 24px; background: #0b0a10; color: #fff; font-weight: 600; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 10px 30px -8px rgba(0,0,0,.5); }
 .lv.going { position: absolute; top: 0; } button.lv:hover { background: #1a1822; } #live button:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 .lv-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2fd07f; box-shadow: 0 0 9px #2fd07f; } .lv-dot.bad { background: #ff6b57; box-shadow: 0 0 9px #ff6b57; }

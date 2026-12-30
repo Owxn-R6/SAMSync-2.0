@@ -98,47 +98,49 @@ export const RetentionCard: React.FC = () => {
             live and demo databases. Anonymising keeps the numbers (customer, dates, scores, hours, values) and removes what identifies a
             person. Customers under legal hold are left alone. Use Preview first: it changes nothing.
           </p>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>On</th>
-                <th>Data</th>
-                <th>Period (days)</th>
-                <th>What happens</th>
-                {preview && <th>Would change now</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((d) => (
-                <tr key={d.key}>
-                  <td>
-                    <input type="checkbox" aria-label={`${d.label} on`} checked={d.enabled} disabled={busy} onChange={(e) => set(d.key, { enabled: e.target.checked })} />
-                  </td>
-                  <td>{d.label}</td>
-                  <td>
-                    <input
-                      type="number"
-                      aria-label={`${d.label} period in days`}
-                      min={state?.minDays}
-                      max={state?.maxDays}
-                      value={d.days}
-                      disabled={busy}
-                      onChange={(e) => set(d.key, { days: Number(e.target.value) || 0 })}
-                      style={{ width: 80 }}
-                    />
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{years(d.days)}</div>
-                  </td>
-                  <td style={{ fontSize: 12.5 }}>{d.action}</td>
-                  {preview && (
-                    <td>
-                      {preview.live[d.key] ?? 0}
-                      {preview.demo && <span style={{ color: 'var(--muted)' }}> (demo {preview.demo[d.key] ?? 0})</span>}
-                    </td>
-                  )}
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Retention rules">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>On</th>
+                  <th>Data</th>
+                  <th>Period (days)</th>
+                  <th>What happens</th>
+                  {preview && <th>Would change now</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((d) => (
+                  <tr key={d.key}>
+                    <td>
+                      <input type="checkbox" aria-label={`${d.label} on`} checked={d.enabled} disabled={busy} onChange={(e) => set(d.key, { enabled: e.target.checked })} />
+                    </td>
+                    <td>{d.label}</td>
+                    <td>
+                      <input
+                        type="number"
+                        aria-label={`${d.label} period in days`}
+                        min={state?.minDays}
+                        max={state?.maxDays}
+                        value={d.days}
+                        disabled={busy}
+                        onChange={(e) => set(d.key, { days: Number(e.target.value) || 0 })}
+                        style={{ width: 80 }}
+                      />
+                      <div style={{ color: 'var(--muted)', fontSize: 12 }}>{years(d.days)}</div>
+                    </td>
+                    <td style={{ fontSize: 12.5 }}>{d.action}</td>
+                    {preview && (
+                      <td>
+                        {preview.live[d.key] ?? 0}
+                        {preview.demo && <span style={{ color: 'var(--muted)' }}> (demo {preview.demo[d.key] ?? 0})</span>}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="button" className="btn btn-primary" disabled={!changed || busy} onClick={() => void save()}>
               Save
@@ -156,7 +158,7 @@ export const RetentionCard: React.FC = () => {
         </>
       )}
       {error && (
-        <p role="alert" style={{ color: 'var(--danger, #b91c1c)' }}>
+        <p role="alert" style={{ color: 'var(--red-fg)' }}>
           {error}
         </p>
       )}

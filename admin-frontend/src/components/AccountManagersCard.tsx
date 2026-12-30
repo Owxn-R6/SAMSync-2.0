@@ -91,7 +91,7 @@ export const AccountManagersCard: React.FC = () => {
       )}
       {message && <p role="status">{message}</p>}
       {error && (
-        <p role="alert" style={{ color: 'var(--danger, #b91c1c)' }}>
+        <p role="alert" style={{ color: 'var(--red-fg)' }}>
           {error}
         </p>
       )}

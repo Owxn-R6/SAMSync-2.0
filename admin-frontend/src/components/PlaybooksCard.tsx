@@ -88,50 +88,52 @@ export const PlaybooksCard: React.FC = () => {
       ) : (
         <>
           {items.map((p) => (
-            <fieldset key={p.id} style={{ marginBottom: 12 }}>
+            <fieldset key={p.id} style={{ minWidth: 0, marginBottom: 12 }}>
               <legend>
                 <input aria-label="Playbook name" placeholder="Playbook name" value={p.name} maxLength={100} onChange={(e) => change(p.id, { name: e.target.value })} />{" "}
                 <button type="button" className="btn" onClick={() => setItems(items.filter((x) => x.id !== p.id))}>
                   Remove playbook
                 </button>
               </legend>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Task</th>
-                    <th scope="col">Due (days after start)</th>
-                    <th scope="col">Assign to</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.tasks.map((k, i) => (
-                    <tr key={i}>
-                      <td>
-                        <input aria-label={`Task ${i + 1} name`} value={k.name} maxLength={200} onChange={(e) => changeTask(p, i, { name: e.target.value })} />
-                      </td>
-                      <td>
-                        <input type="number" aria-label={`Task ${i + 1} due days`} min={0} max={365} value={k.dueDays}
-                          onChange={(e) => changeTask(p, i, { dueDays: Math.trunc(Number(e.target.value)) || 0 })} style={{ width: 80 }} />
-                      </td>
-                      <td>
-                        <Combobox aria-label={`Task ${i + 1} assign to`} value={k.assignTo} onChange={(e) => changeTask(p, i, { assignTo: e.target.value })}>
-                          {PLAYBOOK_ROLES.map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </Combobox>
-                      </td>
-                      <td>
-                        <button type="button" className="btn" onClick={() => change(p.id, { tasks: p.tasks.filter((_, j) => j !== i) })}>
-                          Remove
-                        </button>
-                      </td>
+              <div className="table-wrap" tabIndex={0} role="region" aria-label="Playbook steps">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Task</th>
+                      <th scope="col">Due (days after start)</th>
+                      <th scope="col">Assign to</th>
+                      <th scope="col">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {p.tasks.map((k, i) => (
+                      <tr key={i}>
+                        <td>
+                          <input aria-label={`Task ${i + 1} name`} value={k.name} maxLength={200} onChange={(e) => changeTask(p, i, { name: e.target.value })} />
+                        </td>
+                        <td>
+                          <input type="number" aria-label={`Task ${i + 1} due days`} min={0} max={365} value={k.dueDays}
+                            onChange={(e) => changeTask(p, i, { dueDays: Math.trunc(Number(e.target.value)) || 0 })} style={{ width: 80 }} />
+                        </td>
+                        <td>
+                          <Combobox aria-label={`Task ${i + 1} assign to`} value={k.assignTo} onChange={(e) => changeTask(p, i, { assignTo: e.target.value })}>
+                            {PLAYBOOK_ROLES.map(([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </Combobox>
+                        </td>
+                        <td>
+                          <button type="button" className="btn" onClick={() => change(p.id, { tasks: p.tasks.filter((_, j) => j !== i) })}>
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <button type="button" className="btn" onClick={() => change(p.id, { tasks: [...p.tasks, newTask()] })}>
                 Add task
               </button>
@@ -149,7 +151,7 @@ export const PlaybooksCard: React.FC = () => {
         </>
       )}
       {error && (
-        <p role="alert" style={{ color: "var(--danger, #b91c1c)" }}>
+        <p role="alert" style={{ color: "var(--red-fg)" }}>
           {error}
         </p>
       )}

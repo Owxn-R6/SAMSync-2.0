@@ -12,7 +12,7 @@ export interface DataModeState {
   updatedBy?: string | null;
 }
 
-const errorStyle = { color: 'var(--danger, #b91c1c)', margin: 0 };
+const errorStyle = { color: 'var(--red-fg)', margin: 0 };
 
 /** One password box with its label. Never autofilled. */
 const Password: React.FC<{ label: string; value: string; onChange: (v: string) => void; inputRef?: React.Ref<HTMLInputElement>; invalid?: boolean }> = (

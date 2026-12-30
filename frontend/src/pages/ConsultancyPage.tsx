@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useListState } from '../hooks/useListState';
 import { useDrill } from '../hooks/useDrill';
-import { LeaverFlag } from '../components/ProjectFlags';
+import { LeaverFlag, TimeFlag } from '../components/ProjectFlags';
 import { mayRunOutOfTime, needsNewPerson } from '../data/projectFlags';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { TasksPage } from './TasksPage';
@@ -199,6 +199,7 @@ const ProjectsTab: React.FC = () => {
         return (
           <td key={key}>
             <span className="badge badge-blue">{p.status}</span>
+            <TimeFlag project={p} />
           </td>
         );
       case 'bookedDate':

@@ -145,7 +145,7 @@ export const OptionListsCard: React.FC = () => {
       ))}
       {notice && <p role="status">{notice}</p>}
       {error && (
-        <p role="alert" style={{ color: 'var(--danger, #b91c1c)' }}>
+        <p role="alert" style={{ color: 'var(--red-fg)' }}>
           {error}
         </p>
       )}

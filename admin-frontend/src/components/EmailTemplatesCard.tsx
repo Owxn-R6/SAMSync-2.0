@@ -142,58 +142,60 @@ export const EmailTemplatesCard: React.FC = () => {
       </p>
 
       {templates.length > 0 && (
-        <table style={{ marginBottom: 12 }}>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Category</th>
-              <th scope="col">Status</th>
-              <th scope="col">Subject</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {templates.map((t) => (
-              <tr key={t.id}>
-                <td>{t.name}</td>
-                <td>{CATEGORY_LABEL[t.category] ?? t.category}</td>
-                <td>
-                  <span className={`pill ${t.isActive ? 'pill-green' : 'pill-amber'}`}>
-                    {t.isActive ? 'Active' : 'Inactive'}
-                  </span>
-                </td>
-                <td>{t.subject}</td>
-                <td>
-                  <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={busy}
-                      onClick={() =>
-                        setDraft({
-                          id: t.id,
-                          name: t.name,
-                          category: t.category,
-                          subject: t.subject,
-                          body: t.body,
-                          isActive: t.isActive,
-                        })
-                      }
-                    >
-                      Edit
-                    </button>
-                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => toggleActive(t)}>
-                      {t.isActive ? 'Deactivate' : 'Activate'}
-                    </button>
-                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void remove(t)}>
-                      Remove
-                    </button>
-                  </span>
-                </td>
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Email templates">
+          <table style={{ marginBottom: 12 }}>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Category</th>
+                <th scope="col">Status</th>
+                <th scope="col">Subject</th>
+                <th scope="col">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {templates.map((t) => (
+                <tr key={t.id}>
+                  <td>{t.name}</td>
+                  <td>{CATEGORY_LABEL[t.category] ?? t.category}</td>
+                  <td>
+                    <span className={`pill ${t.isActive ? 'pill-green' : 'pill-amber'}`}>
+                      {t.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td>{t.subject}</td>
+                  <td>
+                    <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busy}
+                        onClick={() =>
+                          setDraft({
+                            id: t.id,
+                            name: t.name,
+                            category: t.category,
+                            subject: t.subject,
+                            body: t.body,
+                            isActive: t.isActive,
+                          })
+                        }
+                      >
+                        Edit
+                      </button>
+                      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => toggleActive(t)}>
+                        {t.isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void remove(t)}>
+                        Remove
+                      </button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {draft && (
@@ -274,7 +276,7 @@ export const EmailTemplatesCard: React.FC = () => {
 
       {notice && <p role="status" style={{ marginBottom: 0 }}>{notice}</p>}
       {error && (
-        <p role="alert" style={{ color: 'var(--danger, #b91c1c)', marginBottom: 0 }}>
+        <p role="alert" style={{ color: 'var(--red-fg)', marginBottom: 0 }}>
           {error}
         </p>
       )}
