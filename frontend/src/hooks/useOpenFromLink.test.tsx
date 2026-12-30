@@ -8,7 +8,7 @@ import { useOpenFromLink, type OpenFromLink } from './useOpenFromLink';
 
 const allowed = { can: true };
 const account = (id: string, name: string) => ({ id, name, platform: 'Snow Atlas', platformLocation: '', renewalDate: '2027-01-01', customerType: 'Platform' });
-const data = { accounts: [] as unknown[], renewals: [], cases: [], projects: [], documents: [], addAccount: vi.fn(), addProject: vi.fn(), addDocument: vi.fn(), upsertTask: vi.fn() };
+const data = { accounts: [] as unknown[], renewals: [], cases: [], users: [], projects: [], documents: [], addAccount: vi.fn(), addProject: vi.fn(), addDocument: vi.fn(), upsertTask: vi.fn() };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', user: null, currentUserName: 'A', can: (p: string) => allowed.can || !p.endsWith(':write') }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));

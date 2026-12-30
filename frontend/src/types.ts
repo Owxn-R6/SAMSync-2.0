@@ -237,6 +237,10 @@ export interface ConsultancyProject {
   accountName: string;
   consultant: string;
   consultantUserId?: string;
+  /** Who in our Customer Journey team manages it. Empty on projects from before it was needed */
+  cjtUserId?: string;
+  /** Their name. Read-only */
+  cjt?: string;
   status: 'New' | 'In Progress' | 'Awaiting Sign-Off' | 'Completed';
   workType: 'Healthcheck' | 'Implementation' | 'Migration' | 'Scoping' | 'Upgrade';
   estimatedHours: number;

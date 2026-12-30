@@ -6,9 +6,15 @@ export const KEEP_OLD_NAME = '__old__';
 /** KEEP IN STEP with TeamWork in backend/SamSyncOrbit.SharedData/TeamWork.cs. */
 export type WorkKind =
   | 'projects' | 'tasks' | 'projectTasks' | 'samSupport' | 'intelAnalyst' | 'l3' | 'cjtContact'
-  | 'renewals' | 'cases' | 'accountPlans' | 'problems' | 'followUps';
+  | 'renewals' | 'cases' | 'accountPlans' | 'problems' | 'followUps' | 'projectCjt';
 
 export const doesWork = (user: AppUser, kind: WorkKind) => user.workKinds?.includes(kind) ?? true;
+
+/** A new project's CJT starts as whoever is signed in, when they're in Customer Journey. */
+export const defaultCjt = (users: readonly AppUser[], meId?: string) =>
+  users.find((u) => u.id === meId && u.isActive && u.canBeAssigned !== false && u.workKinds?.includes('projectCjt'))?.id ?? '';
+
+export const NOBODY_FOR_CJT = 'Nobody is in the Customer Journey team yet. An Admin can add them in the Admin console.';
 
 /**
  * Issue #486: who a person field offers. Active users who can be assigned this kind of work, by name, then whoever the record

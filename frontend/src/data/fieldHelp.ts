@@ -18,6 +18,7 @@ export const HELP = {
   snowState: ['State', 'Where the case is up to. For a case from ServiceNow or Flexera the sync keeps this up to date, so it cannot be changed here.'],
   snowAssignee: ['Assigned User', 'Who is working on the case, and who is told if it escalates. For a ServiceNow case, change it in ServiceNow.'],
   bookedDate: ['Project Booked Date', 'The day the work is booked for. A project still open after this date can be picked up by automation rules.'],
+  projectCjt: ['CJT', "The person in our Customer Journey team who manages this project. It isn't the customer's CJT Contact."],
   projectHours: ['Total Time Required (Hours)', 'The estimate for the whole project. The contract hours card on the customer page shows it beside the time logged.'],
   projectStatus: ['Consultancy Status', 'How far the project has got. Set it to Completed when the work is finished and signed off.'],
   taskFields: ['task status, booked date and hours', 'Booked date: the day the task is due. The daily digest lists it on that day; the weekly digest until the status is Completed. Hours: your estimate, compared with time logged.'],

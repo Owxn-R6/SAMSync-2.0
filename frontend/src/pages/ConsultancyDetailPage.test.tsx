@@ -147,6 +147,15 @@ describe('ConsultancyDetailPage: what Customer Journey reads in ORBIT', () => {
     data.tasks = [];
   });
 
+  it('saves a project with no CJT yet, saying it needs one, and keeps decimal hours', async () => {
+    await show();
+    expect(field('prj-cjt').value).toBe('Needs a CJT');
+    type(field('prj-total-time-required-hours'), '22.5');
+    await act(async () => button('Save').click());
+    expect(updateProject).toHaveBeenCalledWith(expect.objectContaining({ estimatedHours: 22.5 }));
+    await act(async () => button('Discard').click());
+  });
+
   it('keeps the tab in the address', async () => {
     await show('/consultancy/p1?tab=documents');
     expect(container.textContent).toContain('Linked Documents');
