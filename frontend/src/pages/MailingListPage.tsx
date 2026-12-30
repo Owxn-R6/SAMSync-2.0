@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Copy, Mail } from 'lucide-react';
 import { apiJson } from '../api/client';
@@ -52,6 +52,8 @@ export const MailingListPage: React.FC = () => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [draftOpen, setDraftOpen] = useState(false);
+  // Bumped when the boxes change, so an answer for the old ones is ignored
+  const filterVersion = useRef(0);
 
   useEffect(() => {
     if (!canExport) return;
@@ -87,8 +89,10 @@ export const MailingListPage: React.FC = () => {
   const run = async <T,>(path: string, done: (r: T) => void, body = currentFilter()) => {
     setBusy(true);
     setError('');
+    const version = filterVersion.current;
     try {
-      done(await apiJson<T>(path, role, { method: 'POST', body }));
+      const result = await apiJson<T>(path, role, { method: 'POST', body });
+      if (version === filterVersion.current) done(result);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unknown error');
     } finally {
@@ -99,6 +103,13 @@ export const MailingListPage: React.FC = () => {
   const hasFilters = Boolean(
     search || leadOnly || platform || agentVersion || platformLocation || customerType || managedServiceOnly
   );
+
+  // The BCC list is built from the boxes as they are now, so a list shown for different boxes is put away
+  const putAway = () => {
+    filterVersion.current += 1;
+    setPreview(null);
+    setExported(null);
+  };
 
   const clearFilters = () => {
     setSearch('');
@@ -184,7 +195,7 @@ export const MailingListPage: React.FC = () => {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setExported(null);
+                putAway();
               }}
             />
           </div>
@@ -199,7 +210,7 @@ export const MailingListPage: React.FC = () => {
                 value={f.value}
                 onChange={(e) => {
                   f.set(e.target.value);
-                  setExported(null);
+                  putAway();
                 }}
               >
                 <option value="">All</option>
@@ -218,7 +229,7 @@ export const MailingListPage: React.FC = () => {
               checked={leadOnly}
               onChange={(e) => {
                 setLeadOnly(e.target.checked);
-                setExported(null);
+                putAway();
               }}
             />{' '}
             Lead contacts only
@@ -230,7 +241,7 @@ export const MailingListPage: React.FC = () => {
               checked={managedServiceOnly}
               onChange={(e) => {
                 setManagedServiceOnly(e.target.checked);
-                setExported(null);
+                putAway();
               }}
             />{' '}
             Managed service only
