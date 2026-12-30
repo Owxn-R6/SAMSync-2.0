@@ -136,7 +136,13 @@ jobs:
 
           # Catch a key that is not the one built into the agent before anything is published
           $entry = Get-Content backend/Sync.ServiceMonitor/update-keys.json -Raw | ConvertFrom-Json | Where-Object keyId -eq $env:KEY
-          if (-not $entry) { Write-Host "::warning::$($env:KEY) is not in update-keys.json yet, so agents will refuse this release" }
+          if (-not $entry) {
+            Write-Host "::warning::$($env:KEY) is not in update-keys.json yet, so agents will refuse this release"
+            # Public half only: Key Vault never gives out the private key. Copy it into update-keys.json
+            az keyvault key download --vault-name $env:VAULT --name $env:KEY --encoding PEM --file monitor-public-key.pem
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the public key' }
+            Get-Content monitor-public-key.pem
+          }
           else {
             $public = [Security.Cryptography.ECDsa]::Create()
             $public.ImportFromPem($entry.publicKeyPem)
