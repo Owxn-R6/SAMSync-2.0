@@ -232,6 +232,15 @@ public sealed class ServerMonitorTests(WebApplicationFactory<Program> factory)
         var created = (await createResp.Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.Equal("SC-INV-NEW01", (string?)created["serverName"]);
         Assert.Equal("Green", (string?)created["monitorRag"]);
+
+        // Servers never change customer: the same name sent for another customer is refused and noted on the server
+        var wrong = await apiClient.PostAsJsonAsync("/api/servers/heartbeat", new { accountId = "acc-002", serverName = "SC-INV-NEW01", cpuUsagePercent = 15, ramUsageGb = 6 });
+        Assert.Equal(HttpStatusCode.Conflict, wrong.StatusCode);
+        var kept = store.Servers.Single(x => x.ServerName == "SC-INV-NEW01");
+        Assert.Equal("acc-001", kept.AccountId);
+        Assert.Equal(ServerMonitorRules.WrongCustomer, kept.LastRejectedReason);
+        var again = await apiClient.PostAsJsonAsync("/api/servers/heartbeat", new { accountId = "acc-001", serverName = "SC-INV-NEW01", cpuUsagePercent = 15, ramUsageGb = 6 });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
     }
 
     [Fact]

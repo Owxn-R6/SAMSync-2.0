@@ -73,7 +73,7 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     }
 
     [Fact]
-    public async Task A_servers_customer_can_be_set_and_changed_and_a_monitor_with_the_old_one_still_reports()
+    public async Task A_servers_customer_can_be_corrected_and_a_monitor_with_the_old_one_is_refused()
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var client = Client(isolated, "Consultant");
@@ -94,7 +94,10 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
         server["accountId"] = "acc-missing";
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, server)).StatusCode);
 
+        // Servers never change customer, so a correction stops the wrong one: a monitor still set up with it is refused
         var beat = await client.PostAsJsonAsync("/api/servers/heartbeat", new { serverName = "SC-NOCUSTOMER", accountId = "acc-001" });
+        Assert.Equal(HttpStatusCode.Conflict, beat.StatusCode);
+        beat = await client.PostAsJsonAsync("/api/servers/heartbeat", new { serverName = "SC-NOCUSTOMER", accountId = "acc-002" });
         Assert.Equal(HttpStatusCode.OK, beat.StatusCode);
         Assert.Equal("acc-002", (string?)(await beat.Content.ReadFromJsonAsync<JsonObject>())!["accountId"]);
     }
