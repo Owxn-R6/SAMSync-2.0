@@ -70,7 +70,7 @@ public sealed class AppLoginGrantsTests
             ("shared.contacts", "SIUD"), ("shared.cases", "SIUD"), ("shared.timeline_notes", "SIU"), ("shared.audit_log", "SI U(diff_json)"),
             ("shared.products", "SIUD"), ("shared.account_products", "SIU"), ("shared.account_renewals", "SIU"),
             ("shared.renewal_products", "SIUD"), ("shared.case_summaries", "SIUD"), ("shared.vendor_case_links", "SID"), ("shared.vendor_release_notes", "SIU"),
-            ("shared.user_preferences", "SIU"), ("shared.app_settings", "S"), ("shared.connection_datasets", "S"),
+            ("shared.user_preferences", "SIU"), ("shared.app_settings", "S"), ("shared.connection_datasets", "S U(last_polled_at)"), ("shared.account_identifiers", "SIU"),
             ("shared.connector_records", "S U(payload_json)"), ("shared.platform_connections", "S"), ("shared.document_templates", "S"),
             ("shared.document_themes", "S"), ("shared.document_assets", "S"), ("shared.document_section_blocks", "S"),
             ("shared.document_snapshots", "SI"), ("shared.impersonation_handoffs", "S U(consumed_at)"), ("shared.password_links", "SIUD"), ("shared.page_overrides", "S"),
@@ -308,6 +308,23 @@ public sealed class AppLoginGrantsTests
                 Assert.False(await db.ServerPerformanceLogs.AnyAsync(l => l.ServerId == id));
                 Assert.False(await db.MonitorServers.AnyAsync(m => m.ServerId == id));
                 Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == id && a.Action == "ServerDeleted"));
+            }
+
+            // Sync: a ServiceNow account is mapped to a customer, and another becomes a new customer; both make the import due (db/167)
+            var (toExisting, toNew) = (Guid.NewGuid(), Guid.NewGuid());
+            await using (var seed = Open(live))
+            {
+                seed.ConnectionDatasets.Add(new SharedConnectionDataset { Id = Guid.NewGuid(), ConnectionId = connectionId, DatasetKey = "cases", DisplayName = "Cases", TargetSchema = "shared", TargetTable = "cases", LastPolledAt = DateTimeOffset.UtcNow });
+                foreach (var (id, value) in new[] { (toExisting, "sn-1"), (toNew, "sn-2") })
+                    seed.AccountIdentifiers.Add(new SharedAccountIdentifier { Id = id, IdentifierType = "servicenow_account_id", IdentifierValue = value, ExternalName = $"Northwind {value}", MappingStatus = "Pending" });
+                await seed.SaveChangesAsync();
+            }
+            await using (var db = Open(As(live, "app_samsync_api")))
+            {
+                var repo = new PostgresSamSyncRepository(db, new NoBus(), new NoOpOutboundSyncDispatcher());
+                Assert.Equal("Mapped", (await repo.UpdateMappingAsync(toExisting.ToString(), new ServiceNowAccountMapping { MappedAccountId = accountId.ToString() }, "admin@example.test"))!.Status);
+                Assert.Null((await db.ConnectionDatasets.AsNoTracking().SingleAsync()).LastPolledAt);
+                Assert.Equal("Mapped", (await repo.UpdateMappingAsync(toNew.ToString(), new ServiceNowAccountMapping { CreateAccount = true }, "admin@example.test"))!.Status);
             }
 
             // Automation engine: an OAuth sign-in saves the refresh token
