@@ -41,11 +41,47 @@ public sealed class PeopleAssignmentApiTests(WebApplicationFactory<Program> fact
         Assert.Equal(HttpStatusCode.OK, await Put("/api/renewals/ren-001", renewal));
 
         var moved = (await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonArray>("/api/users"))!.Single(u => (string)u!["id"]! == "usr-002")!;
-        Assert.Equal(["tasks", "cjtContact", "renewals", "accountPlans", "followUps"], moved["workKinds"]!.AsArray().Select(k => (string)k!));
+        Assert.Equal(["tasks", "cjtContact", "renewals", "accountPlans", "followUps", "projectCjt"], moved["workKinds"]!.AsArray().Select(k => (string)k!));
 
         // No team: as before
         users.Single(u => u.Id == "usr-002").TeamName = null;
-        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/consultancy", new ConsultancyProject { AccountId = "acc-001", ProjectName = "Y", ConsultantUserId = "usr-002" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/consultancy", new ConsultancyProject { AccountId = "acc-001", ProjectName = "Y", ConsultantUserId = "usr-002", CjtUserId = "usr-004" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_new_project_needs_a_cjt_from_customer_journey_and_keeps_one_once_set()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated);
+        var users = isolated.Services.GetRequiredService<InMemoryStore>().Users;
+        async Task<ConsultancyProject> Saved() => (await client.GetFromJsonAsync<List<ConsultancyProject>>("/api/consultancy"))!.Single(p => p.Id == "prj-001");
+        async Task<HttpStatusCode> Put(ConsultancyProject p) => (await client.PutAsJsonAsync("/api/consultancy/prj-001", p)).StatusCode;
+        async Task<HttpResponseMessage> New(string cjt, decimal hours = 1) => await client.PostAsJsonAsync("/api/consultancy",
+            new ConsultancyProject { AccountId = "acc-001", ProjectName = "X", CjtUserId = cjt, EstimatedHours = hours });
+
+        var none = await New("");
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        Assert.Contains("Pick the CJT who manages this project.", await none.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await New("usr-002")).StatusCode);   // not Customer Journey
+        users.Single(u => u.Id == "usr-002").TeamName = null;
+        Assert.Equal(HttpStatusCode.BadRequest, (await New("usr-002")).StatusCode);   // no team isn't enough
+        Assert.Equal(HttpStatusCode.BadRequest, (await New("usr-004", 4320)).StatusCode);
+        var created = await (await New("usr-004", 22.5m)).Content.ReadFromJsonAsync<ConsultancyProject>();
+        Assert.Equal(("Jordan Blake", 22.5m), (created!.Cjt, created.EstimatedHours));
+
+        // An older project with none saves, and takes one; after that it can be changed but not removed
+        var project = await Saved();
+        Assert.Equal("", project.CjtUserId);
+        Assert.Equal(HttpStatusCode.OK, await Put(project));
+        project.EstimatedHours = 4320;
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(project));
+        (project.EstimatedHours, project.CjtUserId) = (24, "usr-004");
+        Assert.Equal(HttpStatusCode.OK, await Put(project));
+        project.CjtUserId = "";
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(project));
+
+        users.Single(u => u.Id == "usr-004").IsActive = false;   // has left, and stays on the record
+        Assert.Equal(HttpStatusCode.OK, await Put(await Saved()));
     }
 
     [Fact]

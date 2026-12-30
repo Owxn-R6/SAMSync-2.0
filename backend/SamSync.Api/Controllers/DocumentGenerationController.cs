@@ -1276,7 +1276,7 @@ public sealed partial class DocumentGenerationController(
         {
             var tRow = new DocumentRowContext();
             tRow.Fields["Document_Task"] = t.TaskName;
-            tRow.Fields["Document_TaskVersion"] = t.EstimatedHours > 0 ? $"{t.EstimatedHours}h" : "Standard";
+            tRow.Fields["Document_TaskVersion"] = t.EstimatedHours > 0 ? $"{t.EstimatedHours:0.##}h" : "Standard";
             tRow.Fields["status"] = t.Status;
             input.Tasks.Add(tRow);
         }

@@ -148,7 +148,7 @@ public sealed class ContractHoursTests
         Assert.Equal(40, burndown[0]);
         Assert.Equal(30.5m, burndown[^1]);
         var healthcheck = detail.GetProperty("projects").EnumerateArray().Single();
-        Assert.Equal((10, 6m), (healthcheck.GetProperty("estimatedHours").GetInt32(), healthcheck.GetProperty("loggedHours").GetDecimal()));
+        Assert.Equal((10m, 6m), (healthcheck.GetProperty("estimatedHours").GetDecimal(), healthcheck.GetProperty("loggedHours").GetDecimal()));
         Assert.Equal(2, detail.GetProperty("tasks").GetArrayLength());
         Assert.False(detail.GetProperty("entries").EnumerateArray().Single(e => e.GetProperty("id").GetGuid() == otherId).GetProperty("canEdit").GetBoolean());
 

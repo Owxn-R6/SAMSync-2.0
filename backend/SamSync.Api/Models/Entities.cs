@@ -233,9 +233,12 @@ public sealed class ConsultancyProject
     /// <summary>The consultant's name. Read-only: set ConsultantUserId (issue #486).</summary>
     public string Consultant { get; set; } = string.Empty;
     public string ConsultantUserId { get; set; } = string.Empty;
+    /// <summary>The name of the CJT who manages it. Read-only: set CjtUserId.</summary>
+    public string Cjt { get; set; } = string.Empty;
+    public string CjtUserId { get; set; } = string.Empty;
     public string Status { get; set; } = "New";
     public string WorkType { get; set; } = "Healthcheck";
-    public int EstimatedHours { get; set; }
+    public decimal EstimatedHours { get; set; }
     public bool Chargeable { get; set; }
     public bool Invoiced { get; set; }
     public decimal Revenue { get; set; }

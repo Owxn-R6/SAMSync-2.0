@@ -43,7 +43,12 @@ public sealed class PeopleAssignmentPostgresTests
             Assert.Equal(("Lee Lead", lead.Id.ToString()), (project.Consultant, project.ConsultantUserId));
             project.ConsultantUserId = ann.Id.ToString();
             project.Consultant = "typed text is ignored";
-            Assert.Equal("Ann Lee", (await repo.UpdateProjectAsync(project.Id, project, Actor))!.Consultant);
+            (project.CjtUserId, project.EstimatedHours) = (bob.Id.ToString(), 22.5m);
+            var changed = (await repo.UpdateProjectAsync(project.Id, project, Actor))!;
+            Assert.Equal(("Ann Lee", "Bob Day"), (changed.Consultant, changed.Cjt));
+            db.ChangeTracker.Clear();
+            var read = (await repo.GetProjectsAsync()).Single();
+            Assert.Equal(("Bob Day", bob.Id.ToString(), 22.5m), (read.Cjt, read.CjtUserId, read.EstimatedHours));
 
             // This is about who is saved: a project from before SOWs drove tasks
             await db.ConsultancyProjects.ExecuteUpdateAsync(s => s.SetProperty(p => p.SowRequired, false));

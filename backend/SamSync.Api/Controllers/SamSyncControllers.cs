@@ -359,7 +359,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     private ConsultancyProject Shown(ConsultancyProject p) => CanSeeFinance ? p : new ConsultancyProject
     {
         Id = p.Id, ProjectName = p.ProjectName, AccountId = p.AccountId, AccountName = p.AccountName,
-        Consultant = p.Consultant, ConsultantUserId = p.ConsultantUserId, Status = p.Status, WorkType = p.WorkType, EstimatedHours = p.EstimatedHours,
+        Consultant = p.Consultant, ConsultantUserId = p.ConsultantUserId, Cjt = p.Cjt, CjtUserId = p.CjtUserId, Status = p.Status, WorkType = p.WorkType, EstimatedHours = p.EstimatedHours,
         Chargeable = p.Chargeable, Invoiced = p.Invoiced, OrderReference = p.OrderReference,
         PurchaseOrderReference = p.PurchaseOrderReference, StatementOfWorkName = p.StatementOfWorkName,
         BookedDate = p.BookedDate, DueDate = p.DueDate, WaitingOn = p.WaitingOn, Description = p.Description,
@@ -409,7 +409,9 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     public async Task<ActionResult<ConsultancyProject>> Create([FromBody] ConsultancyProject project, CancellationToken ct)
     {
         var errors = AccountFieldOptions.ValidateProject(project, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet());
-        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), project.ConsultantUserId, null, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct), TeamWork.Projects));
+        var users = await repo.GetUsersAsync(ct);
+        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), project.ConsultantUserId, null, AccountFieldOptions.AssignableIds(users, TeamWork.Projects));
+        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.CjtUserId), project.CjtUserId, null, AccountFieldOptions.AssignableIds(users, TeamWork.ProjectCjt));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         if (!CanSeeFinance)
         {
@@ -427,7 +429,9 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         var existing = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
         if (existing is null) return NotFound();
         var errors = AccountFieldOptions.ValidateProject(updated, existing);
-        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), updated.ConsultantUserId, existing.ConsultantUserId, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct), TeamWork.Projects));
+        var users = await repo.GetUsersAsync(ct);
+        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.ConsultantUserId), updated.ConsultantUserId, existing.ConsultantUserId, AccountFieldOptions.AssignableIds(users, TeamWork.Projects));
+        AccountFieldOptions.CheckAssignee(errors, nameof(ConsultancyProject.CjtUserId), updated.CjtUserId, existing.CjtUserId, AccountFieldOptions.AssignableIds(users, TeamWork.ProjectCjt));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         if (!CanSeeFinance)
         {

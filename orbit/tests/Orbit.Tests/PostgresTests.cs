@@ -418,7 +418,7 @@ INSERT INTO samsync.consultancy_projects (id, account_id, project_name, status_c
             var book = new object[] { "account", fab, "kind", "QBR", "title", "Journey review", "day", (DateTime.UtcNow.Month < 7 ? DateTime.UtcNow.Year : DateTime.UtcNow.Year + 1) + "-07-14", "time", "10:00", "mins", 60, "people", "sarah@fabrikam.example" };
             Check("before the script has run, nothing is saved and the page is told why, and projects still show", save("book", book) == "notyet" && read(SamSyncCustomers.Projects).Any(p => p.Contains("Setting up")));
             Do(owner, script); Do(owner, script);
-            Check("running it twice is safe, and a project finished before anybody recorded the day isn't given a made-up one", read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.EndsWith("|")));
+            Check("running it twice is safe, and a project finished before anybody recorded the day isn't given a made-up one", read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.EndsWith("||")));
 
             Do(owner, @"UPDATE samsync.consultancy_projects SET due_on = '2027-01-20', waiting_on = 'Their firewall change' WHERE project_name = 'Setting up';
 INSERT INTO samsync.consultancy_tasks (project_id, task_name, status_code, booked_at) VALUES ('77777777-7777-7777-7777-777777777777', 'Connector', 'InProgress', '2026-12-10T09:00:00Z'), ('77777777-7777-7777-7777-777777777777', 'Kick-off', 'Completed', '2026-12-01T09:00:00Z'), ('88888888-8888-8888-8888-888888888888', 'Old step', 'Completed', NULL);
@@ -439,6 +439,10 @@ INSERT INTO shared.timeline_notes (entity_type, entity_id, body, created_at) VAL
             Do(owner, "INSERT INTO samsync.sow_lines (project_id, version, kind, item_type, item, happened_on, recorded_by_user_id) SELECT project_id, 2, 'Agreed', 'Platform', 'Snow Atlas', happened_on, recorded_by_user_id FROM samsync.sow_lines LIMIT 1");
             var latest = read(SamSyncCustomers.Sow);
             Check("after a new SOW version ORBIT reads only that one", latest.Count == 1 && latest[0].Contains("|Agreed|Platform|Snow Atlas|"));
+            // db/169: the CJT who manages a project
+            string managed = File.ReadAllText(Path.Combine(folder.FullName, "db", "169_project_cjt.sql")); Do(owner, managed); Do(owner, managed);
+            Do(owner, "UPDATE samsync.consultancy_projects SET cjt_user_id = (SELECT id FROM shared.users WHERE full_name = 'Kim Test') WHERE project_name = 'Setting up'");
+            Check("ORBIT reads who in Customer Journey manages a project, and nobody for one without", read(SamSyncCustomers.Projects).Any(p => p.Contains("Setting up") && p.EndsWith("|Kim Test")) && read(SamSyncCustomers.Projects).Any(p => p.Contains("Long ago") && p.EndsWith("|")));
             // Case drivers (issue #682): its queries run on the real tables, with db/096's problems
             Do(owner, "ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS category text, ADD COLUMN IF NOT EXISTS short_description text, ADD COLUMN IF NOT EXISTS opened_at timestamptz NOT NULL DEFAULT now(); CREATE TABLE IF NOT EXISTS shared.app_settings (key text PRIMARY KEY, value text NOT NULL)");
             foreach (string problems in new[] { "096_problems.sql", "154_orbit_reads_problem_products.sql" }) Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", problems)));

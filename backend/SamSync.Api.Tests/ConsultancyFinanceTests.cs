@@ -81,7 +81,7 @@ public sealed class ConsultancyFinanceTests(WebApplicationFactory<Program> facto
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var res = await Client(isolated, "Consultant").PostAsJsonAsync("/api/consultancy", new
         {
-            projectName = "New project", accountId = "acc-001", accountName = "Example", revenue = 5000m, grossProfit = 2000m,
+            projectName = "New project", accountId = "acc-001", accountName = "Example", cjtUserId = "usr-004", revenue = 5000m, grossProfit = 2000m,
         });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         var id = (string)(await res.Content.ReadFromJsonAsync<JsonObject>())!["id"]!;
