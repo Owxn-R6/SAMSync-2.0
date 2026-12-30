@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Sync.ServiceMonitor\sync-monitor.ico</ApplicationIcon>
     <AssemblyName>Sync.ServiceMonitor.Configurator</AssemblyName>
     <RootNamespace>Sync.ServiceMonitor.Configurator</RootNamespace>
   </PropertyGroup>

@@ -58,6 +58,7 @@ public sealed class ConfiguratorForm : Form
     {
         _configPath = configPath;
         Text = "Sync Service Monitor Configurator";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(920, 680);
         MinimumSize = new Size(800, 600);
