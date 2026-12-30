@@ -60,6 +60,13 @@ describe('server monitor updates', () => {
     expect(adminApi.post).toHaveBeenCalledWith('/api/server-monitor/servers/retry', { serverIds: ['s2'] });
   });
 
+  it('says what a server is waiting for, and stops once it has the release (issue #774)', async () => {
+    const done = { agentVersion: '2.1.57', updateVersion: '2.1.57', updateState: 'healthy', installNow: true };
+    await show({ ...updates, servers: [server('s1', 'APP01'), server('s2', 'APP02', { installNow: true }), server('s3', 'APP03', done), server('s4', 'APP04', { testGroup: false })] });
+    const cells = [...host.querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[3].textContent);
+    expect(cells).toEqual(['2.1.57 waits for 20:00 to 06:00 (UK)', 'Installing 2.1.57 at the next check-in', 'Healthy (2.1.57)', '-']);
+  });
+
   it('asks before releasing to everyone and before installing on more than one server', async () => {
     await show(updates);
     await click(button('Release to everyone'));

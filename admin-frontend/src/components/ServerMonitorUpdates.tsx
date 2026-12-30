@@ -43,6 +43,10 @@ const STATE = { downloading: 'Downloading', installing: 'Installing', healthy: '
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
+/** This release can go to this server: the same rule decides the Install now button. */
+const canInstall = (s: Server, release: Release | null) =>
+  !!release && !release.paused && !s.blocked && !!s.agentVersion && s.agentVersion !== release.version && (release.state === 'Released' || s.testGroup);
+
 /** Releases, per-server updates and settings, and which customers get updates (issue #755). */
 export const ServerMonitorUpdates: React.FC = () => {
   const [data, setData] = useState<Updates | null>(null);
@@ -197,9 +201,13 @@ export const ServerMonitorUpdates: React.FC = () => {
                     </td>
                     <td>{s.agentVersion ?? <span className="pill pill-muted">Needs a manual install</span>}</td>
                     <td>
-                      {s.updateState ? `${STATE[s.updateState]} (${s.updateVersion})` : '-'}
+                      {s.updateState && `${STATE[s.updateState]} (${s.updateVersion})`}
                       {s.updateError && <div>{s.updateError}</div>}
-                      {s.installNow && <div className="muted">Install now asked</div>}
+                      {canInstall(s, release) && !s.updatesOff && s.updateVersion !== release?.version ? (
+                        <div className="muted">{s.installNow ? `Installing ${release?.version} at the next check-in` : `${release?.version} waits for 20:00 to 06:00 (UK)`}</div>
+                      ) : (
+                        !s.updateState && '-'
+                      )}
                     </td>
                     <td>
                       {s.settingsRevision === 0 ? '-' : s.appliedRevision >= s.settingsRevision ? `Applied (${s.appliedRevision})` : `Waiting (${s.settingsRevision})`}
@@ -220,7 +228,7 @@ export const ServerMonitorUpdates: React.FC = () => {
                           <button type="button" className="btn btn-sm" disabled={off} onClick={() => setEditing([s])} aria-label={`Settings for ${s.serverName}`}>
                             Settings
                           </button>
-                          {release && !release.paused && !s.blocked && s.agentVersion !== release.version && (release.state === 'Released' || s.testGroup) && (
+                          {canInstall(s, release) && (
                             <button type="button" className="btn btn-sm" disabled={off || s.installNow} onClick={() => installNow([s])} aria-label={`Install now on ${s.serverName}`}>
                               Install now
                             </button>
