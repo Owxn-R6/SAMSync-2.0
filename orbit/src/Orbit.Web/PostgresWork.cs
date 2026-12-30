@@ -277,14 +277,26 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         const string Active = "SELECT id FROM shared.users WHERE full_name = @n AND is_active AND archived_at IS NULL";
         // Issue #486: someone Sync lets work be given to. KEEP IN STEP with SamSyncCustomers.Analysts
         const string Assignable = "SELECT id FROM shared.users u WHERE full_name = @n AND is_active AND archived_at IS NULL AND COALESCE((to_jsonb(u) ->> 'can_be_assigned')::boolean, true)";
+        // The team map, as on Sync's pages (TeamWork.cs, KEEP IN STEP): a new analyst is SAM Intelligence's, a CJT contact Customer Journey's, a consultant SAM Technical's,
+        // or somebody with no team. Whoever the record already has can be saved again
+        Func<Guid, string, string, string, Guid> fits = (id, home, saved, name) =>
+        {
+            using (var ask = new NpgsqlCommand("SELECT team_name FROM shared.users u WHERE id = @u AND NOT EXISTS (" + saved + ")", db, both))
+            {
+                ask.Parameters.AddWithValue("u", id); ask.Parameters.AddWithValue("a", account);
+                string team = ask.ExecuteScalar() as string, theirs = OrbitStore.TeamOf(team);
+                if (theirs != "" && theirs != home) throw new NotShared(name + "'s team (" + team + ") doesn't do that work, so nothing was saved.");
+            }
+            return id;
+        };
         // Marked as set by hand, so the ServiceNow sync leaves it alone from now on (owner decision, 22 Dec). "" clears it
         if (s.Am != null)
             run("UPDATE shared.accounts SET account_manager = NULLIF(@am, ''), account_manager_set_locally_at = now(), updated_at = now(), updated_by_user_id = @who WHERE id = @a", new object[] { "am", s.Am, "a", account });
         if (s.Managed != null || s.Intel != null || s.Cjt != null)
         {
             // The Intelligence contact is a Sync user who can be assigned work, as on Sync's account page (issue #486), which then drops any name from the old list
-            object intel = s.Intel == null ? null : (object)person(Assignable, s.Intel);
-            object cjt = string.IsNullOrEmpty(s.Cjt) ? null : (object)person(Active, s.Cjt);
+            object intel = s.Intel == null ? null : (object)fits(person(Assignable, s.Intel), "intel", "SELECT 1 FROM samsync.account_profiles p LEFT JOIN samsync.lookup_catalog l ON l.id = p.intel_analyst_lookup_id WHERE p.account_id = @a AND (p.intel_analyst_user_id = u.id OR l.display_name = u.full_name)", s.Intel);
+            object cjt = string.IsNullOrEmpty(s.Cjt) ? null : (object)fits(person(Active, s.Cjt), "cjt", "SELECT 1 FROM samsync.account_profiles p WHERE p.account_id = @a AND p.cjt_contact_user_id = u.id", s.Cjt);
             run("INSERT INTO samsync.account_profiles (account_id, created_by_user_id, updated_by_user_id) VALUES (@a, @who, @who) ON CONFLICT (account_id) DO NOTHING", new object[] { "a", account });
             run("UPDATE samsync.account_profiles SET is_managed_service = COALESCE(@managed::boolean, is_managed_service),"
                 + " intel_analyst_user_id = COALESCE(@intel::uuid, intel_analyst_user_id), intel_analyst_lookup_id = CASE WHEN @intel::uuid IS NULL THEN intel_analyst_lookup_id END,"
@@ -296,7 +308,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         if (s.Align != null)
             run("UPDATE samsync.consultancy_projects SET consultant_user_id = @u, updated_at = now(), updated_by_user_id = @who WHERE id = (SELECT id FROM samsync.consultancy_projects"
                 + " WHERE account_id = @a AND archived_at IS NULL AND lower(status_code) NOT IN ('completed', 'closed', 'cancelled', 'canceled', 'signed off')"
-                + " ORDER BY consultant_user_id IS NOT NULL DESC, created_at DESC LIMIT 1)", new object[] { "a", account, "u", person(Active, s.Align) });
+                + " ORDER BY consultant_user_id IS NOT NULL DESC, created_at DESC LIMIT 1)", new object[] { "a", account, "u", fits(person(Active, s.Align), "tech", "SELECT 1 FROM samsync.consultancy_projects p WHERE p.account_id = @a AND p.consultant_user_id = u.id AND p.archived_at IS NULL", s.Align) });
     }
 
     // A customer's platforms as their SAMSync products (owner decision H(b)), the way the feed reads them back (SamSyncCustomers.Platform). A platform they don't
