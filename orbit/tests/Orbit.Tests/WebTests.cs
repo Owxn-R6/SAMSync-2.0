@@ -117,6 +117,13 @@ static class WebTests
             Check("nonsense gets a polite no", Send(HttpMethod.Post, "/api", kim, "{oops") == 200 && raw.Contains("\"ok\":false"));
             Check("the saved file, keys and code can't be fetched", new[] { "/orbit-store.json", "/../orbit-store.json", "/..%2f..%2forbit-store.json", "/engine/customers.demo.json", "/%2e%2e/engine/customers.demo.json", "/Orbit.Web.dll", "/..%5cOrbit.Web.dll", "/web/northstar/index.html" }.All(x => Get(x, kim) == 404));
             Check("pages load, and say no other site may frame or script them", Get("/northstar/index.html", kim) == 200 && last.Headers.GetValues("Content-Security-Policy").First().Contains("frame-ancestors 'none'") && last.Headers.GetValues("X-Content-Type-Options").First() == "nosniff");
+            using (var watch = new HttpRequestMessage(HttpMethod.Get, at + "/trailer.mp4"))
+            {
+                // The page's rules have to allow ORBIT's own film and nobody else's, and a browser has to be able to ask for one part of it, to skip about
+                watch.Headers.TryAddWithoutValidation("X-MS-CLIENT-PRINCIPAL", kim); watch.Headers.TryAddWithoutValidation("Range", "bytes=0-99");
+                using var film = http.Send(watch);
+                Check("the trailer can be played, and only ORBIT's own films can", (int)film.StatusCode == 206 && film.Content.Headers.ContentType?.MediaType == "video/mp4" && film.Content.Headers.ContentLength == 100 && film.Headers.GetValues("Content-Security-Policy").First().Contains("; media-src 'self';"));
+            }
             Check("the front address leads to ORBIT", Get("/", kim) == 302 && last.Headers.Location.ToString() == "/northstar/index.html");
 
             Section("The Azure version: pages that load quickly");
@@ -187,10 +194,10 @@ static class WebTests
             Check("pages have no glow of their own: the moving light behind them does that", !raw.Contains(".cpage::before") && !raw.Contains(".teampage::before") && raw.Contains("#light { position: fixed;"));
             Check("the Live pill never shows over Present, where a customer may be looking", raw.Contains("body.pr-open #live,"));
             Check("a printed review pack is white A4, even when ORBIT is dark", raw.Contains("@page { size: A4;") && raw.Contains("html:has(body.pack-open) { color-scheme: light !important; background: #fff !important; }"));
-            // The new look's stylesheets, 24 to 33 (and the menu's), SAM Technical's three and SAM Intelligence's two come after the bars, so none of them may touch how a bar or ring is coloured
+            // The new look's stylesheets, 24 to 33 (and the menu's and the trailer's), SAM Technical's three and SAM Intelligence's two come after the bars, so none of them may touch how a bar or ring is coloured
             string afterBars = raw.Substring(raw.IndexOf("/* styles/24-new-look.css */", StringComparison.Ordinal));
             Check("the glowing bars come after every older stylesheet, and the newer ones leave them alone, so nothing undoes them", raw.IndexOf("/* styles/23-glowing-bars.css */", StringComparison.Ordinal) > raw.IndexOf("/* styles/22-review-pack.css */", StringComparison.Ordinal)
-                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 16 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
+                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 17 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
             Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
             Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", kim) == 404);

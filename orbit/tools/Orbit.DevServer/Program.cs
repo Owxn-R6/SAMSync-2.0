@@ -82,7 +82,14 @@ static class Program
                 c.Response.Headers["Cache-Control"] = "no-store";   // always the latest edit
                 body = File.ReadAllBytes(file); string kind = Path.GetExtension(file);
                 if (feed != null && path == "/northstar/index.html") body = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(body).Replace("</head>", "<meta name=\"orbit-signin\" content=\"samsync\">\n</head>"));   // the same line PageBundle.cs adds
-                c.Response.ContentType = kind == ".html" ? "text/html; charset=utf-8" : kind == ".js" ? "text/javascript; charset=utf-8" : kind == ".css" ? "text/css; charset=utf-8" : kind == ".json" ? "application/json" : kind == ".svg" ? "image/svg+xml" : "image/png";
+                c.Response.ContentType = kind == ".html" ? "text/html; charset=utf-8" : kind == ".js" ? "text/javascript; charset=utf-8" : kind == ".css" ? "text/css; charset=utf-8" : kind == ".json" ? "application/json" : kind == ".svg" ? "image/svg+xml" : kind == ".mp4" ? "video/mp4" : "image/png";
+                // Skipping about in the trailer asks for one part of it
+                var part = System.Text.RegularExpressions.Regex.Match(kind == ".mp4" ? c.Request.Headers["Range"] ?? "" : "", "^bytes=([0-9]{1,10})-([0-9]{0,10})$");
+                if (part.Success && long.Parse(part.Groups[1].Value) < body.Length)
+                {
+                    long from = long.Parse(part.Groups[1].Value), to = part.Groups[2].Value == "" ? body.Length - 1 : Math.Min(long.Parse(part.Groups[2].Value), body.Length - 1);
+                    c.Response.StatusCode = 206; c.Response.Headers["Content-Range"] = "bytes " + from + "-" + to + "/" + body.Length; body = body.AsSpan((int)from, (int)(to - from + 1)).ToArray();
+                }
             }
             c.Response.OutputStream.Write(body, 0, body.Length);
         }

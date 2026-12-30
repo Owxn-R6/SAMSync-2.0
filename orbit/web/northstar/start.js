@@ -73,7 +73,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && isFS()) { win('fs-off'); return; }
   if (!S.in) return;
   // Nothing open on top: one step back, unless they're typing or something else is using the key
-  const a = document.activeElement, on = '#pmodal, #packview, #present, .side details[open]';
+  const a = document.activeElement, on = '#pmodal, #packview, #present, #trailer, .side details[open]';
   if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(on) && !(a && a.matches('input:not([type="checkbox"]), textarea, select') && a.value)) stepBack();
 });
 // The customers' health data
