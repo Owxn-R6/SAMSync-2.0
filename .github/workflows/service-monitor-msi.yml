@@ -22,7 +22,8 @@ permissions:
   contents: read
 
 env:
-  MSI_VERSION: '2.0.0'
+  # Goes up with every build: Windows only upgrades an installed monitor to a higher version
+  MSI_VERSION: '2.1.${{ github.run_number }}'
 
 jobs:
   build-msi:
@@ -46,6 +47,31 @@ jobs:
         run: |
           $msi = 'backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi'
           if (-not (Test-Path $msi) -or (Get-Item $msi).Length -eq 0) { throw "Missing or empty MSI at $msi" }
+      - name: Upgrading keeps the server's settings
+        shell: pwsh
+        run: |
+          $built = 'backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi'
+          $new = Join-Path $env:RUNNER_TEMP 'new.msi'
+          $old = Join-Path $env:RUNNER_TEMP 'old.msi'
+          Copy-Item $built $new
+          ./backend/Sync.ServiceMonitor.Installer/build-msi.ps1 -Configuration Release -Version 2.0.1
+          Move-Item $built $old
+          Copy-Item $new $built
+
+          function Install-Msi([string[]]$MsiArgs) {
+            $p = Start-Process msiexec -ArgumentList ($MsiArgs + '/qn') -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "msiexec $MsiArgs ended with $($p.ExitCode)" }
+          }
+          $config = 'C:\ProgramData\Sync\ServiceMonitor\config.json'
+          Install-Msi '/i', $old, 'SYNC_BASE_URL=https://sync.invalid', 'CLIENT_ID=ci', 'CLIENT_SECRET=ci-only', 'SERVER_NAME=CI01', 'PURPOSE=SIM', 'INTERVAL_SECONDS=600', 'ENABLE_DB_PROBE=1'
+          $before = Get-Content $config -Raw
+          if ($before -notmatch 'sync\.invalid' -or $before -notmatch '600') { throw 'The first install did not save its settings' }
+          Install-Msi '/i', $new
+          if ((Get-Content $config -Raw) -cne $before) { throw 'The upgrade changed config.json' }
+          $installed = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Sync Service Monitor')
+          if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $env:MSI_VERSION) { throw "Expected only $env:MSI_VERSION installed, found: $($installed.DisplayVersion)" }
+          if ((Get-Service SyncServiceMonitor).Status -notin 'Running', 'StartPending') { throw 'The monitor is not running after the upgrade' }
+          Install-Msi '/x', $new
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v4
         with:
