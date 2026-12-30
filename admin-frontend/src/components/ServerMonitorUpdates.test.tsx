@@ -19,7 +19,6 @@ const server = (id: string, serverName: string, more: object = {}) => ({
 });
 
 const updates = {
-  demo: false,
   signedReleases: true,
   release: { version: '2.1.57', state: 'Testing', paused: false, builtAt: '2026-12-03T10:00:00Z', healthyTestServers: 1 },
   downloaded: null,
@@ -94,10 +93,9 @@ describe('server monitor updates', () => {
     expect(adminApi.put).toHaveBeenCalledWith('/api/server-monitor/servers/settings', { serverIds: ['s1'], purpose: 'SLM' });
   });
 
-  it('is switched off on demo data and says when signing is not set up', async () => {
-    await show({ ...updates, demo: true, signedReleases: false, release: null });
+  it('says when signing is not set up', async () => {
+    await show({ ...updates, signedReleases: false, release: null });
     expect(host.textContent).toContain("Signed releases aren't set up yet");
     expect(button('Check for new release').disabled).toBe(true);
-    expect(button('Settings for APP01').disabled).toBe(true);
   });
 });

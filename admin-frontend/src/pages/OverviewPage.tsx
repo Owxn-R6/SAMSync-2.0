@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
+import { isLockedError } from '../hooks/useDataMode';
 import { adminApi } from '../api/adminApi';
 import { ENTRIES, GROUPS } from '../components/nav';
 import { useReconnectCount } from '../api/connection';
@@ -27,7 +28,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
   const [pendingCount, setPendingCount] = useState(0);
   const [clientsCount, setClientsCount] = useState(0);
   const [rulesCount, setRulesCount] = useState(0);
-  const [connectionsCount, setConnectionsCount] = useState(0);
+  const [connectionsCount, setConnectionsCount] = useState<number | null>(0);
   const [recentAudit, setRecentAudit] = useState<AuditLogItem[]>([]);
 
   const fetchCounts = useCallback(
@@ -37,7 +38,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
         adminApi.get<{ pendingCount: number; requests: AccessRequest[] }>('/api/users/access-requests'),
         adminApi.get<{ clients: ApiClientSummary[] }>('/api/api-clients'),
         adminApi.get<{ rules: AutomationRule[] }>('/api/automation/overview'),
-        adminApi.get<{ connections: PlatformConnection[] }>('/api/connections'),
+        // Issue #784: locked while live data is, which mustn't blank the other counts
+        adminApi.get<{ connections: PlatformConnection[] }>('/api/connections').catch((e) => {
+          if (isLockedError(e)) return null;
+          throw e;
+        }),
         adminApi.get<{ items: AuditLogItem[] }>('/api/audit?limit=8'),
       ])
         .then(([users, reqs, clientsRes, autoRes, connRes, auditRes]) => {
@@ -45,7 +50,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
           setPendingCount(reqs.pendingCount ?? 0);
           setClientsCount(clientsRes.clients.filter((c) => c.isActive).length);
           setRulesCount(autoRes.rules.filter((r) => r.isEnabled).length);
-          setConnectionsCount(connRes.connections.filter((c) => c.isEnabled).length);
+          setConnectionsCount(connRes ? connRes.connections.filter((c) => c.isEnabled).length : null);
           setRecentAudit(auditRes.items);
         })
         .finally(() => setLoading(false)),
@@ -64,7 +69,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
   // What each group's card says about it, from what the page has already loaded
   const status: Record<string, string> = {
     people: `${usersCount} active staff accounts · ${clientsCount} active API keys`,
-    integrations: `${connectionsCount} connections switched on`,
+    integrations: connectionsCount === null ? 'Locked while live data is' : `${connectionsCount} connections switched on`,
     automation: `${rulesCount} rules switched on`,
     content: 'Templates, pages and the choices Sync offers',
     system: health?.mode === 'postgres' ? (health.databaseConnected ? 'Database connected' : 'Database disconnected') : 'Local demo store',

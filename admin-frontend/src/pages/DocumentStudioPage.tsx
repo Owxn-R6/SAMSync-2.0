@@ -1,3 +1,5 @@
+import { LockedNotice } from '../components/LiveLock';
+import { isLockedError } from '../hooks/useDataMode';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, History, Layers, Palette, RefreshCw, Scale } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
@@ -33,6 +35,13 @@ interface DocumentStudioPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
 }
 
+// Issue #784: customer names and past documents are left out while live data is locked
+const noHistory: DocumentHistoryResponse = { snapshots: [], generatedFiles: [] };
+const unlessLocked = <T,>(empty: T) => (e: unknown): T => {
+  if (isLockedError(e)) return empty;
+  throw e;
+};
+
 export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast }) => {
   const [activeTab, setActiveTab] = useTabParam<StudioTab>(['templates', 'sections', 'themes', 'history', 'clauses']);
   const [loading, setLoading] = useState(true);
@@ -44,7 +53,8 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
   const [assets, setAssets] = useState<DocumentAssetItem[]>([]);
   const [sections, setSections] = useState<DocumentSectionLibraryItem[]>([]);
   const [templates, setTemplates] = useState<DocumentTemplateItem[]>([]);
-  const [history, setHistory] = useState<DocumentHistoryResponse>({ snapshots: [], generatedFiles: [] });
+  const [history, setHistory] = useState<DocumentHistoryResponse>(noHistory);
+  const [historyLocked, setHistoryLocked] = useState(false);
   const [showNewTemplateModal, setShowNewTemplateModal] = useState(false);
 
   const composer = useTemplateComposer(templates, setTemplates, onToast);
@@ -74,12 +84,12 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
     (keepTemplateId?: string) =>
       Promise.all([
         adminApi.get<DocumentVariableCatalog>('/api/document-studio/variables'),
-        adminApi.get<{ accounts: AccountOption[] }>('/api/document-studio/accounts'),
+        adminApi.get<{ accounts: AccountOption[] }>('/api/document-studio/accounts').catch(unlessLocked({ accounts: [] as AccountOption[] })),
         adminApi.get<{ themes: DocumentThemeItem[] }>('/api/document-studio/themes'),
         adminApi.get<{ assets: DocumentAssetItem[] }>('/api/document-studio/assets'),
         adminApi.get<{ sections: DocumentSectionLibraryItem[] }>('/api/document-studio/sections'),
         adminApi.get<{ templates: DocumentTemplateItem[] }>('/api/document-studio/templates'),
-        adminApi.get<DocumentHistoryResponse>('/api/document-studio/history'),
+        adminApi.get<DocumentHistoryResponse>('/api/document-studio/history').catch(unlessLocked(noHistory)),
       ])
         .then(([varsRes, acctsRes, themesRes, assetsRes, secRes, tplRes, histRes]) => {
           setVariables(varsRes);
@@ -89,6 +99,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
           setSections(secRes.sections ?? []);
           setTemplates(tplRes.templates ?? []);
           setHistory(histRes);
+          setHistoryLocked(histRes === noHistory);
 
           const tpls = tplRes.templates ?? [];
           if (tpls.length > 0) {
@@ -118,8 +129,9 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
 
   const refreshHistory = async () => {
     try {
-      const histRes = await adminApi.get<DocumentHistoryResponse>('/api/document-studio/history');
+      const histRes = await adminApi.get<DocumentHistoryResponse>('/api/document-studio/history').catch(unlessLocked(noHistory));
       setHistory(histRes);
+      setHistoryLocked(histRes === noHistory);
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Failed to refresh history.', 'error');
     }
@@ -129,7 +141,11 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
     if (activeTab !== 'history') return;
     adminApi
       .get<DocumentHistoryResponse>('/api/document-studio/history')
-      .then(setHistory)
+      .catch(unlessLocked(noHistory))
+      .then((h) => {
+        setHistory(h);
+        setHistoryLocked(h === noHistory);
+      })
       .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to refresh history.', 'error'));
   }, [activeTab, onToast]);
 
@@ -202,7 +218,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
         <ThemesTab themeForm={themeForm} assetUpload={assetUpload} themes={themes} assets={assets} />
       )}
 
-      {activeTab === 'history' && <HistoryTab history={history} refreshHistory={refreshHistory} onToast={onToast} />}
+      {activeTab === 'history' && (historyLocked ? <LockedNotice /> : <HistoryTab history={history} refreshHistory={refreshHistory} onToast={onToast} />)}
 
       {activeTab === 'clauses' && <ClauseLibraryTab />}
 

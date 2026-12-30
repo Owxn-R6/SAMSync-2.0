@@ -152,24 +152,70 @@ describe('run history', () => {
 });
 
 describe('data mode', () => {
-  it('switches only once DEMO is typed', async () => {
-    vi.mocked(adminApi.get).mockResolvedValue({ mode: 'live', available: true, demoConfigured: true });
-    vi.mocked(adminApi.put).mockResolvedValue({});
+  const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
+  const state = { available: true, demoConfigured: true, passwordSet: true };
+  const submit = () => click(button('Unlock'));
+
+  it('unlocks only with the password, and says why beside the box when it is wrong', async () => {
+    vi.mocked(adminApi.get).mockResolvedValue({ ...state, mode: 'demo' });
+    vi.mocked(adminApi.put).mockRejectedValueOnce(new Error("That's not the unlock password.")).mockResolvedValue({});
     const host = await show('/', <DataModeCard />);
-    const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
+    expect(host.textContent).toContain('Locked (demo)');
 
-    await click(button('Demo data'));
-    await click(button('Cancel'));
-    expect(document.querySelector('[role=dialog]')).toBeNull();
+    await click(button('Unlock live data'));
+    const input = document.querySelector<HTMLInputElement>('input[type=password]')!;
+    expect(input.getAttribute('autocomplete')).toBe('off');
+    expect(document.activeElement).toBe(input);
+    await type(input, 'first guess');
+    await submit();
+    expect(host.querySelector('[role=alert]')!.textContent).toBe("That's not the unlock password.");
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('');
 
-    await click(button('Demo data'));
-    const input = document.querySelector<HTMLInputElement>('#confirm-word')!;
-    await type(input, 'LIVE');
-    expect(button('Show demo data').disabled).toBe(true);
-    await type(input, 'demo');
+    await type(input, 'second guess');
+    await submit();
+    expect(adminApi.put).toHaveBeenLastCalledWith('/api/data-mode', { mode: 'live', password: 'second guess' });
+    expect(document.querySelector('input[type=password]')).toBeNull();
+  });
+
+  it('locks in one click, and cannot unlock before a password is set', async () => {
+    vi.mocked(adminApi.put).mockResolvedValue({});
+    vi.mocked(adminApi.get).mockResolvedValue({ ...state, mode: 'live' });
+    await show('/', <DataModeCard />);
+    await click(button('Lock now'));
+    expect(adminApi.put).toHaveBeenLastCalledWith('/api/data-mode', { mode: 'demo' });
+
+    root.unmount();
+    document.body.innerHTML = '';
+    vi.mocked(adminApi.get).mockResolvedValue({ ...state, mode: 'demo', passwordSet: false });
+    const host = await show('/', <DataModeCard />);
+    expect(button('Unlock live data').disabled).toBe(true);
+    expect(host.textContent).toContain('Set an unlock password first.');
+  });
+
+  it('asks for a new password twice', async () => {
+    vi.mocked(adminApi.put).mockClear();
+    vi.mocked(adminApi.get).mockResolvedValue({ ...state, mode: 'demo', passwordSet: false });
+    const host = await show('/', <DataModeCard />);
+    await click(button('Set unlock password'));
+    const [next, again] = document.querySelectorAll<HTMLInputElement>('input[type=password]');
+    await type(next, 'one');
+    await type(again, 'two');
+    await click(button('Save password'));
+    expect(host.textContent).toContain("The two new passwords don't match.");
     expect(adminApi.put).not.toHaveBeenCalled();
-    await click(button('Show demo data'));
-    expect(adminApi.put).toHaveBeenCalledWith('/api/data-mode', { mode: 'demo' });
-    expect(host.textContent).toContain('Live data');
+  });
+
+  it.each([
+    ['demo', '/connections', true],
+    ['unset', '/import', true],
+    ['live', '/connections', false],
+    ['demo', '/users', false],
+  ])('on %s, %s is locked: %s', async (mode, path, locked) => {
+    vi.mocked(adminApi.get).mockImplementation(() => Promise.resolve({ mode, available: true }) as never);
+    const host = await show(path, layout);
+    expect(host.textContent!.includes('Live data is locked')).toBe(locked);
+    expect(host.querySelector('main')!.textContent!.includes('page')).toBe(!locked);
+    expect(host.textContent!.includes('Live data is unlocked for everyone.')).toBe(mode === 'live');
   });
 });
