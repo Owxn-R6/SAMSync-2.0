@@ -40,6 +40,10 @@ msiexec /i SyncServiceMonitor-win-x64.msi /qn `
 
 Or pass only `CONFIG_FILE="C:\temp\sync-monitor-SERVER.json"`, the file from Sync's **Monitor setup file** button. What the file says wins over the properties above. To import it after installing, use **Import setup file** in the Configurator.
 
+## Upgrade
+
+Run the newer `.msi` over the old one (`msiexec /i SyncServiceMonitor-win-x64.msi /qn`). It keeps the server's settings: they only change when you also pass `CONFIG_FILE` or `CLIENT_ID`.
+
 ## Configuration & Security
 
 - Stored at `C:\ProgramData\Sync\ServiceMonitor\config.json` (preserved across `.msi` upgrades) with NTFS ACLs locked down to `SYSTEM` and `Administrators`.
