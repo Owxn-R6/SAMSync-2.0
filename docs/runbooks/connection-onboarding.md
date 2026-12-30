@@ -96,7 +96,7 @@ See also [connector-failure.md](connector-failure.md).
 
 - **Reads and writes:** the case job signs in to the Flexera Community, reads cases (number, subject, status, product, account, contact name, description, dates) and sends them into `shared.cases`.
 - **Set up in:** Connections, Flexera, Support cases.
-- **Credential and least access:** a Flexera Community **service** account that can see only the cases needed. The job also needs the database and the same connector encryption key as the Admin console.
+- **Credential and least access:** a Flexera Community **service** account that can see only the cases needed. The job gets the sign-in from the automation engine with its own key (`FLEXERA_JOB_KEY`); it needs no database access or encryption key.
 - **Read-only test:**
     - [ ] **Test** proves the Community site answers. **It does not check the sign-in.**
     - [ ] In a test environment, start `job-flexera-cases-<env>` and check it succeeds.

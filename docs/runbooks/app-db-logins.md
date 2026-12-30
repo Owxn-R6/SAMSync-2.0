@@ -11,9 +11,9 @@ Now each app has its own login, a member of the group role that already holds it
 | Admin console (`ca-admin`) | `app_admin_api` | `role_admin_api` | live and demo |
 | Notifications engine (`ca-notify-engine`) | `app_notify_engine` | `role_notify_engine` | live |
 | Automation engine (`ca-auto-engine`) | `app_auto_engine` | `role_auto_engine` | live |
-| Flexera cases job (`job-flexera-cases`) | `app_flexera_cases` | `role_auto_engine` | live |
+| Flexera cases job (`job-flexera-cases`) | `app_flexera_cases` | `role_auto_engine` | not used: the job has no database connection (issue #666) |
 
-The connector poller and the release notes job have no database connection. Logins belong to the whole server, so one login works on both databases; the db scripts give the grants on each.
+The connector poller and both Flexera jobs have no database connection; the `app_flexera_cases` login still exists until a db change removes it. Logins belong to the whole server, so one login works on both databases; the db scripts give the grants on each.
 
 ## How it fits together
 
@@ -68,7 +68,6 @@ Do it outside working hours. Every step before 4 changes nothing the apps use.
    | Admin console | Sign in; Database page, a table: "Apps currently connect as: app_admin_api" and the "not enforced yet" notice is gone; Document Studio preview with a customer; switch to demo and back |
    | Notifications engine | A new notification reaches the bell within a few minutes |
    | Automation engine | Admin console, Automation: run a rule now; Connections: test a connection |
-   | Flexera cases job | `az containerapp job start -n job-flexera-cases-dev -g $rg`, then its execution succeeds |
 
    And no permission errors since the switch:
 
@@ -86,7 +85,7 @@ Every app back to `pgadmin` (the database changes can stay: the logins and grant
 .\infra\deploy.ps1 -Environment dev -ImageTag <the running sha> -Infrastructure -AdminDbLogin -Apply
 ```
 
-Faster, for one app, without Bicep (an app, not a job; for a job use `az containerapp job secret set`, and the next run picks it up):
+Faster, for one app, without Bicep:
 
 ```powershell
 . .\infra\secret-args.ps1

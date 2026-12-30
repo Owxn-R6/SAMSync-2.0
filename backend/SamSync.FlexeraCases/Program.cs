@@ -19,24 +19,21 @@ if (args.Length > 0 && args[0] == "release-notes")
     return await ReleaseNotesJob.RunAsync(Environment.GetEnvironmentVariable);
 }
 
-// Issue #666: with its own key the job asks the engine for the sign-in and never touches the database
+// Issue #666: with its own key the job asks the engine for the sign-in; it has no database access
 var jobKey = Environment.GetEnvironmentVariable("FLEXERA_JOB_KEY")?.Trim();
-FlexeraCommunitySignIn? signIn;
-string? signInError;
 if (string.IsNullOrEmpty(jobKey))
 {
-    (signIn, signInError) = await AdminSignIn.FromEnvironmentAsync(CancellationToken.None);
+    Console.Error.WriteLine("FLEXERA_JOB_KEY is not set: give the job the automation engine's flexera-job-key.");
+    return 2;
 }
-else if (Uri.TryCreate(Environment.GetEnvironmentVariable("AUTO_ENGINE_URL")?.Trim(), UriKind.Absolute, out var signInUrl))
+if (!Uri.TryCreate(Environment.GetEnvironmentVariable("AUTO_ENGINE_URL")?.Trim(), UriKind.Absolute, out var signInUrl))
 {
-    using var signInHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
-    Guid? id = Guid.TryParse(Environment.GetEnvironmentVariable("FLEXERA_CONNECTION_ID"), out var parsed) ? parsed : null;
-    (signIn, signInError) = await EngineClient.GetSignInAsync(signInHttp, signInUrl, jobKey, id, CancellationToken.None);
+    Console.Error.WriteLine("AUTO_ENGINE_URL must be the automation engine's address.");
+    return 2;
 }
-else
-{
-    (signIn, signInError) = (null, "AUTO_ENGINE_URL must be the automation engine's address.");
-}
+using var signInHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+Guid? connectionId = Guid.TryParse(Environment.GetEnvironmentVariable("FLEXERA_CONNECTION_ID"), out var parsed) ? parsed : null;
+var (signIn, signInError) = await EngineClient.GetSignInAsync(signInHttp, signInUrl, jobKey, connectionId, CancellationToken.None);
 if (signInError is not null)
 {
     Console.Error.WriteLine(signInError);

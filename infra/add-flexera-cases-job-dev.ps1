@@ -56,15 +56,12 @@ if ($registry -and $registry.username -and $registry.passwordSecretRef) {
 }
 if (-not $registryArgs) { Write-Warning "$autoApp has no ghcr.io registry sign-in. That's fine only if the images are public." }
 
-# The sign-in itself is read from the Admin console's connection, with the same database and encryption key as the automation app
-# (and its login; deploy.ps1 -Infrastructure gives the job its own, app_flexera_cases, issue #37)
-$database = Get-AppSecret $autoApp 'pg-conn'
-$encryptionKey = Get-AppSecret $autoApp 'connector-encryption-key'
-if (-not $database -or -not $encryptionKey) { throw "$autoApp has no 'pg-conn' or 'connector-encryption-key' secret to copy. (With Key Vault, give the job an identity and KEY_VAULT_URL instead.)" }
-$secrets = @("pg-conn=$(New-SecretArg $database)", "connector-encryption-key=$(New-SecretArg $encryptionKey)")
+# The sign-in itself comes from the Admin console's connection, through the automation app, with the job's own key (issue #666)
+$jobKey = Get-AppSecret $autoApp 'flexera-job-key'
+if (-not $jobKey) { throw "$autoApp has no 'flexera-job-key' secret to copy. Run infra/deploy.ps1 -Infrastructure once; it makes one." }
+$secrets = @("flexera-job-key=$(New-SecretArg $jobKey)")
 $envVars = @(
-    'ConnectionStrings__Default=secretref:pg-conn',
-    'CONNECTOR_ENCRYPTION_KEY=secretref:connector-encryption-key',
+    'FLEXERA_JOB_KEY=secretref:flexera-job-key',
     "AUTO_ENGINE_URL=https://$autoApp.internal.$domain"
 )
 if ($internalKey) {
@@ -76,7 +73,7 @@ try {
     if ($existing) {
         # An older job keeps its own settings; it only gains the two needed to read the connection
         Write-Host "Updating $jobName to $image..." -ForegroundColor Cyan
-        az containerapp job secret set -n $jobName -g $ResourceGroupName --secrets @($secrets[0], $secrets[1]) --output none
+        az containerapp job secret set -n $jobName -g $ResourceGroupName --secrets $secrets[0] --output none
         if ($LASTEXITCODE -ne 0) { throw "Couldn't save the secrets on $jobName." }
         az containerapp job update -n $jobName -g $ResourceGroupName --image $image --set-env-vars @($envVars[0], $envVars[1]) --output none
     } else {

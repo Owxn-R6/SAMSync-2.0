@@ -56,7 +56,6 @@ $apps = 'ca-admin-dev', 'ca-auto-engine-dev', 'ca-notify-engine-dev'
 try {
     $arg = "connector-encryption-key=$(New-SecretArg $key)"
     foreach ($app in $apps) { az containerapp secret set -g $rg -n $app --secrets $arg -o none }
-    az containerapp job secret set -g $rg -n job-flexera-cases-dev --secrets $arg -o none
 } finally { Remove-SecretArgFiles; $key = $null }
 foreach ($app in $apps) { Restart-App $app }
 ```
