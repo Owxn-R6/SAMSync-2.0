@@ -21,7 +21,7 @@ public static class ProductCatalog
         new("Risk Monitor", "All Snow", "Flexera"),
         new("Snow License Manager", "Platform", "Flexera"),
         new("Snow Inventory", "Platform", "Flexera"),
-        new("Snow Platform Edition (SPE)", "SPE", "Flexera"),
+        new("Snow Service Provider Edition (SPE)", "SPE", "Flexera"),
         new("Flexera One", "Flexera One", "Flexera"),
         new("SaaS Module", "Atlas", "Flexera"),
         new("IT Visibility", "Atlas", "Flexera"),
