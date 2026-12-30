@@ -12,6 +12,7 @@ using SamSync.Api.Controllers;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.Auth;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
@@ -244,6 +245,11 @@ public sealed class ProjectTimeTests(WebApplicationFactory<Program> factory) : I
         var listed = (await repo.GetProjectsAsync()).Single(p => p.Id == project.Id);
         Assert.Equal((16m, 2m, "AtRisk"), (listed.Time!.Used, listed.Time.Pace, listed.Time.State));
         Assert.Equal(listed.Time.Budget - 16, listed.Time.Remaining);
+
+        // The customer sees the total only: no task the SOW made prints its hours in a generated document
+        var document = await new DocumentDataResolver().ResolveAsync(db, new DocumentResolveRequest { AccountId = account.Id, DocumentId = Guid.NewGuid() });
+        var printed = document.GetCollection("tasks").ToDictionary(r => r.Get("Document_Task"), r => r.Get("Document_TaskVersion"));
+        Assert.Equal(("Standard", "Standard", "3h"), (printed["Set up Snow Atlas"], printed["Set up AWS connector"], printed["Workshop"]));
 
         // A new version keeps each line's hours
         var next = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await sow.NewVersion(id, default)).Value, JsonSerializerOptions.Web);
