@@ -7,8 +7,7 @@ public static class ServerValidation
 {
     public static readonly IReadOnlyList<string> Rags = ["Green", "Amber", "Red"];
     public static readonly IReadOnlyList<string> Owners = ["Softcat Owned", "Customer Owned"];
-    public static readonly IReadOnlyList<string> Purposes =
-        ["SLM", "Snow Inventory Server", "Snow DB", "Snow Gateway", "SIM", "Snow Extender"];
+    public static readonly IReadOnlyList<string> Purposes = SamSyncOrbit.SharedData.MonitorRules.Roles;
     public static readonly IReadOnlyList<string> HostingTypes = ["Dedicated", "SPE"];
     public static readonly IReadOnlyList<string> SpeEnvironments = ["2", "3", "4", "5"];
 

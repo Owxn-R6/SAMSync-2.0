@@ -381,6 +381,8 @@ var blobContainers = [
   'samsync-imports'
   'orbit-attachments'
   'generated-files'
+  // Signed Service Monitor installers (#755): the admin console writes, Sync streams them to monitors
+  'monitor-releases'
 ]
 
 resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = [for c in blobContainers: {

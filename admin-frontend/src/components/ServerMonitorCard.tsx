@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, ExternalLink } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { ServerMonitorUpdates } from './ServerMonitorUpdates';
 
 // The rolling release published by .github/workflows/service-monitor-msi.yml
 const MSI_URL = 'https://github.com/Owxn-R6/SAMSync-2.0/releases/download/service-monitor-latest/SyncServiceMonitor-win-x64.msi';
@@ -104,6 +105,8 @@ export const ServerMonitorCard: React.FC<{ syncUrl?: string | null }> = ({ syncU
     </div>
     <p className="muted">A Windows agent that reports a server&apos;s health to Sync. Windows Server, run as administrator.</p>
     <ServerMonitorStatus />
+    <ServerMonitorUpdates />
+    <h3>Install on a new server</h3>
     <ol>
       <li>
         In Sync, open Estate Health, open the server and choose Monitor setup file. It makes the server&apos;s own sign-in, listed as

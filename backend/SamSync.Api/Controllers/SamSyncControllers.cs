@@ -676,7 +676,7 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
 
     [HttpPost("heartbeat")]
     [Authorize(Policy = AuthorizationPolicies.ServersHeartbeat)]
-    public async Task<ActionResult<MasterServer>> Heartbeat([FromBody] ServerHeartbeatRequest heartbeat, CancellationToken ct)
+    public async Task<ActionResult<MasterServer>> Heartbeat([FromBody] ServerHeartbeatRequest heartbeat, [FromServices] MonitorUpdates updates, CancellationToken ct)
     {
         // A monitor's own sign-in reports for its server and no other. The refusal is kept on that server, not the one it named
         if (User.FindFirstValue(ApiClientAuthService.ServerIdClaim) is { } bound
@@ -691,6 +691,9 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
             return BadRequest(new { error });
         }
         var res = await repo.RecordServerHeartbeatAsync(heartbeat, ct);
+        // Update and settings state is taken only from the server's own sign-in, so nothing else can claim a release is healthy (#755)
+        if (res.Status == ServerMutationStatus.Success && Guid.TryParse(User.FindFirstValue(ApiClientAuthService.ServerIdClaim), out var own))
+            await updates.RecordReportAsync(own, heartbeat, ct);
         return ToResult(res, created: false);
     }
 
