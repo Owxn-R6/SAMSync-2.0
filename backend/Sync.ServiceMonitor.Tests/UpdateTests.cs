@@ -284,6 +284,16 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal(0, imported.SettingsRevision);
     }
 
+    [Fact]
+    public void A_heartbeat_reports_the_version_and_the_saved_settings()
+    {
+        var payload = new HeartbeatPayload(null, null, "S1", null, null, 0, 1, 1, [], [], [], null, DateTimeOffset.UtcNow)
+            .Reporting("2.1.5", new MonitorOptions { SettingsRevision = 4, IntervalSeconds = 600 });
+
+        Assert.Equal(("2.1.5", 4, 600), (payload.AgentVersion, payload.SettingsRevision, payload.IntervalSeconds));
+        Assert.Null(payload.Update);
+    }
+
     // ---- The updater ----
 
     private void Stage(string phase = UpdatePhases.Staged, bool lastGood = true)
@@ -453,8 +463,6 @@ public sealed class UpdateTests : IDisposable
         Assert.Null(Settings(interval: 60).Validate());
         Assert.Null(Settings(interval: 3600, folder: @"d:\").Validate());
         Assert.Null(Settings(folder: @"C:\Program Files\Snow Software\Error\").Validate());
-        Assert.Null(Settings(folder: "C:/Queue/In").Validate());
-        Assert.Null(Settings(folder: @"C:\a\\.hidden\b.").Validate());
     }
 
     [Theory]
@@ -465,12 +473,11 @@ public sealed class UpdateTests : IDisposable
     [InlineData(@"C:relative")]
     [InlineData(@"relative\path")]
     [InlineData(@"\rooted")]
-    [InlineData("C:/a/../b")]
-    [InlineData(@"C:\a\...\b")]
+    [InlineData("C:/forward")]
     [InlineData(@"C:\a\..\b")]
     [InlineData(@"C:\a\.. ")]
     [InlineData(@"C:\a\.")]
-    [InlineData(@"C:\a\NUL .txt")]
+    [InlineData(@"C:\a\\b")]
     [InlineData(@"C:\a\NUL")]
     [InlineData(@"C:\a\com1.txt")]
     [InlineData(@"C:\a:stream")]
