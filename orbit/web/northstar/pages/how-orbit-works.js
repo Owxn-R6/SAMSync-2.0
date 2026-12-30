@@ -12,6 +12,7 @@ const P_SRC = [
   ['cco', 'Flexera CCO', 'Cloud costs', '#f2d230', 1],
   ['xensam', 'Xensam', 'Software and licences', '#F0569A', 1],
   ['aternity', 'Riverbed Aternity', 'Devices, apps and DEX', '#20c4b5', 1],
+  ['zluri', 'Zluri', 'SaaS applications', '#c58bff', 1],
   ['snow', 'ServiceNow', 'Customer cases', '#62d84e'],
   ['samsync', 'Sync', 'Projects, sign-off and cases', '#A06BFF'],
 ];

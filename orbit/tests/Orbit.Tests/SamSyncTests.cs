@@ -237,8 +237,8 @@ static class SamSyncTests
             SamSyncCustomers.NotYet("42501") && SamSyncCustomers.NotYet("42P01") && SamSyncCustomers.NotYet("42703") && !SamSyncCustomers.NotYet("08006") && !SamSyncCustomers.NotYet("42601") && !SamSyncCustomers.NotYet(null));
         var second = SamSyncCustomers.Build(Rows(new object[] { "a9", "Contoso", "", "", true, false }), Rows(), Rows(), Rows(), Rows(),
             Rows(new object[] { "a9", "Platform", "Snow Atlas", 0, null, false, null, null, null, null, false, null }), null, DateTime.UtcNow,
-            otherPlatforms: Rows(new object[] { "a9", "Xensam" }, new object[] { "a9", "Dex" }));
-        Check("a customer is on their other platforms too", ((List<string>)Customers(second)[0]["plats"]).SequenceEqual(new[] { "Snow Atlas", "Xensam" }));
+            otherPlatforms: Rows(new object[] { "a9", "Xensam" }, new object[] { "a9", "Dex" }, new object[] { "a9", "Zluri" }, new object[] { "a9", "Unheard Of" }));
+        Check("a customer is on their other platforms too", ((List<string>)Customers(second)[0]["plats"]).SequenceEqual(new[] { "Snow Atlas", "Xensam", "Aternity", "Zluri" }));
         Check("SAMSync's platform words map to ORBIT's, and others to none", SamSyncCustomers.Platform("snow_slm") == "SLM / SPE" && SamSyncCustomers.Platform("Snow Atlas") == "Snow Atlas" && SamSyncCustomers.Platform("Flexera One Cloud Cost Optimization") == "Flexera CCO"
             && SamSyncCustomers.Platform("Flexera One IT Visibility") == "IT Visibility" && SamSyncCustomers.Platform("Xensam") == "Xensam" && SamSyncCustomers.Platform("Aternity") == "Aternity" && SamSyncCustomers.Platform("Riverbed Aternity DEX") == "Aternity" && SamSyncCustomers.Platform("Microsoft 365 SIM Connector") == null && SamSyncCustomers.Platform(null) == null);
         Check("and so do the admin console's connection types, but not the ones that aren't a customer's platform", new[] { "SnowAtlas", "SnowSLM", "FlexeraOne", "FlexeraCCO", "Xensam", "Aternity" }.Select(SamSyncCustomers.Platform).SequenceEqual(new[] { "Snow Atlas", "SLM / SPE", "Flexera One", "Flexera CCO", "Xensam", "Aternity" })

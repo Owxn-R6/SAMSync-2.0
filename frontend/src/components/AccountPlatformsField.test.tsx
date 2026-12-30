@@ -25,6 +25,10 @@ describe('AccountPlatformsField', () => {
   const button = (name: string) =>
     [...container.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
   const click = (el: HTMLElement) => act(() => el.click());
+  const pick = (field: HTMLElement, label: string) => {
+    click(field);
+    click([...field.closest('.combobox')!.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === label)!);
+  };
 
   beforeEach(() => {
     last = start;
@@ -54,6 +58,18 @@ describe('AccountPlatformsField', () => {
     expect([last.platform, last.platformLocation]).toEqual(['Snow Atlas', 'UK South']);
     click(button('Remove Snow Atlas'));
     expect([last.platform, last.platforms]).toEqual(['', []]);
+  });
+
+  it('refuses a change that would repeat another row, and says so', () => {
+    act(() => root.render(<Harness canWrite />));
+    click(button('Add platform'));
+    const select = container.querySelector<HTMLElement>('[aria-label="Platform 2"]')!;
+    pick(select, 'Snow Atlas');
+    expect(last.platforms?.[1].platform).toBe('Snow Atlas'); // no location yet, so it differs from the main row
+    pick(container.querySelector<HTMLElement>('[aria-label="Location of platform 2"]')!, 'UK South');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Snow Atlas · UK South is already listed');
+    expect(last.platforms).toHaveLength(2);
+    expect(last.platforms?.[1].location).toBe('');
   });
 
   it('is chips only for someone who cannot edit', () => {

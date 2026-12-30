@@ -278,14 +278,18 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         // Issue #486: someone Sync lets work be given to. KEEP IN STEP with SamSyncCustomers.Analysts
         const string Assignable = "SELECT id FROM shared.users u WHERE full_name = @n AND is_active AND archived_at IS NULL AND COALESCE((to_jsonb(u) ->> 'can_be_assigned')::boolean, true)";
         // The team map, as on Sync's pages (TeamWork.cs, KEEP IN STEP): a new analyst is SAM Intelligence's, a CJT contact Customer Journey's, a consultant SAM Technical's,
-        // or somebody with no team. Whoever the record already has can be saved again
+        // or somebody with no team, and only one Sync lets work be given to. Whoever the record already has can be saved again
         Func<Guid, string, string, string, Guid> fits = (id, home, saved, name) =>
         {
-            using (var ask = new NpgsqlCommand("SELECT team_name FROM shared.users u WHERE id = @u AND NOT EXISTS (" + saved + ")", db, both))
+            using (var ask = new NpgsqlCommand("SELECT team_name, COALESCE((to_jsonb(u) ->> 'can_be_assigned')::boolean, true) FROM shared.users u WHERE id = @u AND NOT EXISTS (" + saved + ")", db, both))
             {
                 ask.Parameters.AddWithValue("u", id); ask.Parameters.AddWithValue("a", account);
-                string team = ask.ExecuteScalar() as string, theirs = OrbitStore.TeamOf(team);
-                if (theirs != "" && theirs != home) throw new NotShared(name + "'s team (" + team + ") doesn't do that work, so nothing was saved.");
+                using (var r = ask.ExecuteReader()) if (r.Read())
+                {
+                    if (!r.GetBoolean(1)) throw new NotShared("Sync doesn't let work be given to " + name + ", so nothing was saved.");
+                    string team = r.IsDBNull(0) ? null : r.GetString(0), theirs = OrbitStore.TeamOf(team);
+                    if (theirs != "" && theirs != home) throw new NotShared(name + "'s team (" + team + ") doesn't do that work, so nothing was saved.");
+                }
             }
             return id;
         };
@@ -311,8 +315,9 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
                 + " ORDER BY consultant_user_id IS NOT NULL DESC, created_at DESC LIMIT 1)", new object[] { "a", account, "u", fits(person(Active, s.Align), "tech", "SELECT 1 FROM samsync.consultancy_projects p WHERE p.account_id = @a AND p.consultant_user_id = u.id AND p.archived_at IS NULL", s.Align) });
     }
 
-    // A customer's platforms as their SAMSync products (owner decision H(b)), the way the feed reads them back (SamSyncCustomers.Platform). A platform they don't
-    // have gets SAMSync's product for it, the first by name, and one they no longer have is archived. One that comes from an ID SAMSync keeps, or is connected in the admin console, can't be taken off here
+    // A customer's platforms, in SAMSync's list (db/161, the main one in their profile) and as their products (owner decision H(b)), the way the feed reads them back
+    // (SamSyncCustomers.Platform). A platform they don't have is listed and gets SAMSync's product for it, the first by name; one they no longer have is taken off both.
+    // One that comes from an ID SAMSync keeps, or is connected in the admin console, can't be taken off here
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file; values go in as parameters")]
     static void Platforms(NpgsqlConnection db, NpgsqlTransaction both, Guid account, object who, List<string> want, string customer)
     {
@@ -326,6 +331,12 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             }
             return all;
         };
+        want = want.Select(x => SamSyncCustomers.Platform(x) ?? throw new NotShared("Sync has no platform called " + x + ", so nothing was saved.")).Distinct().ToList();
+        // False before db/165: only the products are saved then
+        var lists = (bool)rows("SELECT COALESCE(has_table_privilege(to_regclass('samsync.account_platforms'), 'DELETE'), false)", null)[0][0];
+        var listed = !lists ? new List<(string Name, string Location, bool Main)>()
+            : rows("SELECT platform, location, is_main FROM samsync.account_platforms WHERE account_id = @a ORDER BY is_main DESC, created_at, platform", null)
+                .Select(r => (Name: (string)r[0], Location: r[1] as string, Main: (bool)r[2])).ToList();
         var have = rows("SELECT ap.id, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.account_id = @a AND ap.archived_at IS NULL", null)
             .Select(r => new { Id = (Guid)r[0], Plat = SamSyncCustomers.Platform((string)r[1]) }).Where(x => x.Plat != null).ToList();
         var fromIds = rows("SELECT identifier_type FROM shared.account_identifiers WHERE account_id = @a AND archived_at IS NULL AND mapping_status <> 'Ignored'", null)
@@ -340,12 +351,34 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         foreach (var x in have.Where(x => !want.Contains(x.Plat)))
             rows("UPDATE shared.account_products SET archived_at = now(), updated_at = now(), updated_by_user_id = @who WHERE id = @id", c => c.Parameters.AddWithValue("id", x.Id));
         var products = rows("SELECT id, product_name FROM shared.products WHERE archived_at IS NULL AND NOT is_connector ORDER BY product_name", null);
-        foreach (var plat in want.Where(p => !have.Any(x => x.Plat == p) && !fromIds.Contains(p) && !connected.Contains(p)))
+        foreach (var plat in want.Where(p => !have.Any(x => x.Plat == p) && !listed.Any(x => SamSyncCustomers.Platform(x.Name) == p) && !fromIds.Contains(p) && !connected.Contains(p)))
         {
             var product = products.FirstOrDefault(r => SamSyncCustomers.Platform((string)r[1]) == plat);
-            if (product == null) throw new NotShared("Sync has no product for " + plat + ", so nothing was saved.");
-            rows("INSERT INTO shared.account_products (account_id, product_id, created_by_user_id, updated_by_user_id) VALUES (@a, @p, @who, @who)", c => c.Parameters.AddWithValue("p", (Guid)product[0]));
+            if (product != null) rows("INSERT INTO shared.account_products (account_id, product_id, created_by_user_id, updated_by_user_id) VALUES (@a, @p, @who, @who)", c => c.Parameters.AddWithValue("p", (Guid)product[0]));
+            else if (!lists || !SamSyncCustomers.InSync.ContainsKey(plat)) throw new NotShared("Sync has no product for " + plat + ", so nothing was saved.");
         }
+        if (!lists) return;
+
+        var kept = new List<(string Name, string Location, bool Main)>();
+        foreach (var x in listed)
+        {
+            var plat = SamSyncCustomers.Platform(x.Name);
+            if (plat == null || want.Contains(plat)) kept.Add(x);
+            else rows("DELETE FROM samsync.account_platforms WHERE account_id = @a AND platform = @p", c => c.Parameters.AddWithValue("p", x.Name));
+        }
+        foreach (var plat in want.Where(p => SamSyncCustomers.InSync.ContainsKey(p) && !kept.Any(x => SamSyncCustomers.Platform(x.Name) == p)))
+        {
+            var name = SamSyncCustomers.InSync[plat];
+            rows("INSERT INTO samsync.account_platforms (account_id, platform) VALUES (@a, @p)", c => c.Parameters.AddWithValue("p", name));
+            kept.Add((name, null, false));
+        }
+        // Exactly one main while they have any: it stays unless it was taken off
+        if (kept.Any(x => x.Main) || (kept.Count == 0 && !listed.Any(x => x.Main))) return;
+        var main = kept.FirstOrDefault();
+        rows("INSERT INTO samsync.account_profiles (account_id, created_by_user_id, updated_by_user_id) VALUES (@a, @who, @who) ON CONFLICT (account_id) DO NOTHING", null);
+        rows("UPDATE samsync.account_profiles SET platform_lookup_id = (SELECT id FROM samsync.lookup_catalog WHERE category = 'Platform' AND display_name = @p LIMIT 1),"
+            + " platform_location_lookup_id = (SELECT id FROM samsync.lookup_catalog WHERE category = 'PlatformLocation' AND display_name = @l LIMIT 1), updated_at = now(), updated_by_user_id = @who WHERE account_id = @a",
+            c => { c.Parameters.AddWithValue("p", NpgsqlDbType.Text, (object)main.Name ?? DBNull.Value); c.Parameters.AddWithValue("l", NpgsqlDbType.Text, (object)main.Location ?? DBNull.Value); });
     }
 
     // The one row a name finds, or NotShared saying there were none or several
