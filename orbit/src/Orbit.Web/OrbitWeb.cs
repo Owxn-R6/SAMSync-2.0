@@ -40,6 +40,8 @@ public static class OrbitWeb
     public const string DataModeHeader = "X-Orbit-Data-Mode";
     const string DataModeUnavailable = "{\"ok\":false,\"code\":\"offline\",\"error\":\"ORBIT can't tell whether to show live or demo data, so it's showing neither. Try again in a minute, or ask an admin.\"}";
 
+    const string DataModeSwitched = "{\"ok\":false,\"code\":\"offline\",\"error\":\"The data ORBIT shows has just changed. Nothing was saved. Refresh this page.\"}";
+
     public static void Main() { using (var held = new SavedFile()) Make(Environment.GetEnvironmentVariable, held).Run(); }
 
     // Everything the app is, ready to run. The tests make one too, with their own settings
@@ -177,7 +179,10 @@ public static class OrbitWeb
             var mode = modes == null ? DataMode.Live : modes.Now();
             var chosen = mode == DataMode.Live ? store : mode == DataMode.Demo ? demoStore : null;
             if (modes != null) c.Response.Headers[DataModeHeader] = mode ?? "unknown";
+            // Issue #784: a page still showing the other database must not save into this one. The header above makes it reload
+            string shows = c.Request.Headers[DataModeHeader];
             string answer = chosen == null ? DataModeUnavailable
+                : modes != null && !string.IsNullOrEmpty(shows) && shows != mode ? DataModeSwitched
                 : await Task.Run(() => samsync ? WithSamSync(c, body, chosen, login, chosen == demoStore ? demoOpen : open) : chosen.Handle(body, (Visitor)c.Items["visitor"]));
             c.Response.ContentType = "application/json; charset=utf-8"; await c.Response.WriteAsync(answer);
         });
