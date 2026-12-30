@@ -751,6 +751,7 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
     {
         ServerMutationStatus.NotFound => NotFound(),
         ServerMutationStatus.NameTaken => Conflict(new { error = "Another server already has that name." }),
+        ServerMutationStatus.WrongCustomer => Conflict(new { error = ServerMonitorRules.WrongCustomer }),
         ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That customer doesn't exist." }),
         _ when created => CreatedAtAction(nameof(GetAll), new { id = res.Server!.Id }, res.Server),
         _ => Ok(res.Server)

@@ -346,10 +346,16 @@ public sealed partial class PostgresSamSyncRepository
             var name = heartbeat.ServerName.Trim();
             Guid? accountId = Guid.TryParse(heartbeat.AccountId, out var aid) ? aid : null;
             var lowered = name.ToLowerInvariant();
-            // By name alone, so changing a server's customer in Sync doesn't cut off a monitor still set up with the old one
-            entity = await db.MasterServers.Where(s => s.ArchivedAt == null && s.ServerName.ToLower() == lowered)
-                .OrderByDescending(s => s.AccountId == accountId)
-                .FirstOrDefaultAsync(ct);
+            entity = await db.MasterServers.FirstOrDefaultAsync(s => s.ArchivedAt == null && s.ServerName.ToLower() == lowered, ct);
+            // Servers never change customer: a monitor naming another customer's server is refused, not merged in. SPE servers count every linked customer
+            if (entity is not null && accountId is Guid named && entity.AccountId != named
+                && !await db.ServerAccounts.AnyAsync(sa => sa.ServerId == entity.Id && sa.AccountId == named, ct))
+            {
+                entity.LastRejectedAt = DateTimeOffset.UtcNow;
+                entity.LastRejectedReason = ServerMonitorRules.WrongCustomer;
+                await db.SaveChangesAsync(ct);
+                return new ServerMutationResult(ServerMutationStatus.WrongCustomer);
+            }
 
             if (entity is null)
             {

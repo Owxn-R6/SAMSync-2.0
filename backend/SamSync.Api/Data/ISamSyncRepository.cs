@@ -60,7 +60,8 @@ public enum ServerMutationStatus
     Success,
     NotFound,
     NameTaken,
-    AccountNotFound
+    AccountNotFound,
+    WrongCustomer
 }
 
 public sealed record ServerMutationResult(ServerMutationStatus Status, MasterServer? Server = null);

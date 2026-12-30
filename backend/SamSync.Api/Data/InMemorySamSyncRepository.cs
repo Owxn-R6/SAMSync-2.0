@@ -552,8 +552,14 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         {
             var name = heartbeat.ServerName.Trim();
             var accountId = heartbeat.AccountId?.Trim() ?? string.Empty;
-            server = store.Servers.Where(s => s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(s => s.AccountId == accountId).FirstOrDefault();
+            server = store.Servers.FirstOrDefault(s => s.ServerName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (server is not null && accountId.Length > 0 && server.AccountId != accountId
+                && !(server.LinkedAccountIds?.Contains(accountId) ?? false))
+            {
+                server.LastRejectedAt = DateTimeOffset.UtcNow.ToString("O");
+                server.LastRejectedReason = ServerMonitorRules.WrongCustomer;
+                return Task.FromResult(new ServerMutationResult(ServerMutationStatus.WrongCustomer));
+            }
 
             if (server is null)
             {
