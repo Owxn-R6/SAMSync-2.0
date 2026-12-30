@@ -178,10 +178,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 
-    // What was agreed in each project's SOW, oldest first. Only the lines that still count: Sync keeps the ones that were taken back (SowController.Live)
+    // What was agreed in each project's SOW, oldest first. Only the current version's lines that still count: Sync keeps the older versions and the ones that were taken back (SowRules.Current).
+    // version is db/168's, read through to_jsonb so this still works before it has run
     public const string Sow = "SELECT cp.account_id::text, cp.id::text, cp.project_name, COALESCE(cp.sow_name, ''), l.kind, l.item_type, l.item, l.quantity, l.reason, to_char(l.happened_on, 'YYYY-MM-DD'), COALESCE(c.full_name, '')"
         + " FROM samsync.sow_lines l JOIN samsync.consultancy_projects cp ON cp.id = l.project_id LEFT JOIN shared.contacts c ON c.id = l.agreed_by_contact_id"
-        + " WHERE cp.archived_at IS NULL AND l.kind <> 'Taken back' AND NOT EXISTS (SELECT 1 FROM samsync.sow_lines b WHERE b.takes_back_id = l.id) ORDER BY l.happened_on, l.recorded_at, l.item_type, lower(l.item), l.id";
+        + " WHERE cp.archived_at IS NULL AND l.kind <> 'Taken back' AND COALESCE((to_jsonb(l) ->> 'version')::int, 1) = (SELECT max(COALESCE((to_jsonb(v) ->> 'version')::int, 1)) FROM samsync.sow_lines v WHERE v.project_id = l.project_id) AND NOT EXISTS (SELECT 1 FROM samsync.sow_lines b WHERE b.takes_back_id = l.id) ORDER BY l.happened_on, l.recorded_at, l.item_type, lower(l.item), l.id";
 
     // ------------------------------------------------------------ Customer Journey (db/118). Days are UK days, as text
     const string Today = "(now() AT TIME ZONE 'Europe/London')::date";
