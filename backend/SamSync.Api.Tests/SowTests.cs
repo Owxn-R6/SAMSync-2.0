@@ -65,6 +65,8 @@ public sealed class SowTests
             var later = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "168_sow_led_projects.sql"));
             await Execute(connection, later);
             await Execute(connection, later);
+            // The lines of db/170; its other tables are already as the model made them
+            await Execute(connection, await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "170_project_time.sql")));
             await Scenario(db, connection);
         }
         finally
