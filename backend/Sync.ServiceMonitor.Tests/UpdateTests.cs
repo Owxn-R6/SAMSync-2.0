@@ -453,6 +453,8 @@ public sealed class UpdateTests : IDisposable
         Assert.Null(Settings(interval: 60).Validate());
         Assert.Null(Settings(interval: 3600, folder: @"d:\").Validate());
         Assert.Null(Settings(folder: @"C:\Program Files\Snow Software\Error\").Validate());
+        Assert.Null(Settings(folder: "C:/Queue/In").Validate());
+        Assert.Null(Settings(folder: @"C:\a\\.hidden\b.").Validate());
     }
 
     [Theory]
@@ -463,11 +465,12 @@ public sealed class UpdateTests : IDisposable
     [InlineData(@"C:relative")]
     [InlineData(@"relative\path")]
     [InlineData(@"\rooted")]
-    [InlineData("C:/forward")]
+    [InlineData("C:/a/../b")]
+    [InlineData(@"C:\a\...\b")]
     [InlineData(@"C:\a\..\b")]
     [InlineData(@"C:\a\.. ")]
     [InlineData(@"C:\a\.")]
-    [InlineData(@"C:\a\\b")]
+    [InlineData(@"C:\a\NUL .txt")]
     [InlineData(@"C:\a\NUL")]
     [InlineData(@"C:\a\com1.txt")]
     [InlineData(@"C:\a:stream")]

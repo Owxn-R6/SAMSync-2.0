@@ -26,17 +26,15 @@ public sealed record PushedSettings(int? Revision, int? IntervalSeconds, string?
     private static bool IsServiceName(string? name) =>
         !string.IsNullOrWhiteSpace(name) && name.Length <= 256 && !name.Any(c => char.IsControl(c) || c is '/' or '\\');
 
-    /// <summary>A drive letter path only: no UNC or device paths, no "..", nothing Windows would read as something else.</summary>
+    /// <summary>A drive letter path only: no UNC or device paths, no ".." or other dot-only part.</summary>
     public static bool IsLocalFolder(string? path)
     {
-        if (path is null || path.Length > 260 || !Regex.IsMatch(path, @"\A[A-Za-z]:\\")) return false;
+        if (path is null || path.Length > 260 || !Regex.IsMatch(path, @"\A[A-Za-z]:[\\/]")) return false;
         var rest = path[3..];
-        if (rest.Any(c => char.IsControl(c) || c is '<' or '>' or ':' or '"' or '|' or '?' or '*' or '/')) return false;
-        if (rest.Length == 0) return true;
-        return rest.TrimEnd('\\').Split('\\').All(part =>
-            part.Length > 0
-            && part[^1] is not ('.' or ' ') // also rules out "." and ".."
-            && !Regex.IsMatch(part, @"\A(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|\z)", RegexOptions.IgnoreCase));
+        if (rest.Any(c => char.IsControl(c) || c is '<' or '>' or ':' or '"' or '|' or '?' or '*')) return false;
+        return rest.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).All(part =>
+            part.Trim('.', ' ').Length > 0 // Windows drops trailing dots and spaces, so ".. " climbs too
+            && !Regex.IsMatch(part, @"\A(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(\.|\z)", RegexOptions.IgnoreCase));
     }
 
     /// <summary>Saves a newer revision, leaving the sign-in and database as they are. Returns why it was refused, or null.</summary>

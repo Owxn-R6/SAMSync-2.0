@@ -641,7 +641,9 @@ public sealed class ConfiguratorForm : Form
                 Services: services,
                 Folders: folders,
                 Database: db,
-                CheckedAt: now);
+                CheckedAt: now,
+                // Same build as the service; without it Sync would ask for a manual install until the next service heartbeat
+                AgentVersion: typeof(HeartbeatPayload).Assembly.GetName().Version!.ToString(3));
 
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             var client = new HeartbeatClient(http, Options.Create(opts));
