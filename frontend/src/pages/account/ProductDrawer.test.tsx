@@ -98,7 +98,9 @@ describe('ProductDrawer picker', () => {
 
   it('maps sets to platforms and reads the customer platform', () => {
     expect(productPlatform('All Snow')).toEqual(['Snow Atlas', 'SLM', 'SPE']);
-    expect(productPlatform('SIM Connector')).toEqual(['Snow Atlas']);
+    expect(productPlatform('SIM Connector')).toEqual(['Snow Atlas', 'SLM', 'SPE']);
+    expect(productPlatform('Atlas Connector')).toEqual(['Snow Atlas']);
+    expect(productPlatform('Platform')).toEqual(['SLM', 'SPE']);
     expect(productPlatform('Unheard of')).toEqual([]);
     expect(customerPlatforms({ platform: 'SPE' })).toEqual(['SPE']);
     expect(customerPlatforms({ platform: '' })).toEqual([]);

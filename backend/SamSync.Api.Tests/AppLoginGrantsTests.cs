@@ -29,7 +29,7 @@ public sealed class AppLoginGrantsTests
     private static readonly Dictionary<string, string> Groups = new()
     {
         ["app_samsync_api"] = "role_samsync_api", ["app_orbit_api"] = "role_orbit_api", ["app_admin_api"] = "role_admin_api",
-        ["app_notify_engine"] = "role_notify_engine", ["app_auto_engine"] = "role_auto_engine", ["app_flexera_cases"] = "role_auto_engine",
+        ["app_notify_engine"] = "role_notify_engine", ["app_auto_engine"] = "role_auto_engine",
     };
 
     // Letters are SELECT, INSERT, UPDATE, DELETE on the table, EXECUTE on a function; U(a,b) is UPDATE on those columns only.
@@ -119,7 +119,6 @@ public sealed class AppLoginGrantsTests
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
         ],
         ["app_auto_engine"] = AutoEngine,
-        ["app_flexera_cases"] = AutoEngine,
         ["app_notify_engine"] =
         [
             ("platform.notifications", "SIUD"), ("platform.outbox_events", "SIUD"), ("platform.automation_job_runs", "SIU"),
@@ -212,6 +211,22 @@ public sealed class AppLoginGrantsTests
                     Assert.False((bool)(await RowAsync(db, $"SELECT has_table_privilege('app_samsync_api', 'samsync.email_templates', '{right}')"))![0]!, $"live: app_samsync_api may {right} email templates");
             }
             Assert.Empty(missing);
+
+            // db/164 (issue #666) drops the case job's old login, and runs again without it. Rolled back: roles are
+            // server-wide, and another run of the scripts may be making the login right now
+            await using var tx = await conn.BeginTransactionAsync();
+            var drop = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "db", "164_drop_flexera_cases_login.sql"));
+            foreach (var sql in (string[])
+            [
+                "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_flexera_cases') THEN CREATE ROLE app_flexera_cases LOGIN; END IF; END $$",
+                drop, drop,
+            ])
+            {
+                await using var cmd = new NpgsqlCommand(sql, conn, tx);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            Assert.Null(await RowAsync(conn, "SELECT 1 FROM pg_roles WHERE rolname = 'app_flexera_cases'"));
+            await tx.RollbackAsync();
         });
     }
 

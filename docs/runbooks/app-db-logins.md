@@ -1,6 +1,6 @@
 # Each app signs in to the database as itself (issue #37)
 
-Until this change every app (Sync API, ORBIT, the Admin console, the notifications and automation engines and the Flexera cases job) signed in to PostgreSQL as the admin login `pgadmin`. An admin ignores grants, so a bug or a leaked connection string could read or change anything, and nobody noticed when a grant was missing.
+Until this change every app (Sync API, ORBIT, the Admin console and the notifications and automation engines) signed in to PostgreSQL as the admin login `pgadmin`. An admin ignores grants, so a bug or a leaked connection string could read or change anything, and nobody noticed when a grant was missing.
 
 Now each app has its own login, a member of the group role that already holds its grants. `pgadmin` is kept only for the db scripts and admin work.
 
@@ -11,9 +11,8 @@ Now each app has its own login, a member of the group role that already holds it
 | Admin console (`ca-admin`) | `app_admin_api` | `role_admin_api` | live and demo |
 | Notifications engine (`ca-notify-engine`) | `app_notify_engine` | `role_notify_engine` | live |
 | Automation engine (`ca-auto-engine`) | `app_auto_engine` | `role_auto_engine` | live |
-| Flexera cases job (`job-flexera-cases`) | `app_flexera_cases` | `role_auto_engine` | not used: the job has no database connection (issue #666) |
 
-The connector poller and both Flexera jobs have no database connection; the `app_flexera_cases` login still exists until a db change removes it. Logins belong to the whole server, so one login works on both databases; the db scripts give the grants on each.
+The connector poller and both Flexera jobs have no database connection, so they have no login (`db/164` removed the case job's `app_flexera_cases`). Logins belong to the whole server, so one login works on both databases; the db scripts give the grants on each.
 
 ## How it fits together
 
@@ -51,7 +50,7 @@ Do it outside working hours. Every step before 4 changes nothing the apps use.
    .\infra\deploy.ps1 -Environment dev -ImageTag <the running sha> -ApplyDatabase -Apply
    ```
 
-   Check: `psql $db -c "SELECT r.rolname, g.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member JOIN pg_roles g ON g.oid = m.roleid WHERE r.rolname LIKE 'app\_%'"` lists six logins, each with its group.
+   Check: `psql $db -c "SELECT r.rolname, g.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member JOIN pg_roles g ON g.oid = m.roleid WHERE r.rolname LIKE 'app\_%'"` lists five logins, each with its group.
 
 4. **Switch.** Sets the passwords, then applies `main.bicep`, which gives every app a new revision with its own login:
 
@@ -97,7 +96,7 @@ try {
 } finally { Remove-SecretArgFiles; $admin = $null }
 ```
 
-Leave out `pg-demo-conn` for the notify engine and the job, which have only `pg-conn`. The automation engine has both: its demo feed writes made-up readings to the demo database (issue #561). The next `deploy.ps1 -Infrastructure` keeps that app on `pgadmin`, because an app keeps the login it runs with.
+Leave out `pg-demo-conn` for the notify engine, which has only `pg-conn`. The automation engine has both: its demo feed writes made-up readings to the demo database (issue #561). The next `deploy.ps1 -Infrastructure` keeps that app on `pgadmin`, because an app keeps the login it runs with.
 
 ## Rotating an app's password
 
