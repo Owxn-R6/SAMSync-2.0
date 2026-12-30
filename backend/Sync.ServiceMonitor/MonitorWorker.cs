@@ -101,11 +101,10 @@ public sealed class MonitorWorker : BackgroundService
             Folders: folders,
             Database: database,
             CheckedAt: now,
-            AgentVersion: _updates?.InstalledVersion,
-            SettingsRevision: opts.SettingsRevision,
-            IntervalSeconds: Math.Max(10, opts.IntervalSeconds),
             Update: report,
             SettingsError: _settingsError);
+        // No version from a console or development run: it cannot update itself
+        payload = _updates is null ? payload : payload.Reporting(_updates.InstalledVersion, opts);
 
         await client.SendHeartbeatAsync(payload, ct);
         _logger.LogInformation("Sent Sync monitor heartbeat for {ServerName}.", payload.ServerName);

@@ -106,4 +106,13 @@ public sealed record HeartbeatPayload(
     int? SettingsRevision = null,
     int? IntervalSeconds = null,
     UpdateReport? Update = null,
-    string? SettingsError = null);
+    string? SettingsError = null)
+{
+    /// <summary>What Sync stores from every heartbeat: left out, it records 0 and empty. Values come from the saved config.</summary>
+    public HeartbeatPayload Reporting(string agentVersion, MonitorOptions saved) => this with
+    {
+        AgentVersion = agentVersion,
+        SettingsRevision = saved.SettingsRevision,
+        IntervalSeconds = Math.Max(10, saved.IntervalSeconds),
+    };
+}

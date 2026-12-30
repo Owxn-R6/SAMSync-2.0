@@ -22,6 +22,12 @@
     <Compile Include="..\SamSync.Api\Data\HotCustomerRules.cs" Link="SamSyncRules\HotCustomerRules.cs" />
   </ItemGroup>
 
+  <!-- Issue #755: the agent's own check of a signed release, and the keys it trusts, so there is one copy -->
+  <ItemGroup>
+    <Compile Include="..\Sync.ServiceMonitor\UpdateManifest.cs" Link="Monitor\UpdateManifest.cs" />
+    <EmbeddedResource Include="..\Sync.ServiceMonitor\update-keys.json" LogicalName="update-keys.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />

@@ -99,6 +99,14 @@ public static partial class ServerMonitorRules
             }
         }
 
+        if (req.AgentVersion is not null && MonitorRules.ParseVersion(req.AgentVersion) is null) return "AgentVersion must be a version number.";
+        if (req.SettingsRevision is < 0) return "SettingsRevision must be zero or greater.";
+        if (req.IntervalSeconds is < 1 or > 86400) return "IntervalSeconds must be 1 to 86400.";
+        if (req.Update is { } update && (MonitorRules.ParseVersion(update.Version) is null || !MonitorRules.UpdateStates.Contains(update.State)))
+        {
+            return "Update needs a version number and a known state.";
+        }
+
         return null;
     }
 
