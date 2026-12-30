@@ -9,6 +9,10 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- Start Menu and Apps & Features. An advertised shortcut only takes an icon from an .exe -->
+    <Icon Id="SyncMonitorIcon.exe" SourceFile="$(var.PublishStageDir)\Sync.ServiceMonitor.Configurator.exe" />
+    <Property Id="ARPPRODUCTICON" Value="SyncMonitorIcon.exe" />
+
     <!-- Public installer properties editable in the embedded wizard or via msiexec /qn -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <Property Id="CONFIG_FILE" Secure="yes" />
@@ -101,6 +105,7 @@
                   Name="Sync Service Monitor Configurator"
                   Description="Configure Sync Service Monitor server role, services, folders, database probe, and Sync connection."
                   WorkingDirectory="INSTALLFOLDER"
+                  Icon="SyncMonitorIcon.exe"
                   Advertise="yes" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder"
                       Directory="ApplicationProgramsFolder"

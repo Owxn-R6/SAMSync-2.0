@@ -5,6 +5,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>sync-monitor.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- MonitorTestBuild is for CI's end-to-end update test only: its own signing key and a short health wait.
