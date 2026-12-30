@@ -102,6 +102,11 @@ static class JourneyTests
         int reads = feed.Reads; var a = ask(store, cara, op("cj.book", Book("token", t)));
         Check("a call booked in ORBIT is saved as that person's, and everyone sees it straight away", a.Ok && calls.Did == "book" && calls.By == "samsync:cara" && feed.Reads == reads + 1 && a["samsync"] != null);
         Check("somebody signed out can't, nor somebody whose account can only look, nor a team that doesn't book", ask(store, cara, op("cj.book", Book("token", "made-up"))).Code == "signin" && ask(store, ann, op("cj.book", Book("token", anns))).Code == "denied" && ask(store, tom, op("cj.book", Book("token", toms))).Code == "denied");
+        // Owner decision, 30 Dec 2026: as Sync's RenewalsWrite. Every role that may change things, whatever the team; never ReadOnly or a role ORBIT doesn't know
+        Func<Visitor, Answer> mark = v => { string token = ask(store, v, new object[] { "op", "enter" }).Text("token"); return ask(store, v, op("cj.known", new object[] { "token", token, "account", cust, "factor", "noActivity", "facts", "never", "reason", "Summer break" })); };
+        Check("every role Sync lets edit renewals can mark a risk as known", new[] { "Admin", "Lead", "Consultant", "Support", "CJT" }.All(role => mark(who("k" + role, role, "SAM Technical")).Ok && calls.Did == "known"));
+        calls.Did = "";
+        Check("and nobody else can, even from Customer Journey", new[] { "ReadOnly", "Visitor", "" }.All(role => mark(who("n" + role, role, "Customer Journey")).Code == "denied") && calls.Did == "");
         calls.Refuse = "Somebody else changed it."; Check("and when it can't be saved, the page is told why", ask(store, cara, op("cj.book", Book("token", t))).Code == "again" && raw.Contains("Somebody else")); calls.Refuse = null;
         var days = new object[] { "account", cust, "from", "2026-12-01", "to", "2026-12-24" };
         Check("our own report has what was said on each call", ask(store, ann, op("cj.report", days.Concat(new object[] { "token", anns, "for", "us" }).ToArray())).Ok && raw.Contains("Our private notes"));
