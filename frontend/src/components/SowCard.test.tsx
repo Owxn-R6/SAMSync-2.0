@@ -20,7 +20,12 @@ let answer: unknown = full;
 const apiJson = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => answer);
 vi.mock('../api/client', () => ({ apiJson: (...args: unknown[]) => apiJson(...args) }));
 let canWrite = true;
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Consultant', can: () => canWrite }) }));
+let roleName = 'Consultant';
+const refreshWork = vi.fn();
+const confirm = vi.fn(async () => true);
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: roleName, can: () => canWrite }) }));
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => ({ refreshWork }) }));
+vi.mock('./confirmDialog', () => ({ confirmDialog: () => confirm() }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
 const { SowCard } = await import('./SowCard');
@@ -45,8 +50,10 @@ const sent = () => (apiJson.mock.calls.find((c) => (c[2] as { method?: string })
 describe('SOW card', () => {
   beforeEach(() => {
     canWrite = true;
+    roleName = 'Consultant';
     answer = full;
     apiJson.mockClear();
+    refreshWork.mockClear();
   });
 
   it('says what was agreed, what was left out and why, and keeps what was taken back', async () => {
@@ -105,6 +112,88 @@ describe('SOW card', () => {
     const { container, unmount } = await render();
     expect(container.textContent).toContain("couldn't be loaded");
     expect(container.textContent).not.toContain('Nothing has been added');
+    unmount();
+  });
+
+  const required = { projectId: 'p1', contacts, required: true, version: 1, locked: false, override: null, suggested: null, lines: [] as SowLine[] };
+  const items = [line('r1', 'Agreed', { itemType: 'Platform', item: 'Snow Atlas', version: 1 })];
+  const posts = () => apiJson.mock.calls.filter((c) => (c[2] as { method?: string })?.method === 'POST');
+
+  it('saves a required SOW with no contact or signature, prefilled from the document', async () => {
+    answer = { ...required, suggested: { platforms: ['Snow Atlas'], sso: 'Entra ID', connectors: ['AWS'] } };
+    const { container, button, type, submit, unmount } = await render();
+    expect(container.textContent).toContain('Not signed');
+    await act(async () => button('Add the SOW')!.click());
+    expect(container.textContent).toContain('filled in from the SOW document');
+    expect(container.querySelector('#sow-who')).toBeNull();
+    await type('#sow-extenders', '2');
+    await submit();
+    expect(sent().map((l) => [l.kind, l.itemType, l.item ?? l.quantity, l.agreedByContactId])).toEqual([
+      ['Agreed', 'Platform', 'Snow Atlas', null], ['Agreed', 'SSO', 'Entra ID', null], ['Agreed', 'Extenders', 2, null], ['Agreed', 'Connector', 'AWS', null],
+    ]);
+    expect(refreshWork).toHaveBeenCalled();
+    unmount();
+  });
+
+  it('marks a created SOW as signed, asking who and when', async () => {
+    answer = { ...required, lines: items };
+    const { container, button, type, submit, unmount } = await render();
+    expect(container.textContent).toContain('Snow Atlas');
+    expect(button('Add an item')).toBeDefined();
+    expect(button('Agreed later')).toBeUndefined();
+    await act(async () => button('Mark as signed')!.click());
+    await type('#sow-on', '2026-01-12');
+    await submit();
+    expect(sent()).toEqual([{ kind: 'Signed', happenedOn: '2026-01-12', agreedByContactId: 'c1' }]);
+    unmount();
+  });
+
+  it('only lets a locked SOW be signed off or started again, after a confirm', async () => {
+    answer = { ...required, locked: true, lines: [...items, line('r2', 'Signed', { version: 1 })] };
+    const { container, button, unmount } = await render();
+    expect(container.textContent).toContain("this version can't be changed");
+    expect([button('Agreed later'), button('Not included'), button('Take back Agreed Snow Atlas'), button('Take back Signed')]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(button('Work signed off')).toBeDefined();
+    confirm.mockResolvedValueOnce(false);
+    await act(async () => button('Start a new version')!.click());
+    expect(posts()).toEqual([]);
+    await act(async () => button('Start a new version')!.click());
+    expect(posts()[0][0]).toBe('/consultancy/p1/sow/versions');
+    expect(refreshWork).toHaveBeenCalled();
+    unmount();
+  });
+
+  it('shows only the current version in the scope, and numbers the history', async () => {
+    answer = { ...required, version: 2, lines: [...items, line('r3', 'Agreed', { itemType: 'Connector', item: 'Jira', version: 2 })] };
+    const { container, unmount } = await render();
+    const [now, past] = [...container.querySelectorAll('.card')].map((c) => c.textContent!);
+    expect(now).toContain('Jira');
+    expect(now).not.toContain('Snow Atlas');
+    expect(past).toContain('Version');
+    expect(past).toContain('Snow Atlas');
+    unmount();
+  });
+
+  it('lets an Admin or Lead, and nobody else, go ahead without a signature, with a reason', async () => {
+    answer = required;
+    const other = await render();
+    expect(other.button('Go ahead without this')).toBeUndefined();
+    other.unmount();
+    roleName = 'Lead';
+    const { button, type, submit, unmount } = await render();
+    await act(async () => button('Go ahead without this')!.click());
+    await type('[aria-label="Why go ahead without a signed SOW"]', 'Order is in');
+    await submit();
+    expect(posts()[0][0]).toBe('/consultancy/p1/sow/override');
+    expect((posts()[0][2] as { body: unknown }).body).toEqual({ reason: 'Order is in' });
+    unmount();
+  });
+
+  it('says who went ahead without it, and why', async () => {
+    answer = { ...required, override: { by: 'Ada Lead', at: '2026-02-01T09:00:00Z', reason: 'Order is in' } };
+    const { container, unmount } = await render();
+    expect(container.textContent).toContain('Ada Lead chose to go ahead without a signed SOW');
+    expect(container.textContent).toContain('Order is in');
     unmount();
   });
 });

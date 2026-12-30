@@ -12,8 +12,9 @@ import { MineToggle } from '../components/MineToggle';
 import { isMyTask, useMe } from '../data/mine';
 import { formatDate, localDate } from '../utils/localDate';
 import { isTaskOverdue } from '../data/isTaskOverdue';
+import { inTaskOrder } from '../data/taskOrder';
 import { Combobox } from '../components/Combobox';
-import { TaskAssigneePicker, TaskBookedDate, TaskStatusPicker } from '../components/TaskStatusPicker';
+import { TaskAssigneePicker, TaskBookedDate, TaskFlags, TaskStatusPicker } from '../components/TaskStatusPicker';
 import { TaskBulkBar, TaskSelectAll } from '../components/TaskBulk';
 import { BulkCheckboxCell } from '../components/BulkEditBar';
 import { useRole } from '../auth/RoleContext';
@@ -49,7 +50,7 @@ export const TasksPage: React.FC = () => {
 
   const table = useTableControls(
     // Pre-sorted too, so "no sort" (third heading click, older saved views) is still due-date order
-    sortRows(filtered, taskColumns, byDueDate),
+    sortRows(inTaskOrder(filtered), taskColumns, byDueDate),
     taskColumns,
     byDueDate,
     'tasks'
@@ -124,7 +125,7 @@ export const TasksPage: React.FC = () => {
                 <tbody>
                   {table.rows.map((t) => (
                     <tr key={t.id}>
-                      <td style={{ fontWeight: 600 }}>{t.taskName}</td>
+                      <td style={{ fontWeight: 600 }}>{t.taskName}<TaskFlags task={t} /></td>
                       <td>
                         <Link to={`/consultancy/${t.projectId}?tab=tasks`} className="table-link">
                           {t.projectName}

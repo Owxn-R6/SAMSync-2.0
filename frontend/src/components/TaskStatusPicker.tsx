@@ -15,6 +15,38 @@ function useTaskSave() {
   return { ...row, disabled: !can('tasks:write'), saveTask: (task: ConsultancyTask) => row.save(() => upsertTask(task)) };
 }
 
+/** Under a task's name: whether a new SOW version left it behind, and why it can't be booked or completed. */
+export const TaskFlags: React.FC<{ task: ConsultancyTask }> = ({ task }) => {
+  const { confirmTask } = useSamSyncData();
+  const { can } = useRole();
+  const { save, error } = useRowSave();
+
+  const confirm = async (button: HTMLButtonElement) => {
+    const row = button.closest('tr');
+    // The button goes with the flag, so focus moves to the row's status
+    if (await save(() => confirmTask(task.id))) row?.querySelector<HTMLInputElement>('[aria-label^="Status of"]')?.focus();
+  };
+
+  return (
+    <>
+      {task.outOfDate && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+          <span className="badge badge-amber">May be out of date</span>
+          {can('tasks:write') && (
+            <button type="button" className="btn" aria-label={`Still applies: ${task.taskName}`} onClick={(e) => void confirm(e.currentTarget)}>
+              Still applies
+            </button>
+          )}
+        </div>
+      )}
+      {task.blockedReason && (
+        <div id={`blocked-${task.id}`} style={{ fontWeight: 400, fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{task.blockedReason}</div>
+      )}
+      {error}
+    </>
+  );
+};
+
 /** A task's status, saved as soon as it is picked. */
 export const TaskStatusPicker: React.FC<{ task: ConsultancyTask }> = ({ task }) => {
   const { saveTask, disabled, error } = useTaskSave();
@@ -23,13 +55,14 @@ export const TaskStatusPicker: React.FC<{ task: ConsultancyTask }> = ({ task }) 
     <>
       <Combobox aria-label={`Status of ${task.taskName}`}
         className="select"
+        aria-describedby={task.blockedReason ? `blocked-${task.id}` : undefined}
         disabled={disabled}
         value={task.status}
         onChange={(e) => void saveTask({ ...task, status: e.target.value as ConsultancyTask['status'] })}
       >
         <option value="New">New</option>
         <option value="In Progress">In Progress</option>
-        <option value="Completed">Completed</option>
+        <option value="Completed" disabled={!!task.blockedReason}>Completed</option>
       </Combobox>
       {error}
     </>
@@ -41,7 +74,7 @@ export const TaskAssigneePicker: React.FC<{ task: ConsultancyTask }> = ({ task }
 
   return (
     <>
-      <PersonPicker kind="tasks" ariaLabel={`Assigned to for ${task.taskName}`}
+      <PersonPicker kind={task.projectId ? 'projectTasks' : 'tasks'} ariaLabel={`Assigned to for ${task.taskName}`}
         disabled={disabled}
         userId={task.assignedUserId}
         name={task.assignedTo}
@@ -76,7 +109,8 @@ export const TaskBookedDate: React.FC<{ task: ConsultancyTask }> = ({ task }) =>
         type="date"
         min="2000-01-01"
         max="2099-12-31"
-        disabled={disabled}
+        aria-describedby={task.blockedReason ? `blocked-${task.id}` : undefined}
+        disabled={disabled || !!task.blockedReason}
         defaultValue={task.bookedDate}
         onBlur={(e) => void commit(e.currentTarget)}
         onKeyDown={(e) => {

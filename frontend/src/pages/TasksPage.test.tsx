@@ -10,7 +10,7 @@ import { ToastProvider } from '../context/ToastProvider';
 
 const task = (id: string, status: ConsultancyTask['status'], bookedDate: string) =>
   ({ id, projectId: 'p1', projectName: 'Upgrade', taskName: id, status, bookedDate, estimatedHours: 1, assignedTo: 'Sam' }) as ConsultancyTask;
-const data = { users: [], upsertTask: vi.fn(async () => {}), bulkUpdateTasks: vi.fn(async () => {}), tasks: [task('late', 'In Progress', '2020-01-01'), task('done', 'Completed', '2020-01-01'), task('future', 'New', '2099-01-01')] };
+const data = { users: [], confirmTask: vi.fn(async () => {}), upsertTask: vi.fn(async () => {}), bulkUpdateTasks: vi.fn(async () => {}), tasks: [task('late', 'In Progress', '2020-01-01'), task('done', 'Completed', '2020-01-01'), task('future', 'New', '2099-01-01')] };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
 // The Mine filter and saved views (#175) need the signed-in person
 vi.mock('../auth/RoleContext', () => ({
@@ -106,5 +106,34 @@ describe('TasksPage', () => {
     act(() => chooseOption(select, 'Overdue'));
     const names = [...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
     expect(names).toEqual(['late']);
+  });
+
+  const rerender = (tasks: ConsultancyTask[], key: string) => {
+    const all = data.tasks;
+    data.tasks = tasks;
+    act(() => root.render(<ToastProvider key={key}><MemoryRouter><TasksPage /></MemoryRouter></ToastProvider>));
+    act(() => chooseOption(container.querySelector('input[aria-label="Filter by task status"]')!, 'All'));
+    data.tasks = all;
+  };
+
+  it('keeps a project\'s undated tasks in their own order', () => {
+    rerender([{ ...task('build', 'New', ''), sortOrder: 90 }, { ...task('sow', 'New', ''), sortOrder: 10 }, { ...task('setup', 'New', ''), sortOrder: 30 }], 'order');
+    expect([...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent)).toEqual(['sow', 'setup', 'build']);
+  });
+
+  it('flags an out of date task and confirms it', async () => {
+    rerender([{ ...task('old', 'New', ''), outOfDate: true }], 'flag');
+    expect(container.textContent).toContain('May be out of date');
+    await act(async () => (container.querySelector('button[aria-label="Still applies: old"]') as HTMLButtonElement).click());
+    expect(data.confirmTask).toHaveBeenCalledWith('old');
+  });
+
+  it('will not book or complete a blocked task, and says why to everybody', () => {
+    rerender([{ ...task('set', 'New', ''), blockedReason: 'The SOW is not signed.' }], 'blocked');
+    const date = container.querySelector('input[aria-label="Booked date of set"]') as HTMLInputElement;
+    const status = container.querySelector('input[aria-label="Status of set"]')!;
+    expect(date.disabled).toBe(true);
+    for (const el of [date, status]) expect(container.querySelector(`#${el.getAttribute('aria-describedby')}`)!.textContent).toBe('The SOW is not signed.');
+    expect(status.closest('.combobox')!.querySelector('[data-value="Completed"]')!.getAttribute('aria-disabled')).toBe('true');
   });
 });

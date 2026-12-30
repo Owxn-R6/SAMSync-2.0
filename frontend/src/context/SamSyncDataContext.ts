@@ -38,6 +38,10 @@ export interface SamSyncDataContextValue extends DataState {
   upsertTask: (task: ConsultancyTask) => Promise<void>;
   /** Issue #664: the same change on many tasks, all or nothing. */
   bulkUpdateTasks: (ids: string[], changes: Partial<Pick<ConsultancyTask, 'status' | 'assignedUserId' | 'bookedDate'>>) => Promise<void>;
+  /** Says a task flagged as out of date still applies. */
+  confirmTask: (taskId: string) => Promise<void>;
+  /** Fetches projects and tasks again, after something (the SOW) made the server create or change them. */
+  refreshWork: () => void;
   deleteTask: (taskId: string) => Promise<void>;
   addDocument: (doc: SamDocument) => Promise<SamDocument>;
   updateDocument: (doc: SamDocument) => Promise<SamDocument>;

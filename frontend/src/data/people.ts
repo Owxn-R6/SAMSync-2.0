@@ -5,7 +5,7 @@ export const KEEP_OLD_NAME = '__old__';
 
 /** KEEP IN STEP with TeamWork in backend/SamSyncOrbit.SharedData/TeamWork.cs. */
 export type WorkKind =
-  | 'projects' | 'tasks' | 'samSupport' | 'intelAnalyst' | 'l3' | 'cjtContact'
+  | 'projects' | 'tasks' | 'projectTasks' | 'samSupport' | 'intelAnalyst' | 'l3' | 'cjtContact'
   | 'renewals' | 'cases' | 'accountPlans' | 'problems' | 'followUps';
 
 export const doesWork = (user: AppUser, kind: WorkKind) => user.workKinds?.includes(kind) ?? true;

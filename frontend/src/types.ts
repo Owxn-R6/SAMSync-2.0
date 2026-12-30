@@ -255,6 +255,11 @@ export interface ConsultancyProject {
   /** Issue #178: when it was completed (UTC), or empty if not completed or completed before this was recorded. Read-only. */
   completedAt?: string;
   description: string;
+  /** Issue #770: the SOW drives this project's tasks. Read-only; false or missing on older projects. */
+  sowRequired?: boolean;
+  sowState?: 'None' | 'Created' | 'Signed';
+  /** The admin template whose tasks replace the standard steps. Sent once, when the project is created */
+  taskTemplateId?: string;
 }
 
 export interface ConsultancyTask {
@@ -267,6 +272,13 @@ export interface ConsultancyTask {
   bookedDate: string;
   assignedTo: string;
   assignedUserId?: string;
+  sortOrder?: number;
+  sowKey?: string;
+  sowVersion?: number | null;
+  /** A new SOW version was started since this task was last confirmed */
+  outOfDate?: boolean;
+  /** Why it can't be booked or completed; null when it can */
+  blockedReason?: string | null;
 }
 
 export interface DocumentSections {
