@@ -412,7 +412,7 @@ export const ProblemDetailPage: React.FC = () => {
     return () => {
       live = false;
     };
-  }, [id, role, reconnects]);
+  }, [id, role, reconnects, showToast]);
 
   const dirty = !!problem && !!draft && draft !== problem;
   useUnsavedWarning(dirty);
