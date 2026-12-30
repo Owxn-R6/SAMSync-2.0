@@ -24,7 +24,7 @@ namespace SamSync.Api.Controllers;
 [SowRefusals]
 public sealed class SowController(IServiceProvider services) : ControllerBase
 {
-    public sealed record LineInput(string? Kind, string? ItemType, string? Item, int? Quantity, string? Reason, DateOnly? HappenedOn, Guid? AgreedByContactId, Guid? TakesBackId);
+    public sealed record LineInput(string? Kind, string? ItemType, string? Item, int? Quantity, string? Reason, DateOnly? HappenedOn, Guid? AgreedByContactId, Guid? TakesBackId, decimal? Hours = null);
     public sealed record AddInput(LineInput[]? Lines);
     public sealed record OverrideInput(string? Reason);
 
@@ -71,6 +71,7 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
         if (!SamSowLine.ItemTypes.Contains(n.ItemType)) return "Say what it is: Devices, Extenders, Connector, Platform, SSO or Other.";
         if (n.ItemType is "Connector" or "Other" or "Platform" or "SSO" && n.Item.Length == 0) return "Give it a name.";
         if (n.Quantity is < 1 or > MaxQuantity) return "Give a whole number above zero.";
+        if (n.Hours is < 0 or > ProjectTime.MostTaken) return "Hours must be from 0 to 1000.";
         if (n.Kind is SamSowLine.Agreed or SamSowLine.Added)
         {
             if (n.ItemType is "Devices" or "Extenders") return n.Quantity is null ? $"Say how many {n.ItemType.ToLowerInvariant()}." : n.Kind == SamSowLine.Agreed && live.Any(l => l.Kind == n.Kind && l.ItemType == n.ItemType) ? $"{n.ItemType} are already in this SOW. Use Added for more." : null;
@@ -122,6 +123,7 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
                     ItemType = WholeSow.Contains(kind) ? string.Empty : i.ItemType ?? string.Empty,
                     Item = WholeSow.Contains(kind) || i.ItemType is "Devices" or "Extenders" ? string.Empty : (i.Item ?? string.Empty).Trim(),
                     Quantity = WholeSow.Contains(kind) ? null : i.Quantity, Reason = (i.Reason ?? string.Empty).Trim(), HappenedOn = i.HappenedOn ?? default,
+                    Hours = kind is SamSowLine.Agreed or SamSowLine.Added && SowRules.DefaultHours.ContainsKey(i.ItemType ?? string.Empty) ? ProjectTime.Tidy(i.Hours) : null,
                     AgreedByContactId = i.AgreedByContactId, TakesBackId = i.TakesBackId, RecordedAt = now, RecordedByUserId = actorId,
                 };
                 if (line.AgreedByContactId is Guid who && !contacts.Contains(who)) return BadRequest(new { error = "Pick one of this customer's contacts." });
@@ -130,15 +132,16 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
                 current.Add(line);
                 added.Add(line);
             }
+            var before = all.ToList();
             all.AddRange(added);
             if (project.SowRequired && SowRules.Signed(all) && !SowRules.Created(all)) return Conflict(new { error = SignNeedsItem });
 
             db.SowLines.AddRange(added);
             db.AuditLogs.AddRange(added.Select(l => Audit(actorId, "SowLineAdded", "sow_lines", l.Id,
-                new { l.ProjectId, l.Version, l.Kind, l.ItemType, l.Item, l.Quantity, l.HappenedOn, l.TakesBackId }, now)));
+                new { l.ProjectId, l.Version, l.Kind, l.ItemType, l.Item, l.Quantity, l.Hours, l.HappenedOn, l.TakesBackId }, now)));
             // Signing and signing off don't change what's in scope
             if (added.Any(l => l.Kind is not (SamSowLine.Signed or SamSowLine.SignedOff)))
-                await SowRules.SyncTasksAsync(db, project, all, templates, actorId, now, ct);
+                await SowRules.SyncTasksAsync(db, project, all, templates, actorId, now, before, ct);
             try { await db.SaveChangesAsync(ct); }
             // Two people took the same line back at the same moment
             catch (DbUpdateException) when (added.Any(l => l.TakesBackId is not null)) { return Conflict(new { error = "Somebody else has just taken that back. Open it again to see." }); }
@@ -201,7 +204,8 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
             var now = DateTimeOffset.UtcNow;
             (project.SowOverrideReason, project.SowOverrideByUserId, project.SowOverrideAt) = (reason, actorId, now);
             db.AuditLogs.Add(Audit(actorId, "SowOverridden", "consultancy_projects", projectId, new { reason }, now));
-            await SowRules.SyncTasksAsync(db, project, await SowRules.LinesAsync(db, projectId, ct), templates, actorId, now, ct);
+            var lines = await SowRules.LinesAsync(db, projectId, ct);
+            await SowRules.SyncTasksAsync(db, project, lines, templates, actorId, now, lines, ct);
             await db.SaveChangesAsync(ct);
             return (IActionResult)Ok(await DetailAsync(db, projectId, accountId, ct));
         }, ct);
@@ -254,11 +258,19 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
         var contacts = await db.Contacts.AsNoTracking().Where(c => c.AccountId == accountId && c.ArchivedAt == null).OrderBy(c => c.FullName).Select(c => new { c.Id, c.FullName }).ToListAsync(ct);
         var users = await db.Users.AsNoTracking().Where(u => by.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         var taken = lines.Where(l => l.TakesBackId is not null).Select(l => l.TakesBackId!.Value).ToHashSet();
+        // The tasks this version calls for, and any added under it
+        var version = SowRules.Version(lines);
+        var wanted = project.SowRequired ? SowRules.Tasks(project.WorkTypeCode, null, lines, project.SowOverrideAt is not null).Select(t => t.Key).ToHashSet() : [];
+        var totalHours = (await db.ConsultancyTasks.AsNoTracking().Where(t => t.ProjectId == projectId && t.ArchivedAt == null)
+                .Select(t => new { t.SowKey, t.SowVersion, t.EstimatedHours }).ToListAsync(ct))
+            .Where(t => t.SowVersion == version || wanted.Contains(t.SowKey)).Sum(t => t.EstimatedHours);
         return new
         {
             projectId,
+            totalHours,
+            defaultHours = SowRules.DefaultHours,
             contacts,
-            version = SowRules.Version(lines),
+            version,
             state = SowRules.State(lines),
             required = project.SowRequired,
             locked = project.SowLockedAt is not null,
@@ -266,7 +278,7 @@ public sealed class SowController(IServiceProvider services) : ControllerBase
             suggested = await SuggestedAsync(db, projectId, ct),
             lines = lines.OrderBy(l => l.HappenedOn).ThenBy(l => l.RecordedAt).ThenBy(l => Array.IndexOf(SamSowLine.Kinds, l.Kind)).ThenBy(l => Array.IndexOf(SamSowLine.ItemTypes, l.ItemType)).ThenBy(l => l.Item, StringComparer.OrdinalIgnoreCase).Select(l => new
             {
-                l.Id, l.Version, l.Kind, l.ItemType, l.Item, l.Quantity, l.Reason, l.HappenedOn, l.TakesBackId, l.RecordedAt,
+                l.Id, l.Version, l.Kind, l.ItemType, l.Item, l.Quantity, l.Hours, l.Reason, l.HappenedOn, l.TakesBackId, l.RecordedAt,
                 agreedBy = l.AgreedByContactId is Guid c ? named.GetValueOrDefault(c, "") : "",
                 recordedBy = users.GetValueOrDefault(l.RecordedByUserId, ""),
                 takenBack = taken.Contains(l.Id),

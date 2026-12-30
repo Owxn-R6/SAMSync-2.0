@@ -270,7 +270,19 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         => Task.FromResult(store.Renewals.RemoveAll(r => r.Id == id) > 0);
 
     public Task<IReadOnlyList<ConsultancyProject>> GetProjectsAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<ConsultancyProject>>(store.Projects);
+        => Task.FromResult<IReadOnlyList<ConsultancyProject>>(store.Projects.Select(Timed).ToList());
+
+    // The same two things the database repository works out on read (ProjectTime)
+    private ConsultancyProject Timed(ConsultancyProject p)
+    {
+        string Reason(string id, string kind) => ProjectTime.IsOpen(p.Status) && store.Users.FirstOrDefault(u => u.Id == id) is { } u
+            ? ProjectTime.ReplaceReason(!u.IsActive, u.TeamName, kind) : "";
+        p.Time = ProjectTime.Summary(p.SowRequired, p.EstimatedHours,
+            store.Tasks.Where(t => t.ProjectId == p.Id).Select(t => new TaskHours(t.EstimatedHours, t.ActualHours, t.Status == SowRules.Completed)).ToList());
+        (p.ConsultantReplaceReason, p.CjtReplaceReason) = (Reason(p.ConsultantUserId, TeamWork.Projects), Reason(p.CjtUserId, TeamWork.ProjectCjt));
+        (p.ConsultantNeedsReplacing, p.CjtNeedsReplacing) = (p.ConsultantReplaceReason.Length > 0, p.CjtReplaceReason.Length > 0);
+        return p;
+    }
 
     public Task<ConsultancyProject> CreateProjectAsync(ConsultancyProject project, string actorEmail, CancellationToken ct = default)
     {
@@ -280,7 +292,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         (project.ConsultantUserId, project.Consultant) = Person(project.ConsultantUserId, null, null, null);
         (project.CjtUserId, project.Cjt) = Person(project.CjtUserId, null, null, null);
         store.Projects.Insert(0, project);
-        return Task.FromResult(project);
+        return Task.FromResult(Timed(project));
     }
 
     public Task<ConsultancyProject?> UpdateProjectAsync(string id, ConsultancyProject updated, string actorEmail, CancellationToken ct = default)
@@ -291,7 +303,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         (updated.ConsultantUserId, updated.Consultant) = Person(updated.ConsultantUserId, null, null, null);
         (updated.CjtUserId, updated.Cjt) = Person(updated.CjtUserId, null, null, null);
         store.Projects[idx] = updated;
-        return Task.FromResult<ConsultancyProject?>(updated);
+        return Task.FromResult<ConsultancyProject?>(Timed(updated));
     }
 
     public Task<bool> DeleteProjectAsync(string id, string actorEmail, CancellationToken ct = default)
@@ -307,6 +319,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<ConsultancyTask> CreateTaskAsync(ConsultancyTask task, string actorEmail, CancellationToken ct = default)
     {
         task.Id = string.IsNullOrWhiteSpace(task.Id) ? $"tsk-{Guid.NewGuid():N}"[..12] : task.Id;
+        ProjectTime.CheckCompleting(!string.IsNullOrEmpty(task.ProjectId), SowRules.NewStatus, task.Status, task.ActualHours);
         (task.AssignedUserId, task.AssignedTo) = Person(task.AssignedUserId, null, null, null);
         store.Tasks.Insert(0, task);
         return Task.FromResult(task);
@@ -317,6 +330,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         var idx = store.Tasks.FindIndex(t => t.Id == id);
         if (idx < 0) return Task.FromResult<ConsultancyTask?>(null);
         updated.Id = id;
+        ProjectTime.CheckCompleting(!string.IsNullOrEmpty(updated.ProjectId), store.Tasks[idx].Status, updated.Status, updated.ActualHours);
         (updated.AssignedUserId, updated.AssignedTo) = Person(updated.AssignedUserId, null, null, null);
         store.Tasks[idx] = updated;
         return Task.FromResult<ConsultancyTask?>(updated);

@@ -662,6 +662,10 @@ public sealed class SamConsultancyProject
     public Guid? SowOverrideByUserId { get; set; }
     public DateTimeOffset? SowOverrideAt { get; set; }
     public string TaskTemplateId { get; set; } = string.Empty;
+    /// <summary>db/170: what the daily project alerts last told people, so they tell once. Written only by that rule.</summary>
+    public string TimeAlerted { get; set; } = string.Empty;
+    public Guid? ConsultantAlertedUserId { get; set; }
+    public Guid? CjtAlertedUserId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -680,6 +684,8 @@ public sealed class SamConsultancyTask
     public string TaskName { get; set; } = string.Empty;
     public string StatusCode { get; set; } = "New";
     public decimal EstimatedHours { get; set; }
+    /// <summary>db/170: hours worked. Null means nothing entered.</summary>
+    public decimal? ActualHours { get; set; }
     public DateTimeOffset? BookedAt { get; set; }
     public int SortOrder { get; set; }
     /// <summary>db/168: which SOW item made it. Empty for one added by hand or by a playbook.</summary>

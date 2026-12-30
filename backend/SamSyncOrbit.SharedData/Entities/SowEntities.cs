@@ -19,6 +19,8 @@ public sealed class SamSowLine
     public string ItemType { get; set; } = string.Empty;
     public string Item { get; set; } = string.Empty;
     public int? Quantity { get; set; }
+    /// <summary>db/170: hours for this item, for Extenders for each one. Null means the usual hours.</summary>
+    public decimal? Hours { get; set; }
     public string Reason { get; set; } = string.Empty;
     public DateOnly HappenedOn { get; set; }
     /// <summary>The customer's contact who agreed it. Never a typed name, so removing their personal details works (db/140).</summary>

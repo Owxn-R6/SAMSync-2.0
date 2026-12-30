@@ -17,19 +17,21 @@ public sealed partial class PostgresSamSyncRepository
         var accountIds = projects.Select(p => p.AccountId).Distinct().ToList();
         var userIds = projects.SelectMany(p => new[] { p.ConsultantUserId, p.CjtUserId }).OfType<Guid>().Distinct().ToList();
         var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
-        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
 
-        var lines = await SowLinesAsync(projects.Select(p => p.Id).ToList(), ct);
+        var projectIds = projects.Select(p => p.Id).ToList();
+        var lines = await SowLinesAsync(projectIds, ct);
+        var tasks = await TaskHoursAsync(projectIds, ct);
 
-        return projects.Select(p => new ConsultancyProject
+        return projects.Select(p => Timed(p, tasks[p.Id].ToList(), users, new ConsultancyProject
         {
             Id = p.Id.ToString(),
             ProjectName = p.ProjectName,
             AccountId = p.AccountId.ToString(),
             AccountName = accounts.TryGetValue(p.AccountId, out var an) ? an : string.Empty,
-            Consultant = p.ConsultantUserId is Guid cu && users.TryGetValue(cu, out var cn) ? cn : string.Empty,
+            Consultant = p.ConsultantUserId is Guid cu && users.TryGetValue(cu, out var cn) ? cn.FullName : string.Empty,
             ConsultantUserId = p.ConsultantUserId?.ToString() ?? string.Empty,
-            Cjt = p.CjtUserId is Guid cj && users.TryGetValue(cj, out var cjtName) ? cjtName : string.Empty,
+            Cjt = p.CjtUserId is Guid cj && users.TryGetValue(cj, out var cjtName) ? cjtName.FullName : string.Empty,
             CjtUserId = p.CjtUserId?.ToString() ?? string.Empty,
             Status = p.StatusCode,
             WorkType = p.WorkTypeCode,
@@ -49,7 +51,30 @@ public sealed partial class PostgresSamSyncRepository
             SowRequired = p.SowRequired,
             SowState = SowRules.State(lines[p.Id].ToList()),
             TaskTemplateId = p.TaskTemplateId
-        }).ToList();
+        })).ToList();
+    }
+
+    private async Task<ILookup<Guid, TaskHours>> TaskHoursAsync(List<Guid> projectIds, CancellationToken ct)
+        => (await db.ConsultancyTasks.AsNoTracking().Where(t => t.ArchivedAt == null && t.ProjectId != null && projectIds.Contains(t.ProjectId.Value))
+                .Select(t => new { t.ProjectId, t.EstimatedHours, t.ActualHours, t.StatusCode }).ToListAsync(ct))
+            .ToLookup(t => t.ProjectId!.Value, t => new TaskHours(t.EstimatedHours, t.ActualHours, t.StatusCode == SowRules.Completed));
+
+    /// <summary>The time summary and who needs replacing, onto what is sent.</summary>
+    private static ConsultancyProject Timed(SamConsultancyProject p, IReadOnlyCollection<TaskHours> tasks, IReadOnlyDictionary<Guid, SharedUser> users, ConsultancyProject shown)
+    {
+        SharedUser? Person(Guid? id) => id is Guid g ? users.GetValueOrDefault(g) : null;
+        shown.Time = ProjectTime.Summary(p.SowRequired, p.EstimatedHours, tasks);
+        shown.ConsultantReplaceReason = ProjectTime.ReplaceReason(p, Person(p.ConsultantUserId), TeamWork.Projects);
+        shown.CjtReplaceReason = ProjectTime.ReplaceReason(p, Person(p.CjtUserId), TeamWork.ProjectCjt);
+        shown.ConsultantNeedsReplacing = shown.ConsultantReplaceReason.Length > 0;
+        shown.CjtNeedsReplacing = shown.CjtReplaceReason.Length > 0;
+        return shown;
+    }
+
+    private async Task<ConsultancyProject> TimedAsync(SamConsultancyProject p, ConsultancyProject shown, CancellationToken ct)
+    {
+        var users = await db.Users.AsNoTracking().Where(u => u.Id == p.ConsultantUserId || u.Id == p.CjtUserId).ToDictionaryAsync(u => u.Id, ct);
+        return Timed(p, (await TaskHoursAsync([p.Id], ct))[p.Id].ToList(), users, shown);
     }
 
     private async Task<ILookup<Guid, SamSowLine>> SowLinesAsync(List<Guid> projectIds, CancellationToken ct)
@@ -119,7 +144,7 @@ public sealed partial class PostgresSamSyncRepository
         project.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
         project.CjtUserId = entity.CjtUserId?.ToString() ?? string.Empty;
         project.Cjt = await UserNameAsync(entity.CjtUserId, ct);
-        return project;
+        return await TimedAsync(entity, project, ct);
     }
 
     public async Task<ConsultancyProject?> UpdateProjectAsync(string id, ConsultancyProject updated, string actorEmail, CancellationToken ct = default)
@@ -165,7 +190,7 @@ public sealed partial class PostgresSamSyncRepository
         updated.WaitingOn = entity.WaitingOn;
         updated.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
         updated.Cjt = await UserNameAsync(entity.CjtUserId, ct);
-        return updated;
+        return await TimedAsync(entity, updated, ct);
     }
 
     public async Task<bool> DeleteProjectAsync(string id, string actorEmail, CancellationToken ct = default)
@@ -211,6 +236,8 @@ public sealed partial class PostgresSamSyncRepository
                 TaskName = t.TaskName,
                 Status = t.StatusCode,
                 EstimatedHours = t.EstimatedHours,
+                ActualHours = t.ActualHours,
+                PlanFixed = ProjectTime.PlanFixed(project, t.SowKey),
                 BookedDate = t.BookedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
                 AssignedTo = t.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : string.Empty,
                 AssignedUserId = t.AssignedUserId?.ToString() ?? string.Empty,
@@ -256,6 +283,7 @@ public sealed partial class PostgresSamSyncRepository
             TaskName = task.TaskName,
             StatusCode = string.IsNullOrWhiteSpace(task.Status) ? "New" : task.Status,
             EstimatedHours = task.EstimatedHours,
+            ActualHours = ProjectTime.Tidy(task.ActualHours),
             BookedAt = LondonClock.ParseBooked(task.BookedDate),
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
@@ -265,8 +293,9 @@ public sealed partial class PostgresSamSyncRepository
 
         var project = projectId is Guid of ? await SowRules.LockAsync(db, of, ct) : null;
         await SowRules.CheckTaskAsync(db, project, entity, before: null, ct);
+        ProjectTime.CheckCompleting(projectId is not null, SowRules.NewStatus, entity.StatusCode, entity.ActualHours);
         db.ConsultancyTasks.Add(entity);
-        AddAuditLog(actor?.Id, actorEmail, "TaskCreated", "samsync", "consultancy_tasks", id, new { task.TaskName, task.Status }, now);
+        AddAuditLog(actor?.Id, actorEmail, "TaskCreated", "samsync", "consultancy_tasks", id, new { task.TaskName, task.Status, entity.ActualHours }, now);
         await db.SaveChangesAsync(ct);
         return (await ShownAsync([entity], ct))[0];
     }
@@ -296,6 +325,10 @@ public sealed partial class PostgresSamSyncRepository
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
         var before = new SowTaskBefore(entity.StatusCode, entity.BookedAt, entity.AssignedUserId);
+        var (planned, taken) = (entity.EstimatedHours, entity.ActualHours);
+        // Read before the check below, which can lock the SOW in this same write
+        var planFixed = ProjectTime.PlanFixed(project, entity.SowKey);
+        if (planFixed && updated.EstimatedHours != planned) throw new SowRefusedException(ProjectTime.PlanIsFixed);
 
         if (Guid.TryParse(updated.ProjectId, out var pid) && pid != entity.ProjectId)
         {
@@ -308,13 +341,20 @@ public sealed partial class PostgresSamSyncRepository
         entity.TaskName = updated.TaskName;
         entity.StatusCode = string.IsNullOrWhiteSpace(updated.Status) ? entity.StatusCode : updated.Status;
         entity.EstimatedHours = updated.EstimatedHours;
+        entity.ActualHours = ProjectTime.Tidy(updated.ActualHours);
         if (string.IsNullOrEmpty(updated.BookedDate)) entity.BookedAt = null;
         else if (LondonClock.ParseBooked(updated.BookedDate) is { } bd) entity.BookedAt = bd;
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 
         await SowRules.CheckTaskAsync(db, project, entity, before, ct);
-        AddAuditLog(actor?.Id, actorEmail, "TaskUpdated", "samsync", "consultancy_tasks", entity.Id, new { entity.TaskName, entity.StatusCode }, now);
+        ProjectTime.CheckCompleting(entity.ProjectId is not null, before.Status, entity.StatusCode, entity.ActualHours);
+        AddAuditLog(actor?.Id, actorEmail, "TaskUpdated", "samsync", "consultancy_tasks", entity.Id, new
+        {
+            entity.TaskName, entity.StatusCode,
+            actualHours = entity.ActualHours == taken ? null : new { from = taken, to = entity.ActualHours },
+            estimatedHours = entity.EstimatedHours == planned ? null : new { from = planned, to = entity.EstimatedHours },
+        }, now);
         await db.SaveChangesAsync(ct);
         return (await ShownAsync([entity], ct))[0];
     }

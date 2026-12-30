@@ -364,6 +364,8 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         PurchaseOrderReference = p.PurchaseOrderReference, StatementOfWorkName = p.StatementOfWorkName,
         BookedDate = p.BookedDate, DueDate = p.DueDate, WaitingOn = p.WaitingOn, Description = p.Description,
         SowRequired = p.SowRequired, SowState = p.SowState, TaskTemplateId = p.TaskTemplateId,
+        Time = p.Time, ConsultantNeedsReplacing = p.ConsultantNeedsReplacing, CjtNeedsReplacing = p.CjtNeedsReplacing,
+        ConsultantReplaceReason = p.ConsultantReplaceReason, CjtReplaceReason = p.CjtReplaceReason,
     };
 
     [HttpGet]
@@ -469,6 +471,8 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<ConsultancyTask>> Create([FromBody] ConsultancyTask task, CancellationToken ct)
     {
         if (AccountFieldOptions.AssigneeErrors(nameof(ConsultancyTask.AssignedUserId), task.AssignedUserId, null, await repo.GetUsersAsync(ct), TeamWork.Tasks) is { Count: > 0 } errors) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (task.ActualHours is < 0 or > ProjectTime.MostTaken)
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { [nameof(ConsultancyTask.ActualHours)] = [ProjectTime.TakenRange] }));
         var created = await repo.CreateTaskAsync(task, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }

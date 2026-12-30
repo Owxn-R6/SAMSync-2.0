@@ -2,6 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using SamSyncOrbit.SharedData;
+
 namespace SamSync.Api.Models;
 
 /// <summary>One of a customer's platforms. <see cref="Location"/> is "" for none.</summary>
@@ -260,6 +262,13 @@ public sealed class ConsultancyProject
     public string SowState { get; set; } = "None";
     /// <summary>The admin template picked when it was created; it can't be changed after.</summary>
     public string TaskTemplateId { get; set; } = string.Empty;
+    // Read-only, worked out on read (ProjectTime)
+    public ProjectTimeSummary? Time { get; set; }
+    public bool ConsultantNeedsReplacing { get; set; }
+    public bool CjtNeedsReplacing { get; set; }
+    /// <summary>"", "Left" or "Moved team".</summary>
+    public string ConsultantReplaceReason { get; set; } = string.Empty;
+    public string CjtReplaceReason { get; set; } = string.Empty;
 }
 
 public sealed class ConsultancyTask
@@ -270,7 +279,11 @@ public sealed class ConsultancyTask
     public string TaskName { get; set; } = string.Empty;
     public string Status { get; set; } = "New";
     public decimal EstimatedHours { get; set; }
+    /// <summary>Hours it took, or null when nothing is entered. Hours worked only, never waiting for the customer.</summary>
+    public decimal? ActualHours { get; set; }
     public string BookedDate { get; set; } = string.Empty;
+    /// <summary>EstimatedHours can't be changed: work has started on the SOW. Read-only.</summary>
+    public bool PlanFixed { get; set; }
     // Read-only, set by the SOW
     public int SortOrder { get; set; }
     public string SowKey { get; set; } = string.Empty;
