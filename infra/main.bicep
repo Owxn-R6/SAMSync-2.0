@@ -23,7 +23,7 @@ param postgresAdminLogin string = 'pgadmin'
 @secure()
 param postgresAdminPassword string
 
-@description('Issue #37: each app\'s own database password (samsyncApi, orbitApi, admin, notifyEngine, autoEngine, flexeraCases). An app without one signs in as the admin. infra/deploy.ps1 -AppDbLogins makes them; never in the repo.')
+@description('Issue #37: each app\'s own database password (samsyncApi, orbitApi, admin, notifyEngine, autoEngine). An app without one signs in as the admin. infra/deploy.ps1 -AppDbLogins makes them; never in the repo.')
 @secure()
 param appDbPasswords object = {}
 
@@ -259,8 +259,6 @@ var dbLogins = {
   admin: empty(appDbPasswords.?admin ?? '') ? adminDbLogin : { user: 'app_admin_api', password: appDbPasswords.admin }
   notifyEngine: empty(appDbPasswords.?notifyEngine ?? '') ? adminDbLogin : { user: 'app_notify_engine', password: appDbPasswords.notifyEngine }
   autoEngine: empty(appDbPasswords.?autoEngine ?? '') ? adminDbLogin : { user: 'app_auto_engine', password: appDbPasswords.autoEngine }
-  // The Flexera cases job no longer signs in to the database; removing its login is a separate db change
-  flexeraCases: empty(appDbPasswords.?flexeraCases ?? '') ? adminDbLogin : { user: 'app_flexera_cases', password: appDbPasswords.flexeraCases }
 }
 func pgConn(host string, database string, login object) string => 'Host=${host};Database=${database};Username=${login.user};Password=${login.password};Ssl Mode=Require;'
 var acaEnvName = 'cae-${namePrefix}-${environmentName}'

@@ -76,7 +76,7 @@ function Get-AppDbLogins([string]$Environment) {
     $rows = @(
         @('ca-samsync-api', 'app_samsync_api', 'DB_PASSWORD_SAMSYNC_API'), @('ca-orbit-api', 'app_orbit_api', 'DB_PASSWORD_ORBIT_API'),
         @('ca-admin', 'app_admin_api', 'DB_PASSWORD_ADMIN'), @('ca-notify-engine', 'app_notify_engine', 'DB_PASSWORD_NOTIFY_ENGINE'),
-        @('ca-auto-engine', 'app_auto_engine', 'DB_PASSWORD_AUTO_ENGINE'), @('job-flexera-cases', 'app_flexera_cases', 'DB_PASSWORD_FLEXERA_CASES')
+        @('ca-auto-engine', 'app_auto_engine', 'DB_PASSWORD_AUTO_ENGINE')
     )
     foreach ($r in $rows) { [pscustomobject]@{ App = "$($r[0])-$Environment"; Login = $r[1]; Variable = $r[2] } }
 }
