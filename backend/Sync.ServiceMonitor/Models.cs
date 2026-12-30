@@ -16,6 +16,8 @@ public sealed class MonitorOptions
     public string[] Services { get; set; } = [];
     public FolderWatchOptions[] Folders { get; set; } = [];
     public DatabaseProbeOptions? Database { get; set; }
+    /// <summary>Last settings revision taken from Sync; 0 = never. Kept with the settings so a rollback restores both.</summary>
+    public int SettingsRevision { get; set; }
 
     public Uri ValidateBaseUrl()
     {
@@ -99,4 +101,9 @@ public sealed record HeartbeatPayload(
     IReadOnlyList<ServiceStatusPayload> Services,
     IReadOnlyList<FolderStatusPayload> Folders,
     DatabaseStatusPayload? Database,
-    DateTimeOffset CheckedAt);
+    DateTimeOffset CheckedAt,
+    string? AgentVersion = null,
+    int? SettingsRevision = null,
+    int? IntervalSeconds = null,
+    UpdateReport? Update = null,
+    string? SettingsError = null);

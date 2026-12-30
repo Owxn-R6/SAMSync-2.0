@@ -11,7 +11,18 @@ public interface IHeartbeatClient
     Task SendHeartbeatAsync(HeartbeatPayload payload, CancellationToken ct);
 }
 
-public sealed class HeartbeatClient : IHeartbeatClient
+public sealed record MonitorUpdateResponse(UpdateOffer? Update, PushedSettings? Settings);
+
+public interface IUpdateClient
+{
+    /// <summary>Null when this Sync (or this sign-in) does not do updates.</summary>
+    Task<MonitorUpdateResponse?> CheckForUpdateAsync(string version, int settingsRevision, CancellationToken ct);
+
+    /// <summary>Writes the installer to <paramref name="destination"/>, never more than <paramref name="size"/> bytes.</summary>
+    Task DownloadMsiAsync(string version, Stream destination, long size, CancellationToken ct);
+}
+
+public sealed class HeartbeatClient : IHeartbeatClient, IUpdateClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -47,6 +58,58 @@ public sealed class HeartbeatClient : IHeartbeatClient
         }
 
         response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<MonitorUpdateResponse?> CheckForUpdateAsync(string version, int settingsRevision, CancellationToken ct)
+    {
+        using var response = await GetAsync(
+            $"api/servers/monitor-update?version={Uri.EscapeDataString(version)}&settingsRevision={settingsRevision}",
+            HttpCompletionOption.ResponseContentRead, ct);
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<MonitorUpdateResponse>(JsonOptions, ct);
+    }
+
+    public async Task DownloadMsiAsync(string version, Stream destination, long size, CancellationToken ct)
+    {
+        // Headers only, so the client's 30s timeout does not cut off a large file; ct bounds the rest
+        using var response = await GetAsync(
+            $"api/servers/monitor-update/{Uri.EscapeDataString(version)}/msi", HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        await using var source = await response.Content.ReadAsStreamAsync(ct);
+        var buffer = new byte[81920];
+        long total = 0;
+        int read;
+        while (true)
+        {
+            try
+            {
+                read = await source.ReadAsync(buffer, ct);
+            }
+            catch (IOException ex)
+            {
+                throw new HttpRequestException("The download was interrupted.", ex); // network, not the release
+            }
+
+            if (read == 0) return;
+            total += read;
+            if (total > size) throw new InvalidDataException("The download is larger than the signed release.");
+            await destination.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+    }
+
+    private async Task<HttpResponseMessage> GetAsync(string path, HttpCompletionOption completion, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var token = await GetAccessTokenAsync(forceRefresh: attempt > 0, ct);
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, path));
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Add("X-Requested-With", "SamSync");
+            var response = await _http.SendAsync(req, completion, ct);
+            if (response.StatusCode != HttpStatusCode.Unauthorized || attempt > 0) return response;
+            response.Dispose();
+        }
     }
 
     private async Task<HttpResponseMessage> PostHeartbeatAsync(string token, HeartbeatPayload payload, CancellationToken ct)

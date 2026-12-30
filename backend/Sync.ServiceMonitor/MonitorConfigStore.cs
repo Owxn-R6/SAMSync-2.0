@@ -123,6 +123,12 @@ public static class MonitorConfigStore
 
         var secretProtector = protector ?? new WindowsDpapiSecretProtector();
         var copy = CloneForSave(options, secretProtector);
+        // Revisions are counted per server: set up as another one, this starts again from nothing.
+        // The caller's object is cleared too, so saving it a second time cannot bring the old number back.
+        if (File.Exists(fullPath) && !SameServer(fullPath, copy.ServerId))
+        {
+            options.SettingsRevision = copy.SettingsRevision = 0;
+        }
         var envelope = new ConfigEnvelope { Monitor = copy };
         var json = JsonSerializer.Serialize(envelope, JsonOptions);
 
@@ -136,6 +142,19 @@ public static class MonitorConfigStore
         if (OperatingSystem.IsWindows())
         {
             ApplyFileAclWindows(fullPath);
+        }
+    }
+
+    private static bool SameServer(string path, string? serverId)
+    {
+        try
+        {
+            var saved = JsonSerializer.Deserialize<ConfigEnvelope>(File.ReadAllText(path), JsonOptions)?.Monitor?.ServerId;
+            return string.Equals(saved?.Trim() ?? "", serverId ?? "", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 
@@ -184,6 +203,7 @@ public static class MonitorConfigStore
         ServerId = string.IsNullOrWhiteSpace(src.ServerId) ? null : src.ServerId.Trim(),
         ServerName = string.IsNullOrWhiteSpace(src.ServerName) ? Environment.MachineName : src.ServerName.Trim(),
         Purpose = string.IsNullOrWhiteSpace(src.Purpose) ? "SLM" : src.Purpose.Trim(),
+        SettingsRevision = src.SettingsRevision,
         IntervalSeconds = Math.Max(10, src.IntervalSeconds),
         Services = (src.Services ?? [])
             .Where(s => !string.IsNullOrWhiteSpace(s))
@@ -218,6 +238,7 @@ public static class MonitorConfigStore
         ServerId = src.ServerId,
         ServerName = src.ServerName,
         Purpose = src.Purpose,
+        SettingsRevision = src.SettingsRevision,
         IntervalSeconds = src.IntervalSeconds,
         Services = [.. (src.Services ?? [])],
         Folders = (src.Folders ?? []).Select(f => new FolderWatchOptions { Path = f.Path, IsErrorFolder = f.IsErrorFolder }).ToArray(),

@@ -44,6 +44,15 @@ Or pass only `CONFIG_FILE="C:\temp\sync-monitor-SERVER.json"`, the file from Syn
 
 Run the newer `.msi` over the old one (`msiexec /i SyncServiceMonitor-win-x64.msi /qn`). It keeps the server's settings: they only change when you also pass `CONFIG_FILE` or `CLIENT_ID`.
 
+## Updates and settings from Sync
+
+After each heartbeat the service asks Sync for an update or new settings (only a server's own sign-in gets them).
+
+- **Settings** (check-in interval, role, watched services and folders) are validated, then saved to `config.json`. Sign-in and database are never changed.
+- **Updates** install only if the release is signed by a key built into the agent (`update-keys.json`), the file matches the signed size and hash, and the version is higher. The service downloads to `C:\ProgramData\Sync\ServiceMonitor\updates` (SYSTEM and Administrators only) and a one-time SYSTEM task runs the MSI from a copy of the agent.
+- If the new version does not reach Sync within 10 minutes, the previous version and `config.json` are put back. The first self-update has no earlier installer kept, so it is reported as failed and left installed.
+- Logs: `updater.log` and `msiexec.log` in the updates folder. `KEEP_SETTINGS=1` makes the MSI leave `config.json` alone.
+
 ## Configuration & Security
 
 - Stored at `C:\ProgramData\Sync\ServiceMonitor\config.json` (preserved across `.msi` upgrades) with NTFS ACLs locked down to `SYSTEM` and `Administrators`.
