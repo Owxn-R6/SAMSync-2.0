@@ -108,7 +108,7 @@ public static class BulkImport
             P("platform", "Platform", nameof(SamAccountProfile.PlatformLookupId)) with { Lookup = "Platform" },
             P("platformLocation", "Platform location", nameof(SamAccountProfile.PlatformLocationLookupId), "location", "region") with { Lookup = "PlatformLocation" },
             P("managedService", "Managed service", nameof(SamAccountProfile.IsManagedService), "is managed service", "managed"),
-            P("managedServiceType", "Managed service type", nameof(SamAccountProfile.ManagedServiceType), "service type", "tier") with { List = OptionLists.ManagedServiceType },
+            P("managedServiceType", "Managed service type", nameof(SamAccountProfile.ManagedServiceType), "service type", "tier"),
             P("deviceCount", "Device count", nameof(SamAccountProfile.DeviceCount), "devices", "number of devices"),
             P("renewalDate", "Renewal date", nameof(SamAccountProfile.NextRenewalDate), "next renewal date", "next renewal"),
             P("samSupport", "SAM support", nameof(SamAccountProfile.SamSupportUserId), "sam support owner") with { Lookup = UserLookup },
@@ -694,6 +694,13 @@ public static class BulkImport
                 if (Canon(field, old) == Canon(field, Text(value))) return;
                 // db/099's (and db/108's) trigger stores the list's spelling, so "jon  smith" against a saved "Jon Smith" is no change
                 if (field.Key is "accountManager" or "itxmSpecialist" && old is not null && value is string name && SameName(old, name)) return;
+                // db/163: the database works these two out from the product. The saved value again is fine, a new one isn't
+                if (field.Key is "managedService" or "managedServiceType")
+                {
+                    if (Canon(field, Text(property.CurrentValue)) != Canon(field, Text(value)))
+                        errors.Add($"{field.Label} follows the customer's SAM Intelligence product, so it can't be imported. Add the product with a Customer products import.");
+                    return;
+                }
                 rowChanges[field.Key] = new(existing is null ? null : Show(field, property.CurrentValue), display);
                 beforeText[field.Key] = old;
                 afterText[field.Key] = Text(value);

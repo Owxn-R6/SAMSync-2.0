@@ -79,6 +79,7 @@ export const AccountDetailPage: React.FC = () => {
     upsertContact,
     removeContact,
     addAccountProduct,
+    endAccountProduct,
     upsertRenewal,
   } = useSamSyncData();
 
@@ -138,7 +139,7 @@ export const AccountDetailPage: React.FC = () => {
         setEditingContact(newContact(sourceAccount.id));
       } else if (what === 'renewal') {
         setTab('renewals');
-        setEditingRenewal(newRenewal(sourceAccount, draft));
+        setEditingRenewal(newRenewal(sourceAccount, draft, accountProducts));
       } else if (what === 'product') {
         setTab('products');
         setAddingProduct(newProduct(sourceAccount, draft.billingSchedule));
@@ -150,7 +151,8 @@ export const AccountDetailPage: React.FC = () => {
   const handleSave = async () => {
     if (!canWrite || !draft) return;
     try {
-      await updateAccount(draft);
+      // Managed service follows the SAM Intelligence product (db/163): send what's saved, not the copy this draft started from
+      await updateAccount({ ...draft, isManagedService: sourceAccount!.isManagedService, managedServiceType: sourceAccount!.managedServiceType });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save customer.', 'error');
       return;
@@ -283,6 +285,16 @@ export const AccountDetailPage: React.FC = () => {
       setAddingProduct(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to add product.', 'error');
+    }
+  };
+
+  const handleEndProduct = async (product: AccountProduct) => {
+    if (!window.confirm(`End ${product.productName}? It stays in the history. To change it, add a new one.`)) return;
+    try {
+      await endAccountProduct(product.id);
+      showToast(`Ended "${product.productName}"`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to end the product.', 'error');
     }
   };
 
@@ -595,6 +607,7 @@ export const AccountDetailPage: React.FC = () => {
             contactTable={contactTable}
             activityVersion={activityVersion}
             onHotChange={setHotDialog}
+            onOpenTab={setTab}
             onAddContact={startNewContact}
             onEditContact={(c) => setEditingContact({ ...c })}
           />
@@ -606,14 +619,14 @@ export const AccountDetailPage: React.FC = () => {
             renewals={myRenewals}
             products={myProducts}
             canWrite={canWrite}
-            onNew={() => setEditingRenewal(newRenewal(sourceAccount, draft))}
+            onNew={() => setEditingRenewal(newRenewal(sourceAccount, draft, myProducts))}
             onEdit={setEditingRenewal}
             onOpenTab={setTab}
           />
         )}
 
         {tab === 'products' && (
-          <AccountProductsTab table={productTable} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} />
+          <AccountProductsTab table={productTable} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} onEnd={(x) => void handleEndProduct(x)} />
         )}
 
         {tab === 'consultancy' && (

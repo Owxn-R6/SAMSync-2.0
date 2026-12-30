@@ -247,7 +247,7 @@ export const AccountsPage: React.FC = () => {
         customerType: newType,
         platform: newPlatform,
         platformLocation: locationAfterPlatformChange(newPlatform, newLocation),
-        isManagedService: newType !== 'Consultancy only',
+        isManagedService: false, // set by adding the SAM Intelligence product
         managedServiceType: undefined,
         deviceCount: newDevices.trim() === '' ? null : Math.max(0, Number(newDevices) || 0),
         isHotCustomer: newHot,

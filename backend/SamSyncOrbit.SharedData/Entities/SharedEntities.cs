@@ -301,6 +301,8 @@ public sealed class SharedAccountRenewal
     public decimal? RenewalValue { get; set; }
     /// <summary>db/130: the decide-by day the "Renewal Decision Due" rule last reminded about. Set by the engine only.</summary>
     public DateOnly? DecisionRemindedFor { get; set; }
+    /// <summary>db/163: "connector" for a connector's per-licence renewal, which never takes on SAM Intelligence; null when a person made it.</summary>
+    public string? Source { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react';
 import { CommentThread } from '../../components/CommentThread';
 import { PersonPicker } from '../../components/PersonPicker';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
-import { selectOptions } from '../../data/accountFieldOptions';
-import { useOptionLists } from '../../data/optionLists';
 import { Account } from '../../types';
 import { Combobox } from '../../components/Combobox';
 import { fetchWithFallback } from '../../api/client';
@@ -25,7 +23,6 @@ interface Props {
 /** Intelligence and managed service alignment, beside the account's notes. */
 export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Props) {
   const { notes, addNote, deleteNote } = useSamSyncData();
-  const lists = useOptionLists();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === accountId);
   const { role } = useRole();
   const [policies, setPolicies] = useState<SlaPolicy[]>([]);
@@ -76,20 +73,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
             </div>
             <div className="form-group">
               <div className="label-row"><label htmlFor="acc-managed-service-type">Managed Service Type</label><HelpTip field="managedServiceType" /></div>
-              <Combobox
-                id="acc-managed-service-type"
-                className="select"
-                disabled={!canWrite}
-                value={draft.managedServiceType ?? ''}
-                onChange={(e) => patch({ managedServiceType: e.target.value || undefined })}
-              >
-                <option value="">Select a type</option>
-                {selectOptions(lists.ManagedServiceType, draft.managedServiceType).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Combobox>
+              <input id="acc-managed-service-type" className="input" disabled readOnly value={draft.managedServiceType ?? ''} placeholder="No SAM Intelligence product" />
             </div>
             <div className="form-group">
               <div className="label-row"><label htmlFor="acc-sla-policy">SLA Policy</label><HelpTip field="slaPolicy" /></div>

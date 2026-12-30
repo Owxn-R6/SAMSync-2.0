@@ -10,8 +10,10 @@ const CSET = Object.assign({ 'Contoso Ltd': { intel: true, intelName: 'Marcus Le
 const CSET0 = JSON.parse(JSON.stringify(CSET));   // the sample answers, before anything saved is laid over them
 function svcBlock(c) {
   const v = (c && CSET[c.n]) || {};
+  // Next to Sync the Intelligence service is the customer's SAM Intelligence product there, so it can't be switched here
+  const fixed = (k) => k === 'intel' && fromSamSync(c);
   return `<div class="svc">${SVC.map(([k, label, q, fl, , help]) => `<div class="svcrow ${v[k] ? 'open' : ''}" data-svcrow="${k}" style="--c:${teamOf(k).c}">
-    <label class="tog"><input type="checkbox" data-svc="${k}" ${v[k] ? 'checked' : ''}><span class="sw"></span><span class="tl"><b>${label}</b><small>${q}</small></span></label>${helpTip(label, help)}
+    <label class="tog"><input type="checkbox" data-svc="${k}" ${v[k] ? 'checked' : ''} ${fixed(k) ? 'disabled' : ''}><span class="sw"></span><span class="tl"><b>${label}</b><small>${fixed(k) ? "Follows the customer's SAM Intelligence product in Sync" : q}</small></span></label>${helpTip(label, help)}
     <div class="svcf"><div>${`<label class="fld"><span>${fl}</span><input id="svc-${k}" list="ppl-${k}" value="${E(v[k + 'Name'] || '')}" placeholder="Name of their ${fl.replace(' contact', '')} contact"></label>`}
       <datalist id="ppl-${k}">${teamPpl(k).map((p) => `<option value="${E(p)}">`).join('')}</datalist></div></div></div>`).join('')}</div>`;
 }

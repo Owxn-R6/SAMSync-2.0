@@ -29,7 +29,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
     /// <summary>The fields each record type can change in bulk, by their JSON names. KEEP IN STEP with frontend/src/data/bulkFields.ts.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> AllowedFields = new Dictionary<string, string[]>
     {
-        ["accounts"] = ["platform", "platformLocation", "billingSchedule", "managedServiceType", "accountManager", "itxmSpecialist"],
+        ["accounts"] = ["platform", "platformLocation", "billingSchedule", "accountManager", "itxmSpecialist"],
         ["contacts"] = ["accountPermission", "stakeholderRole", "influence"],
         ["consultancy"] = ["status", "workType", "chargeable", "invoiced"],
         ["cases"] = ["state", "priority", "assignedUserId"],
@@ -45,6 +45,8 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
         var ids = (request.Ids ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Distinct().ToList();
         if (ids.Count == 0 || ids.Count > MaxRecords) return BadRequest(new { error = $"Pick between 1 and {MaxRecords} records." });
         if (request.Changes is not { Count: > 0 } changes) return BadRequest(new { error = "Pick at least one field to change." });
+        if (changes.Keys.Any(k => k is "isManagedService" or "managedServiceType"))
+            return BadRequest(new { error = AccountsController.ManagedServiceFollowsProduct });
         if (changes.Keys.FirstOrDefault(k => !allowed.Contains(k)) is { } notAllowed)
             return BadRequest(new { error = $"{notAllowed} can't be changed in bulk." });
         if (changes.Any(c => c.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array))

@@ -12,7 +12,6 @@ export const PLATFORM_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
   SPE: ['2', '3', '4', '5'],
 };
 
-export const MANAGED_SERVICE_TYPES = ['QBR', 'Tier 1', 'Tier 2'] as const;
 
 export const HOT_LEVELS = ['Green', 'Amber', 'Red'] as const;
 

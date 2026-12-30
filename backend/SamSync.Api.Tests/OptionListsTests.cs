@@ -9,7 +9,7 @@ using Xunit;
 namespace SamSync.Api.Tests;
 
 /// <summary>
-/// Issue #488: managed service type, billing schedule and activity type come from lists admins edit. A value the list
+/// Issue #488: billing schedule and activity type come from lists admins edit. A value the list
 /// offers is accepted, a retired one only while the record already had it. The real-PostgreSQL tests need SAMSYNC_TEST_PG.
 /// </summary>
 [Collection("Real PostgreSQL")]
@@ -19,7 +19,6 @@ public sealed class OptionListsTests
 
     private static readonly Dictionary<string, IReadOnlyList<string>> Lists = new()
     {
-        [OptionLists.ManagedServiceType] = ["Gold"],
         [OptionLists.BillingSchedule] = ["Monthly"],
         [OptionLists.ActivityType] = ["Lunch"],
     };
@@ -27,12 +26,6 @@ public sealed class OptionListsTests
     [Fact]
     public void The_lists_offered_now_decide_what_is_accepted()
     {
-        var account = new Account { Name = "Contoso", IsManagedService = true, ManagedServiceType = "Gold" };
-        Assert.Empty(AccountFieldOptions.Validate(account, null, lists: Lists));
-        account.ManagedServiceType = "Tier 1";   // a starting value, retired here
-        Assert.Contains(nameof(Account.ManagedServiceType), AccountFieldOptions.Validate(account, null, lists: Lists).Keys);
-        Assert.Empty(AccountFieldOptions.Validate(account, new Account { Name = "Contoso", IsManagedService = true, ManagedServiceType = "Tier 1" }, lists: Lists));
-
         Assert.Empty(AccountFieldOptions.ValidateRenewal(new AccountRenewal { BillingSchedule = "Monthly" }, new AccountRenewal(), lists: Lists));
         Assert.NotEmpty(AccountFieldOptions.ValidateRenewal(new AccountRenewal { BillingSchedule = "1 Year" }, new AccountRenewal(), lists: Lists));
 

@@ -9,14 +9,12 @@ namespace SamSyncOrbit.SharedData;
 /// </summary>
 public static class OptionLists
 {
-    public const string ManagedServiceType = "ManagedServiceType";
     public const string BillingSchedule = "BillingSchedule";
     public const string ActivityType = "ActivityType";
 
     /// <summary>The lists, their names in the admin console, and the values db/092 starts them with.</summary>
     public static readonly IReadOnlyList<(string Category, string Label, string[] Seed)> All =
     [
-        (ManagedServiceType, "Managed service type", ["QBR", "Tier 1", "Tier 2"]),
         (BillingSchedule, "Billing schedule", ["1 Year", "3 Years"]),
         (ActivityType, "Customer activity type", ["Call", "Meeting", "Email", "QBR", "Workshop", "Site visit", "Other"]),
     ];
@@ -56,9 +54,6 @@ public static class OptionLists
         var changed = 0;
         switch (category)
         {
-            case ManagedServiceType:
-                foreach (var p in await db.AccountProfiles.Where(p => p.ManagedServiceType == from).ToListAsync(ct)) { p.ManagedServiceType = to; changed++; }
-                break;
             case BillingSchedule:
                 foreach (var a in await db.Accounts.Where(a => a.BillingSchedule == from).ToListAsync(ct)) { a.BillingSchedule = to; changed++; }
                 foreach (var r in await db.AccountRenewals.Where(r => r.BillingSchedule == from).ToListAsync(ct)) { r.BillingSchedule = to; changed++; }

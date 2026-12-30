@@ -31,6 +31,7 @@ export interface SamSyncDataContextValue extends DataState {
   upsertContact: (contact: AccountContact) => Promise<AccountContact>;
   removeContact: (contactId: string, reason: string) => Promise<void>;
   addAccountProduct: (product: AccountProduct) => Promise<AccountProduct>;
+  endAccountProduct: (id: string) => Promise<void>;
   upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
   addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
   updateProject: (project: ConsultancyProject) => Promise<void>;

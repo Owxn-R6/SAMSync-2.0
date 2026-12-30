@@ -24,8 +24,7 @@ public static class AccountFieldOptions
             ["SPE"] = ["2", "3", "4", "5"],
         };
 
-    /// <summary>Issue #488: managed service types and billing schedules are lists admins edit; these are only the starting values.</summary>
-    public static IReadOnlyList<string> ManagedServiceTypes => OptionLists.Seeded[OptionLists.ManagedServiceType];
+    /// <summary>Issue #488: billing schedules are a list admins edit; these are only the starting values.</summary>
 
     public static readonly IReadOnlyList<string> HotLevels = ["Green", "Amber", "Red"];
 
@@ -90,12 +89,6 @@ public static class AccountFieldOptions
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
         if (account.Platforms is { } list && PlatformListError(list, existing) is { } listError) errors[nameof(Account.Platforms)] = [listError];
-        Check(errors, nameof(Account.ManagedServiceType), account.ManagedServiceType, existing?.ManagedServiceType, Offered(lists, OptionLists.ManagedServiceType));
-        // Issue #425: a type only means something on a managed account. Only a new value is refused, so older data still saves.
-        if (!account.IsManagedService && !string.IsNullOrEmpty(account.ManagedServiceType) && account.ManagedServiceType != existing?.ManagedServiceType)
-        {
-            errors[nameof(Account.ManagedServiceType)] = ["Only a managed service customer can have a managed service type. Tick Is Managed Service first."];
-        }
         Check(errors, nameof(Account.HotEscalationLevel), account.HotEscalationLevel, existing?.HotEscalationLevel, HotLevels);
         if (account.IsHotCustomer && existing?.IsHotCustomer != true && string.IsNullOrWhiteSpace(account.HotReason))
         {

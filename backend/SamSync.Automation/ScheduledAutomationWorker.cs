@@ -489,6 +489,10 @@ public sealed partial class ScheduledAutomationWorker(
 
         await db.SaveChangesAsync(ct);
 
+        // db/163: untick managed service where the SAM Intelligence product's renewal has ended by date
+        if (db.Database.IsRelational())
+            await db.Database.ExecuteSqlRawAsync("SELECT samsync.recompute_managed_services()", ct);
+
         var includeRollup = !TryReadBoolCondition(conditionsJson, "includeAccountRollup", out var flag) || flag;
         var updatedProfiles = 0;
         if (includeRollup)

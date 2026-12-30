@@ -1,5 +1,8 @@
 import { allPlatforms } from './accountFieldOptions';
 
+/** The managed service (db/163). KEEP IN STEP with ProductCatalog.SamIntelligence. */
+export const SAM_INTELLIGENCE = 'SAM Intelligence';
+
 /** The platforms a product set belongs to. Empty means unknown: listed under "Other" and never filtered out. */
 export function productPlatform(productSet: string): readonly string[] {
   if (['Atlas', 'Atlas Connector'].includes(productSet)) return ['Snow Atlas'];

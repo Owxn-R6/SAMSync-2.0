@@ -12,6 +12,12 @@ describe('renewal editing', () => {
     expect(newRenewal(account, { ...account, billingSchedule: BILLING_SCHEDULES[1] }).billingSchedule).toBe(BILLING_SCHEDULES[1]);
   });
 
+  it('ticks the SAM Intelligence line already, so renewing carries it over (issue #740)', () => {
+    const line = (id: string, productName: string, endedAt?: string) => ({ id, accountId: 'a1', productName, endedAt }) as never;
+    const products = [line('p1', 'SAM Intelligence'), line('p2', 'SAM Intelligence', '2026-01-01'), line('p3', 'Other')];
+    expect(newRenewal(account, account, products).applicableProductIds).toEqual(['p1']);
+  });
+
   it('starts a renewal at 0 licences when the account has no device count yet (issue #435)', () => {
     expect(newRenewal(account, { ...account, deviceCount: null }).licenseCount).toBe(0);
   });

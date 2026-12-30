@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
-import { BILLING_SCHEDULES, MANAGED_SERVICE_TYPES } from './accountFieldOptions';
+import { BILLING_SCHEDULES } from './accountFieldOptions';
 import { ACTIVITY_TYPES } from './activities';
 
 /** Issue #488: the dropdown lists admins edit in the admin console (OptionLists on the server). */
-export type OptionListName = 'ManagedServiceType' | 'BillingSchedule' | 'ActivityType';
+export type OptionListName = 'BillingSchedule' | 'ActivityType';
 export type OptionListValues = Record<OptionListName, readonly string[]>;
 
 /** The starting values, shown until the server answers or when it can't. */
 export const STARTING_LISTS: OptionListValues = {
-  ManagedServiceType: MANAGED_SERVICE_TYPES,
   BillingSchedule: BILLING_SCHEDULES,
   ActivityType: ACTIVITY_TYPES,
 };

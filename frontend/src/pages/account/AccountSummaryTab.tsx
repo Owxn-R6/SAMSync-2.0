@@ -26,10 +26,11 @@ interface Props {
   onHotChange: (mode: 'on' | 'off') => void;
   onAddContact: () => void;
   onEditContact: (contact: AccountContact) => void;
+  onOpenTab: (tab: 'products') => void;
 }
 
 /** 3-column account summary: details, activities and notes, contacts. */
-export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, contactTable, activityVersion = 0, onHotChange, onAddContact, onEditContact }: Props) {
+export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, contactTable, activityVersion = 0, onHotChange, onAddContact, onEditContact, onOpenTab }: Props) {
   const { notes, addNote, deleteNote, accounts, contacts } = useSamSyncData();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
@@ -159,14 +160,13 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             </div>
             <div className="form-group">
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <input
-                  type="checkbox"
-                  disabled={!canWrite}
-                  checked={draft.isManagedService}
-                  onChange={(e) => patch({ isManagedService: e.target.checked })}
-                />
+                <input type="checkbox" disabled checked={account.isManagedService} readOnly aria-describedby="acc-managed-follows" />
                 Is Managed Service
               </label>
+              <span id="acc-managed-follows" style={{ color: 'var(--muted)', fontSize: 12 }}>
+                Follows the customer's SAM Intelligence product.{' '}
+                <button type="button" className="btn btn-sm" onClick={() => onOpenTab('products')}>Go to Products</button>
+              </span>
             </div>
             <div className="form-group">
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

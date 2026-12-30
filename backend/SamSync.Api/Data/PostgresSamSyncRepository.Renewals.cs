@@ -114,12 +114,15 @@ public sealed partial class PostgresSamSyncRepository
             await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
             db.AccountRenewals.Add(entity);
             await db.SaveChangesAsync(ct);
-            await SetRenewalProductsAsync(id, renewal, ct);
+            await SetRenewalProductsAsync(id, renewal, ct, keepExisting: true);
             await db.SaveChangesAsync(ct);
             if (tx is not null) await tx.CommitAsync(ct);
         });
         renewal.Id = id.ToString();
         renewal.AccountId = accountId.ToString();
+        // With any the database carried forward (db/163)
+        renewal.ApplicableProductIds = (await db.RenewalProducts.AsNoTracking().Where(rp => rp.RenewalId == id).Select(rp => rp.AccountProductId).ToListAsync(ct))
+            .Select(x => x.ToString()).ToList();
         return renewal;
     }
 
@@ -169,7 +172,7 @@ public sealed partial class PostgresSamSyncRepository
     }
 
     /// <summary>Makes the renewal's product links and allocations match what was sent. The caller saves.</summary>
-    private async Task SetRenewalProductsAsync(Guid renewalId, AccountRenewal renewal, CancellationToken ct)
+    private async Task SetRenewalProductsAsync(Guid renewalId, AccountRenewal renewal, CancellationToken ct, bool keepExisting = false)
     {
         var allocations = renewal.ProductAllocations.ToDictionary(a => Guid.Parse(a.ProductId), a => a.LicenseCount);
         var wanted = renewal.ApplicableProductIds.Select(Guid.Parse).ToHashSet();
@@ -177,7 +180,7 @@ public sealed partial class PostgresSamSyncRepository
         {
             if (wanted.Remove(link.AccountProductId))
                 link.LicenseCount = allocations.TryGetValue(link.AccountProductId, out var n) ? n : null;
-            else
+            else if (!keepExisting)   // on a new renewal, the only links already there are the database's (db/163)
                 db.RenewalProducts.Remove(link);
         }
         db.RenewalProducts.AddRange(wanted.Select(productId => new SharedRenewalProduct
