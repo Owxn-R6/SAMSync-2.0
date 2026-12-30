@@ -26,7 +26,6 @@ param appDbPasswords = {
   admin: readEnvironmentVariable('DB_PASSWORD_ADMIN', '')
   notifyEngine: readEnvironmentVariable('DB_PASSWORD_NOTIFY_ENGINE', '')
   autoEngine: readEnvironmentVariable('DB_PASSWORD_AUTO_ENGINE', '')
-  flexeraCases: readEnvironmentVariable('DB_PASSWORD_FLEXERA_CASES', '')
 }
 param authSigningKey = readEnvironmentVariable('AUTH_SIGNING_KEY')
 param internalServiceKey = readEnvironmentVariable('INTERNAL_SERVICE_KEY')

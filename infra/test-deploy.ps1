@@ -47,7 +47,7 @@ Assert ((Get-ConnectionPart 'Host=h;Database=d;Username=app_x;Password=p1;Ssl Mo
 Assert ((Get-ConnectionPart 'Host=h;Username=u;Password=p1;' 'Password') -eq 'p1') 'connection password'
 Assert ((Get-ConnectionPart '' 'Password') -eq '') 'no connection'
 $logins = @(Get-AppDbLogins 'dev')
-Assert ($logins.Count -eq 6 -and ($logins | Where-Object App -eq 'job-flexera-cases-dev').Login -eq 'app_flexera_cases') 'one login per app'
+Assert ($logins.Count -eq 5 -and -not ($logins | Where-Object App -like 'job-*')) 'one login per app that uses the database'
 foreach ($l in $logins) {
     Assert (Select-String -Path (Join-Path $PSScriptRoot 'env/dev.bicepparam') -SimpleMatch "'$($l.Variable)'" -Quiet) "dev.bicepparam reads $($l.Variable)"
     Assert (Select-String -Path (Join-Path $PSScriptRoot '../db/087_app_logins.sql') -SimpleMatch "'$($l.Login)'" -Quiet) "db/087 makes $($l.Login)"
