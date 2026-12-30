@@ -243,7 +243,7 @@ export const ProblemsPage: React.FC = () => {
         {can('cases:write') && (
           <form onSubmit={create} style={{ display: 'flex', gap: 8 }}>
             <label htmlFor="new-problem-title" className="sr-only">New problem title</label>
-            <input id="new-problem-title" placeholder="New problem title" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input id="new-problem-title" className="input" placeholder="New problem title" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
             <button type="submit" className="btn btn-primary" disabled={!title.trim()}>New problem</button>
           </form>
         )}
@@ -571,7 +571,7 @@ export const ProblemDetailPage: React.FC = () => {
           {canWrite && (
             <form onSubmit={linkCase} style={{ display: 'flex', gap: 8 }}>
               <label htmlFor="problem-link-case" className="sr-only">Case number to link</label>
-              <input id="problem-link-case" placeholder="Case number" value={caseNumber} onChange={(e) => setCaseNumber(e.target.value)} />
+              <input id="problem-link-case" className="input" placeholder="Case number" value={caseNumber} onChange={(e) => setCaseNumber(e.target.value)} />
               <button type="submit" className="btn" disabled={!caseNumber.trim()}>Link case</button>
             </form>
           )}
