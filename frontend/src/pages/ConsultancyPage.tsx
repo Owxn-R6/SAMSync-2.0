@@ -19,6 +19,9 @@ import { LitBar } from '../components/LitBar';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { HelpTip } from '../components/HelpTip';
+import { PersonPicker } from '../components/PersonPicker';
+import { defaultCjt, NOBODY_FOR_CJT, personOptions } from '../data/people';
 import { fetchWithFallback } from '../api/client';
 import { ProjectTemplate } from '../data/projectTemplates';
 
@@ -32,6 +35,7 @@ const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[]
   },
   { key: 'accountName', label: 'Customer', value: (p) => p.accountName },
   { key: 'consultant', label: 'Consultant', value: (p) => p.consultant },
+  { key: 'cjt', label: 'CJT', value: (p) => p.cjt || 'Needs a CJT' },
   { key: 'type', label: 'Type', value: (p) => p.workType, lowPriority: true },
   { key: 'status', label: 'Status', value: (p) => p.status },
   { key: 'bookedDate', label: 'Booked', value: (p) => p.bookedDate, type: 'date' },
@@ -61,7 +65,7 @@ export const ConsultancyPage: React.FC = () => {
 
 const ProjectsTab: React.FC = () => {
   const { can, currentUserName, role, user } = useRole();
-  const { projects, accounts, addProject } = useSamSyncData();
+  const { projects, accounts, users, addProject } = useSamSyncData();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -80,7 +84,9 @@ const ProjectsTab: React.FC = () => {
   const [name, setName] = useState('');
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? 'acc-001');
   const [workType, setWorkType] = useState<ConsultancyProject['workType']>('Healthcheck');
-  const [hours, setHours] = useState(16);
+  const [hours, setHours] = useState('16');
+  const [pickedCjt, setPickedCjt] = useState('');
+  const cjtUserId = pickedCjt || defaultCjt(users, user?.id);
   const [chargeable, setChargeable] = useState(true);
   const [orderReference, setOrderReference] = useState('');
   const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
@@ -127,6 +133,7 @@ const ProjectsTab: React.FC = () => {
         p.projectName.toLowerCase().includes(search.toLowerCase()) ||
         p.accountName.toLowerCase().includes(search.toLowerCase()) ||
         p.consultant.toLowerCase().includes(search.toLowerCase()) ||
+        (p.cjt ?? '').toLowerCase().includes(search.toLowerCase()) ||
         p.orderReference.toLowerCase().includes(search.toLowerCase());
       const matchesStatus =
         statusFilter === 'All' || (statusFilter === 'Active' ? p.status !== 'Completed' : p.status === statusFilter);
@@ -159,6 +166,8 @@ const ProjectsTab: React.FC = () => {
         return <td key={key} className="cell-name">{p.accountName}</td>;
       case 'consultant':
         return <td key={key}>{p.consultant}</td>;
+      case 'cjt':
+        return <td key={key}>{p.cjt || 'Needs a CJT'}</td>;
       case 'type':
         return <td key={key}>{p.workType}</td>;
       case 'status':
@@ -193,6 +202,10 @@ const ProjectsTab: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || submitting) return;
+    if (!cjtUserId) {
+      setSubmitError('Pick the CJT who manages this project.');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError('');
@@ -206,9 +219,11 @@ const ProjectsTab: React.FC = () => {
         accountId: acc.id,
         accountName: acc.name,
         consultant: cleanName,
+        cjtUserId,
+        cjt: users.find((u) => u.id === cjtUserId)?.fullName ?? '',
         status: 'New',
         workType,
-        estimatedHours: Math.max(0, Number(hours) || 0),
+        estimatedHours: Number(hours) || 0,
         chargeable,
         invoiced: false,
         revenue: 0,
@@ -224,6 +239,7 @@ const ProjectsTab: React.FC = () => {
       setName('');
       setOrderReference('');
       setTemplateId('');
+      setPickedCjt('');
       setShowCreate(false);
       showToast(`Created project "${created.projectName}"`);
       navigate(`/consultancy/${created.id}`);
@@ -437,6 +453,14 @@ const ProjectsTab: React.FC = () => {
                     </Combobox>
                   </div>
                   <div className="form-group">
+                    <div className="label-row"><label htmlFor="new-prj-cjt">CJT *</label><HelpTip field="projectCjt" /></div>
+                    <PersonPicker kind="projectCjt" id="new-prj-cjt" required emptyLabel="Needs a CJT"
+                      userId={cjtUserId}
+                      onChange={setPickedCjt}
+                    />
+                    {personOptions(users, 'projectCjt').length === 0 && <span>{NOBODY_FOR_CJT}</span>}
+                  </div>
+                  <div className="form-group">
                     <label htmlFor="new-prj-type">Work Type</label>
                     <Combobox
                       id="new-prj-type"
@@ -462,7 +486,7 @@ const ProjectsTab: React.FC = () => {
                       onChange={(e) => {
                         setTemplateId(e.target.value);
                         const total = templates.find((t) => t.id === e.target.value)?.tasks.reduce((sum, t) => sum + t.estimatedHours, 0) ?? 0;
-                        if (total > 0) setHours(total);
+                        if (total > 0) setHours(String(Math.round(total * 100) / 100));
                       }}
                     >
                       <option value="">No template</option>
@@ -480,8 +504,10 @@ const ProjectsTab: React.FC = () => {
                       className="input"
                       type="number"
                       min={0}
+                      max={1000}
+                      step="any"
                       value={hours}
-                      onChange={(e) => setHours(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => setHours(e.target.value)}
                     />
                   </div>
                   <div className="form-group" style={{ justifyContent: 'flex-end' }}>

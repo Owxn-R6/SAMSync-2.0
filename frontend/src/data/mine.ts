@@ -29,7 +29,7 @@ const isMine = (me: Me, userId: string | null | undefined, name: string | undefi
 
 export const isMyCase = (me: Me, c: SupportCase) => isMine(me, c.assignedUserId, c.assignedUser);
 
-export const isMyProject = (me: Me, p: ConsultancyProject) => isMine(me, p.consultantUserId, p.consultant);
+export const isMyProject = (me: Me, p: ConsultancyProject) => isMine(me, p.consultantUserId, p.consultant) || isMine(me, p.cjtUserId, p.cjt);
 
 export const isMyTask = (me: Me, t: ConsultancyTask) => isMine(me, t.assignedUserId, t.assignedTo);
 

@@ -41,7 +41,7 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
                          .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !skipped.Contains(Path.GetFileName(f))).Order(StringComparer.Ordinal))
                 await Execute(owner, await File.ReadAllTextAsync(script));
 
-            Guid mover = Guid.NewGuid(), taker = Guid.NewGuid(), account = Guid.NewGuid();
+            Guid mover = Guid.NewGuid(), taker = Guid.NewGuid(), joanne = Guid.NewGuid(), account = Guid.NewGuid();
             Guid open = Guid.NewGuid(), done = Guid.NewGuid(), task = Guid.NewGuid(), renewal = Guid.NewGuid(), closed = Guid.NewGuid(),
                 caseId = Guid.NewGuid(), saving = Guid.NewGuid(), problem = Guid.NewGuid(), followUp = Guid.NewGuid(), planItem = Guid.NewGuid();
             SamSyncDbContext Pg() => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(owner).Options);
@@ -51,10 +51,11 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
                 db.Users.Add(new SharedUser { Id = AdminDemoAuthHandler.DemoAdminId, FullName = "Test Admin", Email = "admin@example.com", AppRole = "Admin" });
                 db.Users.Add(new SharedUser { Id = mover, FullName = "Mo Vering", Email = "mo@example.com", AppRole = "Consultant", TeamName = "SAM Technical" });
                 db.Users.Add(new SharedUser { Id = taker, FullName = "Tay Kerr", Email = "tay@example.com", AppRole = "Consultant", TeamName = "SAM Technical" });
+                db.Users.Add(new SharedUser { Id = joanne, FullName = "Jo Anne", Email = "jo.anne@example.com", AppRole = "CJT", TeamName = "Customer Journey" });
                 db.Accounts.Add(new SharedAccount { Id = account, Name = "Northwind Traders" });
                 await db.SaveChangesAsync();
                 db.AccountProfiles.Add(new SamAccountProfile { AccountId = account, SamSupportUserId = mover });
-                db.ConsultancyProjects.Add(new SamConsultancyProject { Id = open, AccountId = account, ProjectName = "Open one", ConsultantUserId = mover });
+                db.ConsultancyProjects.Add(new SamConsultancyProject { Id = open, AccountId = account, ProjectName = "Open one", ConsultantUserId = mover, CjtUserId = mover });
                 db.ConsultancyProjects.Add(new SamConsultancyProject { Id = done, AccountId = account, ProjectName = "Done one", ConsultantUserId = mover, StatusCode = "Completed" });
                 db.ConsultancyTasks.Add(new SamConsultancyTask { Id = task, ProjectId = open, TaskName = "Kick-off", AssignedUserId = mover });
                 db.AccountRenewals.Add(new SharedAccountRenewal { Id = renewal, AccountId = account, StartDate = today, EndDate = today.AddYears(1), OwnerUserId = mover });
@@ -87,7 +88,7 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
             }).CreateBrowserClient();
             var preview = (await client.GetFromJsonAsync<JsonObject>($"/api/users/{mover}/handover?teamName=Delivery"))!;
             var items = preview["items"]!.AsArray().Select(i => i!.AsObject()).ToList();
-            Assert.Equal(["case", "followUp", "planItem", "problem", "project", "qbr", "renewal", "samSupport", "saving", "task"],
+            Assert.Equal(["case", "followUp", "planItem", "problem", "project", "projectCjt", "qbr", "renewal", "samSupport", "saving", "task"],
                 items.Select(i => (string)i["type"]!).Order(StringComparer.Ordinal));
             Assert.Equal(["followUp", "planItem", "qbr", "renewal", "saving"],
                 items.Where(i => (bool)i["canKeep"]!).Select(i => (string)i["type"]!).Order(StringComparer.Ordinal));
@@ -103,7 +104,7 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
 
             // Everything except the renewal, which Delivery may keep
             var choices = items.Where(i => (string)i["type"]! != "renewal")
-                .Select(i => (object)new { type = (string)i["type"]!, id = (string)i["id"]!, toUserId = taker }).ToList();
+                .Select(i => (object)new { type = (string)i["type"]!, id = (string)i["id"]!, toUserId = (string)i["type"]! == "projectCjt" ? joanne : taker }).ToList();
             var saved = await client.PutAsJsonAsync($"/api/users/{mover}", Payload("Delivery", choices));
             Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
 
@@ -112,6 +113,8 @@ public sealed class TeamMoveTests(WebApplicationFactory<Program> factory) : ICla
                 Assert.Equal("Delivery", (await db.Users.SingleAsync(u => u.Id == mover)).TeamName);
                 var projects = await db.ConsultancyProjects.ToDictionaryAsync(p => p.Id, p => p.ConsultantUserId);
                 Assert.Equal((taker, mover), (projects[open]!.Value, projects[done]!.Value));
+                // Delivery can't be a CJT, and the one chosen is in SAM Technical, so it stays until somebody in Customer Journey takes it
+                Assert.Equal(joanne, (await db.ConsultancyProjects.SingleAsync(p => p.Id == open)).CjtUserId);
                 var renewals = await db.AccountRenewals.ToDictionaryAsync(r => r.Id, r => r.OwnerUserId);
                 Assert.Equal((mover, mover), (renewals[renewal]!.Value, renewals[closed]!.Value));
                 Assert.Equal(taker, (await db.ConsultancyTasks.SingleAsync()).AssignedUserId);

@@ -635,10 +635,12 @@ public sealed class SamConsultancyProject
     public Guid Id { get; set; }
     public Guid AccountId { get; set; }
     public Guid? ConsultantUserId { get; set; }
+    /// <summary>db/169: the Customer Journey person who manages the project.</summary>
+    public Guid? CjtUserId { get; set; }
     public string ProjectName { get; set; } = string.Empty;
     public string StatusCode { get; set; } = "New";
     public string WorkTypeCode { get; set; } = "Healthcheck";
-    public int EstimatedHours { get; set; }
+    public decimal EstimatedHours { get; set; }
     public bool IsChargeable { get; set; } = true;
     public bool IsInvoiced { get; set; }
     public decimal Revenue { get; set; }

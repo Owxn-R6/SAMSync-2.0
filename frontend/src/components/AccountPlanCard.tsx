@@ -7,6 +7,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { AccountPlan, AccountPlanItem, PLAN_KINDS, PlanKind, QBR_CADENCES, cadenceLabel } from '../data/accountPlans';
+import { defaultCjt, NOBODY_FOR_CJT, personOptions } from '../data/people';
 import { formatDate, localDate } from '../utils/localDate';
 import { Combobox } from './Combobox';
 import { PersonPicker } from './PersonPicker';
@@ -30,8 +31,10 @@ const itemBody = (d: Draft) => ({
  * date) and the QBR cadence. The last QBR comes from the activity log or ORBIT's review packs; it is never typed in.
  */
 export const AccountPlanCard: React.FC<{ accountId: string; accountName: string }> = ({ accountId, accountName }) => {
-  const { role, can, currentUserName } = useRole();
-  const { addProject } = useSamSyncData();
+  const { role, can, currentUserName, user } = useRole();
+  const { users, addProject } = useSamSyncData();
+  // The opportunity being turned into a project: it needs a CJT first
+  const [making, setMaking] = useState<{ itemId: string; cjtUserId: string }>();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const canWrite = can('accounts:write');
@@ -109,8 +112,8 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
   };
 
   // The project is made first, then linked, so a failed link still leaves the project to find on the Consultancy page
-  const makeProject = async (item: AccountPlanItem) => {
-    if (saving) return;
+  const makeProject = async (item: AccountPlanItem, cjtUserId: string) => {
+    if (saving || !cjtUserId) return;
     setSaving(true);
     try {
       const created = await addProject({
@@ -119,6 +122,8 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
         accountId,
         accountName,
         consultant: currentUserName.replace(/\s*\([^)]*\)$/, ''),
+        cjtUserId,
+        cjt: users.find((u) => u.id === cjtUserId)?.fullName ?? '',
         status: 'New',
         workType: 'Scoping',
         estimatedHours: 0,
@@ -292,7 +297,7 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     {i.kind === 'Opportunity' && !i.consultancyProjectId && can('consultancy:write') && canWrite && (
-                      <button type="button" className="btn" style={{ padding: '3px 8px', fontSize: 12 }} disabled={saving} onClick={() => void makeProject(i)}>
+                      <button type="button" className="btn" style={{ padding: '3px 8px', fontSize: 12 }} disabled={saving} onClick={() => setMaking({ itemId: i.id, cjtUserId: defaultCjt(users, user?.id) })}>
                         Make consultancy project
                       </button>
                     )}
@@ -308,6 +313,24 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
                     )}
                   </div>
                 </div>
+                {making?.itemId === i.id && !i.consultancyProjectId && (
+                  <form
+                    style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 }}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void makeProject(i, making.cjtUserId);
+                    }}
+                  >
+                    <label htmlFor="plan-cjt">CJT *</label>
+                    <PersonPicker kind="projectCjt" id="plan-cjt" required emptyLabel="Needs a CJT"
+                      userId={making.cjtUserId}
+                      onChange={(cjtUserId) => setMaking({ itemId: i.id, cjtUserId })}
+                    />
+                    <button type="submit" className="btn btn-primary" disabled={saving || !making.cjtUserId}>Create project</button>
+                    <button type="button" className="btn" onClick={() => setMaking(undefined)}>Cancel</button>
+                    {personOptions(users, 'projectCjt').length === 0 && <span>{NOBODY_FOR_CJT}</span>}
+                  </form>
+                )}
                 {i.notes && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, marginTop: 6 }}>{i.notes}</div>}
                 <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 4 }}>
                   Owner: {i.ownerName ?? 'nobody'}

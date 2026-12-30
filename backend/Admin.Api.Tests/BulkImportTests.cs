@@ -60,6 +60,8 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         }).CreateBrowserClient();
     }
 
+    private static readonly Guid Casey = Guid.NewGuid();
+
     private async Task SeedAsync()
     {
         await using var db = Db();
@@ -67,6 +69,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
             new SharedAccount { Id = Contoso, Name = "Contoso", ServicenowAccountId = "SN-1", AccountManager = "Pat" },
             new SharedAccount { Id = Fabrikam, Name = "Fabrikam" });
         db.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), AccountId = Contoso, FullName = "Alex Doe", Email = "alex@contoso.example", AccountPermission = "User" });
+        db.Users.Add(new SharedUser { Id = Casey, FullName = "Casey Jay", Email = "casey.jay@example.com", TeamName = "Customer Journey" });
         await db.SaveChangesAsync();
     }
 
@@ -241,6 +244,33 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
     // ------------------------------------------------------------ apply and undo
 
     [Fact]
+    public async Task A_new_project_needs_a_cjt_and_hours_from_0_to_1000_and_an_older_one_updates_without()
+    {
+        await SeedAsync();
+        await using (var db = Db())
+        {
+            db.ConsultancyProjects.Add(new SamConsultancyProject { Id = Guid.NewGuid(), AccountId = Contoso, ProjectName = "Old", EstimatedHours = 10 });
+            db.ConsultancyTasks.Add(new SamConsultancyTask { Id = Guid.NewGuid(), TaskName = "Unused" });
+            await db.SaveChangesAsync();
+        }
+        var client = Client();
+        async Task<JsonArray> Preview(string type, string csv)
+            => (await (await client.PostAsync("/api/bulk-import/preview", Csv(type, csv))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
+
+        var rows = await Preview("consultancy", "Customer,Project name,Hours,CJT\nContoso,No CJT,1,\nContoso,Too long,4320,Casey Jay\nContoso,Part hours,22.5,casey.jay@example.com\nContoso,Old,10,\n");
+        Assert.Equal(("error", "Pick the CJT who manages this project."), ((string)rows[0]!["action"]!, (string)rows[0]!["errors"]![0]!));
+        Assert.Equal("Hours must be from 0 to 1000.", (string)rows[1]!["errors"]![0]!);
+        Assert.Equal(("create", "22.5"), ((string)rows[2]!["action"]!, (string)rows[2]!["changes"]!["estimatedHours"]!["to"]!));
+        Assert.Equal("skip", (string)rows[3]!["action"]!);
+
+        rows = await Preview("consultancy", "Customer,Project name,Project owner\nContoso,Old,Casey Jay\n");
+        Assert.Equal(("update", "Casey Jay"), ((string)rows[0]!["action"]!, (string)rows[0]!["changes"]!["cjt"]!["to"]!));
+
+        rows = await Preview("tasks", "Customer,Project name,Task name,Hours\nContoso,Old,Long,4320\n");
+        Assert.Equal("Hours must be from 0 to 1000.", (string)rows[0]!["errors"]![0]!);
+    }
+
+    [Fact]
     public async Task Apply_writes_one_audited_batch_and_undo_puts_everything_back()
     {
         await SeedAsync();
@@ -251,7 +281,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         // "SN-1" is not a customer name
         Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
 
-        res = await client.PostAsync("/api/bulk-import/apply", Csv("consultancy", "Customer,Project name,Hours,Chargeable,Revenue\nContoso,Healthcheck 2025,10,yes,\"1,500.50\"\n"));
+        res = await client.PostAsync("/api/bulk-import/apply", Csv("consultancy", "Customer,Project name,Hours,Chargeable,Revenue,CJT\nContoso,Healthcheck 2025,10,yes,\"1,500.50\",Casey Jay\n"));
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var batchId = (Guid)(await res.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
 
@@ -347,7 +377,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         foreach (var (kind, file) in new[]
         {
             ("contacts", "Customer,Full name\nNorthwind,Sam Reed\n"),
-            ("consultancy", "Customer,Project name\nNorthwind,Review\n"),
+            ("consultancy", "Customer,Project name,CJT\nNorthwind,Review,Casey Jay\n"),
             ("tasks", "Customer,Project name,Task name\nNorthwind,Review,Kick off\n"),
             ("renewals", "Customer,Start date,End date\nNorthwind,2025-01-01,2026-01-01\n"),
         })
@@ -604,7 +634,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
 
         // The project form's own rules (issue #410) now apply to imported projects too
         rows = (await (await client.PostAsync("/api/bulk-import/preview",
-            Csv("consultancy", "Customer,Project name,Status,Consultant\nContoso,Healthcheck 2026,Blocked,Jo Park\nContoso,Upgrade 2026,New,JO PARK\n"))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
+            Csv("consultancy", "Customer,Project name,Status,Consultant,CJT\nContoso,Healthcheck 2026,Blocked,Jo Park,Casey Jay\nContoso,Upgrade 2026,New,JO PARK,Casey Jay\n"))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
         Assert.StartsWith("Status must be one of", (string)rows[0]!["errors"]![0]!);
         Assert.Equal("Jo Park", (string)rows[1]!["changes"]!["consultant"]!["to"]!);
     }

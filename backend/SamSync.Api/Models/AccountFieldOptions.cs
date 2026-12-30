@@ -189,6 +189,11 @@ public static class AccountFieldOptions
             if (string.IsNullOrEmpty(project.Status)) errors[nameof(ConsultancyProject.Status)] = ["Status is required."];
             if (string.IsNullOrEmpty(project.WorkType)) errors[nameof(ConsultancyProject.WorkType)] = ["WorkType is required."];
         }
+        // An older project with no CJT still saves, so nobody is locked out
+        if (string.IsNullOrEmpty(project.CjtUserId) && (existing is null || !string.IsNullOrEmpty(existing.CjtUserId)))
+            errors[nameof(ConsultancyProject.CjtUserId)] = ["Pick the CJT who manages this project."];
+        if (project.EstimatedHours != existing?.EstimatedHours && project.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours)
+            errors[nameof(ConsultancyProject.EstimatedHours)] = [$"Hours must be from 0 to {ProjectTemplateTask.MaxHours}."];
         Check(errors, nameof(ConsultancyProject.Status), project.Status, existing?.Status, ConsultancyStatuses);
         Check(errors, nameof(ConsultancyProject.WorkType), project.WorkType, existing?.WorkType, ConsultancyWorkTypes);
         if (!string.IsNullOrEmpty(project.DueDate) && !DateOnly.TryParseExact(project.DueDate, "yyyy-MM-dd", out _)) errors[nameof(ConsultancyProject.DueDate)] = ["Pick a day."];

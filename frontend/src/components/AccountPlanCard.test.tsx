@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption, optionValues } from './chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,7 +28,10 @@ vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam'
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 const addProject = vi.fn(async (p: { projectName: string }) => ({ ...p, id: 'p-new' }));
 vi.mock('../context/SamSyncDataContext', () => ({
-  useSamSyncData: () => ({ users: [{ id: 'u-sam', fullName: 'Sam', isActive: true }, { id: 'u-jo', fullName: 'Jo', isActive: true }], addProject }),
+  useSamSyncData: () => ({
+    users: [{ id: 'u-sam', fullName: 'Sam', isActive: true, workKinds: ['tasks'] }, { id: 'u-jo', fullName: 'Jo', isActive: true, workKinds: ['projectCjt'] }],
+    addProject,
+  }),
 }));
 
 const { AccountPlanCard } = await import('./AccountPlanCard');
@@ -72,7 +76,13 @@ describe('AccountPlanCard', () => {
     const make = [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Make consultancy project');
     expect(make).toHaveLength(1);
     await act(async () => make[0].click());
-    expect(addProject).toHaveBeenCalledWith(expect.objectContaining({ projectName: 'Optimisation workshop', accountId: 'a1', accountName: 'Contoso', description: 'Spend review' }));
+    const create = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Create project')!;
+    expect(create.disabled).toBe(true);
+    const picker = container.querySelector('#plan-cjt')!;
+    expect(optionValues(picker)).toEqual(['', 'u-jo']);
+    await act(async () => chooseOption(picker, 'u-jo'));
+    await act(async () => { create.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(addProject).toHaveBeenCalledWith(expect.objectContaining({ cjtUserId: 'u-jo', projectName: 'Optimisation workshop', accountId: 'a1', accountName: 'Contoso', description: 'Spend review' }));
     expect(apiJson).toHaveBeenCalledWith('/account-plans/a1/items/i2', 'Consultant', {
       method: 'PUT',
       body: { kind: 'Opportunity', title: 'Optimisation workshop', notes: 'Spend review', ownerUserId: null, reviewDate: null, consultancyProjectId: 'p-new' },

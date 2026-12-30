@@ -78,6 +78,7 @@ public static class BulkImport
         "l3Escalation" => TeamWork.L3,
         "cjtContact" => TeamWork.CjtContact,
         "consultant" => TeamWork.Projects,
+        "cjt" => TeamWork.ProjectCjt,
         "assignedTo" => TeamWork.Tasks,
         "owner" => TeamWork.Renewals,
         _ => throw new InvalidOperationException($"No kind of work for the '{key}' column.")
@@ -165,6 +166,7 @@ public static class BulkImport
             F("status", "Status", nameof(SamConsultancyProject.StatusCode), "project status"),
             F("workType", "Work type", nameof(SamConsultancyProject.WorkTypeCode), "type", "project type"),
             F("consultant", "Consultant", nameof(SamConsultancyProject.ConsultantUserId), "assigned consultant", "project manager") with { Lookup = UserLookup },
+            F("cjt", "CJT", nameof(SamConsultancyProject.CjtUserId), "project owner", "customer journey") with { Lookup = UserLookup },
             F("estimatedHours", "Estimated hours", nameof(SamConsultancyProject.EstimatedHours), "hours"),
             F("chargeable", "Chargeable", nameof(SamConsultancyProject.IsChargeable)),
             F("invoiced", "Invoiced", nameof(SamConsultancyProject.IsInvoiced)),
@@ -458,6 +460,8 @@ public static class BulkImport
         bool b => b ? "true" : "false",
         DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         DateTimeOffset dto => dto.ToString("o", CultureInfo.InvariantCulture),
+        // Without trailing zeros, so 10 in a file is no change to a saved 10.00
+        decimal m => m.ToString("0.############", CultureInfo.InvariantCulture),
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString(),
     };
@@ -1052,6 +1056,7 @@ public static class BulkImport
     private static ConsultancyProject ToProject(SamConsultancyProject p) => new()
     {
         AccountId = p.AccountId == Guid.Empty ? "" : p.AccountId.ToString(), ProjectName = p.ProjectName, Status = p.StatusCode, WorkType = p.WorkTypeCode,
+        CjtUserId = p.CjtUserId?.ToString() ?? "", EstimatedHours = p.EstimatedHours,
     };
 
     private static AccountProduct ToProduct(SharedAccountProduct p, IReadOnlyDictionary<Guid, string> names) => new()
@@ -1067,7 +1072,7 @@ public static class BulkImport
         SharedContact c => ToContact(c),
         SharedAccountRenewal r => ToRenewal(r),
         SamConsultancyProject p => ToProject(p),
-        SamConsultancyTask t => t.StatusCode,
+        SamConsultancyTask t => (t.StatusCode, t.EstimatedHours),
         _ => null,
     };
 
@@ -1097,8 +1102,13 @@ public static class BulkImport
             case SamConsultancyProject p:
                 return AccountFieldOptions.ValidateProject(ToProject(p), (ConsultancyProject?)before).SelectMany(e => e.Value);
             case SamConsultancyTask t:
-                return t.StatusCode != (string?)before && !TaskStatuses.Contains(t.StatusCode)
-                    ? [$"Status must be one of: {string.Join(", ", TaskStatuses)}."] : [];
+            {
+                var saved = before as (string Status, decimal Hours)?;
+                return new[] {
+                    t.StatusCode != saved?.Status && !TaskStatuses.Contains(t.StatusCode) ? $"Status must be one of: {string.Join(", ", TaskStatuses)}." : null,
+                    t.EstimatedHours != saved?.Hours && t.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours ? $"Hours must be from 0 to {ProjectTemplateTask.MaxHours}." : null,
+                }.OfType<string>();
+            }
             case SharedAccountProduct p:
                 return AccountItemValidation.ValidateProduct(ToProduct(p, names)) is { } productError ? [productError] : [];
             case SharedContactSurveyResponse s:

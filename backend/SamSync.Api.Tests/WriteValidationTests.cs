@@ -58,7 +58,7 @@ public sealed class WriteValidationTests(WebApplicationFactory<Program> factory)
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var res = await Client(isolated).PostAsJsonAsync("/api/consultancy",
-            new ConsultancyProject { ProjectName = "P", AccountId = "acc-001", Status = "Awaiting Sign-Off", WorkType = "Upgrade" });
+            new ConsultancyProject { ProjectName = "P", AccountId = "acc-001", CjtUserId = "usr-004", Status = "Awaiting Sign-Off", WorkType = "Upgrade" });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
     }
 

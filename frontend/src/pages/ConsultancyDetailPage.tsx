@@ -1,5 +1,5 @@
 import { HelpTip } from '../components/HelpTip';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useSaveShortcut } from '../hooks/useSaveShortcut';
@@ -12,7 +12,7 @@ import { CommentThread } from '../components/CommentThread';
 import { PersonPicker } from '../components/PersonPicker';
 import { SowCard, type SowDetail } from '../components/SowCard';
 import { apiJson } from '../api/client';
-import { doesWork } from '../data/people';
+import { doesWork, NOBODY_FOR_CJT, personOptions } from '../data/people';
 import { inTaskOrder } from '../data/taskOrder';
 import { TechnicalPrerequisitesModal } from '../components/TechnicalPrerequisitesModal';
 import { useRecordDraft } from '../components/useRecordDraft';
@@ -111,6 +111,13 @@ export const ConsultancyDetailPage: React.FC = () => {
   useSaveShortcut(dirty && canWrite && !!source, () => void handleSave());
 
   // Hooks stay above the early return below.
+  // The hours box isn't controlled: React would wipe it half way through typing "22.". This puts Discard and reloads back in.
+  const hoursBox = useRef<HTMLInputElement>(null);
+  const hours = activeDraft?.estimatedHours;
+  useEffect(() => {
+    const box = hoursBox.current;
+    if (box && hours !== undefined && Number(box.value) !== hours) box.value = String(hours);
+  }, [hours]);
   const projectId = source?.id;
   const myTasks = useMemo(() => inTaskOrder(tasks.filter((t) => t.projectId === projectId)), [tasks, projectId]);
   const myDocs = useMemo(() => documents.filter((d) => d.projectId === projectId), [documents, projectId]);
@@ -419,13 +426,29 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
+                    <div className="label-row"><label htmlFor="prj-cjt">CJT</label><HelpTip field="projectCjt" /></div>
+                    <PersonPicker kind="projectCjt" id="prj-cjt" required emptyLabel="Needs a CJT"
+                      disabled={!canWrite}
+                      userId={activeDraft.cjtUserId}
+                      name={activeDraft.cjt}
+                      onChange={(cjtUserId, cjt) => patch({ cjtUserId, cjt })}
+                    />
+                    {personOptions(users, 'projectCjt', activeDraft.cjtUserId, activeDraft.cjt).length === 0 && <span>{NOBODY_FOR_CJT}</span>}
+                  </div>
+                  <div className="form-group">
                     <div className="label-row"><label htmlFor="prj-total-time-required-hours">Total Time Required (Hours)</label><HelpTip field="projectHours" /></div>
                     <input id="prj-total-time-required-hours"
                       className="input"
                       type="number"
+                      min={0}
+                      max={1000}
+                      step={0.5}
                       disabled={!canWrite}
-                      value={activeDraft.estimatedHours}
-                      onChange={(e) => patch({ estimatedHours: Number(e.target.value) })}
+                      ref={hoursBox}
+                      defaultValue={activeDraft.estimatedHours}
+                      onChange={(e) => {
+                        if (!e.target.validity.badInput) patch({ estimatedHours: Number(e.target.value) });
+                      }}
                     />
                   </div>
                   <div className="form-group">

@@ -32,6 +32,11 @@ public static class WorkHandover
             Add("project", p.Id, TeamWork.Projects, $"Project: {p.ProjectName} ({Name(p.AccountId)})", "consultancy_projects",
                 to => { p.ConsultantUserId = to.Id; p.UpdatedAt = now; });
 
+        var managed = await db.ConsultancyProjects.Where(p => p.CjtUserId == userId && p.ArchivedAt == null && p.StatusCode != "Completed").ToListAsync(ct);
+        foreach (var p in managed.Where(p => Live(p.AccountId)))
+            Add("projectCjt", p.Id, TeamWork.ProjectCjt, $"Project CJT: {p.ProjectName} ({Name(p.AccountId)})", "consultancy_projects",
+                to => { p.CjtUserId = to.Id; p.UpdatedAt = now; });
+
         var tasks = await db.ConsultancyTasks.Where(t => t.AssignedUserId == userId && t.ArchivedAt == null && t.StatusCode != Playbooks.Done
             && !db.ConsultancyProjects.Any(p => p.Id == t.ProjectId && (p.ArchivedAt != null
                 || db.Accounts.Any(a => a.Id == p.AccountId && (a.ArchivedAt != null || a.RetiredAt != null))))).ToListAsync(ct);
