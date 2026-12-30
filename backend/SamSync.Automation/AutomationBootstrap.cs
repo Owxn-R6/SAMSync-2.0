@@ -365,6 +365,29 @@ public static class AutomationBootstrap
                 CreatedAt = now,
                 UpdatedAt = now
             }
+            ,
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Project Time and Leaver Alerts",
+                Description = "Tells a project's CJT, its consultant and the SAM Technical and Customer Journey Leads in the app when a consultancy project may run out of time, or its consultant or CJT has left or moved team. Once per change. On until an admin turns it off.",
+                TargetApp = "samsync",
+                JobKey = ProjectAlerts.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Tell the project's CJT and consultant, and the Leads", deepLinkUrl = "/consultancy" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            }
         };
 
         if (seeds.All(s => existingSet.Contains(s.JobKey))) return;

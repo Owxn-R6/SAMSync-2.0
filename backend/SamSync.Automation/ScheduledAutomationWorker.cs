@@ -450,6 +450,7 @@ public sealed partial class ScheduledAutomationWorker(
             ContractHoursAlerts.JobKey => await ContractHoursAlerts.RunAsync(conditionsJson, db, bus, LondonClock.Today(), ct),
             UsageAnomalies.JobKey => await UsageAnomalies.RunAsync(db, bus, LondonClock.Today(), ct),
             VendorAuditReminders.JobKey => await VendorAuditReminders.RunAsync(db, bus, LondonClock.Today(), ct),
+            ProjectAlerts.JobKey => await ProjectAlerts.RunAsync(db, bus, ct),
             Retention.JobKey => await RetentionJob.RunAsync(db, configuration.GetConnectionString("Demo"), DateTimeOffset.UtcNow, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
