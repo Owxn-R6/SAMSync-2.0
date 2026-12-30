@@ -85,11 +85,13 @@ public class SowTemplateTests
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["SUPPLIER_REGISTERED_NAME"] = "Example <Supplier> Ltd",
-            ["Supplier:RegisteredAddress"] = "1 Example Street\nExampletown"
+            ["Supplier:RegisteredAddress"] = "1 Example Street\nExampletown",
+            ["Supplier:VatNumber"] = "GB 000 0000 00"
         }).Build();
         var html = Render(answers, SupplierDetails.From(config)).IndexHtml;
         Assert.Contains("Example &lt;Supplier&gt; Ltd", html);
         Assert.Contains("1 Example Street<br />Exampletown", html);
+        Assert.Contains("GB 000 0000 00", html);
         Assert.DoesNotContain("Company number", html);
     }
 

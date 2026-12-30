@@ -96,9 +96,32 @@ public static class DefaultPowerAppsTemplateSeeder
             }
         }
 
+        await AddSowVatLineAsync(db, ct);
+
         if (db.ChangeTracker.HasChanges())
         {
             await db.SaveChangesAsync(ct);
+        }
+    }
+
+    // SOW templates are only inserted when missing, so ones already stored need the VAT line added. The admin's other edits stay.
+    private static async Task AddSowVatLineAsync(PlatformDbContext db, CancellationToken ct)
+    {
+        var stored = await db.DocumentTemplates
+            .Where(t => t.TemplateKey == "statement-of-work" || t.TemplateKey == SowClauseLibrary.TemplateKey)
+            .ToListAsync(ct);
+        foreach (var tpl in stored.Where(t => !t.SchemaJson.Contains("supplier_vat_number")))
+        {
+            var schema = DocumentSchemaJson.DeserializeTemplate(tpl.SchemaJson);
+            var agreement = schema.Sections.FirstOrDefault(s => s.SectionKey == "sow-agreement");
+            if (agreement is null) continue;
+
+            var vat = SowTemplate.VatTable(SowTemplate.Build().Sections.Single(s => s.SectionKey == "sow-agreement"));
+            var details = agreement.Blocks.FirstOrDefault(b => b.StaticRows?.Any(r => r.Cells.Values.Any(c => c.Contains("answers.supplier_registered"))) == true);
+            if (details is null) agreement.Blocks.Add(vat);
+            else details.StaticRows!.AddRange(vat.StaticRows!);
+            tpl.SchemaJson = DocumentSchemaJson.SerializeTemplate(schema);
+            tpl.UpdatedAt = DateTimeOffset.UtcNow;
         }
     }
 
