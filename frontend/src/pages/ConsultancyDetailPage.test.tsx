@@ -135,7 +135,7 @@ describe('ConsultancyDetailPage: what Customer Journey reads in ORBIT', () => {
     type(date, '2027-02-03');
     await leave(date);
     expect(data.upsertTask).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1', bookedDate: '2027-02-03' }));
-    const hours = byLabel('Estimated hours of Audit');
+    const hours = byLabel('Planned hours of Audit');
     type(hours, '12');
     await leave(hours);
     expect(data.upsertTask).toHaveBeenLastCalledWith(expect.objectContaining({ id: 't1', estimatedHours: 12 }));

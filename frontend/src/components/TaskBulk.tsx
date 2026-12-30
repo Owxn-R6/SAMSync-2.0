@@ -26,6 +26,8 @@ export function TaskSelectAll({ shownIds, selected, onSelect }: Props) {
   );
 }
 
+const plural = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
+
 /** Issue #664: change every ticked task at once. Goes after the table, and sticks to the bottom of the screen. */
 export function TaskBulkBar({ shownIds, selected, onSelect }: Props) {
   const { tasks, bulkUpdateTasks } = useSamSyncData();
@@ -35,21 +37,30 @@ export function TaskBulkBar({ shownIds, selected, onSelect }: Props) {
   const [error, setError] = useState('');
   const ids = shownIds.filter((id) => selected.has(id));
   if (ids.length === 0) return null;
-  const count = `${ids.length} ${ids.length === 1 ? 'task' : 'tasks'}`;
 
   const apply = async (what: string, changes: TaskChanges) => {
+    // The server refuses to complete a project task with no time taken, so those are left out and stay ticked
+    const untimed = changes.status === 'Completed' ? tasks.filter((t) => ids.includes(t.id) && t.projectId && t.actualHours === null) : [];
+    const left = untimed.map((t) => t.id);
+    const going = ids.filter((id) => !left.includes(id));
+    const why = untimed.length
+      ? `Not completed, because no time taken is entered: ${untimed.map((t) => t.taskName).join(', ')}. Enter the time taken on each one first.`
+      : '';
+    if (going.length === 0) return setError(why);
+    const some = plural(going.length);
     const ok = await confirmDialog({
-      title: `Change ${count}?`,
-      message: `${what} on ${count}. If any task can't take the change, nothing is saved.`,
-      confirmLabel: `Change ${count}`,
+      title: `Change ${some}?`,
+      message: `${what} on ${some}. If any task can't take the change, nothing is saved.${why && ` ${why}`}`,
+      confirmLabel: `Change ${some}`,
     });
     if (!ok) return;
     setBusy(true);
     setError('');
     try {
-      await bulkUpdateTasks(ids, changes);
-      showToast(`${count} updated`);
-      onSelect(new Set());
+      await bulkUpdateTasks(going, changes);
+      showToast(`${some} updated`);
+      onSelect(new Set(left));
+      setError(why);
       setDate('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The bulk update failed. Nothing was saved.');

@@ -264,6 +264,23 @@ export interface ConsultancyProject {
   sowState?: 'None' | 'Created' | 'Signed';
   /** The admin template whose tasks replace the standard steps. Sent once, when the project is created */
   taskTemplateId?: string;
+  /** Issue #781. Worked out by the server; read-only */
+  time?: ProjectTime;
+  /** Issue #782: the person has left or moved team. Read-only */
+  consultantNeedsReplacing?: boolean;
+  consultantReplaceReason?: '' | 'Left' | 'Moved team';
+  cjtNeedsReplacing?: boolean;
+  cjtReplaceReason?: '' | 'Left' | 'Moved team';
+}
+
+/** Hours on a project. `budget` is what was planned, `forecast` what it looks like taking */
+export interface ProjectTime {
+  budget: number;
+  used: number;
+  remaining: number;
+  forecast: number;
+  pace: number;
+  state: '' | 'OnTrack' | 'AtRisk' | 'Over';
 }
 
 export interface ConsultancyTask {
@@ -283,6 +300,10 @@ export interface ConsultancyTask {
   outOfDate?: boolean;
   /** Why it can't be booked or completed; null when it can */
   blockedReason?: string | null;
+  /** Hours worked, never waiting for the customer. Null until entered */
+  actualHours?: number | null;
+  /** The planned time came from a SOW that work has started on */
+  planFixed?: boolean;
 }
 
 export interface DocumentSections {
