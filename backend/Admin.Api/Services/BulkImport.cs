@@ -187,6 +187,7 @@ public static class BulkImport
             F("taskName", "Task name", nameof(SamConsultancyTask.TaskName), "task", "name", "subject"),
             F("status", "Status", nameof(SamConsultancyTask.StatusCode), "task status"),
             F("estimatedHours", "Estimated hours", nameof(SamConsultancyTask.EstimatedHours), "hours"),
+            F("timeTaken", "Time taken", nameof(SamConsultancyTask.ActualHours), "actual hours", "hours taken"),
             F("bookedDate", "Booked date", nameof(SamConsultancyTask.BookedAt), "booked"),
             F("assignedTo", "Assigned to", nameof(SamConsultancyTask.AssignedUserId), "assignee", "assigned", "owner") with { Lookup = UserLookup },
         ], ["project", "taskName"]),
@@ -843,6 +844,13 @@ public static class BulkImport
                 if (newProfile) later.Add(profile);
             }
             if (extras is var (platformAccount, others)) platformChanges.Add(new(platformAccount, others));
+            // Issue #781: every change to a task's time taken is in the audit log, before and after
+            if (entity is SamConsultancyTask timed && rowChanges.TryGetValue("timeTaken", out var time))
+                db.AuditLogs.Add(new SharedAuditLog
+                {
+                    Id = Guid.NewGuid(), ActorUserId = actorId, SourceApp = "admin", Action = "TaskUpdated", EntitySchema = "samsync", EntityTable = "consultancy_tasks",
+                    EntityId = timed.Id, OccurredAt = now, DiffJson = JsonSerializer.Serialize(new { actualHours = new { from = time.From, to = time.To } }),
+                });
             changes.Add(new((Guid)entry.Property("Id").CurrentValue!, action, Describe(type.Key, entity, names),
                 action == "create" ? [] : beforeText, afterText, now, updatedAtBefore));
         }
@@ -1072,7 +1080,7 @@ public static class BulkImport
         SharedContact c => ToContact(c),
         SharedAccountRenewal r => ToRenewal(r),
         SamConsultancyProject p => ToProject(p),
-        SamConsultancyTask t => (t.StatusCode, t.EstimatedHours),
+        SamConsultancyTask t => (t.StatusCode, t.EstimatedHours, t.ActualHours),
         _ => null,
     };
 
@@ -1103,10 +1111,11 @@ public static class BulkImport
                 return AccountFieldOptions.ValidateProject(ToProject(p), (ConsultancyProject?)before).SelectMany(e => e.Value);
             case SamConsultancyTask t:
             {
-                var saved = before as (string Status, decimal Hours)?;
+                var saved = before as (string Status, decimal Hours, decimal? Taken)?;
                 return new[] {
                     t.StatusCode != saved?.Status && !TaskStatuses.Contains(t.StatusCode) ? $"Status must be one of: {string.Join(", ", TaskStatuses)}." : null,
                     t.EstimatedHours != saved?.Hours && t.EstimatedHours is < 0 or > ProjectTemplateTask.MaxHours ? $"Hours must be from 0 to {ProjectTemplateTask.MaxHours}." : null,
+                    t.ActualHours != saved?.Taken && t.ActualHours is < 0 or > ProjectTime.MostTaken ? ProjectTime.TakenRange : null,
                 }.OfType<string>();
             }
             case SharedAccountProduct p:
@@ -1128,9 +1137,12 @@ public static class BulkImport
             return SowRules.ProjectStatusProblem(project, await SowRules.LinesAsync(db, project.Id, ct), Was<string>(nameof(project.StatusCode)), project.StatusCode);
         if (entity is not SamConsultancyTask { ProjectId: Guid projectId } task) return null;
         var before = added ? null : new SowTaskBefore(Was<string>(nameof(task.StatusCode)), Was<DateTimeOffset?>(nameof(task.BookedAt)), Was<Guid?>(nameof(task.AssignedUserId)));
+        var of = await db.ConsultancyProjects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
+        // Completing without a time taken is allowed here: an import is history. The planned time is still fixed
+        if (!added && ProjectTime.PlanFixed(of, task.SowKey) && task.EstimatedHours != Was<decimal>(nameof(task.EstimatedHours))) return ProjectTime.PlanIsFixed;
         try
         {
-            await SowRules.CheckTaskAsync(db, await db.ConsultancyProjects.FirstOrDefaultAsync(p => p.Id == projectId, ct), task, before, ct);
+            await SowRules.CheckTaskAsync(db, of, task, before, ct);
             return null;
         }
         catch (SowRefusedException e)
