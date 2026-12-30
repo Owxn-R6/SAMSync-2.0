@@ -10,8 +10,6 @@
   <ItemGroup>
     <!-- KEEP IN STEP with the browser install in Dockerfile (it runs this package's own installer) -->
     <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.1" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

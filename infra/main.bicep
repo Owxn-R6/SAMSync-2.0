@@ -168,17 +168,19 @@ param enableFlexeraJobs bool = false
 @description('Container image for both Flexera jobs')
 param flexeraImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-@description('Issue #666: the Flexera case job\'s own key into the automation engine (its sign-in and sending cases, nothing else). Empty: the job reads the database as before')
+@description('Issue #666: the Flexera case job\'s own key into the automation engine (its sign-in and sending cases, nothing else). Required when enableFlexeraJobs is on')
 @secure()
 param flexeraJobKey string = ''
 
-var flexeraJobKeySecrets = empty(flexeraJobKey) ? [] : [
+// With the jobs on, an empty key is still passed, so the deployment fails instead of making a job that can't sign in
+var useFlexeraJobKey = enableFlexeraJobs || !empty(flexeraJobKey)
+var flexeraJobKeySecrets = !useFlexeraJobKey ? [] : [
   {
     name: 'flexera-job-key'
     value: flexeraJobKey
   }
 ]
-var flexeraJobKeyEnv = empty(flexeraJobKey) ? [] : [
+var flexeraJobKeyEnv = !useFlexeraJobKey ? [] : [
   {
     name: 'FLEXERA_JOB_KEY'
     secretRef: 'flexera-job-key'
@@ -257,6 +259,7 @@ var dbLogins = {
   admin: empty(appDbPasswords.?admin ?? '') ? adminDbLogin : { user: 'app_admin_api', password: appDbPasswords.admin }
   notifyEngine: empty(appDbPasswords.?notifyEngine ?? '') ? adminDbLogin : { user: 'app_notify_engine', password: appDbPasswords.notifyEngine }
   autoEngine: empty(appDbPasswords.?autoEngine ?? '') ? adminDbLogin : { user: 'app_auto_engine', password: appDbPasswords.autoEngine }
+  // The Flexera cases job no longer signs in to the database; removing its login is a separate db change
   flexeraCases: empty(appDbPasswords.?flexeraCases ?? '') ? adminDbLogin : { user: 'app_flexera_cases', password: appDbPasswords.flexeraCases }
 }
 func pgConn(host string, database string, login object) string => 'Host=${host};Database=${database};Username=${login.user};Password=${login.password};Ssl Mode=Require;'
@@ -1195,23 +1198,7 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
         replicaCompletionCount: 1
       }
       registries: ghcrRegistries
-      secrets: concat(
-        ghcrSecrets,
-        internalKeySecrets,
-        flexeraJobKeySecrets,
-        [
-          {
-            name: 'pg-conn'
-            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.flexeraCases)
-          }
-        ],
-        [
-          {
-            name: 'connector-encryption-key'
-            value: connectorEncryptionKey
-          }
-        ]
-      )
+      secrets: concat(ghcrSecrets, internalKeySecrets, flexeraJobKeySecrets)
     }
     template: {
       containers: [
@@ -1222,22 +1209,7 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
             cpu: json('1.0')
             memory: '2.0Gi'
           }
-          env: concat(
-            flexeraEnv,
-            flexeraJobKeyEnv,
-            [
-              {
-                name: 'ConnectionStrings__Default'
-                secretRef: 'pg-conn'
-              }
-            ],
-            [
-              {
-                name: 'CONNECTOR_ENCRYPTION_KEY'
-                secretRef: 'connector-encryption-key'
-              }
-            ]
-          )
+          env: concat(flexeraEnv, flexeraJobKeyEnv)
         }
       ]
     }

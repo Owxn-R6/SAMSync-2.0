@@ -3,7 +3,7 @@ using SamSyncOrbit.Connectors;
 namespace SamSync.FlexeraCases;
 
 /// <summary>
-/// The job's settings, from environment variables; the sign-in from the Admin console's connection (AdminSignIn.cs).
+/// The job's settings, from environment variables; the sign-in from the Admin console's connection (through the automation engine).
 /// The sign-in is never logged, never sent anywhere but the Flexera sign-in page, and never typed into any other host.
 /// </summary>
 public sealed record JobSettings(
