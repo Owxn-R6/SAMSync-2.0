@@ -8,13 +8,15 @@ import { forgetListState } from '../hooks/useListState';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const account = (id: string, name: string, samSupportOwner: string) => ({ id, name, samSupportOwner, isHotCustomer: true });
+const showToast = vi.hoisted(() => vi.fn());
 const data = {
+  updateAccount: vi.fn(async () => {}),
   accounts: [account('a1', 'Contoso', 'Kim Test'), account('a2', 'Fabrikam', 'Alex Test')],
   cases: [],
   notes: [],
 };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
-vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => {} }) }));
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('../api/client', () => ({ fetchWithFallback: async () => ({ data: [] }) }));
 vi.mock('../auth/RoleContext', () => ({
   useRole: () => ({ role: 'Admin', can: () => true, currentUserName: 'Kim Test', isAuthenticatedMode: false }),
@@ -47,6 +49,12 @@ describe('HotCustomersPage list state', () => {
     open();
     expect(mine().checked).toBe(true);
     expect(names()).toEqual(['Contoso']);
+  });
+
+  it('says so when an inline HOT change is saved', async () => {
+    open();
+    await act(async () => chooseOption(container.querySelector('[aria-label="HOT level for Contoso"]')!, 'Red'));
+    expect(showToast).toHaveBeenCalledWith('Saved HOT level for Contoso');
   });
 
   it('restores a saved view, and Clear filters brings the rest back after no match', () => {

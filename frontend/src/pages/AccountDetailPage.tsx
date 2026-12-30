@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useOpenFromLink } from '../hooks/useOpenFromLink';
 import { PageSkeleton } from '../components/PageSkeleton';
+import { CopyButton } from '../components/CopyButton';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, Mail, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
@@ -373,6 +374,7 @@ export const AccountDetailPage: React.FC = () => {
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
           <h1 className="record-title">{draft.name}</h1>
+          <CopyButton value={window.location.href} label="Copy link to this customer" />
           <span className="badge badge-blue">{draft.customerType}</span>
           {draft.isHotCustomer && (
             <span
