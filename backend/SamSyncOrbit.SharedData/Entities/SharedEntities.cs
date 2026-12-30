@@ -653,6 +653,13 @@ public sealed class SamConsultancyProject
     /// <summary>Set by a db/111 trigger, never by the apps.</summary>
     public DateTimeOffset? CompletedAt { get; set; }
     public string? Description { get; set; }
+    /// <summary>db/168: true for projects created in Sync since the SOW began to drive the tasks (SowRules).</summary>
+    public bool SowRequired { get; set; }
+    public DateTimeOffset? SowLockedAt { get; set; }
+    public string SowOverrideReason { get; set; } = string.Empty;
+    public Guid? SowOverrideByUserId { get; set; }
+    public DateTimeOffset? SowOverrideAt { get; set; }
+    public string TaskTemplateId { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -670,8 +677,14 @@ public sealed class SamConsultancyTask
     public Guid? AssignedUserId { get; set; }
     public string TaskName { get; set; } = string.Empty;
     public string StatusCode { get; set; } = "New";
-    public int EstimatedHours { get; set; }
+    public decimal EstimatedHours { get; set; }
     public DateTimeOffset? BookedAt { get; set; }
+    public int SortOrder { get; set; }
+    /// <summary>db/168: which SOW item made it. Empty for one added by hand or by a playbook.</summary>
+    public string SowKey { get; set; } = string.Empty;
+    public int? SowVersion { get; set; }
+    /// <summary>A newer SOW version was started: somebody has to confirm it still applies.</summary>
+    public bool SowOutOfDate { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

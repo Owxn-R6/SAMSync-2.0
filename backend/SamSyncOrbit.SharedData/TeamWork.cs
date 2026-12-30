@@ -2,7 +2,7 @@ namespace SamSyncOrbit.SharedData;
 
 /// <summary>
 /// The kinds of work a person can be assigned or own, by team (issue "JML: team movers"). The one copy of the map:
-/// Sync sends each user's kinds to its pickers. No team, or a team not listed here, can do everything, as before.
+/// Sync sends each user's kinds to its pickers. No team, or a team not listed here, can do everything, as before, except project tasks.
 /// </summary>
 public static class TeamWork
 {
@@ -17,16 +17,19 @@ public static class TeamWork
     public const string AccountPlans = "accountPlans"; // QBR owners, plan items and savings
     public const string Problems = "problems";
     public const string FollowUps = "followUps";
+    public const string ProjectTasks = "projectTasks"; // tasks on a project that needs a SOW: SAM Technical only, no team isn't enough
 
     public static readonly IReadOnlyList<string> All =
-        [Projects, Tasks, SamSupport, IntelAnalyst, L3, CjtContact, Renewals, Cases, AccountPlans, Problems, FollowUps];
+        [Projects, Tasks, SamSupport, IntelAnalyst, L3, CjtContact, Renewals, Cases, AccountPlans, Problems, FollowUps, ProjectTasks];
 
-    private static readonly string[] Technical = [Projects, Tasks, SamSupport, L3, Renewals, Cases, AccountPlans, Problems, FollowUps];
+    private static readonly string[] Technical = [Projects, Tasks, ProjectTasks, SamSupport, L3, Renewals, Cases, AccountPlans, Problems, FollowUps];
     private static readonly string[] Intelligence = [Tasks, IntelAnalyst, Cases, AccountPlans, Problems, FollowUps];
     private static readonly string[] Journey = [Tasks, CjtContact, Renewals, AccountPlans, FollowUps];
     private static readonly string[] Delivery = [Renewals, AccountPlans, FollowUps];
     private static readonly string[] Dex = [Cases, Problems, FollowUps];
     private static readonly string[] FinOps = [AccountPlans, FollowUps];
+
+    private static readonly string[] Unlisted = [.. All.Where(k => k != ProjectTasks)];
 
     // Team names are typed. KEEP IN STEP with TeamNames in orbit/src/Orbit.Core/OrbitStore.cs
     private static readonly Dictionary<string, string[]> ByTeam = new()
@@ -43,7 +46,7 @@ public static class TeamWork
     public static string Key(string? team)
         => (team ?? "").ToLowerInvariant().Replace(" ", "").Replace("team", "");
 
-    public static IReadOnlyList<string> KindsFor(string? team) => ByTeam.GetValueOrDefault(Key(team)) ?? All;
+    public static IReadOnlyList<string> KindsFor(string? team) => ByTeam.GetValueOrDefault(Key(team)) ?? Unlisted;
 
     public static bool Allows(string? team, string kind) => KindsFor(team).Contains(kind);
 }
