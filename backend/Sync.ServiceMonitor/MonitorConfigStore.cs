@@ -184,6 +184,7 @@ public static class MonitorConfigStore
         ServerId = string.IsNullOrWhiteSpace(src.ServerId) ? null : src.ServerId.Trim(),
         ServerName = string.IsNullOrWhiteSpace(src.ServerName) ? Environment.MachineName : src.ServerName.Trim(),
         Purpose = string.IsNullOrWhiteSpace(src.Purpose) ? "SLM" : src.Purpose.Trim(),
+        SettingsRevision = src.SettingsRevision,
         IntervalSeconds = Math.Max(10, src.IntervalSeconds),
         Services = (src.Services ?? [])
             .Where(s => !string.IsNullOrWhiteSpace(s))
@@ -218,6 +219,7 @@ public static class MonitorConfigStore
         ServerId = src.ServerId,
         ServerName = src.ServerName,
         Purpose = src.Purpose,
+        SettingsRevision = src.SettingsRevision,
         IntervalSeconds = src.IntervalSeconds,
         Services = [.. (src.Services ?? [])],
         Folders = (src.Folders ?? []).Select(f => new FolderWatchOptions { Path = f.Path, IsErrorFolder = f.IsErrorFolder }).ToArray(),

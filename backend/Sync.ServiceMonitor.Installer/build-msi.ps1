@@ -1,6 +1,8 @@
 param(
     [string]$Configuration = 'Release',
-    [string]$Version = '2.0.0'
+    [string]$Version = '2.0.0',
+    # Extra build properties, used only by CI's end-to-end update test
+    [string[]]$AgentProperties = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,12 +19,12 @@ New-Item -ItemType Directory -Path $artifactsDir -Force | Out-Null
 
 Write-Host 'Publishing Sync.ServiceMonitor (win-x64 self-contained)...'
 dotnet publish (Join-Path $backendDir 'Sync.ServiceMonitor\Sync.ServiceMonitor.csproj') `
-    -c $Configuration -r win-x64 --self-contained true -p:Version=$Version -o $stageDir
+    -c $Configuration -r win-x64 --self-contained true -p:Version=$Version -o $stageDir @AgentProperties
 if ($LASTEXITCODE -ne 0) { throw 'Failed to publish Sync.ServiceMonitor.' }
 
 Write-Host 'Publishing Sync.ServiceMonitor.Configurator (win-x64 self-contained)...'
 dotnet publish (Join-Path $backendDir 'Sync.ServiceMonitor.Configurator\Sync.ServiceMonitor.Configurator.csproj') `
-    -c $Configuration -r win-x64 --self-contained true -p:Version=$Version -o $stageDir
+    -c $Configuration -r win-x64 --self-contained true -p:Version=$Version -o $stageDir @AgentProperties
 if ($LASTEXITCODE -ne 0) { throw 'Failed to publish Sync.ServiceMonitor.Configurator.' }
 
 # Generate WiX component list for all staged runtime files except the two explicit executable components

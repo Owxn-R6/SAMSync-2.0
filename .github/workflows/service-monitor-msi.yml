@@ -29,7 +29,7 @@ jobs:
   build-msi:
     name: Test agent & build Windows MSI
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,10 +78,86 @@ jobs:
           name: sync-service-monitor-msi
           path: backend/Sync.ServiceMonitor.Installer/artifacts/SyncServiceMonitor-win-x64.msi
 
+      # After the upload on purpose: these builds trust a throwaway key and must never be published
+      - name: Self-update, tampered installer and rollback
+        shell: pwsh
+        run: ./backend/Sync.ServiceMonitor.Tests/e2e/update-e2e.ps1
+
+  # Skipped until the signing variables are set; the release then has no manifest, so no agent updates itself
+  sign:
+    name: Sign the release manifest
+    needs: build-msi
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      vars.MONITOR_SIGNING_VAULT != '' && vars.MONITOR_SIGNING_KEY != '' &&
+      vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: sync-service-monitor-msi
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Write and sign the manifest with Key Vault
+        shell: pwsh
+        env:
+          VAULT: ${{ vars.MONITOR_SIGNING_VAULT }}
+          KEY: ${{ vars.MONITOR_SIGNING_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = 'SyncServiceMonitor-win-x64.msi'
+          $json = [ordered]@{
+            schema = 1; product = 'Sync.ServiceMonitor'; version = $env:MSI_VERSION; commit = $env:GITHUB_SHA
+            msiSha256 = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant()
+            msiSize = (Get-Item $msi).Length; builtAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+          } | ConvertTo-Json -Compress
+          [IO.File]::WriteAllText("$PWD/monitor-manifest.json", $json)
+          $manifest = [IO.File]::ReadAllBytes("$PWD/monitor-manifest.json")
+          $digest = [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($manifest))
+
+          $signed = az keyvault key sign --vault-name $env:VAULT --name $env:KEY --algorithm ES256 --digest $digest --query signature --output tsv
+          if ($LASTEXITCODE -ne 0 -or -not $signed) { throw 'Key Vault did not sign the manifest' }
+          $base64 = $signed.Trim().Replace('-', '+').Replace('_', '/')
+          $base64 += '=' * ((4 - $base64.Length % 4) % 4)
+          $signature = [Convert]::FromBase64String($base64)
+          if ($signature.Length -ne 64) { throw "Expected a 64-byte signature, got $($signature.Length)" }
+          # The key's name is its keyId: a new key gets a new name
+          @{ keyId = $env:KEY; signature = $base64 } | ConvertTo-Json -Compress | Set-Content monitor-manifest.sig.json
+
+          # Catch a key that is not the one built into the agent before anything is published
+          $entry = Get-Content backend/Sync.ServiceMonitor/update-keys.json -Raw | ConvertFrom-Json | Where-Object keyId -eq $env:KEY
+          if (-not $entry) { Write-Host "::warning::$($env:KEY) is not in update-keys.json yet, so agents will refuse this release" }
+          else {
+            $public = [Security.Cryptography.ECDsa]::Create()
+            $public.ImportFromPem($entry.publicKeyPem)
+            if (-not $public.VerifyData($manifest, $signature, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)) {
+              throw 'The signature does not match the public key in update-keys.json'
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-service-monitor-manifest
+          path: |
+            monitor-manifest.json
+            monitor-manifest.sig.json
+
   release:
     name: Publish MSI release
-    needs: build-msi
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build-msi, sign]
+    # sign may be skipped (not set up yet); a failed signing publishes nothing
+    if: >-
+      !cancelled() && needs.build-msi.result == 'success' && needs.sign.result != 'failure' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -92,6 +168,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sync-service-monitor-msi
+      - uses: actions/download-artifact@v4
+        if: needs.sign.result == 'success'
+        with:
+          name: sync-service-monitor-manifest
       - name: Create or update the rolling release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -100,5 +180,12 @@ jobs:
           tag=service-monitor-latest
           notes="Version $MSI_VERSION, built from commit $GITHUB_SHA."
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Sync Service Monitor" --notes "$notes" --latest=false
+          # The old manifest goes first: it never sits beside a new MSI, and an unsigned release has none
+          for asset in $(gh release view "$tag" --json assets --jq '.assets[].name | select(startswith("monitor-manifest"))'); do
+            gh release delete-asset "$tag" "$asset" --yes
+          done
           gh release upload "$tag" SyncServiceMonitor-win-x64.msi --clobber
+          if [ -f monitor-manifest.json ]; then
+            gh release upload "$tag" monitor-manifest.json monitor-manifest.sig.json --clobber
+          fi
           gh release edit "$tag" --title "Sync Service Monitor" --notes "$notes" --prerelease=false --latest=false
