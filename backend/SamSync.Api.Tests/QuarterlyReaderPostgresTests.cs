@@ -1,5 +1,9 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using SamSync.Api.Controllers;
 using SamSync.Api.Data;
 using SamSyncOrbit.SharedData;
 using Xunit;
@@ -54,6 +58,22 @@ public sealed class QuarterlyReaderPostgresTests
             Assert.Contains(joining.Notes, n => n.Contains("no contract dates"));
             Assert.Equal("1 answer", report.Sections.Single(s => s.Id == "cases").Figures.Single(f => f.Label == "NPS").Note);
             Assert.Equal(10, report.Sections.Count);
+
+            // Saving the choice of sections keeps what ORBIT holds in the same column, and drops ids that don't exist
+            await Execute(connection, """
+                INSERT INTO shared.users (id, full_name, email, app_role) VALUES (md5('u')::uuid, 'Made Up', 'made.up@example.com', 'CJT');
+                INSERT INTO shared.user_preferences (user_id, dashboard_prefs_json) VALUES (md5('u')::uuid, '{"orbitNewsSeen":"x"}');
+                """);
+            var controller = new QuarterlyReportController(new ServiceCollection().AddSingleton(db).BuildServiceProvider(), null!)
+            {
+                ControllerContext = new() { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Email, "made.up@example.com")])) } },
+            };
+            Assert.Equal(Q.DefaultSections, (await controller.Sections(default)).Sections);
+            await controller.SaveSections(new(["workload", "joining", "nonsense"], true), default);
+            var saved = await controller.Sections(default);
+            Assert.Equal("joining,workload True", $"{string.Join(",", saved.Sections)} {saved.Short}");
+            db.ChangeTracker.Clear();
+            Assert.Contains(await db.UserPreferences.ToListAsync(), p => p.DashboardPrefsJson.Contains("orbitNewsSeen") && p.DashboardPrefsJson.Contains("workload"));
         }
         finally
         {
