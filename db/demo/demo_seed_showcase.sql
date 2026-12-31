@@ -937,4 +937,22 @@ CROSS JOIN (VALUES
 WHERE d.format LIKE '%Healthcheck'
 ON CONFLICT (id) DO NOTHING;
 
+-- ============================================================ stage three: ORBIT
+-- What SAM Intelligence keeps for a managed customer, this month and last. Shape: OrbitStore.IsService
+INSERT INTO orbit.intel_service (account_id, month, record)
+SELECT a.id, to_char(x.at, 'YYYY-MM'), jsonb_build_object('m', to_char(x.at, 'YYYY-MM'),
+    'did', CASE WHEN x.back = 1 THEN jsonb_build_object('report', to_char(x.at - 6, 'YYYY-MM-DD'), 'call', to_char(x.at - 3, 'YYYY-MM-DD'), 'second', to_char(x.at - 1, 'YYYY-MM-DD'))
+                WHEN a.n % 3 = 0 THEN '{}'::jsonb
+                ELSE jsonb_build_object('report', to_char(pg_temp.day(-1 - a.n % 4), 'YYYY-MM-DD')) END,
+    'own', jsonb_build_object(
+        'Unused licences to reclaim', CASE WHEN x.back = 1 THEN jsonb_build_object('done', to_char(x.at - 2, 'YYYY-MM-DD'))
+                                          ELSE jsonb_build_object('who', 'Samira Patel', 'by', to_char(pg_temp.day(4 + a.n % 9), 'YYYY-MM-DD')) END,
+        'Devices not reporting', jsonb_build_object('who', 'Jordan Reed', 'by', to_char(pg_temp.day(CASE WHEN x.back = 1 THEN -20 ELSE 2 + a.n % 7 END), 'YYYY-MM-DD'))),
+    'next', CASE WHEN x.back = 1 THEN '' ELSE to_char(pg_temp.day(3 + a.n % 14), 'YYYY-MM-DD') END,
+    'ws', NULL)
+FROM ac a
+CROSS JOIN (VALUES (0, pg_temp.today()), (1, (date_trunc('month', pg_temp.today()) - interval '3 days')::date)) x(back, at)
+WHERE a.n IN (1, 2, 4, 5, 6, 8, 10, 12, 15, 16, 102)
+ON CONFLICT DO NOTHING;
+
 COMMIT;
