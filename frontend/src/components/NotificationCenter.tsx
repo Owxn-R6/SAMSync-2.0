@@ -197,6 +197,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
         }),
       ])
         .then(async ([listRes, summaryRes]) => {
+          // Signed out: the sign-in screen replaces the page, which also stops the stream asking again
+          if (listRes.status === 401) window.dispatchEvent(new CustomEvent('samsync:unauthorized'));
           if (!listRes.ok) return;
           const data = (await listRes.json()) as NotificationItem[];
           setItems(data);
@@ -296,6 +298,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
         es.addEventListener('notification-sync', onSync as EventListener);
         es.addEventListener('notification-created', onCreated as EventListener);
       },
+      onRefused: () => void loadNotifications(),
     });
 
     return () => stream.close();
