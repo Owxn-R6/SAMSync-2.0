@@ -2,8 +2,8 @@
 
 Everything below is made up. Dates move with the day the data is loaded.
 
-## The day before
-Reset the demo the day before you show it ([runbook](runbooks/demo-reset.md)), then restart the admin console so the document templates load.
+## The working day before
+Reset the demo on the working day before you show it ([runbook](runbooks/demo-reset.md)), then restart the admin console so the document templates load.
 
 ## Just before you start
 The apps stay awake 07:00 to 19:00 UK, Monday to Friday. The PDF service sleeps when idle and its first PDF is slow.
