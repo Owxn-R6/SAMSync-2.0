@@ -77,7 +77,17 @@ public sealed class NotifyEngineClient(
             var buffer = new byte[4096];
             while (!ct.IsCancellationRequested)
             {
-                var bytesRead = await stream.ReadAsync(buffer, ct);
+                int bytesRead;
+                try
+                {
+                    bytesRead = await stream.ReadAsync(buffer, ct);
+                }
+                catch (IOException ex) when (!ct.IsCancellationRequested)
+                {
+                    // The engine restarted, as on every deploy. End the stream: the browser opens a new one by itself.
+                    logger.LogInformation("NotifyEngine SSE stream ended early: {Reason}", ex.Message);
+                    break;
+                }
                 if (bytesRead == 0) break;
 
                 await targetResponse.Body.WriteAsync(buffer.AsMemory(0, bytesRead), ct);

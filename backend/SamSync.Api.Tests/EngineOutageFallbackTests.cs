@@ -1,7 +1,10 @@
 using System.Net;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SamSync.Api.Services;
 using Xunit;
 
@@ -45,5 +48,47 @@ public sealed class EngineOutageFallbackTests(WebApplicationFactory<Program> fac
         using var reader = new StreamReader(await res.Content.ReadAsStreamAsync(cts.Token));
         var first = await reader.ReadLineAsync(cts.Token);
         Assert.Equal("event: notification-sync", first);
+    }
+
+    private sealed class DropsAfterFirstEvent : Stream
+    {
+        private bool _sent;
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (_sent) throw new HttpIOException(HttpRequestError.ResponseEnded);
+            _sent = true;
+            "data: 1\n\n"u8.CopyTo(buffer.Span);
+            return ValueTask.FromResult(9);
+        }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class RestartingEngine : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new DropsAfterFirstEvent()) });
+    }
+
+    [Fact]
+    public async Task An_engine_restart_ends_the_stream_without_an_error()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["NOTIFY_ENGINE_URL"] = "http://notify-engine.invalid" }).Build();
+        var client = new NotifyEngineClient(new RestartingEngine(), config, NullLogger<NotifyEngineClient>.Instance);
+        var context = new DefaultHttpContext();
+        using var sent = new MemoryStream();
+        context.Response.Body = sent;
+
+        Assert.True(await client.TryProxySseAsync(Guid.NewGuid(), context.Response, CancellationToken.None));
+        Assert.Equal("data: 1\n\n", System.Text.Encoding.UTF8.GetString(sent.ToArray()));
     }
 }
