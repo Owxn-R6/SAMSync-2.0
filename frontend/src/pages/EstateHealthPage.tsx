@@ -533,6 +533,7 @@ export const EstateHealthPage: React.FC = () => {
               <Combobox
                 aria-label="Hosting type filter"
                 className="select"
+                style={{ width: 'auto' }}
                 value={hostingFilter}
                 onChange={(e) => setHostingFilter(e.target.value as HostingFilter)}
               >

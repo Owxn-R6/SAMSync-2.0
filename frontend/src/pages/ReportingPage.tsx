@@ -129,7 +129,8 @@ export const ReportingPage: React.FC = () => {
 
   const rows = useMemo((): ReportRow[] => {
     const today = localDate();
-    return accounts.map((acc) => {
+    // Customers who have left have nothing to renew
+    return accounts.filter((acc) => !acc.isRetired).map((acc) => {
       const prods = accountProducts.filter((p) => p.accountId === acc.id);
       const accRenewals = renewals.filter((r) => r.accountId === acc.id);
       const primaryRen = primaryRenewal(accRenewals, today);

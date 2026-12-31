@@ -63,7 +63,7 @@ export function AccountHotTab({ account, draft, patch, canWrite, hotHistory }: P
                   value={draft.hotSince?.slice(0, 10) ?? ''}
                   onChange={(e) => e.target.value && patch({ hotSince: e.target.value })}
                 />
-                <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                <span style={{ fontSize: 12.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
                   {!account.isHotCustomer
                     ? 'Set when saved'
                     : daysBetween(draft.hotSince, null) === null

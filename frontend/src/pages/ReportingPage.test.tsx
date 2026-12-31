@@ -18,6 +18,8 @@ const data = {
     { id: 'a1', name: 'Contoso', customerType: 'Platform', platform: 'SAM', platformLocation: 'Cloud', accountManager: '', itxmSpecialist: '' },
     { id: 'a2', name: 'Fabrikam', customerType: 'Platform', platform: 'Snow', platformLocation: 'Cloud', accountManager: '', itxmSpecialist: '' },
     { id: 'a3', name: 'Northwind', customerType: 'Platform', platform: 'Flexera', platformLocation: 'On-prem', accountManager: '', itxmSpecialist: '' },
+    // Has left, so isn't counted
+    { id: 'a4', name: 'Gone Co', customerType: 'Platform', platform: 'SAM', platformLocation: 'Cloud', accountManager: '', itxmSpecialist: '', isRetired: true },
   ],
   accountProducts: [
     { id: 'p1', accountId: 'a1', productName: 'Snow License Manager' },
