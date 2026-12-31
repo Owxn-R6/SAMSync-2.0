@@ -449,7 +449,7 @@ public sealed class MailingListController(IServiceProvider services, IConfigurat
         byte[] signature;
         try { signature = Convert.FromBase64String(parts[2].Replace('-', '+').Replace('_', '/') + new string('=', (4 - parts[2].Length % 4) % 4)); }
         catch (FormatException) { return null; }
-        return TokenKeys.Verify(key, TokenKeys.Unsubscribe, $"{parts[0]}.{parts[1]}", signature, acceptLegacy: false) ? (parts[0] == "d", exportId) : null;
+        return TokenKeys.Verify(key, TokenKeys.Unsubscribe, $"{parts[0]}.{parts[1]}", signature) ? (parts[0] == "d", exportId) : null;
     }
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
