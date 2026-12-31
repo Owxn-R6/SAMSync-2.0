@@ -200,6 +200,21 @@ public sealed class DemoSeedTests
             Assert.Equal("0", await Text(connection, "SELECT count(*)::text FROM shared.cases WHERE description LIKE 'Made-up demo case%'"));
             Assert.Equal("5", await Text(connection, "SELECT count(*)::text FROM samsync.account_profiles WHERE is_hot_customer"));
             Assert.Equal("5/9", await Text(connection, "SELECT count(*) FILTER (WHERE ended_at IS NULL) || '/' || count(*) FILTER (WHERE ended_at IS NOT NULL) FROM samsync.hot_customer_periods"));
+            // Nobody is in two places
+            Assert.Equal("0", await Text(connection, "SELECT count(*)::text FROM samsync.calendar_events a JOIN samsync.calendar_events b ON a.organiser_user_id = b.organiser_user_id AND a.id < b.id AND a.starts_at < b.starts_at + make_interval(mins => b.duration_minutes) AND b.starts_at < a.starts_at + make_interval(mins => a.duration_minutes)"));
+
+            // The new customer's project is what SowRules makes of its statement of work
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            await using (var demo = new SamSyncDbContext(options))
+            {
+                var project = await demo.ConsultancyProjects.SingleAsync(p => p.ProjectName == "Lamna Healthcare Snow Atlas onboarding");
+                var lines = await SowRules.LinesAsync(demo, project.Id, default);
+                var tasks = await demo.ConsultancyTasks.Where(t => t.ProjectId == project.Id).OrderBy(t => t.SortOrder).ToListAsync();
+                Assert.Equal(SowRules.Tasks(project.WorkTypeCode, null, lines, false).OrderBy(t => t.SortOrder),
+                    tasks.Select(t => new SowTask(t.SowKey, t.TaskName, t.EstimatedHours, t.SortOrder)));
+                Assert.Equal("Signed/1", $"{SowRules.State(lines)}/{SowRules.Version(lines)}");
+            }
+
             var refused = await Assert.ThrowsAsync<PostgresException>(async () =>
             {
                 var live = $"samsync_live_test_{Guid.NewGuid():N}";
@@ -224,6 +239,9 @@ public sealed class DemoSeedTests
             UNION ALL SELECT 'next action', next_action_due FROM shared.account_renewals WHERE next_action_due IS NOT NULL
             UNION ALL SELECT 'milestone', due_date FROM samsync.vendor_audit_milestones
             UNION ALL SELECT 'review', review_date FROM samsync.account_plan_items
+            UNION ALL SELECT 'diary', scheduled_date FROM samsync.calendar_events
+            UNION ALL SELECT 'task', (booked_at AT TIME ZONE 'Europe/London')::date FROM samsync.consultancy_tasks WHERE booked_at IS NOT NULL AND playbook_run_id IS NULL AND project_id IS NOT NULL
+            UNION ALL SELECT 'time', entry_date FROM samsync.time_entries
         ) x WHERE extract(isodow FROM d) > 5 OR to_char(d, 'MM-DD') IN ('12-25', '12-26', '12-28', '01-01')
         """;
 

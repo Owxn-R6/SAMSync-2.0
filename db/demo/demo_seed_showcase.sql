@@ -665,4 +665,276 @@ FROM (VALUES
 JOIN samsync.vendor_audits a ON a.id = md5('demo-showcase-audit-' || v.n)::uuid
 ON CONFLICT (id) DO NOTHING;
 
+-- ============================================================ stage two: projects, calendar, documents, problems
+-- ------------------------------------------------------------ the plain projects get tasks, time and notes
+CREATE TEMP TABLE steps ON COMMIT DROP AS
+SELECT * FROM (VALUES
+    ('Healthcheck', 1, 0.25, 'Collect platform and server details'), ('Healthcheck', 2, 0.5, 'Review configuration and licence data'),
+    ('Healthcheck', 3, 0.25, 'Write up findings and recommendations'),
+    ('Buildsheet', 1, 0.5, 'Build and configure the servers'), ('Buildsheet', 2, 0.25, 'Set up connectors and users'), ('Buildsheet', 3, 0.25, 'Write the build sheet'),
+    ('Upgrade', 1, 0.25, 'Back up and plan the upgrade'), ('Upgrade', 2, 0.5, 'Upgrade the platform'), ('Upgrade', 3, 0.25, 'Test and hand over'),
+    ('Scoping', 1, 0.25, 'Scoping workshop'), ('Scoping', 2, 0.5, 'Size the work'), ('Scoping', 3, 0.25, 'Send the proposal')
+) v(work_type, k, share, name);
+
+CREATE TEMP TABLE pp ON COMMIT DROP AS
+SELECT p.id, p.status_code, p.work_type_code, p.estimated_hours, a.n,
+       (SELECT id FROM st WHERE who = (ARRAY['jordan', 'rowan', 'alex'])[1 + a.n % 3]) AS consultant
+FROM ac a JOIN samsync.consultancy_projects p ON p.id = md5('demo-project-' || a.n)::uuid
+WHERE a.n <= 18 AND p.status_code <> 'Cancelled';
+
+UPDATE samsync.consultancy_projects p SET consultant_user_id = x.consultant,
+       due_on = pg_temp.day(CASE x.status_code WHEN 'Completed' THEN -14 - x.n WHEN 'Awaiting Sign-Off' THEN 2 + x.n % 5 WHEN 'New' THEN 30 + x.n ELSE 6 + x.n END),
+       booked_at = pg_temp.ts(CASE x.status_code WHEN 'New' THEN -5 - x.n ELSE -30 - x.n END, 10), updated_at = now(),
+       waiting_on = CASE WHEN x.status_code = 'Awaiting Sign-Off' THEN 'the customer to sign off' ELSE p.waiting_on END,
+       -- already told, so the hours check sends nothing
+       time_alerted = CASE WHEN x.n = 13 THEN 'Over' ELSE p.time_alerted END
+FROM pp x WHERE p.id = x.id AND p.due_on IS NULL;
+
+INSERT INTO samsync.consultancy_tasks (id, project_id, assigned_user_id, task_name, status_code, estimated_hours, actual_hours, booked_at, sort_order, created_at, updated_at)
+SELECT md5('demo-showcase-task-' || p.n || '-' || s.k)::uuid, p.id, p.consultant, s.name, t.status, round(p.estimated_hours * s.share, 2),
+       CASE WHEN t.status = 'Completed' THEN round(p.estimated_hours * s.share * CASE WHEN p.n = 13 THEN 1.6 ELSE 0.9 END, 1)
+            WHEN t.status = 'In Progress' AND p.n = 13 THEN round(p.estimated_hours * s.share * 0.9, 1) END,
+       pg_temp.ts(CASE t.status WHEN 'Completed' THEN -28 + s.k * 6 - p.n % 5 WHEN 'In Progress' THEN 1 + p.n % 4 ELSE 8 + s.k * 3 + p.n % 7 END, 9),
+       s.k * 10, pg_temp.ts(-35, 9), pg_temp.ts(-3, 9)
+FROM pp p JOIN steps s ON s.work_type = p.work_type_code
+CROSS JOIN LATERAL (SELECT CASE p.status_code WHEN 'Completed' THEN 'Completed' WHEN 'Awaiting Sign-Off' THEN 'Completed' WHEN 'New' THEN 'New'
+                           ELSE (ARRAY['Completed', 'In Progress', 'New'])[s.k] END AS status) t
+ON CONFLICT DO NOTHING;
+
+-- ------------------------------------------------------------ story 5: Lamna, set up from its statement of work
+INSERT INTO samsync.consultancy_projects (id, account_id, consultant_user_id, cjt_user_id, project_name, status_code, work_type_code, is_chargeable,
+    revenue, gross_profit, order_ref, booked_at, sow_required, sow_locked_at, due_on, created_at, updated_at, created_by_user_id)
+SELECT md5('demo-showcase-project-19')::uuid, a.id, (SELECT id FROM st WHERE who = 'jordan'), (SELECT id FROM st WHERE who = 'noor'),
+       a.name || ' Snow Atlas onboarding', 'In Progress', 'Implementation', true, 6800, 2900, 'ORD-DEMO-4100', pg_temp.ts(-21, 10), true, pg_temp.ts(-13, 15),
+       pg_temp.day(32), pg_temp.ts(-22, 9), pg_temp.ts(-2, 9), (SELECT id FROM st WHERE who = 'jordan')
+FROM ac a WHERE a.n = 19
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO samsync.sow_lines (id, project_id, version, kind, item_type, item, quantity, happened_on, agreed_by_contact_id, recorded_by_user_id)
+SELECT md5('demo-showcase-sow-line-' || v.kind || v.item_type || v.item)::uuid, p.id, 1, v.kind, v.item_type, v.item, v.quantity, pg_temp.day(-v.ago),
+       CASE WHEN v.kind = 'Signed' THEN md5('demo-contact-19')::uuid END, p.consultant_user_id
+FROM (VALUES
+    ('Agreed', 'Platform', 'Snow Atlas', NULL::int, 15), ('Agreed', 'SSO', 'Entra ID', NULL, 15), ('Agreed', 'Connector', 'Microsoft 365', NULL, 15),
+    ('Agreed', 'Connector', 'Intune', NULL, 15), ('Agreed', 'Devices', '', 1400, 15), ('Signed', '', '', NULL, 13)
+) v(kind, item_type, item, quantity, ago)
+JOIN samsync.consultancy_projects p ON p.id = md5('demo-showcase-project-19')::uuid
+ON CONFLICT (id) DO NOTHING;
+
+-- The tasks SowRules.Tasks makes for those lines (DemoSeedTests checks it)
+INSERT INTO samsync.consultancy_tasks (id, project_id, assigned_user_id, task_name, status_code, estimated_hours, actual_hours, booked_at, sort_order,
+    sow_key, sow_version, sow_out_of_date, created_at, updated_at, created_by_user_id)
+SELECT md5('demo-showcase-sow-task-' || v.key)::uuid, p.id, p.consultant_user_id, v.name, v.status, v.hours, v.actual,
+       CASE WHEN v.booked IS NOT NULL THEN pg_temp.ts(v.booked, 9) END, v.sort, v.key, 1, false, pg_temp.ts(-21, 10), pg_temp.ts(-2, 9), p.consultant_user_id
+FROM (VALUES
+    ('sow', 'Create the statement of work', 'Completed', 2, 2::numeric, NULL::int, 10000),
+    ('platform:snow atlas', 'Set up Snow Atlas', 'In Progress', 4, NULL, 0, 30000),
+    ('sso:entra id', 'Set up single sign-on and user access (Entra ID)', 'New', 1, NULL, 3, 40000),
+    ('connector:intune', 'Set up Intune connector', 'New', 1, NULL, 6, 60000),
+    ('connector:microsoft 365', 'Set up Microsoft 365 connector', 'New', 1, NULL, 8, 60010),
+    ('test:platform:snow atlas', 'Test Snow Atlas', 'New', 0.5, NULL, 14, 90000),
+    ('test:sso', 'Test user access after single sign-on', 'New', 0.5, NULL, 15, 90010),
+    ('test:connector:intune', 'Test Intune connector', 'New', 0.5, NULL, 16, 90020),
+    ('test:connector:microsoft 365', 'Test Microsoft 365 connector', 'New', 0.5, NULL, 17, 90030),
+    ('build', 'Create the build sheet', 'New', 2, NULL, 22, 100000)
+) v(key, name, status, hours, actual, booked, sort)
+JOIN samsync.consultancy_projects p ON p.id = md5('demo-showcase-project-19')::uuid
+ON CONFLICT DO NOTHING;
+
+UPDATE samsync.consultancy_projects c SET estimated_hours = (SELECT sum(estimated_hours) FROM samsync.consultancy_tasks t WHERE t.project_id = c.id)
+WHERE c.id = md5('demo-showcase-project-19')::uuid AND c.estimated_hours = 0;
+
+-- ------------------------------------------------------------ story 3: Alpine Ski House is nearly out of hours
+UPDATE samsync.consultancy_tasks SET actual_hours = 9.5, updated_at = now()
+WHERE id = md5('demo-sow-task-4-platform:snow license manager')::uuid AND actual_hours = 6;
+UPDATE samsync.consultancy_projects SET due_on = pg_temp.day(6), time_alerted = 'AtRisk', waiting_on = 'agreement on extra time'
+WHERE id = md5('demo-sow-project-4')::uuid AND time_alerted = '';
+
+-- Lamna's and Alpine's hours, and the contract they come off
+INSERT INTO samsync.contract_hours (account_id, hours_per_period, period_months, period_start)
+SELECT a.id, v.hours, 3, pg_temp.today() - 50 FROM (VALUES (5, 24), (6, 32), (19, 40)) v(n, hours) JOIN ac a ON a.n = v.n
+ON CONFLICT (account_id) DO NOTHING;
+
+INSERT INTO samsync.time_entries (id, account_id, user_id, entry_date, hours, note)
+SELECT md5('demo-showcase-time-' || v.k)::uuid, a.id, s.id, pg_temp.day(-v.ago), v.hours, v.note
+FROM (VALUES
+    (1, 5, 'rowan', 27, 4, 'New server build'), (2, 5, 'rowan', 20, 6.5, 'Database restore and patching'), (3, 5, 'jordan', 13, 3, 'Connector rework'),
+    (4, 5, 'rowan', 6, 5, 'Data update job tuning'), (5, 6, 'jordan', 17, 4, 'Collector moves'), (6, 6, 'rowan', 10, 3.5, 'Connector troubleshooting'),
+    (7, 6, 'jordan', 3, 2, 'Weekly gap report'), (8, 19, 'noor', 12, 1.5, 'Kick-off'), (9, 19, 'jordan', 4, 3, 'Tenant setup'),
+    (10, 4, 'taylor', 8, 2, 'Savings summary'), (11, 4, 'jordan', 22, 3, 'Quarterly licence reclaim'), (12, 1, 'samira', 2, 3.5, 'Audit data plan')
+) v(k, n, who, ago, hours, note)
+JOIN ac a ON a.n = v.n JOIN st s USING (who)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO shared.timeline_notes (id, entity_type, entity_id, author_user_id, body, created_at, updated_at)
+SELECT md5('demo-showcase-pnote-' || v.k)::uuid, 'Project', p.id, s.id, v.body, pg_temp.ts(-v.ago, 15), pg_temp.ts(-v.ago, 15)
+FROM (VALUES
+    (1, 'demo-showcase-project-19', 'noor',   12, 'Kick-off held. Plan shared and dates agreed.'),
+    (2, 'demo-showcase-project-19', 'jordan',  4, 'Tenant is ready. Waiting for their identity team before single sign-on.'),
+    (3, 'demo-sow-project-4',       'rowan',   6, 'Database restore used most of the remaining time. Two connector tasks still to do.'),
+    (4, 'demo-sow-project-4',       'rowan',   2, 'Account manager is agreeing extra time with their Head of IT.'),
+    (5, 'demo-project-13',          'rowan',   5, 'Over the estimate: the old servers needed patching first.'),
+    (6, 'demo-project-7',           'jordan', 18, 'Delivered inside the estimate and on the date.')
+) v(k, project, who, ago, body)
+JOIN samsync.consultancy_projects p ON p.id = md5(v.project)::uuid
+JOIN st s USING (who)
+ON CONFLICT (id) DO NOTHING;
+
+-- Notes the consultancy seed put on the wrong story
+UPDATE shared.timeline_notes n SET entity_id = a.id, body = 'Data centre move finished last month; inventory gaps being worked through.'
+FROM ac a WHERE a.n = 6 AND n.id = md5('demo-note-4')::uuid AND n.body LIKE 'Data centre move finishes%';
+UPDATE shared.timeline_notes SET body = 'Audit notice has arrived. One point of contact agreed on their side.'
+WHERE id = md5('demo-note-1')::uuid AND body LIKE 'Kick-off booked.%';
+UPDATE samsync.calendar_events e SET title = a.name || ': audit planning call', event_type = 'Call'
+FROM ac a WHERE a.n = 1 AND e.id = md5('demo-event-1')::uuid AND e.title LIKE '%kick-off call';
+
+-- ------------------------------------------------------------ the consultancy seed's dates that land on a day off
+CREATE FUNCTION pg_temp.off(d date) RETURNS boolean LANGUAGE sql IMMUTABLE AS
+$$ SELECT extract(isodow FROM d) > 5 OR to_char(d, 'MM-DD') IN ('12-25', '12-26', '12-28', '01-01') $$;
+
+UPDATE samsync.calendar_events e SET scheduled_date = pg_temp.day(e.scheduled_date - pg_temp.today()),
+       starts_at = (pg_temp.day(e.scheduled_date - pg_temp.today()) + (e.starts_at AT TIME ZONE 'Europe/London')::time) AT TIME ZONE 'Europe/London'
+WHERE pg_temp.off(e.scheduled_date) AND e.id IN (SELECT md5('demo-event-' || n)::uuid FROM generate_series(1, 10) n);
+UPDATE samsync.time_entries SET entry_date = pg_temp.day(entry_date - pg_temp.today())
+WHERE pg_temp.off(entry_date) AND id IN (SELECT md5('demo-time-' || n)::uuid FROM generate_series(1, 7) n);
+UPDATE samsync.consultancy_tasks t SET booked_at = (pg_temp.day((t.booked_at AT TIME ZONE 'Europe/London')::date - pg_temp.today()) + time '09:00') AT TIME ZONE 'Europe/London'
+WHERE t.project_id IN (SELECT md5('demo-sow-project-' || k)::uuid FROM generate_series(1, 7) k) AND pg_temp.off((t.booked_at AT TIME ZONE 'Europe/London')::date);
+UPDATE samsync.consultancy_projects SET due_on = pg_temp.day(due_on - pg_temp.today())
+WHERE id IN (SELECT md5('demo-sow-project-' || k)::uuid FROM generate_series(1, 7) k) AND pg_temp.off(due_on);
+
+-- ------------------------------------------------------------ a month of diary either side of today
+CREATE TEMP TABLE days ON COMMIT DROP AS
+SELECT d::date AS day, (row_number() OVER (ORDER BY d))::int AS i
+FROM generate_series(pg_temp.today() - 30, pg_temp.today() + 32, interval '1 day') d
+WHERE NOT pg_temp.off(d::date);
+
+-- Two or three a day, each for a different person, at set hours
+INSERT INTO samsync.calendar_events (id, account_id, title, event_type, scheduled_date, status, starts_at, duration_minutes, organiser_user_id, created_by_user_id)
+SELECT md5('demo-showcase-event-' || d.i || '-' || k)::uuid, a.id, a.name || ': ' || m.title, m.type, d.day,
+       CASE WHEN d.day < pg_temp.today() THEN CASE WHEN (d.i + k) % 17 = 0 THEN 'Cancelled' ELSE 'Completed' END WHEN (d.i + k) % 3 = 0 THEN 'Planned' ELSE 'Confirmed' END,
+       (d.day + make_time(CASE k WHEN 1 THEN 9 + d.i % 2 WHEN 2 THEN 11 + d.i % 2 ELSE 14 + d.i % 2 END, CASE WHEN d.i % 3 = 0 THEN 30 ELSE 0 END, 0)) AT TIME ZONE 'Europe/London',
+       m.minutes, s.id, s.id
+FROM days d
+CROSS JOIN generate_series(1, 3) k
+JOIN LATERAL (SELECT (ARRAY['jordan', 'taylor', 'rowan', 'noor', 'samira', 'casey', 'alex'])[1 + (d.i * 3 + k) % 7] AS who) w ON true
+JOIN st s ON s.who = w.who
+JOIN ac a ON a.n = 1 + (d.i * 5 + k * 7) % 19
+CROSS JOIN LATERAL (SELECT * FROM (VALUES
+    (0, 'platform check', 'Check-in', 30), (1, 'catch-up call', 'Call', 30), (2, 'quarterly review', 'QBR', 90), (3, 'configuration session', 'Session', 60),
+    (4, 'healthcheck', 'Healthcheck', 120), (5, 'working time', 'Consultancy', 120), (6, 'licence position workshop', 'Session', 90), (7, 'renewal call', 'Call', 45)
+) t(j, title, type, minutes) WHERE t.j = (d.i + k * 3) % 8) m
+WHERE (k < 3 OR d.i % 2 = 0)
+  AND NOT EXISTS (SELECT 1 FROM samsync.calendar_events o WHERE o.organiser_user_id = s.id AND o.scheduled_date = d.day
+                  AND o.id <> md5('demo-showcase-event-' || d.i || '-' || k)::uuid)
+ON CONFLICT (id) DO NOTHING;
+
+-- ------------------------------------------------------------ problems: root causes and their cases
+INSERT INTO samsync.problems (id, title, description, status, owner_user_id, product, root_cause, workaround, created_at, resolved_at, created_by_user_id)
+SELECT md5('demo-showcase-problem-' || v.k)::uuid, v.title, v.description, v.status, s.id, v.product, v.root_cause, v.workaround, pg_temp.ts(-v.ago, 11),
+       CASE WHEN v.status = 'Resolved' THEN pg_temp.ts(-v.ago + 20, 16) END, s.id
+FROM (VALUES
+    (1, 'Virtual servers missing after a data centre move', 'Inventory drops when hosts move to a new management server.', 'Known error', 'rowan', 'Snow Atlas',
+        'The virtualisation connector keeps the old management server address.', 'Update the connector address and rights as part of the move plan.', 15),
+    (2, 'Core counts wrong on rebuilt virtual hosts', 'Rebuilt hosts report half their cores.', 'Investigating', 'jordan', 'Snow License Manager Core',
+        '', 'Correct the figures by hand until the fix is released.', 6),
+    (3, 'Data update jobs slow after a server rebuild', 'Nightly jobs take far longer on a rebuilt licence server.', 'Resolved', 'rowan', 'Snow License Manager Core',
+        'Database maintenance jobs were not moved to the new server.', 'Recreate the maintenance jobs.', 120)
+) v(k, title, description, status, who, product, root_cause, workaround, ago)
+JOIN st s USING (who)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO samsync.problem_cases (problem_id, case_id)
+SELECT md5('demo-showcase-problem-' || v.k)::uuid, c.id
+FROM (VALUES (1, 16), (1, 17), (2, 66), (3, 13), (3, 90)) v(k, i) JOIN cs2 c USING (i)
+ON CONFLICT DO NOTHING;
+-- the sync-timeout problem had an agreements upload linked to it
+DELETE FROM samsync.problem_cases WHERE problem_id = md5('demo-problem-2')::uuid AND case_id = md5('demo-case-9-2')::uuid;
+INSERT INTO samsync.problem_cases (problem_id, case_id)
+SELECT md5('demo-problem-2')::uuid, id FROM cs2 WHERE i = 25 ON CONFLICT DO NOTHING;
+
+-- ------------------------------------------------------------ release notes: made-up samples, not any publisher's text
+INSERT INTO shared.vendor_release_notes (id, vendor, url, product_slug, product_name, page_slug, title, content_text, content_html, content_sha256, first_seen_at, last_changed_at, last_checked_at)
+SELECT md5('demo-showcase-release-' || v.slug)::uuid, 'Flexera', 'https://releases.example.com/' || v.slug || '/' || v.page || '/', v.slug, v.name, v.page,
+       v.name || ' (made-up sample)', x.body, '', md5(x.body), pg_temp.ts(-60, 9), pg_temp.ts(-v.ago, 9), pg_temp.ts(-1, 9)
+FROM (VALUES
+    ('snow-atlas-demo', 'platform', 'Snow Atlas (demo)', '26.12.0', '26.11.0', 9, 'Scheduled reports can be sent to a shared mailbox.', 'Faster loading of the applications list.'),
+    ('license-manager-demo', 'core', 'Snow License Manager (demo)', '9.40.0', '9.39.1', 24, 'Processor metrics show the hosts behind each total.', 'Fixes a data update job that could stop on a locked file.'),
+    ('inventory-agent-demo', 'windows-agent', 'Snow Inventory Agent for Windows (demo)', '7.8.0', '7.7.2', 40, 'Smaller scan files on laptops.', 'Fixes an agent that stopped after upgrade on some builds.')
+) v(slug, page, name, latest, previous, ago, news, fix)
+CROSS JOIN LATERAL (SELECT v.latest || E'\nRelease date: ' || to_char(pg_temp.today() - v.ago, 'YYYY-MM-DD') || E'\nMade-up sample for the demo.\n' || v.news
+    || E'\n' || v.previous || E'\nRelease date: ' || to_char(pg_temp.today() - v.ago - 75, 'YYYY-MM-DD') || E'\n' || v.fix AS body) x
+ON CONFLICT DO NOTHING;
+
+-- ------------------------------------------------------------ documents
+-- The consultancy seed's statements of work read as finished ones
+UPDATE samsync.documents d SET assessment_metrics_json = jsonb_set(d.assessment_metrics_json::jsonb, '{answers,overview_text}',
+           to_jsonb(a.name || ' has asked for help setting up and configuring its software asset management platform, connecting its main data sources and handing it over to the internal team.'))
+FROM shared.accounts a
+WHERE a.id = d.account_id AND d.assessment_metrics_json::jsonb #>> '{answers,overview_text}' = 'Made-up demo statement of work.';
+UPDATE samsync.documents d SET status = 'Final', review_status = 'Approved', reviewed_at = pg_temp.ts(-10, 12), reviewed_by_user_id = (SELECT id FROM st WHERE who = 'rowan')
+WHERE d.id IN (SELECT md5('demo-sow-doc-' || k)::uuid FROM unnest(ARRAY[3, 4, 5, 7]) k) AND d.review_status IS NULL AND d.status = 'Draft';
+
+CREATE TEMP TABLE doc ON COMMIT DROP AS
+SELECT md5('demo-showcase-doc-' || v.k)::uuid AS id, v.*, a.id AS account_id, a.name AS account_name
+FROM (VALUES
+    (1,  4,   'Atlas Healthcheck',        'annual healthcheck',   'Final', 'Approved',          12, 'jordan', 'demo-sow-project-4-none',  2100, 2150),
+    (2,  102, 'Classic Snow Healthcheck', 'licence server healthcheck', 'Draft', 'In review',    3, 'casey',  'none',                     1850, 2000),
+    (3,  19,  'Atlas Buildsheet',         'build sheet',          'Draft', NULL,                 1, 'jordan', 'demo-showcase-project-19', 620, 1400),
+    (4,  11,  'Classic Snow BuildSheet',  'build sheet',          'Final', 'Approved',          45, 'rowan',  'none',                     940, 1000),
+    (5,  6,   'Atlas Healthcheck',        'recovery healthcheck', 'Draft', 'Changes requested',  5, 'jordan', 'none',                     1490, 2200)
+) v(k, n, format, label, status, review, ago, who, project, inventoried, licensed)
+JOIN ac a ON a.n = v.n;
+
+INSERT INTO samsync.documents (id, account_id, project_id, consultant_user_id, document_name, document_date, document_format, template_id, status, review_status,
+    review_submitted_at, review_submitted_by_user_id, reviewed_at, reviewed_by_user_id, review_note, inventoried_devices, portal_url, portal_auth_method,
+    compliant_applications, overlicensed_applications, underlicensed_applications, support_cases_12m,
+    signoff_json, assessment_metrics_json, agents_json, currencies_json, section_flags_json, created_by_user_id, created_at, updated_at)
+SELECT d.id, d.account_id, (SELECT id FROM samsync.consultancy_projects p WHERE p.id = md5(d.project)::uuid), s.id, d.account_name || ' ' || d.label,
+       pg_temp.day(-d.ago), d.format,
+       (SELECT t.id FROM shared.document_templates t WHERE t.name = d.format LIMIT 1), d.status, d.review,
+       CASE WHEN d.review IS NOT NULL THEN pg_temp.ts(-d.ago, 16) END, CASE WHEN d.review IS NOT NULL THEN s.id END,
+       CASE WHEN d.review IN ('Approved', 'Changes requested') THEN pg_temp.ts(-greatest(d.ago - 1, 0), 11) END,
+       CASE WHEN d.review IN ('Approved', 'Changes requested') THEN (SELECT id FROM st WHERE who = 'alex') END,
+       CASE WHEN d.review = 'Changes requested' THEN 'Add the figures from the new cluster before this goes out.' END,
+       d.inventoried, 'https://portal.example.com', 'SSO', 112, 14, CASE WHEN d.n = 6 THEN 9 ELSE 3 END,
+       (SELECT count(*) FROM shared.cases c WHERE c.account_id = d.account_id AND NOT c.is_vendor_case),
+       jsonb_build_object('orderReference', 'ORD-DEMO-' || (5000 + d.k), 'purchaseOrderNumber', 'PO-DEMO-' || (7000 + d.k), 'scopeOfWorkName', d.account_name || ' ' || d.label,
+           'detailsOfWork', 'Reviewed the platform, its connectors and the licence data with the customer''s asset team, and agreed the actions below.',
+           'projectTasks', jsonb_build_array(
+               jsonb_build_object('taskName', 'Platform and connector settings', 'version', '1.0', 'taskStatus', 'Completed'),
+               jsonb_build_object('taskName', 'Inventory coverage and data quality', 'version', '1.0', 'taskStatus', 'Completed'),
+               jsonb_build_object('taskName', 'Users and access', 'version', '1.0', 'taskStatus', CASE WHEN d.status = 'Final' THEN 'Completed' ELSE 'In Progress' END),
+               jsonb_build_object('taskName', 'Handover to the customer', 'version', '1.0', 'taskStatus', CASE WHEN d.status = 'Final' THEN 'Completed' ELSE 'Not started' END))),
+       jsonb_build_object('overviewLicensedDevices', d.licensed, 'overviewRenewalDate', to_char(pg_temp.day(200), 'YYYY-MM-DD'), 'overviewSupportCases12M', 8,
+           'atlasSettings', jsonb_build_object('portalAuthMethod', 'SSO', 'externalAccess', 'Disabled', 'deviceQuarantineDays', 90, 'userQuarantineDays', 90,
+               'adDiscoveryPeriodDays', 1, 'historicSoftwareUsageMeteringMonths', 12, 'saveIncompleteLicenses', false, 'licenseExternalIdUsed', true),
+           'smaccSettings', jsonb_build_object('portalUrl', 'https://portal.example.com', 'portalAuthMethod', 'SSO', 'adDeviceDiscovery', true, 'adUserDiscovery', true,
+               'adDiscoveryPeriodDays', 1, 'cloudAppMetering', true, 'complianceCleanupActive', true, 'complianceCleanupMonths', 12, 'deviceQuarantineActive', true,
+               'deviceQuarantineDays', 90, 'userQuarantineActive', true, 'userQuarantineDays', 90, 'quarantineAction', 'Archive')),
+       jsonb_build_array(
+           jsonb_build_object('agentName', 'Windows workstations', 'operatingSystem', 'Windows', 'agentVersion', '7.8.0', 'endpointAddress', 'https://collect.example.com',
+               'loggingLevel', 'Information', 'installationsCount', round(d.inventoried * 0.85)),
+           jsonb_build_object('agentName', 'Servers', 'operatingSystem', 'Windows Server', 'agentVersion', '7.8.0', 'endpointAddress', 'https://collect.example.com',
+               'loggingLevel', 'Information', 'installationsCount', round(d.inventoried * 0.15))),
+       jsonb_build_array(
+           jsonb_build_object('name', 'GBP', 'description', 'Pound sterling', 'rate', '1.00', 'base', 'Yes', 'rag', 'Green', 'comment', 'Base currency'),
+           jsonb_build_object('name', 'USD', 'description', 'US dollar', 'rate', '0.79', 'base', 'No', 'rag', 'Amber', 'comment', 'Review the rate each quarter')),
+       jsonb_build_object('includeCoverLogo', true, 'includeSignOff', true, 'includeCustomerOverview', true, 'includeSnowServers', true,
+           'includeSmaccSettings', d.format LIKE 'Classic%', 'includeAtlasPlatformSettings', d.format LIKE 'Atlas%', 'includeCurrencyManagement', true,
+           'includeSnowAgents', true, 'includeHealthcheckAdvice', d.format LIKE '%Healthcheck', 'includePlatformUtilisation', true),
+       s.id, pg_temp.ts(-d.ago - 2, 10), pg_temp.ts(-greatest(d.ago - 1, 0), 11)
+FROM doc d JOIN st s USING (who)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO samsync.document_recommendations (id, document_id, severity, title, comment, sort_order, created_by_user_id)
+SELECT md5('demo-showcase-rec-' || d.k || '-' || v.sort)::uuid, d.id, v.severity, v.title, v.comment, v.sort, (SELECT id FROM st WHERE who = d.who)
+FROM doc d
+CROSS JOIN (VALUES
+    (1, 'High', 'Close the gap in device coverage', 'Some devices have not sent a scan for more than 30 days. Check the agent is installed and can reach the collection address.'),
+    (2, 'Medium', 'Upgrade older agents', 'Several devices run an older agent version. Include the upgrade in the next maintenance window.'),
+    (3, 'Medium', 'Review unused licences each quarter', 'Design and project tools show licences with no use in 90 days. Agree who reclaims them.'),
+    (4, 'Low', 'Tidy inactive users', 'Remove portal accounts for people who have left and confirm there is a second administrator.')
+) v(sort, severity, title, comment)
+WHERE d.format LIKE '%Healthcheck'
+ON CONFLICT (id) DO NOTHING;
+
 COMMIT;
