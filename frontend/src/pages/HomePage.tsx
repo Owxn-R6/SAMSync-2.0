@@ -182,9 +182,10 @@ export const HomePage: React.FC = () => {
 
   // Everything below reads these lists, so filtering here makes the whole page follow the switch.
   const mine = scope === 'mine';
-  const accounts = mine ? data.accounts.filter((a) => isMyAccount(me, a)) : data.accounts;
-  const myAccountIds = new Set(accounts.map((a) => a.id));
-  const renewals = mine ? data.renewals.filter((r) => myAccountIds.has(r.accountId)) : data.renewals;
+  // Customers who have left are out, and their old renewals with them
+  const accounts = data.accounts.filter((a) => !a.isRetired && (!mine || isMyAccount(me, a)));
+  const accountIds = new Set(accounts.map((a) => a.id));
+  const renewals = data.renewals.filter((r) => accountIds.has(r.accountId));
   const cases = mine ? data.cases.filter((c) => isMyCase(me, c)) : data.cases;
   const projects = mine ? data.projects.filter((p) => isMyProject(me, p)) : data.projects;
   const health = useAccountHealth(role);
@@ -201,9 +202,9 @@ export const HomePage: React.FC = () => {
   const shownCases = openCases.slice(0, HOME_CASE_LIMIT);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
   const activeProjects = projects.filter((p) => p.status !== 'Completed');
-  // ORBIT's Red and Amber customers, lowest score first, then unscored ones with warning signs. Retired customers are left out
+  // ORBIT's Red and Amber customers, lowest score first, then unscored ones with warning signs
   const atRisk = accounts
-    .filter((a) => !a.isRetired && health[a.id] && isAtRisk(health[a.id]))
+    .filter((a) => health[a.id] && isAtRisk(health[a.id]))
     .map((a) => ({ account: a, health: health[a.id] }))
     .sort((x, y) => byRisk(x.health, y.health));
   const sections = HOME_SECTIONS[role] ?? HOME_SECTIONS.ReadOnly;
