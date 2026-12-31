@@ -33,6 +33,7 @@ public static class DocumentsServiceCollectionExtensions
         {
             var trimmedStorageUrl = storageAccountUrl.Trim();
             services.AddSingleton<IMonitorReleaseStore>(new AzureBlobMonitorReleaseStore(trimmedStorageUrl));
+            services.AddSingleton<IHelpMediaStore>(new AzureBlobHelpMediaStore(trimmedStorageUrl));
             services.AddSingleton<IDocumentBlobStore>(sp =>
                 new AzureBlobDocumentStore(
                     trimmedStorageUrl,
@@ -42,6 +43,7 @@ public static class DocumentsServiceCollectionExtensions
         {
             services.AddSingleton<IDocumentBlobStore, InMemoryDocumentBlobStore>();
             services.AddSingleton<IMonitorReleaseStore, InMemoryMonitorReleaseStore>();
+            services.AddSingleton<IHelpMediaStore, NoHelpMediaStore>();
         }
 
         return services;

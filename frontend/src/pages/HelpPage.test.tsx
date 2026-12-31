@@ -58,6 +58,16 @@ describe('HelpPage', () => {
     expect(container.textContent).not.toContain('SAMSync');
   });
 
+  it('shows the video with captions, and nothing in its place when there is no video', () => {
+    const video = container.querySelector('video')!;
+    expect(video.querySelector('track[kind="captions"]')).not.toBeNull();
+    act(() => {
+      video.dispatchEvent(new Event('error'));
+    });
+    expect(container.querySelector('video')).toBeNull();
+    expect(container.textContent).not.toContain('Quick start video');
+  });
+
   it('filters cheat sheets by keyword and shows empty state on no match', async () => {
     const user = userEvent.setup();
     const input = container.querySelector<HTMLInputElement>('#help-filter')!;

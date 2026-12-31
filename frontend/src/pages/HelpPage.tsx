@@ -4,6 +4,8 @@ import { HELP_CHEAT_SHEETS } from '../data/helpCheatSheets';
 
 export const HelpPage: React.FC = () => {
   const [query, setQuery] = useState('');
+  // No video where none has been uploaded, such as a developer's own machine
+  const [video, setVideo] = useState(true);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -27,6 +29,28 @@ export const HelpPage: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {video && (
+        <section className="card" aria-labelledby="help-video" style={{ marginBottom: 16 }}>
+          <div className="card-header">
+            <h2 id="help-video">Quick start video</h2>
+          </div>
+          <div className="card-body">
+            <p className="page-desc">A five minute tour of Sync, with captions. Every customer in it is made up.</p>
+            <video
+              controls
+              preload="metadata"
+              poster="/api/help/media/sync-quick-start.jpg"
+              src="/api/help/media/sync-quick-start.mp4"
+              aria-labelledby="help-video"
+              onError={() => setVideo(false)}
+              style={{ display: 'block', width: '100%', maxWidth: 960, aspectRatio: '16 / 9', marginTop: 12, borderRadius: 8, background: '#000' }}
+            >
+              <track kind="captions" srcLang="en-GB" label="English" src="/api/help/media/sync-quick-start.vtt" default />
+            </video>
+          </div>
+        </section>
+      )}
 
       <div className="toolbar">
         <div className="toolbar-left">
