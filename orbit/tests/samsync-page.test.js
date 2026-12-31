@@ -70,4 +70,6 @@ const feed = { v: 1, ok: true, customers: [
   assert(run("allCust().some((c) => c.n === 'Contoso Ltd') && CASES.length > 0"), 'the made-up customer and cases are there');
   assert.deepStrictEqual(page.fetched, ['../data/tech-health.json'], 'the demo health file is fetched');
 }
+// The next step and the time warning under a progress bar each need their own line, or they read as one run-on sentence
+assert(/\.iprog small \{ display: block; \}/.test(fs.readFileSync(path.join(__dirname, '..', 'web', 'northstar', 'teams', 'sam-technical', 'styles', 'projects.css'), 'utf8')), 'progress notes are on separate lines');
 console.log('Next-to-SAMSync page checks passed');

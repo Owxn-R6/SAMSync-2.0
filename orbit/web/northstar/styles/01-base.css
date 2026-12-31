@@ -56,5 +56,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 body:has(#demo-banner) { display: flex; flex-direction: column; } #demo-banner { flex: none; } body:has(#demo-banner) #root { flex: 1; min-height: 0; }
 body:has(#demo-banner) #live { top: 54px; } body:has(#demo-banner) #peek { top: 29px; }   /* both start below the banner, which is 29px tall */
 @media screen { body:has(#demo-banner) #packview { top: 29px; } }   /* so does the review pack, or the banner hides its Print and Close */
+/* The light starts below it too: drawn under the banner with no graphics chip, the bottom 29px of the page came out black */
+body:has(#demo-banner) > #light { top: 29px; height: calc(100% - 29px); }
 body:has(#demo-banner) .smp { display: none; }
 #live-unlocked { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 1000; padding: 4px 14px; border-radius: 999px; background: #b91c1c; color: #fff; font-weight: 600; font-size: 12.5px; white-space: nowrap; } #live-unlocked a { color: inherit; margin-left: 8px; }
