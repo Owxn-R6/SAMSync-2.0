@@ -1087,12 +1087,16 @@ resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: minReplicas
         maxReplicas: environmentName == 'dev' ? 2 : 3
-        rules: [
-          {
-            name: 'http-requests'
-            http: { metadata: { concurrentRequests: '5' } } // each request is a Chromium render
-          }
-        ]
+        // In working hours too: from cold, the first PDF takes almost a minute
+        rules: concat(
+          [
+            {
+              name: 'http-requests'
+              http: { metadata: { concurrentRequests: '5' } } // each request is a Chromium render
+            }
+          ],
+          keepWarmDuringWorkHours ? [workHoursScaleRule] : []
+        )
       }
     }
   }

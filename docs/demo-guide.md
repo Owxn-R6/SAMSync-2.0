@@ -6,7 +6,7 @@ Everything below is made up. Dates move with the day the data is loaded.
 Reset the demo on the working day before you show it ([runbook](runbooks/demo-reset.md)), then restart the admin console so the document templates load.
 
 ## Just before you start
-The apps stay awake 07:00 to 19:00 UK, Monday to Friday. The PDF service sleeps when idle and its first PDF is slow.
+The apps, and the PDF service, stay awake 07:00 to 19:00 UK, Monday to Friday. Outside those hours the first page is slow and the first PDF takes about a minute.
 
 1. Open Sync and sign in.
 2. Open ORBIT and click through Home, My day and Customers.

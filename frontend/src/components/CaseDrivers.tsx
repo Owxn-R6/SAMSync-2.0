@@ -44,7 +44,7 @@ export const CaseDriversTable: React.FC<{ drivers: CaseDriverSummary; customers?
       {rows.length === 0 ? (
         <p className="orbit-empty">Nothing has changed against the usual month.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" aria-label="Case drivers table" tabIndex={0}>
           <table className="data-table">
             <thead>
               <tr>
