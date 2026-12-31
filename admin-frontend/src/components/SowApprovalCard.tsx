@@ -132,7 +132,7 @@ export const SowApprovalCard: React.FC = () => {
         </>
       )}
       {error && (
-        <p role="alert" style={{ color: 'var(--danger, #b91c1c)' }}>
+        <p role="alert" style={{ color: 'var(--red-fg)' }}>
           {error}
         </p>
       )}

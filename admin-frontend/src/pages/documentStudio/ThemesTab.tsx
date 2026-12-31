@@ -66,7 +66,7 @@ export const ThemesTab: React.FC<ThemesTabProps> = ({ themeForm, assetUpload, th
     handleDeleteAsset,
   } = assetUpload;
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))', gap: 16 }}>
       {/* Brand Themes Editor */}
       <div className="card">
         <div className="card-header">

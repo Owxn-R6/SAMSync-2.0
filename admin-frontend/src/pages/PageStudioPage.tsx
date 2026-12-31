@@ -177,7 +177,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))', gap: 16 }}>
         <div className="card">
           <div className="card-header">
             <h2 className="card-title"><Code2 size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Built-in Route Overrides</h2>

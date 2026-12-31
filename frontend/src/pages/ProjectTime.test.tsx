@@ -175,6 +175,7 @@ describe('leavers', () => {
     expect(container.querySelector('[data-testid="search"]')!.textContent).toBe('');
     await act(async () => chooseOption(byLabel('Filter projects by flag'), ''));
     expect(container.querySelectorAll('tbody .table-link')).toHaveLength(3);
+    expect(container.querySelector('tbody .badge-red')!.textContent).toBe('Out of time');
     expect(container.textContent).toContain('Needs a new consultant (has left)');
     expect(container.textContent).toContain('Needs a new CJT (has moved team)');
   });

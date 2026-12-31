@@ -47,7 +47,7 @@ export const HELP_CHEAT_SHEETS: HelpCheatSheet[] = [
     keywords: ['consultancy', 'projects', 'sow', 'statement of work', 'oref', 'tasks', 'hours', 'invoiced'],
     steps: [
       'Track engagements in Consultancy and link chargeable work to an Order Reference (OREF) and customer.',
-      'Open a project to manage SOW lines, compare estimated vs. logged contract hours, and update invoicing status.',
+      'Open a project to manage its SOW, compare the time planned with the time taken, and update invoicing status. The list flags a project that may run out of time or needs a new consultant or CJT.',
       'Use Consultancy Tasks and the My work filter to manage assigned delivery actions.',
     ],
     links: [

@@ -133,7 +133,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
   const canApply = !!preview?.counts && preview.counts.error === 0 && preview.counts.create + preview.counts.update > 0 && !mapped && !busy;
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
           <h1>Import</h1>
@@ -165,6 +165,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
             File
             <input
               type="file"
+              style={{ maxWidth: '100%' }}
               accept=".csv,.xlsx"
               onChange={(e) => {
                 setFile(e.target.files?.[0] ?? null);
@@ -291,7 +292,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                     <td>{r.row}</td>
                     <td>{r.key}</td>
                     <td>{r.action}</td>
-                    <td style={r.errors.length ? { color: 'var(--danger, #c0392b)' } : undefined}>
+                    <td style={r.errors.length ? { color: 'var(--red-fg)' } : undefined}>
                       {r.errors.length ? r.errors.join(' ') : describeChanges(r.changes, type.fields)}
                     </td>
                   </tr>

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.js';
-import { expectAccessible, themes, useTheme } from './a11y.js';
+import { expectAccessible, expectNoSidewaysScroll, themes, useTheme } from './a11y.js';
 
 const h1 = (page) => page.getByRole('heading', { level: 1 });
 
@@ -47,5 +47,10 @@ test('the page title follows the page', async ({ page, watch }) => {
   await expect(page).toHaveTitle(/^Customers/);
   await page.getByRole('link', { name: 'Cases', exact: true }).click();
   await expect(page).toHaveTitle(/^Cases/);
+  await watch();
+});
+
+test('no page scrolls sideways on a narrow screen', async ({ page, watch }) => {
+  await expectNoSidewaysScroll(page, ['/', '/accounts', '/calendar', '/consultancy', '/tasks', '/reporting', '/cases', '/problems']);
   await watch();
 });

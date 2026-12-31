@@ -78,46 +78,48 @@ export const SlaPoliciesCard: React.FC = () => {
       ) : (
         <>
           {items.length > 0 && (
-            <table style={{ marginBottom: 8 }}>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  {HOURS.map((h) => (
-                    <th key={h.key} scope="col">
-                      {h.label} hours
-                    </th>
-                  ))}
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <input aria-label="Policy name" value={p.name} maxLength={100} onChange={(e) => change(p.id, { name: e.target.value })} />
-                    </td>
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="SLA policies">
+              <table style={{ marginBottom: 8 }}>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
                     {HOURS.map((h) => (
-                      <td key={h.key}>
-                        <input
-                          type="number"
-                          aria-label={`${p.name || "Policy"} ${h.label} hours`}
-                          min={0.25}
-                          step={0.25}
-                          value={p[h.key]}
-                          onChange={(e) => change(p.id, { [h.key]: Number(e.target.value) || 0 })}
-                          style={{ width: 80 }}
-                        />
-                      </td>
+                      <th key={h.key} scope="col">
+                        {h.label} hours
+                      </th>
                     ))}
-                    <td>
-                      <button type="button" className="btn" onClick={() => setItems(items.filter((x) => x.id !== p.id))}>
-                        Remove
-                      </button>
-                    </td>
+                    <th scope="col">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {items.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <input aria-label="Policy name" value={p.name} maxLength={100} onChange={(e) => change(p.id, { name: e.target.value })} />
+                      </td>
+                      {HOURS.map((h) => (
+                        <td key={h.key}>
+                          <input
+                            type="number"
+                            aria-label={`${p.name || "Policy"} ${h.label} hours`}
+                            min={0.25}
+                            step={0.25}
+                            value={p[h.key]}
+                            onChange={(e) => change(p.id, { [h.key]: Number(e.target.value) || 0 })}
+                            style={{ width: 80 }}
+                          />
+                        </td>
+                      ))}
+                      <td>
+                        <button type="button" className="btn" onClick={() => setItems(items.filter((x) => x.id !== p.id))}>
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <div style={{ display: "flex", gap: 8 }}>
             <button
@@ -135,7 +137,7 @@ export const SlaPoliciesCard: React.FC = () => {
         </>
       )}
       {error && (
-        <p role="alert" style={{ color: "var(--danger, #b91c1c)" }}>
+        <p role="alert" style={{ color: "var(--red-fg)" }}>
           {error}
         </p>
       )}

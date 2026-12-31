@@ -16,6 +16,14 @@ export const LeaverFlag: React.FC<{ project: ConsultancyProject; who: 'consultan
   );
 };
 
+/** Issue #781: the same warning as ProjectTimeSummary, short enough for a list */
+export const TimeFlag: React.FC<{ project: ConsultancyProject }> = ({ project }) =>
+  mayRunOutOfTime(project) ? (
+    <span className="badge badge-red" style={{ marginLeft: 6 }}>
+      {project.time?.state === 'Over' ? 'Out of time' : 'May run out of time'}
+    </span>
+  ) : null;
+
 const h = (n: number) => `${+n.toFixed(2)} h`;
 
 /** Issue #781: the project's hours, and a warning in words before they run out. */

@@ -31,3 +31,13 @@ export async function expectAccessible(page, include) {
     .map((v) => `${v.id} (${v.impact}): ${v.help}\n${v.nodes.map((n) => `  ${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`).join('\n')}`);
   expect(bad, bad.join('\n\n')).toEqual([]);
 }
+
+/** Opens each page as wide as a phone, which is also what a laptop shows at about 350% zoom */
+export async function expectNoSidewaysScroll(page, paths) {
+  await page.setViewportSize({ width: 375, height: 740 });
+  for (const path of paths) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), { message: path }).toBeLessThanOrEqual(0);
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.js';
-import { expectAccessible, themes, useTheme } from './a11y.js';
+import { expectAccessible, expectNoSidewaysScroll, themes, useTheme } from './a11y.js';
 
 const h1 = (page) => page.getByRole('heading', { level: 1 });
 // Overview links to the same pages, so the menu's own links are asked for
@@ -17,7 +17,6 @@ for (const theme of themes) {
       await openGroups(page);
     });
 
-    // Opened from the menu: vite preview sends /api-clients to the API, as it starts with /api
     for (const link of ['Overview', 'Users & Access', 'API Access', 'Rules', 'Scheduled jobs', 'Page Studio', 'Document Studio', 'Lists & templates', 'Connections', 'Import', 'Settings', 'Database', 'Audit Log', 'Documentation']) {
       test(`${link} has no serious accessibility problems`, async ({ page, watch }) => {
         await page.goto('/');
@@ -58,5 +57,10 @@ test('the skip link and page title work', async ({ page, watch }) => {
   await expect(page.locator('#main-content')).toBeFocused();
   await menu(page).getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveTitle(/^Settings/);
+  await watch();
+});
+
+test('no page scrolls sideways on a narrow screen', async ({ page, watch }) => {
+  await expectNoSidewaysScroll(page, ['/', '/users', '/api-clients', '/connections', '/import', '/automation', '/document-studio', '/pages', '/lists', '/settings', '/audit', '/database']);
   await watch();
 });

@@ -78,45 +78,47 @@ export const ProjectTemplatesCard: React.FC = () => {
       ) : (
         <>
           {items.map((t) => (
-            <fieldset key={t.id} style={{ marginBottom: 12 }}>
+            <fieldset key={t.id} style={{ minWidth: 0, marginBottom: 12 }}>
               <legend>
                 <input aria-label="Template name" placeholder="Template name" value={t.name} maxLength={100} onChange={(e) => change(t.id, { name: e.target.value })} />{" "}
                 <button type="button" className="btn" onClick={() => setItems(items.filter((x) => x.id !== t.id))}>
                   Remove template
                 </button>
               </legend>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Task</th>
-                    <th scope="col">Hours</th>
-                    <th scope="col">Due (days after booking)</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {t.tasks.map((k, i) => (
-                    <tr key={i}>
-                      <td>
-                        <input aria-label={`Task ${i + 1} name`} value={k.name} maxLength={200} onChange={(e) => changeTask(t, i, { name: e.target.value })} />
-                      </td>
-                      <td>
-                        <input type="number" aria-label={`Task ${i + 1} hours`} min={0} max={1000} value={k.estimatedHours}
-                          onChange={(e) => changeTask(t, i, { estimatedHours: Math.trunc(Number(e.target.value)) || 0 })} style={{ width: 80 }} />
-                      </td>
-                      <td>
-                        <input type="number" aria-label={`Task ${i + 1} due days`} min={0} max={730} value={k.dueDays}
-                          onChange={(e) => changeTask(t, i, { dueDays: Math.trunc(Number(e.target.value)) || 0 })} style={{ width: 80 }} />
-                      </td>
-                      <td>
-                        <button type="button" className="btn" onClick={() => change(t.id, { tasks: t.tasks.filter((_, j) => j !== i) })}>
-                          Remove
-                        </button>
-                      </td>
+              <div className="table-wrap" tabIndex={0} role="region" aria-label="Template tasks">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Task</th>
+                      <th scope="col">Hours</th>
+                      <th scope="col">Due (days after booking)</th>
+                      <th scope="col">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {t.tasks.map((k, i) => (
+                      <tr key={i}>
+                        <td>
+                          <input aria-label={`Task ${i + 1} name`} value={k.name} maxLength={200} onChange={(e) => changeTask(t, i, { name: e.target.value })} />
+                        </td>
+                        <td>
+                          <input type="number" aria-label={`Task ${i + 1} hours`} min={0} max={1000} value={k.estimatedHours}
+                            onChange={(e) => changeTask(t, i, { estimatedHours: Math.trunc(Number(e.target.value)) || 0 })} style={{ width: 80 }} />
+                        </td>
+                        <td>
+                          <input type="number" aria-label={`Task ${i + 1} due days`} min={0} max={730} value={k.dueDays}
+                            onChange={(e) => changeTask(t, i, { dueDays: Math.trunc(Number(e.target.value)) || 0 })} style={{ width: 80 }} />
+                        </td>
+                        <td>
+                          <button type="button" className="btn" onClick={() => change(t.id, { tasks: t.tasks.filter((_, j) => j !== i) })}>
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <button type="button" className="btn" onClick={() => change(t.id, { tasks: [...t.tasks, newTask()] })}>
                 Add task
               </button>
@@ -134,7 +136,7 @@ export const ProjectTemplatesCard: React.FC = () => {
         </>
       )}
       {error && (
-        <p role="alert" style={{ color: "var(--danger, #b91c1c)" }}>
+        <p role="alert" style={{ color: "var(--red-fg)" }}>
           {error}
         </p>
       )}
