@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -11,7 +10,6 @@ using Npgsql;
 using SamSync.Api.Controllers;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
-using SamSyncOrbit.Auth;
 using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;

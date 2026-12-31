@@ -1,7 +1,7 @@
 /* SAM Technical's Team actions (technical-actions.js): tickets nobody has, raised this week, and a card for each customer. Everything starts with ta-. .r .a .g and the rings are in health-parts.css */
 .ta, #peek { --by1: #2f8fee; --by2: #d94fae; } [data-theme="light"] :is(.ta, #peek), [data-theme="light"].ta { --by1: #1f78d6; --by2: #c93b9b; }
 .by-cust { background: var(--by1); } .by-orbit { background: var(--by2); } .by-team { background: var(--muted); }
-.ta.wpage { max-width: 1320px; } .ta .ph { margin-bottom: 20px; } .ta > .note { margin-bottom: 18px; } .ta h2 { margin: 0; } .ta .badge, .ta .cl-badge { flex: none; }
+.ta.wpage { max-width: 1320px; } .ta .ph { margin-bottom: 20px; } .ta > .note { margin-bottom: 18px; } .ta h2 { margin: 0; } .ta .badge { flex: none; }
 .ta-top { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(300px, 1fr); gap: 14px; margin-bottom: 22px; } .ta-top > section { min-width: 0; padding: 18px 20px; }
 .ta-top header { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 28px; margin-bottom: 8px; } .ta-top h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; } .ta-top header p { margin: 0; font-size: 14px; color: var(--text-2); } .ta-top header p b { font-weight: 650; color: var(--text); } .ta-top header p button { color: inherit; } .ta-top header p button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ta-q h2 b { min-width: 26px; padding: 2px 8px; border-radius: 99px; text-align: center; font-size: 14px; color: #fff; background: linear-gradient(120deg, #c43d9a, #8a4ff0); box-shadow: 0 0 calc(16px * var(--glow)) rgba(217,79,174,.55); }

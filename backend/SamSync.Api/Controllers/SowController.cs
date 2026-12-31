@@ -4,8 +4,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Auth;
-using SamSync.Api.Services;
-using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.Documents;

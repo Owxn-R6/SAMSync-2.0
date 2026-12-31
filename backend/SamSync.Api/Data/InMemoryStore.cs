@@ -1,5 +1,4 @@
 using SamSyncOrbit.SharedData;
-using SamSync.Api.Auth;
 using SamSync.Api.Models;
 using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData.Entities;

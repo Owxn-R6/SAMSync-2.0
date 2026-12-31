@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Abstractions;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Connectors.Security;

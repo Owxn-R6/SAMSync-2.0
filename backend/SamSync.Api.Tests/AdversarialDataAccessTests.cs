@@ -2,7 +2,6 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Data;
-using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;

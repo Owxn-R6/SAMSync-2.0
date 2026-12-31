@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,10 +9,8 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SamSync.Api.Auth;
 using SamSync.Api.Controllers;
 using SamSync.Api.Data;
-using SamSync.Api.Models;
 using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;

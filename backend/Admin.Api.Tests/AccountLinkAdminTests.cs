@@ -9,9 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
-using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 

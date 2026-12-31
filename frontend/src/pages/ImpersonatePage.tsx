@@ -1,17 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SamSyncLogo } from '../components/SamSyncLogo';
 import { CSRF_HEADER, fetchWithTimeout } from '../api/client';
+import { takeHashToken } from '../utils/hashToken';
 
 // The admin console's "impersonate" link opens this page. The one-time token is in the #fragment, so it never reaches a
 // server log or a proxy; it's taken out of the address bar at once and posted to the API.
-function takeToken(): string {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
-  if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
-  return token;
-}
-
 export const ImpersonatePage: React.FC = () => {
-  const [token] = useState(takeToken);
+  const [token] = useState(() => takeHashToken('token'));
   const [error, setError] = useState<string | null>(
     token ? null : 'This impersonation link is incomplete. Start again from the admin console.',
   );

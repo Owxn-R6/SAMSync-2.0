@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using SamSync.Automation;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;

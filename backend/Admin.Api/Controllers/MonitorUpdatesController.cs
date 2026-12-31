@@ -103,7 +103,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPost("release/check")]
     public async Task<IActionResult> Check(CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         var temp = Path.Combine(Path.GetTempPath(), $"monitor-{Guid.NewGuid():N}.msi");
         try
@@ -148,7 +148,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPost("release/{version}/test")]
     public async Task<IActionResult> ApproveForTest(string version, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         var release = await db.MonitorReleases.FirstOrDefaultAsync(r => r.Version == version, ct);
         if (release is null) return NotFound(new { error = "That release wasn't found." });
@@ -169,7 +169,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPost("release/{version}/everyone")]
     public async Task<IActionResult> ReleaseToEveryone(string version, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         var release = await CurrentAsync(db, ct);
         if (release is null || release.Version != version || release.State != MonitorRules.Testing)
@@ -192,7 +192,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
 
     private async Task<IActionResult> SetPausedAsync(string version, bool paused, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         var release = await CurrentAsync(db, ct);
         if (release is null || release.Version != version) return Conflict(new { error = "That release isn't the current one." });
@@ -205,7 +205,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPut("servers/test-group")]
     public async Task<IActionResult> TestGroup([FromBody] TestGroupPayload payload, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         var (servers, bad) = await ServersAsync(db, payload.ServerIds, ct);
         if (servers is null) return bad!;
@@ -222,20 +222,21 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPost("servers/install-now")]
     public async Task<IActionResult> InstallNow([FromBody] ServersPayload payload, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         var (servers, bad) = await ServersAsync(db, payload.ServerIds, ct);
         if (servers is null) return bad!;
         var release = await CurrentAsync(db, ct);
         if (release is null || release.Paused) return Conflict(new { error = "There's no release being sent out. Approve or resume one first." });
         var off = await db.MonitorUpdatesOff.Select(o => o.AccountId).ToListAsync(ct);
+        var linkedOff = (await db.ServerAccounts.Where(l => off.Contains(l.AccountId)).Select(l => l.ServerId).ToListAsync(ct)).ToHashSet();
         foreach (var (server, row) in servers)
         {
             var why = row?.AgentVersion is null ? "needs a manual install first"
                 : release.State == MonitorRules.Testing && !row.TestGroup ? "isn't in the test group"
                 : !Newer(release.Version, row.AgentVersion) ? $"already has {row.AgentVersion}"
                 : row.FailedVersion == release.Version ? "failed this version; choose Retry first"
-                : (server.AccountId is { } a && off.Contains(a)) || await db.ServerAccounts.AnyAsync(l => l.ServerId == server.Id && off.Contains(l.AccountId), ct)
+                : (server.AccountId is { } a && off.Contains(a)) || linkedOff.Contains(server.Id)
                     ? "has a customer with updates switched off" : null;
             if (why is not null) return Conflict(new { error = $"{server.ServerName} {why}. Nothing was changed." });
             row!.InstallNowVersion = release.Version;
@@ -248,7 +249,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPost("servers/retry")]
     public async Task<IActionResult> Retry([FromBody] ServersPayload payload, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         var (servers, bad) = await ServersAsync(db, payload.ServerIds, ct);
         if (servers is null) return bad!;
@@ -266,7 +267,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPut("servers/settings")]
     public async Task<IActionResult> Settings([FromBody] SettingsPayload payload, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         if (payload.IntervalSeconds is null && payload.Purpose is null && payload.Services is null && payload.Folders is null)
             return BadRequest(new { error = "Choose at least one setting to change." });
@@ -299,7 +300,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
     [HttpPut("customers/{accountId:guid}")]
     public async Task<IActionResult> Customer(Guid accountId, [FromBody] CustomerPayload payload, CancellationToken ct)
     {
-        var (db, refused) = await ForChangeAsync(ct);
+        var (db, refused) = ForChange();
         if (db is null) return refused!;
         if (!await db.Accounts.AnyAsync(a => a.Id == accountId, ct)) return NotFound(new { error = "That customer wasn't found." });
         var row = await db.MonitorUpdatesOff.FirstOrDefaultAsync(o => o.AccountId == accountId, ct);
@@ -310,7 +311,7 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
         return Ok(new { message = payload.UpdatesOn ? "Updates are on for this customer." : "Updates are off for this customer." });
     }
 
-    private async Task<(SamSyncDbContext?, IActionResult?)> ForChangeAsync(CancellationToken ct)
+    private (SamSyncDbContext?, IActionResult?) ForChange()
     {
         if (Db is not { } db) return (null, StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Server monitor updates need the database." }));
         return (db, null);

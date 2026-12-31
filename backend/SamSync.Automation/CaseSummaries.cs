@@ -6,7 +6,6 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Azure.Identity;
 using Microsoft.EntityFrameworkCore;
-using SamSyncOrbit.Connectors;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 

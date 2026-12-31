@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
@@ -130,24 +129,6 @@ public sealed class OptionListsApiTests(WebApplicationFactory<Program> factory) 
         var client = Client(withDemo: false);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/option-lists/BillingSchedule/{only}", new { isActive = false })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/option-lists/BillingSchedule", new { name = "3 years" })).StatusCode);
-    }
-
-    [Fact]
-    public async Task Ensure_value_finds_the_lists_spelling_or_adds_it_at_the_end()
-    {
-        await using var db = Db(_liveName);
-        db.LookupCatalog.AddRange(
-            new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ActivityType, Code = "q", DisplayName = "QBR", SortOrder = 10 },
-            new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ActivityType, Code = "o", DisplayName = "Old Tier", SortOrder = 20, IsActive = false });
-        await db.SaveChangesAsync();
-
-        Assert.Equal(("QBR", false), await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, " qbr "));
-        Assert.Equal(("Old Tier", false), await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, "old  tier"));   // retired: matched, not revived
-        Assert.Equal(("Tier 9", true), await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, " Tier  9"));
-        Assert.Null(await OptionLists.EnsureValueAsync(db, OptionLists.ActivityType, "  "));
-        Assert.Throws<ArgumentException>(() => OptionLists.EnsureValueAsync(db, "Platform", "X").GetAwaiter().GetResult());
-        Assert.Equal(["QBR", "Tier 9"], (await OptionLists.OfferedAsync(db))[OptionLists.ActivityType]);
-        Assert.Equal(30, db.LookupCatalog.Single(l => l.DisplayName == "Tier 9").SortOrder);
     }
 
     private sealed class RoleAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

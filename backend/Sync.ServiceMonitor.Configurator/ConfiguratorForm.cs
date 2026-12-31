@@ -1,7 +1,6 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
-using Sync.ServiceMonitor;
 
 namespace Sync.ServiceMonitor.Configurator;
 

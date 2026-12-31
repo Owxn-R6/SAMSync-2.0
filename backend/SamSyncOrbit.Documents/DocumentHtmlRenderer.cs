@@ -143,7 +143,7 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
         var logoAsset = ResolveThemeLogo(theme, context);
         var headerSnippet = !string.IsNullOrWhiteSpace(theme?.HeaderHtml)
             ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.HeaderHtml, context))
-            : BuildPreviewHeaderSnippet(page, palette, context, logoAsset);
+            : BuildPreviewHeaderSnippet(page, context, logoAsset);
         var customFooter = !string.IsNullOrWhiteSpace(theme?.FooterHtml)
             ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.FooterHtml, context))
             : null;
@@ -171,7 +171,7 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
 
         // 5. Build CombinedPreviewHtml (standalone browser iframe preview with repeating print table header)
         var previewCss = BuildPrintCss(page, palette, hasCoverPage, isPreview: true, footerText: null);
-        var footerSnippet = customFooter ?? BuildPreviewFooterSnippet(page, palette, context);
+        var footerSnippet = customFooter ?? BuildPreviewFooterSnippet(page, context);
         var combinedPreviewHtml = $$"""
             <!DOCTYPE html>
             <html lang="en">
@@ -845,7 +845,6 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
 
     private string BuildPreviewHeaderSnippet(
         PageSettings page,
-        ThemePalette palette,
         DocumentRenderContext ctx,
         DocumentAssetData? logoAsset)
     {
@@ -869,7 +868,7 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             """;
     }
 
-    private string BuildPreviewFooterSnippet(PageSettings page, ThemePalette palette, DocumentRenderContext ctx)
+    private string BuildPreviewFooterSnippet(PageSettings page, DocumentRenderContext ctx)
     {
         if (!page.ShowFooter)
         {

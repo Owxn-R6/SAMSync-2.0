@@ -27,7 +27,7 @@ Written 22 December 2026 from the repository and open issues. Nothing in Azure w
 
 - `infra/main.bicep` already describes most of the platform: apps including ORBIT and the Admin console (n8n has been removed), identities, PostgreSQL with live and demo databases, Storage, the connector poller and Flexera jobs, the PDF renderer, Log Analytics and monitoring (`monitoring.bicep`), and optional Key Vault. (The unused Application Insights, ACR and Service Bus were removed from Bicep in #351; add them back when the plan below needs them.)
 - `infra/env/dev|test|prod.bicepparam`, used by `infra/deploy.ps1`, the only deploy path. The old `dev-free` and `enterprise` profiles were deleted (#352).
-- Imperative scripts beside Bicep: `add-flexera-cases-job-dev`, `add-ai-summaries-dev`, `set-work-hours-dev`, `rollback-dev` (all `.ps1`).
+- Imperative scripts beside Bicep: `add-ai-summaries-dev`, `set-work-hours-dev` (`.ps1`).
 - `db/apply-db.ps1` applies numbered scripts and records them in `public.schema_migrations`.
 
 ### Duplicated, hard-coded or drifting
@@ -41,11 +41,10 @@ The old `deploy-dev.ps1` (deleted in #352) had these problems. From reading the 
 Also:
 
 - ORBIT: Bicep and a script.
-- Flexera jobs and the AI account exist only in scripts.
+- The AI account exists only in a script.
 - Default resource group differs between scripts. Registry owner, a database server name and an AI account name are hard-coded.
 - Imperative scripts set `ASPNETCORE_ENVIRONMENT=Development`.
 - Scripts copy secrets from one running app to another, so the running app is the only source of truth.
-- `rollback-dev.ps1` covers the four SAMSync apps only.
 - Migrations are a manual step; `apply-db.ps1` has its own hand-kept file list and defaults to the dev database name.
 
 ### Target shape

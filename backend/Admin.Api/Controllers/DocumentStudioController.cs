@@ -108,11 +108,6 @@ public sealed partial class DocumentStudioController(
     private Guid? CurrentAdminId()
         => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    private string CurrentActorEmail()
-        => User.FindFirstValue(ClaimTypes.Email)
-           ?? User.Identity?.Name
-           ?? "admin@softcat.com";
-
     [GeneratedRegex(@"[^a-z0-9]+", RegexOptions.CultureInvariant)]
     private static partial Regex SlugCleanupRegex();
 

@@ -66,7 +66,6 @@ const PLATFORM_FILTERS = [
   'SnowSLM',
   'Aternity',
   'FlexeraOne',
-  'FlexeraDocs',
   'FlexeraCommunity',
   'CustomRest',
   'MicrosoftGraph',

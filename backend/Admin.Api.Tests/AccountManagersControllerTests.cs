@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Admin.Api.Controllers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SamSyncOrbit.SharedData;

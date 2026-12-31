@@ -2,7 +2,7 @@ namespace SamSync.Api.Data;
 
 /// <summary>
 /// Checks a page sent by the docs.flexera.com Sync button before SAMSync reads it. Only Flexera's own release notes
-/// pages are accepted, and the URL is stored without its query or fragment, the way the FlexeraDocs sitemap lists it.
+/// pages are accepted, and the URL is stored without its query or fragment, the way docs.flexera.com lists it.
 /// </summary>
 public static class ReleaseCapture
 {

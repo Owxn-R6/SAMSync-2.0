@@ -87,7 +87,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                 case "accounts":
                     var people = await repo.GetUsersAsync(ct);
                     Plan(await repo.GetAccountsAsync(ct), a => a.Id, a => a.Name,
-                        (u, e) => AccountFieldOptions.Validate(u, e, people, lists).SelectMany(x => x.Value),
+                        (u, e) => AccountFieldOptions.Validate(u, e, people).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateAccountAsync(id, u, actor, ct) is not null);
                     break;
                 case "contacts":

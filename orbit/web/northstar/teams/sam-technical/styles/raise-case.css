@@ -42,5 +42,4 @@
 @media (max-width: 700px) { .row2, .sngrid { grid-template-columns: 1fr; } }
 /* Ready to raise: a customer with several problems opens to show them */
 #ready { margin-bottom: 24px; } #ready [aria-expanded="true"] .chev { transform: rotate(90deg); }
-.rsub { margin: 0 0 8px 34px; padding-left: 12px; border-left: 2px solid var(--line-2); } .rsub .cl-row { padding: 10px 14px; } .rsub .cl-why small { margin: 0; color: var(--text); }
-@media (max-width: 700px) { .rsub { margin-left: 8px; } }
+

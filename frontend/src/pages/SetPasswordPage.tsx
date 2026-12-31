@@ -3,17 +3,12 @@ import { KeyRound, LogIn } from 'lucide-react';
 import { SamSyncLogo } from '../components/SamSyncLogo';
 import { PASSWORD_HINT, passwordProblem } from '../auth/passwordRules';
 import { CSRF_HEADER, fetchWithTimeout } from '../api/client';
+import { takeHashToken } from '../utils/hashToken';
 
 // Issue #148: the page a set-your-password or reset link opens. The token is in the address's #fragment, so it never
 // reaches a server log; it's read once and taken out of the address bar and history straight away.
-function takeToken(): string {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
-  if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
-  return token;
-}
-
 export const SetPasswordPage: React.FC = () => {
-  const [token] = useState(takeToken);
+  const [token] = useState(() => takeHashToken('token'));
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(token ? null : 'This link is incomplete. Open it again from the email, or ask for a new one.');

@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SamSync.Automation;
 using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;

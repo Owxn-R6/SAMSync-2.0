@@ -1093,7 +1093,7 @@ public static class BulkImport
         {
             case SharedAccount a:
             {
-                var errors = AccountFieldOptions.Validate(ToAccount(a, profile, names), (Account?)before, lists: lists).SelectMany(e => e.Value).ToList();
+                var errors = AccountFieldOptions.Validate(ToAccount(a, profile, names), (Account?)before).SelectMany(e => e.Value).ToList();
                 if (string.IsNullOrWhiteSpace(a.Name) && !errors.Contains("Customer name is required.")) errors.Add("Customer name is required.");
                 if (profile is not null && !CustomerTypes.Contains(profile.CustomerType))
                     errors.Add($"Customer type must be one of: {string.Join(", ", CustomerTypes)}.");

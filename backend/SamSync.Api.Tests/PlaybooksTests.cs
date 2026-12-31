@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using SamSync.Api.Auth;
 using SamSync.Api.Controllers;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Automation;

@@ -2,13 +2,11 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Services;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
-using SamSyncOrbit.SharedData.Messaging;
 
 namespace SamSync.Api.Controllers;
 

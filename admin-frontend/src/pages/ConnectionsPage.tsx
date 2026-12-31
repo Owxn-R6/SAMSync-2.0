@@ -39,10 +39,10 @@ import { ConnectionForm } from './ConnectionForm';
 import { AutomaticRaising } from './AutomaticRaising';
 import { ServiceNowCodes } from './ServiceNowCodes';
 import { PlatformDoors, Trail, VendorDoors } from './VendorCards';
-import { connectionState, isPlatform, JOB_FED_TYPES, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
+import { connectionState, isPlatform, isRetired, JOB_FED_TYPES, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
 import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
 import { useOnChange } from '../hooks/useOnChange';
-import { ConnectionListView, ViewSwitch } from './ConnectionListView';
+import { ConnectionListView, RetiredConnections, ViewSwitch } from './ConnectionListView';
 import { Area, ConnectionsView, groupByArea, loadView, saveView } from './connectionAreas';
 import { PollAllProgress } from './PollAllRun';
 import { summaryOf, usePollAllRun } from './pollAll';
@@ -605,7 +605,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   const byId = new Map(shown.map((c) => [c.id, c]));
   const shownDatasets = allCustomers ? datasets.filter((d) => byId.has(d.connectionId)) : datasets;
   const typeOf = new Map(connections.map((c) => [c.id, c.platformType.toLowerCase()]));
-  const pollable = shownDatasets.filter((d) => d.isEnabled && !JOB_FED_TYPES.includes(typeOf.get(d.connectionId) ?? '')).map((d) => d.id);
+  const pollable = shownDatasets.filter((d) => d.isEnabled && !JOB_FED_TYPES.includes(typeOf.get(d.connectionId) ?? '') && !isRetired({ platformType: typeOf.get(d.connectionId) ?? '' })).map((d) => d.id);
   const datasetGroups: [Area | null, ConnectionDataset[]][] = allCustomers ? groupByArea(shownDatasets, (d) => byId.get(d.connectionId)) : [[null, datasets]];
   const datasetCols = allCustomers ? 9 : 8;
   const words = search.trim().toLowerCase();
@@ -670,6 +670,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
         <>
           <ViewSwitch view={view} onChange={changeView} />
           {view === 'list' ? <ConnectionListView connections={connections} state={loadState} /> : <VendorDoors connections={connections} state={loadState} />}
+          <RetiredConnections connections={connections} onToggle={(c) => void handleToggle(c)} onArchive={(c) => void handleDelete(c)} />
         </>
       )}
 

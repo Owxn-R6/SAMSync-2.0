@@ -4,7 +4,6 @@ using SamSync.Api.Controllers;
 using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using SamSync.Api.Data;
