@@ -1,7 +1,5 @@
 using SamSyncOrbit.SharedData.Auth;
 using System.Net;
-using System.Net.Http.Json;
-using Admin.Api.Auth;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 

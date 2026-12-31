@@ -24,20 +24,13 @@ public static class AccountFieldOptions
             ["SPE"] = ["2", "3", "4", "5"],
         };
 
-    /// <summary>Issue #488: billing schedules are a list admins edit; these are only the starting values.</summary>
-
     public static readonly IReadOnlyList<string> HotLevels = ["Green", "Amber", "Red"];
 
     /// <summary>KEEP IN STEP with MAX_HOT_TEXT_LENGTH in frontend/src/data/hotCustomers.ts.</summary>
     public const int MaxHotTextLength = 1000;
 
-    public static IReadOnlyList<string> BillingSchedules => OptionLists.Seeded[OptionLists.BillingSchedule];
-
     /// <summary>The old people list (samsync.lookup_catalog) for SAM Support, Analyst Aligned and L3 Escalation. Replaced by users (issue #486); old names still show.</summary>
     public const string IntelligenceAnalystCategory = "IntelligenceAnalyst";
-
-    /// <summary>The old people list for ITXM Specialist. Replaced by a typed name (issue #535, db/108).</summary>
-    public const string ItxmSpecialistCategory = "ItxmSpecialist";
 
     /// <summary>Issue #486: the ids of the people this kind of work can be given to: active users with "Can be assigned to"
     /// whose team does it (<see cref="TeamWork"/>).</summary>
@@ -68,14 +61,13 @@ public static class AccountFieldOptions
 
     /// <summary>
     /// Checks the dropdown fields of an account. <paramref name="existing"/> is the saved account,
-    /// or null for a new one. <paramref name="lists"/> are the values offered now (OptionLists.OfferedAsync).
+    /// or null for a new one.
     /// Returns field name to message for each problem.
     /// </summary>
     public static Dictionary<string, string[]> Validate(
         Account account,
         Account? existing,
-        IReadOnlyList<AppUser>? users = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null)
+        IReadOnlyList<AppUser>? users = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Customer name is required."];

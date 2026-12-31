@@ -8,7 +8,6 @@ using Npgsql;
 using SamSync.Api.Controllers;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
-using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;

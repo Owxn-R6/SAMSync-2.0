@@ -1,10 +1,8 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using SamSyncOrbit.Connectors.Abstractions;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;

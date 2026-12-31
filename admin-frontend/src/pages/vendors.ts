@@ -37,7 +37,7 @@ export interface PlatformDef {
 }
 
 // Sent in by their own scheduled job, never read by the poller. KEEP IN STEP: PushOnlyPlatforms in ConnectorDatasetCatalog.cs
-export const JOB_FED_TYPES = ['flexeracommunity', 'flexeradocs'];
+export const JOB_FED_TYPES = ['flexeracommunity'];
 
 export interface VendorDef {
   slug: string;
@@ -114,14 +114,6 @@ export const VENDORS: VendorDef[] = [
         authModes: ['BasicApiKey', 'None'],
         baseUrl: 'https://community.flexera.com',
         help: 'The Flexera case job signs in with this Flexera Community account and sends the cases in every 30 minutes.',
-      },
-      {
-        type: 'FlexeraDocs',
-        slug: 'release-notes',
-        name: 'Release notes',
-        about: 'From docs.flexera.com, no sign-in',
-        authModes: ['None'],
-        baseUrl: 'https://docs.flexera.com',
       },
     ],
   },
@@ -251,6 +243,9 @@ export function platformFor(vendor: VendorDef | null, slug: string | undefined):
 }
 
 export const isPlatform = (c: Pick<PlatformConnection, 'platformType'>, p: PlatformDef) => c.platformType.toLowerCase() === p.type.toLowerCase();
+
+// A connection of a platform Sync no longer reads: it has no vendor page, only switch off and archive
+export const isRetired = (c: Pick<PlatformConnection, 'platformType'>) => !VENDORS.some((v) => v.platforms.some((p) => isPlatform(c, p)));
 
 export const AUTH_NAMES: Record<string, string> = {
   OAuthClientCredentials: 'Client ID and secret',

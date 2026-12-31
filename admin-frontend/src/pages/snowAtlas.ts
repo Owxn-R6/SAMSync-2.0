@@ -47,11 +47,6 @@ export function regionLabel(region: string | null | undefined): string {
   return SNOW_ATLAS_REGIONS.find(([r]) => r === region)?.[1] ?? 'Unknown region';
 }
 
-// Same rule as the API (2 to 100 letters, digits, dots, dashes or underscores), so the box can say so before saving
-export function isValidTenantId(tenant: string): boolean {
-  return /^[A-Za-z0-9._-]{2,100}$/.test(tenant);
-}
-
 export interface SnowAtlasStep {
   name: string;
   permission: string | null;

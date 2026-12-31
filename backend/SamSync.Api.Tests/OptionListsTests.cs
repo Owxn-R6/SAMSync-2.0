@@ -3,7 +3,6 @@ using Npgsql;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
-using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
 namespace SamSync.Api.Tests;

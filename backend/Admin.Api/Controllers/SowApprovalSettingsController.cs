@@ -4,7 +4,6 @@ using Admin.Api.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 

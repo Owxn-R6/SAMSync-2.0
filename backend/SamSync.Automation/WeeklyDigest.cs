@@ -38,8 +38,6 @@ public static class WeeklyDigest
 {
     public const string JobKey = "digest.weekly";
 
-    private static readonly TimeZoneInfo Uk = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
-
     /// <summary>The rule's own settings, with the response limits of the escalation rule.</summary>
     public static async Task<IReadOnlyList<OwnerDigest>> BuildForRuleAsync(
         SamSyncDbContext db, string? conditionsJson, DateTimeOffset now, CancellationToken ct)

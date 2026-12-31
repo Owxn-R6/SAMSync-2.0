@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { baseUrlFor, DEMO_BASE_URL, isValidTenantId, regionFor, testVerdict } from './snowAtlas';
+import { baseUrlFor, DEMO_BASE_URL, regionFor, testVerdict } from './snowAtlas';
 
 describe('snowAtlas', () => {
   it('builds only region addresses', () => {
     expect(baseUrlFor('uksouth')).toBe('https://uksouth.snowsoftware.io');
     expect(baseUrlFor('demo')).toBe(DEMO_BASE_URL);
-  });
-
-  it('checks tenant IDs the same way as the API', () => {
-    expect(isValidTenantId('t-contoso')).toBe(true);
-    expect(isValidTenantId('x')).toBe(false);
-    expect(isValidTenantId('../t')).toBe(false);
-    expect(isValidTenantId('t contoso')).toBe(false);
   });
 
   it('turns test steps into a verdict', () => {

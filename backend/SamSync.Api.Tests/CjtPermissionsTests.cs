@@ -1,12 +1,10 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using SamSync.Api.Auth;
 using SamSync.Api.Models;
 using Xunit;
 using P = SamSync.Api.Auth.AuthorizationPolicies;

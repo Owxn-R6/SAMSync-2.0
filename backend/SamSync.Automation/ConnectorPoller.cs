@@ -276,6 +276,8 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         {
             if (!connMap.TryGetValue(ds.ConnectionId, out var conn)) continue;
             if (ConnectorSyncWorker.IsPushOnlyPlatform(conn.PlatformType)) continue;
+            // A retired platform's connection may still be in the table: never polled
+            if (support.AdapterRegistry.Resolve(conn.PlatformType) is null) continue;
 
             var intervalMinutes = Math.Clamp(ds.PollingIntervalMinutes, 1, 43_200);
             var isDue = !ds.LastPolledAt.HasValue || ds.LastPolledAt.Value.AddMinutes(intervalMinutes) <= now;
@@ -324,6 +326,16 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 $"{conn.PlatformType} data is sent in by its own scheduled job, not read by the poller.", now);
         }
 
+        var adapter = support.AdapterRegistry.Resolve(conn.PlatformType);
+        if (adapter is null)
+        {
+            // Blocked, not failed: a retired platform mustn't count towards the circuit breaker or raise an alert
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, false, false, $"Sync no longer reads '{conn.PlatformType}' connections. Switch it off or archive it.", now);
+        }
+
         if (!await support.TryAcquireRateLimitAsync(db, conn, ct))
         {
             var rateMsg = $"Local rate limit exceeded ({Math.Clamp(conn.RateLimitRpm, 1, 6000)} RPM).";
@@ -333,17 +345,6 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
                 conn.CircuitState, BlockedBySsrf: false, RateLimited: true,
                 Message: rateMsg, PolledAt: now);
-        }
-
-        var adapter = support.AdapterRegistry.Resolve(conn.PlatformType);
-        if (adapter is null)
-        {
-            var err = $"No connector adapter registered for platform '{conn.PlatformType}'.";
-            await FailDatasetPollAsync(db, bus, conn, dataset, err, blockedBySsrf: false, creds: null, now, ct, countedFailures);
-            return new DatasetPollResultDto(
-                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
-                false, "Failed", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
-                conn.CircuitState, false, false, err, now);
         }
 
         ConnectorCredentials? creds = null;

@@ -1,6 +1,5 @@
 extern alias automation;
 using System.Net;
-using System.Net.Http.Json;
 using automation::SamSync.Automation;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using SamSync.Api.Auth;
 using SamSync.Api.Controllers;
 using SamSync.Api.Data;
 using SamSync.Api.Models;

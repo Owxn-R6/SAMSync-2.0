@@ -2,17 +2,12 @@ import React, { useState } from 'react';
 import { MailX } from 'lucide-react';
 import { SamSyncLogo } from '../components/SamSyncLogo';
 import { CSRF_HEADER, fetchWithTimeout } from '../api/client';
+import { takeHashToken } from '../utils/hashToken';
 
 // Issue #138: the page a mailing list's unsubscribe link opens. No sign-in. The token is in the #fragment, so it never
 // reaches a server log; it's taken out of the address bar at once.
-function takeToken(): string {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get('t') ?? '';
-  if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
-  return token;
-}
-
 export const UnsubscribePage: React.FC = () => {
-  const [token] = useState(takeToken);
+  const [token] = useState(() => takeHashToken('t'));
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(token ? null : 'This unsubscribe link is incomplete. Open it again from the email.');
   const [done, setDone] = useState<string | null>(null);

@@ -20,13 +20,9 @@ Pick the last good 7-character sha (normally the one recorded before the deploy)
 
 ```powershell
 $sha = '<last-good-sha>'
-# SAMSync site, API and both engines
-.\infra\rollback-dev.ps1 -Sha $sha -ResourceGroupName $rg
-# Everything the script does not cover
-az containerapp update -g $rg -n ca-admin-dev      --image "ghcr.io/owxn-r6/samsync-admin:sha-$sha" -o none
-az containerapp update -g $rg -n ca-orbit-api-dev  --image "ghcr.io/owxn-r6/orbit-api:sha-$sha" -o none
-az containerapp update -g $rg -n ca-orbit-site-dev --image "ghcr.io/owxn-r6/orbit-site:sha-$sha" -o none
-az containerapp job update -g $rg -n job-flexera-cases-dev --image "ghcr.io/owxn-r6/samsync-flexera-cases:sha-$sha" -o none
+# Every app and job to that commit. Preview first, then add -Apply
+.\infra\deploy.ps1 -Environment dev -ImageTag sha-$sha -SkipDatabase
+.\infra\deploy.ps1 -Environment dev -ImageTag sha-$sha -SkipDatabase -Apply
 ```
 
 An older image may need settings that were removed since (for example the `SMTP_*` variables, now Admin console connections). Put them back if so.

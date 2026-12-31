@@ -58,10 +58,6 @@ public static class ConnectorPlatformServiceCollectionExtensions
         services.AddSingleton<IConnectorAdapter, FlexeraCcoConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, XensamConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter>(sp =>
-            new FlexeraDocsConnectorAdapter(
-                sp.GetRequiredService<OutboundUrlValidator>(),
-                sp.GetRequiredService<IConnectorHttpClientFactory>()));
-        services.AddSingleton<IConnectorAdapter>(sp =>
             new FlexeraCommunityConnectorAdapter(
                 sp.GetRequiredService<OutboundUrlValidator>(),
                 sp.GetRequiredService<IConnectorHttpClientFactory>()));

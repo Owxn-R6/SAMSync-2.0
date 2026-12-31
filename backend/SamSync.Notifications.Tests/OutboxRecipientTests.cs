@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using SamSync.Notifications;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;

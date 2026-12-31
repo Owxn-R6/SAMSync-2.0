@@ -36,7 +36,7 @@ describe('vendors', () => {
   it('gives every platform the API accepts exactly one place', () => {
     // IT Visibility is the one second button for a platform that already has a place
     expect(platforms.filter((p) => p.slug !== 'itv').map((p) => p.type).sort()).toEqual(
-      ['Aternity', 'CustomRest', 'FlexeraCCO', 'FlexeraCommunity', 'FlexeraDocs', 'FlexeraOne', 'MicrosoftGraph', 'ServiceNow', 'SnowAtlas', 'SnowSLM', 'Xensam', 'Smtp', 'NotificationWebhook', 'AzureOpenAI', 'OutgoingWebhook'].sort()
+      ['Aternity', 'CustomRest', 'FlexeraCCO', 'FlexeraCommunity', 'FlexeraOne', 'MicrosoftGraph', 'ServiceNow', 'SnowAtlas', 'SnowSLM', 'Xensam', 'Smtp', 'NotificationWebhook', 'AzureOpenAI', 'OutgoingWebhook'].sort()
     );
   });
 

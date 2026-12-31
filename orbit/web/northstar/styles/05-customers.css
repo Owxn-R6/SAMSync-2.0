@@ -23,7 +23,7 @@
 @media (prefers-reduced-motion: reduce) { .cu, .cu-h, .cu:hover, .cu-h:hover, .hot-p:hover { transform: none; transition: none; } }
 /* The Sources page's list of customers, and the logos and platform labels every page uses */
 .cpage { position: relative; }
-.cchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; } .cdot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--tc); }
+ .cdot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--tc); }
 .crow { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.1fr) minmax(0, 1fr) 104px 14px; align-items: center; gap: 14px; width: 100%; padding: 10px 14px; text-align: left; font-size: 13px; border-radius: 11px; transition: background .15s; }
 .crow[data-open]:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--av) 15%, transparent), transparent 75%); } .crow + .crow[data-open] { box-shadow: 0 -1px 0 var(--line); } .crow:focus-visible { outline: 2px solid var(--av, var(--pink)); outline-offset: -2px; }
 .crow > span { color: var(--text-2); } .crow small { display: block; font-size: 11.5px; color: var(--muted); }

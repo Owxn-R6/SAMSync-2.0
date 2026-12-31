@@ -58,7 +58,7 @@
   /* A finger needs more room than a mouse. ::after makes the part you can tap bigger, without making it look any bigger */
   :is(.crumb button, .plink, .card-h > button, .jn-n button, .cl-row a, .cases a) { position: relative; } :is(.crumb button, .plink, .card-h > button, .cl-row a, .cases a)::after { content: ''; position: absolute; inset: -12px -6px; }
   .crumb { font-size: 14px; } .seg { max-width: 100%; } .seg:not(.mini) button { min-height: 40px; } .seg.mini button { min-height: 36px; } .btn { min-height: 44px; } .btn.sm { min-height: 38px; }
-  .beta { font-size: 11px; } .plat-pick small, .psn, .dsum small { font-size: 12px; }
+  .beta { font-size: 11px; } .psn, .dsum small { font-size: 12px; }
 
   /* ---------- How ORBIT works: from top to bottom ---------- */
   .flowh { min-height: 0; font-size: 31px; } .flow { grid-template-columns: minmax(0, 1fr); gap: 46px; min-height: 0; margin-top: 24px; }

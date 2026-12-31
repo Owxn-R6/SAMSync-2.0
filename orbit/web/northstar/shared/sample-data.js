@@ -1,7 +1,7 @@
 // The made-up customers, cases and sources. No real customer is ever written here
 /* ============================================================ sample data (fictional) */
 // The short names used for a customer everywhere in ORBIT's pages:
-//   n name (also how everything saved is filed, so it must be unique) · logo file in web/logos · plat main platform · plats all their platforms (set in platforms.js)
+//   n name (also how everything saved is filed, so it must be unique) · plat main platform · plats all their platforms (set in platforms.js)
 //   dev devices · t technical health out of 100 · e engagement out of 100 · ren days until they renew · rd report readiness out of 100
 //   save £ they could save · val £ contract value · am account manager · err their open problems · contacts [name, job]
 // Added later by other files: th their real health reading, held a reading kept back until setup is signed off, added true when they came from Sources, sn their ServiceNow account

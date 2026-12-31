@@ -53,7 +53,7 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
     { id: 'ca-auto-engine', title: 'ca-auto-engine', subtitle: 'Connectors & Test (:8080)', x: 274, y: 54, w: 204, h: 66, statusColor: autoColor },
     { id: 'ca-notify-engine', title: 'ca-notify-engine', subtitle: 'Alerts & Escalations (Internal)', x: 274, y: 306, w: 204, h: 66, statusColor: notifyColor },
     { id: 'job-connector-poller', title: 'job-connector-poller', subtitle: 'Cron */5 * * * * (wakes engine)', x: 274, y: 384, w: 204, h: 52, statusColor: 'var(--info-fg)' },
-    { id: 'job-flexera', title: 'job-flexera-*', subtitle: 'Cases */30m, release notes daily', x: 274, y: 448, w: 204, h: 52, statusColor: 'var(--info-fg)' },
+    { id: 'job-flexera', title: 'job-flexera-*', subtitle: 'Cases */30m', x: 274, y: 448, w: 204, h: 52, statusColor: 'var(--info-fg)' },
     { id: 'ca-pdf-renderer', title: 'ca-pdf-renderer', subtitle: 'Gotenberg HTML to PDF (:3000)', x: 274, y: 512, w: 204, h: 52, statusColor: 'var(--info-fg)' },
 
     // Zone 3: Shared Data & Secret Vault (x=532)

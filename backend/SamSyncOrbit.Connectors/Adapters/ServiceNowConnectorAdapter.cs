@@ -20,8 +20,6 @@ public sealed partial class ServiceNowConnectorAdapter(
     private const string DefaultTokenPath = "/oauth_token.do";
     private static readonly TimeSpan WatermarkOverlap = TimeSpan.FromMinutes(2);
 
-    public string AuthorizePath => "/oauth_auth.do";
-
     public Task<OAuthCodeExchangeResult> ExchangeAuthorizationCodeAsync(
         ConnectorConnectionContext ctx,
         string code,
@@ -336,14 +334,6 @@ public sealed partial class ServiceNowConnectorAdapter(
             HttpStatusCode: statusCode,
             ResponseJson: string.IsNullOrWhiteSpace(body) ? null : body,
             Message: $"ServiceNow {method.Method} succeeded (HTTP {statusCode}).");
-    }
-
-    public static string FormatServiceNowUtcWatermark(string rawWatermark)
-    {
-        var dto = TryParseDateTimeOffset(rawWatermark);
-        return dto.HasValue
-            ? dto.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
-            : string.Empty;
     }
 
     private static string? FormatUtcWatermarkOrNull(DateTimeOffset? dto)

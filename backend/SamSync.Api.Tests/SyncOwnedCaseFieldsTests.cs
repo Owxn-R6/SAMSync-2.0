@@ -1,7 +1,5 @@
 using System.Net;
-using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
-using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using Xunit;

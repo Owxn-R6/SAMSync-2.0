@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
-using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
 

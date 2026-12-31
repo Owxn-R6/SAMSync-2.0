@@ -9,7 +9,6 @@ using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.Connectors.Security;
 using SamSyncOrbit.SharedData;
-using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
 namespace SamSyncOrbit.Connectors.Tests;

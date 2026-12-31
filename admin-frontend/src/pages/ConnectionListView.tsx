@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { PlatformConnection } from '../types';
 import { ConnectionsView, groupByArea } from './connectionAreas';
 import { LoadState } from './VendorCards';
-import { connectionState, STATE_TEXT } from './vendors';
+import { connectionState, isRetired, STATE_TEXT } from './vendors';
 
 export const ViewSwitch: React.FC<{ view: ConnectionsView; onChange: (v: ConnectionsView) => void }> = ({ view, onChange }) => (
   <div className="tabs view-switch" role="group" aria-label="View">
@@ -63,6 +63,52 @@ export const ConnectionListView: React.FC<{ connections: PlatformConnection[]; s
                   );
                 })}
               </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+/** Connections of a platform Sync no longer reads have no vendor page, so they are switched off or archived from here. */
+export const RetiredConnections: React.FC<{
+  connections: PlatformConnection[];
+  onToggle: (c: PlatformConnection) => void;
+  onArchive: (c: PlatformConnection) => void;
+}> = ({ connections, onToggle, onArchive }) => {
+  const retired = connections.filter(isRetired);
+  if (retired.length === 0) return null;
+  return (
+    <div className="card">
+      <p>Sync no longer reads these. Nothing is polled; switch them off or archive them.</p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Connection</th>
+              <th>Platform</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {retired.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  <strong>{c.displayName}</strong>
+                </td>
+                <td>{c.platformType}</td>
+                <td>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn btn-sm" onClick={() => onToggle(c)}>
+                      {c.isEnabled ? 'Switch off' : 'Switch on'}
+                    </button>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => onArchive(c)}>
+                      Archive
+                    </button>
+                  </div>
+                </td>
+              </tr>
             ))}
           </tbody>
         </table>

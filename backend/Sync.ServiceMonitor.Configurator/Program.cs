@@ -1,5 +1,3 @@
-using Sync.ServiceMonitor;
-
 namespace Sync.ServiceMonitor.Configurator;
 
 internal static class Program

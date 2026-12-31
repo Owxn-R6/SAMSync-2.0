@@ -133,7 +133,7 @@ html[data-light="css"] .td { background: radial-gradient(52% 62% at 92% 6%, colo
 .td-sum b { display: block; width: max-content; padding: 0 .06em .02em 0; font-size: clamp(72px, min(21vh, calc(92cqw / (var(--d) * .62))), 300px); line-height: .9; letter-spacing: -.05em; font-variant-numeric: tabular-nums; white-space: nowrap; } .td-sum em { font-style: normal; font-size: clamp(18px, 1.75vw, 34px); line-height: 1.24; color: var(--text-2); text-wrap: balance; } .td-sum.g b { color: var(--td-g); text-shadow: 0 0 calc(60px * var(--glow)) color-mix(in srgb, var(--td-g) 45%, transparent); } .td-sum.r b { color: var(--td-r); }
 
 /* the two buttons on the Technical health card */
-.bh-go { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
 
 @media (max-height: 780px) { .td .pr-top { padding-top: 14px; padding-bottom: 14px; } .td .pr-foot { padding-top: 8px; padding-bottom: 14px; } .td .td-go { padding: 11px 20px; } .td-two > .td-panel { padding: 16px 24px; } .td-hero { gap: 8px; } .td-dial { width: clamp(150px, min(29vh, 22vw), 460px); } .td-dial b { font-size: clamp(50px, min(11vh, 7.6vw), 168px); } .td-hero .td-notes p { font-size: 13.5px; line-height: 1.38; } .td-band i { padding: 5px 0; } .td-ren > .pill { margin-top: 6px; padding: 3px 10px; } }
 @media (max-width: 1100px) { .td .td-key em { margin-left: 0; width: 100%; } }

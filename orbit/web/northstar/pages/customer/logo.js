@@ -8,7 +8,7 @@ const initials = (n) => n.replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Bool
    ORBIT never looks logos up online, because that would send customer names to another company. No logo, or a broken one: initials. */
 const LOGOS = {};          // customer -> picture, or '' when the logo was removed
 // A logo chosen in settings wins, even when it's '' (removed on purpose). Otherwise the sample one, if there is one
-const logoOf = (c) => LOGOS[c.n] ?? (c.logo ? `../logos/${c.logo}` : '');
+const logoOf = (c) => LOGOS[c.n] ?? '';
 // A logo that won't load is taken away, and the initials show instead. Listened for here because the web version doesn't allow code inside the HTML
 document.addEventListener('error', (e) => { const i = e.target; if (i.tagName === 'IMG' && i.parentNode && i.parentNode.classList.contains('haslogo')) { i.parentNode.classList.remove('haslogo'); i.remove(); } }, true);
 /* ---------- A logo fills its tile (23 Dec 2026). It used to sit in a white square with a gap round it.

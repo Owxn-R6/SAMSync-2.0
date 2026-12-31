@@ -1,7 +1,6 @@
 using SamSyncOrbit.SharedData;
 using System.Text.Json;
 using SamSyncOrbit.SharedData.Entities;
-using SamSyncOrbit.Auth;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -73,7 +72,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
         account.ApplyMain(existing: null);
-        var errors = AccountFieldOptions.Validate(account, existing: null, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
+        var errors = AccountFieldOptions.Validate(account, existing: null, await repo.GetUsersAsync(ct));
         RefuseManagedServiceEdit(errors, account.IsManagedService, account.ManagedServiceType, false, null);
         account.ParentAccountId = account.ParentAccountId?.Trim() ?? string.Empty;
         if (AccountHierarchy.AccountParentError(string.Empty, account.ParentAccountId, ParentOf(await repo.GetAccountsAsync(ct))) is { } parentError)
@@ -95,7 +94,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var existing = accounts.FirstOrDefault(a => a.Id == id);
         if (existing is null) return NotFound();
         updated.ApplyMain(existing);
-        var errors = AccountFieldOptions.Validate(updated, existing, await repo.GetUsersAsync(ct), await repo.GetOptionListsAsync(ct));
+        var errors = AccountFieldOptions.Validate(updated, existing, await repo.GetUsersAsync(ct));
         RefuseManagedServiceEdit(errors, updated.IsManagedService, updated.ManagedServiceType, existing.IsManagedService, existing.ManagedServiceType);
         // Issue #556: checked against every live account. shortcut: two saves at the same moment could each pass and make a loop
         // between them; the page and tree reads stop at a loop, so add a database check if hierarchies start being edited heavily.

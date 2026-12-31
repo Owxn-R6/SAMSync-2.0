@@ -6,9 +6,6 @@ namespace SamSyncOrbit.Connectors.Abstractions;
 /// </summary>
 public interface IOAuthAuthorizationCodeAdapter
 {
-    /// <summary>The platform's authorize page, relative to the connection's base URL.</summary>
-    string AuthorizePath { get; }
-
     Task<OAuthCodeExchangeResult> ExchangeAuthorizationCodeAsync(
         ConnectorConnectionContext ctx,
         string code,

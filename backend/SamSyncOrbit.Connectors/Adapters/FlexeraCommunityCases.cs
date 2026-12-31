@@ -19,6 +19,7 @@ public sealed class FlexeraCommunityConnectorAdapter(
     : ConnectorAdapterBase(urlValidator, httpClientFactory)
 {
     public const string Platform = "FlexeraCommunity";
+    public const string UserAgent = "SAMSync-ReleaseNotesSync/1.0";
 
     public override string PlatformType => Platform;
 
@@ -28,7 +29,7 @@ public sealed class FlexeraCommunityConnectorAdapter(
     {
         var sw = Stopwatch.StartNew();
         var (ok, status, _, _, ssrf, err) = await SendValidatedAsync(
-            ctx, HttpMethod.Get, NormalizeBaseUrl(ctx.BaseUrl), null, null, ct, accept: "text/html", userAgent: FlexeraDocsConnectorAdapter.UserAgent);
+            ctx, HttpMethod.Get, NormalizeBaseUrl(ctx.BaseUrl), null, null, ct, accept: "text/html", userAgent: UserAgent);
         var latency = (int)sw.ElapsedMilliseconds;
 
         if (ssrf is not null)
