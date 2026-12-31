@@ -19,7 +19,7 @@ const out = join(homedir(), 'Videos', 'Sync tutorials');
 const walkDir = join(tmpdir(), 'tutorial-walk');
 const videos = [
   { name: 'sync-quick-start', url: sync, script: syncScenes, min: 270, max: 420 },
-  { name: 'orbit-quick-start', url: orbit, script: orbitScenes, min: 180, max: 300 },
+  { name: 'orbit-quick-start', url: orbit, script: orbitScenes, min: 240, max: 300 },
 ].filter((v) => !app || v.name.startsWith(app));
 // The number on screen is the chapter's, so it matches the chapter list
 const scenesOf = (video, context) => {
@@ -40,6 +40,8 @@ async function record() {
       // The overlay is injected, so the pages' content security policy is bypassed
       const context = await browser.newContext({ viewport: { width: 1440, height: 810 }, deviceScaleFactor: 4 / 3, colorScheme: 'light', bypassCSP: true, ...(signedIn && { storageState: state }) });
       await context.addInitScript(() => { if (location.protocol !== 'about:') localStorage.setItem('samsync_theme_v2', 'light'); });
+      // Full screen changes the picture's size part way through a scene, so the slides fill the window instead
+      await context.addInitScript(() => { delete Element.prototype.requestFullscreen; });
       // The logo menus' links to the other app (see stack.mjs)
       for (const [from, to] of [['https://orbit.example/**', orbit], ['https://sync.example/**', `${sync}/`]])
         await context.route(from, (route) => route.fulfill({ status: 302, headers: { location: to } }));

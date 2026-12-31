@@ -46,7 +46,7 @@ async function seed(password) {
     await query(urlOf(name), async (db) => {
       // The made-up customers (003, 007 and both demo seeds) go only into the demo database, as apply-db.ps1 does
       const files = mode === 'demo'
-        ? [...schema, 'demo/demo_seed.sql', 'demo/demo_seed_consultancy.sql', 'demo/demo_seed_servers.sql', 'demo/demo_seed_showcase.sql']
+        ? [...schema, 'demo/demo_seed.sql', 'demo/demo_seed_consultancy.sql', 'demo/demo_seed_servers.sql', 'demo/demo_seed_showcase.sql', 'demo/demo_seed_quarterly.sql']
         : schema.filter((f) => !/^00[37]_/.test(f));
       for (const file of files) {
         await db.query(readFileSync(new URL(file, dir), 'utf8').replace(/^\uFEFF/, '')).catch((e) => { throw new Error(`${file}: ${e.message}`); });

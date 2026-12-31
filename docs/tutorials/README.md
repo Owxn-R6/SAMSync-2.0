@@ -3,7 +3,7 @@
 Short videos that show a new user how to start in Sync and ORBIT ([#668](https://github.com/Owxn-R6/SAMSync-2.0/issues/668)).
 
 - [Sync script](sync-quick-start.md): recorded on made-up data by [the recorder](../../tests/tutorials/README.md)
-- [ORBIT script](orbit-quick-start.md): on hold, still the first draft
+- [ORBIT script](orbit-quick-start.md): recorded the same way
 
 The videos are not kept in the repo, which is public. Sync's Help page plays the Sync video from `help/` in the private storage container `samsync-docs`: upload `sync-quick-start.mp4` there. Without it the page shows no video.
 

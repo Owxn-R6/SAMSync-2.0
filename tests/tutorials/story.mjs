@@ -24,8 +24,8 @@ export const story = {
   // Finished documents
   healthcheck: 'Proseware University annual healthcheck',
   buildsheet: 'Fabrikam Water Services build sheet',
-  // ORBIT (its video is on hold): a customer with a low score, one to present to, and a row in the implementations list
+  // ORBIT: a customer with a low score, one to present to, and a row in the implementations list
   struggling: 'Tailwind Traders',
-  presentTo: 'Contoso Pharma',
+  presentTo: 'Tailwind Traders',
   implementation: 'Proseware University',
 };
