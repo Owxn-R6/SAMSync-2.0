@@ -54,6 +54,7 @@ public sealed partial class PostgresSamSyncRepository
             Answer = r.Answer ?? string.Empty,
             AnsweredOn = r.AnsweredOn?.ToString("yyyy-MM-dd") ?? string.Empty,
             RenewalValue = r.RenewalValue,
+            FromConnector = r.Source == "connector",
             DecideBy = r.ServiceId is Guid sid && services.TryGetValue(sid, out var bought) ? CalendarScheduleCalculator.DecideBy(r.EndDate, bought)?.ToString("yyyy-MM-dd") ?? string.Empty : string.Empty,
             ProductAllocations = renewalProducts[r.Id].Where(rp => rp.LicenseCount is not null)
                 .Select(rp => new RenewalProductAllocation { ProductId = rp.AccountProductId.ToString(), LicenseCount = rp.LicenseCount!.Value }).ToList()

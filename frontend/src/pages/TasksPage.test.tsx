@@ -39,7 +39,15 @@ describe('TasksPage', () => {
   });
   afterEach(() => act(() => root.unmount()));
 
+  it('opens on unfinished tasks, with the finished ones a filter away', () => {
+    const names = () => [...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
+    expect(names()).toEqual(['late', 'future']);
+    act(() => chooseOption(container.querySelector('input[aria-label="Filter by task status"]')!, 'All'));
+    expect(names()).toHaveLength(3);
+  });
+
   it('links each task to its project and flags overdue ones', () => {
+    act(() => chooseOption(container.querySelector('input[aria-label="Filter by task status"]')!, 'All'));
     expect(container.querySelectorAll('a[href="/consultancy/p1?tab=tasks"]')).toHaveLength(3);
     expect(container.querySelectorAll('.badge-red')).toHaveLength(1);
     expect(container.textContent).toContain('1 overdue');

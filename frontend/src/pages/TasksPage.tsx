@@ -34,7 +34,7 @@ const byDueDate: SortState = { key: 'booked', direction: 'asc' };
 
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();
-  const [statusFilter, setStatusFilter] = useListState('tasks.statusFilter', 'All');
+  const [statusFilter, setStatusFilter] = useListState('tasks.statusFilter', 'Open');
   const today = localDate();
 
   const [mineOnly, setMineOnly] = useListState('tasks.mineOnly', false);
@@ -44,7 +44,7 @@ export const TasksPage: React.FC = () => {
 
   const filtered = tasks.filter(
     (t) =>
-      (statusFilter === 'All' ? true : statusFilter === 'Overdue' ? isTaskOverdue(t, today) : t.status === statusFilter) &&
+      (statusFilter === 'All' ? true : statusFilter === 'Open' ? t.status !== 'Completed' : statusFilter === 'Overdue' ? isTaskOverdue(t, today) : t.status === statusFilter) &&
       (!mineOnly || isMyTask(me, t))
   );
   const overdueCount = tasks.filter((t) => isTaskOverdue(t, today)).length;
@@ -79,6 +79,7 @@ export const TasksPage: React.FC = () => {
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
+                <option value="Open">Status: Not finished</option>
                 <option value="All">Status: All</option>
                 <option value="New">New</option>
                 <option value="In Progress">In Progress</option>

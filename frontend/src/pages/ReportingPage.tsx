@@ -9,6 +9,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { formatTableDate, TableColumn } from '../utils/tableControls';
+import { MineToggle } from '../components/MineToggle';
 import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
 import { daysUntil, primaryRenewal } from '../utils/renewals';
@@ -96,7 +97,7 @@ const COLUMNS: TableColumn<ReportRow>[] = [
 
 export const ReportingPage: React.FC = () => {
   const { can } = useRole();
-  const { accounts, accountProducts, renewals, cases, projects, tasks, servers } = useSamSyncData();
+  const { accounts, accountProducts, renewals: allRenewals, cases, projects, tasks, servers } = useSamSyncData();
   const { showToast } = useToast();
   const reportingOverride = useOptionalPageOverride('/reporting');
   const hideDefaultVisuals = useMemo(() => {
@@ -126,6 +127,8 @@ export const ReportingPage: React.FC = () => {
   });
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<RenewalFilter>('All');
+  const [withLicences, setWithLicences] = useState(false);
+  const renewals = useMemo(() => (withLicences ? allRenewals : allRenewals.filter((r) => !r.fromConnector)), [allRenewals, withLicences]);
 
   const rows = useMemo((): ReportRow[] => {
     const today = localDate();
@@ -258,6 +261,10 @@ export const ReportingPage: React.FC = () => {
       ) : (
         <>
           <section aria-label="Renewal summary">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 12, fontSize: 13 }}>
+              <MineToggle id="with-licences" label="Include customers' own licences" checked={withLicences} onChange={setWithLicences} />
+              <span style={{ color: 'var(--muted)' }}>Read from tools such as Snow Atlas. The forecast is always our contracts only.</span>
+            </div>
             <div className="kpi-grid kpi-compact">
               {SUMMARY.map(([label, filter]) => {
                 const n = rows.filter((r) => inRenewalFilter(r, filter)).length;

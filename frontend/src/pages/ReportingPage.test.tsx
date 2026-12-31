@@ -30,6 +30,8 @@ const data = {
     { id: 'r1', accountId: 'a1', startDate: '2026-01-01', endDate: addDays(20), billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 250, expired: false },
     { id: 'r2', accountId: 'a2', startDate: '2025-01-01', endDate: addDays(180), billingSchedule: 'Quarterly', dealLength: '3 years', licenseCount: 1200, expired: false },
     { id: 'r3', accountId: 'a3', startDate: '2024-01-01', endDate: today, billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 50, expired: true },
+    // Contoso's own Microsoft licences, which Snow Atlas read
+    { id: 'r4', accountId: 'a1', startDate: '2026-01-01', endDate: addDays(5), billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 7000, expired: false, fromConnector: true },
   ],
   cases: [],
 };
@@ -105,6 +107,14 @@ describe('ReportingPage', () => {
     const kpis = [...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent);
     expect(kpis).toEqual(['Customers3 — show them', 'Active2 — show them', 'Due ≤90 days1 — show it', 'Expired1 — show it']);
     expect(details.querySelector('.table-wrap table.data-table')).not.toBeNull();
+  });
+
+  it('leaves out licences a connector read until asked for', async () => {
+    await render();
+    const contoso = () => [...container.querySelectorAll('#renewal-details tbody tr')].find((r) => r.textContent!.includes('Contoso'))!.textContent;
+    expect(contoso()).not.toMatch(/7,?250/);
+    await act(async () => container.querySelector<HTMLInputElement>('#with-licences')!.click());
+    expect(contoso()).toMatch(/7,?250/);
   });
 
   it('preserves filtering, sorting, and role gating', async () => {
