@@ -3,9 +3,8 @@ import { Link } from 'react-router-dom';
 import { Account, AccountHealth, AccountRenewal, ConsultancyProject, SupportCase } from '../types';
 import type { AccountTab } from '../pages/account/accountTables';
 import { formatDate, localDate } from '../utils/localDate';
+import { pounds } from '../utils/renewals';
 import { AccountHealthBadge } from './AccountHealthBadge';
-
-const pounds = (n: number) => n.toLocaleString('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
 
 /** Issue #655: the facts people look for first, at the top of the customer page. Each opens its tab. */
 export const CustomerSummaryStrip: React.FC<{
