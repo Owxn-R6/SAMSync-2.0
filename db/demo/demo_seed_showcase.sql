@@ -88,6 +88,13 @@ FROM ac a, samsync.lookup_catalog o, samsync.lookup_catalog n
 WHERE p.account_id = a.id AND o.id = p.platform_location_lookup_id AND n.category = 'PlatformLocation'
   AND (o.code, n.code) IN (('uk_hosted', 'uk_south'), ('eu_saas', 'west_europe'));
 
+-- A licence server is either a dedicated one or the customer's own (Local): not a place
+UPDATE samsync.account_platforms p SET location = CASE WHEN EXISTS (SELECT 1 FROM samsync.server_accounts sa WHERE sa.account_id = p.account_id) THEN 'Dedicated' ELSE 'Local' END
+FROM ac a WHERE p.account_id = a.id AND p.platform = 'SLM' AND p.location = 'UK South';
+UPDATE samsync.account_profiles p SET platform_location_lookup_id = n.id
+FROM ac a, samsync.account_platforms m, samsync.lookup_catalog n
+WHERE p.account_id = a.id AND m.account_id = a.id AND m.is_main AND m.platform = 'SLM' AND n.category = 'PlatformLocation' AND n.code = lower(m.location);
+
 -- ------------------------------------------------------------ contacts
 -- One seeded lead each; he or she is now the champion or decision maker, and two to four more join them
 UPDATE shared.contacts c SET stakeholder_role = CASE WHEN a.n % 3 = 0 THEN 'Decision maker' ELSE 'Champion' END, influence = 'High',
@@ -298,11 +305,11 @@ WHERE id = '80808080-8080-8080-8080-808080808102' AND category IS NULL;
 UPDATE shared.cases s SET raised_via = (ARRAY['ServiceNowCustomer', 'ServiceNowTeam', 'ServiceNowCustomer', 'SAMSync', 'ORBIT'])[1 + c.i % 5],
        human_response_checked_at = now(),
        last_human_response_at = CASE WHEN c.st IN ('R', 'C') THEN c.resolved ELSE greatest(c.opened, pg_temp.ts(-CASE WHEN c.i % 13 = 0 THEN 8 ELSE c.i % 3 END, 11 + c.i % 5)) END
-FROM cs2 c WHERE s.id = c.id AND s.raised_via IS NULL;
+FROM cs2 c WHERE s.id = c.id AND s.raised_via = 'Unknown';
 
 -- Cases raised with the publisher, each linked to the customer's case
 CREATE TEMP TABLE vc ON COMMIT DROP AS
-SELECT v.i, v.ref, v.title, c.account_id, c.opened, c.st IN ('R', 'C') AS done, c.resolved, c.assignee, c.id AS customer_case,
+SELECT v.i, v.ref, v.title, c.category, c.subcategory, c.account_id, c.opened, c.st IN ('R', 'C') AS done, c.resolved, c.assignee, c.id AS customer_case,
        md5('demo-showcase-vendor-' || v.ref)::uuid AS id
 FROM (VALUES
     (1,  'FLX-DEMO-71001', 'Agents stop reporting after upgrade on one Windows build'),
@@ -315,9 +322,9 @@ FROM (VALUES
 ) v(i, ref, title) JOIN cs2 c USING (i);
 
 INSERT INTO shared.cases (id, account_id, assigned_user_id, case_source, case_number, vendor_name, vendor_case_ref, is_vendor_case, is_active,
-    priority, state, short_description, description, opened_at, created_at, updated_at, resolved_at, closed_at, raised_via)
+    priority, state, short_description, description, category, subcategory, opened_at, created_at, updated_at, resolved_at, closed_at, raised_via)
 SELECT id, account_id, assignee, 'Flexera', ref, 'Flexera', ref, true, NOT done, 'P3', CASE WHEN done THEN 'Closed' ELSE 'In Progress' END, title,
-       'Raised with the publisher for the customer''s case.', opened + interval '1 day', opened + interval '1 day', coalesce(resolved, opened + interval '1 day'),
+       'Raised with the publisher for the customer''s case.', category, subcategory, opened + interval '1 day', opened + interval '1 day', coalesce(resolved, opened + interval '1 day'),
        resolved, resolved, 'Vendor'
 FROM vc
 ON CONFLICT DO NOTHING;
@@ -434,7 +441,9 @@ SELECT md5('demo-showcase-activity-' || a.n || '-' || k)::uuid AS id, a.id AS ac
        -- a few customers have gone quiet
        CASE WHEN a.n IN (14, 17) THEN 75 ELSE 3 + (a.n * 3) % 17 END + (k - 1) * (38 + a.n % 11) AS ago,
        (SELECT who FROM st WHERE who = (ARRAY['taylor','noor','jordan','samira','rowan'])[1 + (a.n + k) % 5]) AS who
-FROM ac a CROSS JOIN generate_series(1, 4) k WHERE k <= 2 + a.n % 3 AND a.n < 100;
+FROM ac a CROSS JOIN generate_series(1, 4) k WHERE k <= 2 + a.n % 3 AND a.n < 103 AND a.n <> 19;
+INSERT INTO act SELECT md5('demo-showcase-activity-19-' || k)::uuid, a.id, 19, k, (ARRAY['Call','Meeting'])[k], 4 + (k - 1) * 13, 'noor'
+FROM ac a CROSS JOIN generate_series(1, 2) k WHERE a.n = 19;
 
 INSERT INTO samsync.account_activities (id, account_id, activity_type, activity_date, attendees, summary, outcome, follow_up_date, follow_up_owner,
     follow_up_owner_user_id, follow_up_done, created_by_user_id, created_at)
@@ -584,6 +593,11 @@ UPDATE shared.account_renewals r SET owner_user_id = (SELECT id FROM st WHERE wh
 FROM ac a WHERE r.account_id = a.id AND r.id = md5('demo-renewal-' || a.n)::uuid AND r.next_action IS NULL AND NOT r.is_expired;
 UPDATE shared.account_renewals SET outcome = 'Renewed', outcome_at = pg_temp.ts(-20, 12)
 WHERE id = md5('demo-renewal-1')::uuid AND outcome = 'Open';
+
+-- Story 2 is near renewal but not late with it
+UPDATE shared.account_renewals r SET start_date = pg_temp.today() - 1020, end_date = pg_temp.today() + 75, is_notice_served = false, is_expired = false
+FROM ac a WHERE a.n = 4 AND r.id = md5('demo-renewal-4')::uuid AND r.end_date < pg_temp.today() + 60;
+UPDATE samsync.account_profiles p SET next_renewal_date = pg_temp.today() + 75 FROM ac a WHERE p.account_id = a.id AND a.n = 4;
 
 -- ------------------------------------------------------------ playbooks under way, with their tasks
 INSERT INTO samsync.account_playbooks (id, account_id, playbook_id, playbook_name, started_at, started_by_user_id)
@@ -925,6 +939,18 @@ SELECT d.id, d.account_id, (SELECT id FROM samsync.consultancy_projects p WHERE 
 FROM doc d JOIN st s USING (who)
 ON CONFLICT (id) DO NOTHING;
 
+-- Lamna's statement of work, signed
+INSERT INTO samsync.documents (id, account_id, project_id, consultant_user_id, document_name, document_date, document_format, template_id, status, review_status,
+    reviewed_at, reviewed_by_user_id, assessment_metrics_json, created_by_user_id)
+SELECT md5('demo-showcase-sow-doc-19')::uuid, p.account_id, p.id, p.consultant_user_id, p.project_name || ' SOW', pg_temp.day(-15), 'Statement of Work',
+       (SELECT t.id FROM shared.document_templates t WHERE t.template_key = 'statement-of-work'), 'Final', 'Approved', pg_temp.ts(-14, 11),
+       (SELECT id FROM st WHERE who = 'rowan'),
+       jsonb_build_object('answers', jsonb_build_object('products', jsonb_build_array('Snow Atlas'), 'connectors', jsonb_build_array('Microsoft 365', 'Intune'),
+           'sso_provider', 'Entra ID', 'overview_text', 'Lamna Healthcare is moving to Snow Atlas and has asked for help setting it up, connecting Microsoft 365 and Intune, turning on single sign-on and handing it over to the internal team.')),
+       p.consultant_user_id
+FROM samsync.consultancy_projects p WHERE p.id = md5('demo-showcase-project-19')::uuid
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO samsync.document_recommendations (id, document_id, severity, title, comment, sort_order, created_by_user_id)
 SELECT md5('demo-showcase-rec-' || d.k || '-' || v.sort)::uuid, d.id, v.severity, v.title, v.comment, v.sort, (SELECT id FROM st WHERE who = d.who)
 FROM doc d
@@ -936,6 +962,17 @@ CROSS JOIN (VALUES
 ) v(sort, severity, title, comment)
 WHERE d.format LIKE '%Healthcheck'
 ON CONFLICT (id) DO NOTHING;
+
+-- Every blank the templates still had, so a document prints finished
+UPDATE samsync.documents d SET custom_fields_json = '{"Agent_AdditionalPackagesRequired": "None", "Agent_MeteringDays": "Monday to Friday", "Agent_MeteringTimings": "07:00 to 19:00", "Agent_ProxyAddress": "Not used", "Agent_SSLCertificate": "Issued by the customers certificate authority", "Agent_SSLVerify": "Enabled", "Agent_SaaSMetering": "Enabled", "Agent_SiteName": "Head office", "Agent_SpecificExcludeLocations": "Temporary folders", "Agent_SpecificIncludeFileType": ".exe", "Agent_SpecificIncludeLocations": "Program Files", "Atlas_ADDiscoveryPeriod": "1 day", "Atlas_AllowlistFileExtensions": ".exe, .msi", "Atlas_CheckIfExternalLicenseIDUnique": "Enabled", "Atlas_DataVisibilityBasedOnOrgStructure": "Enabled", "Atlas_DataVisibilityBasedOnOrganizationStructure": "Enabled", "Atlas_DaysBeforeRemovingInactiveDatacenters": "30", "Atlas_DenylistFileExtensions": ".tmp, .log", "Atlas_DeviceQuarantineDays": "90", "Atlas_DeviceQuarantineDeleteAction": "Archive", "Atlas_DeviceQuarantineDeleteActive": "Enabled", "Atlas_DeviceQuarantineDeleteDays": "90", "Atlas_EnableAllowListApplications": "Enabled", "Atlas_EnableAnonymousUserManagement": "Enabled", "Atlas_ExcludeMostFrequentUser": "Enabled", "Atlas_ExcludeMostRecentUser": "Enabled", "Atlas_ExternalAccessEnabled": "Enabled", "Atlas_HistoricSoftwareUsageMetering": "12 months", "Atlas_HistoricUserLoginDataRetentionPeriod": "12 months", "Atlas_RemoteDeviceDeleteDays": "90", "Atlas_RemoteDeviceQuarantineDays": "90", "Atlas_RemoteDeviceQuarantineDelete": "Archive", "Atlas_SaveIncompleteLicenses": "Enabled", "Atlas_UserAccountExclusions": "Service and test accounts", "Atlas_UserQuarantineDays": "90", "Atlas_UserQuarantineDeleteActive": "Enabled", "Atlas_UserQuarantineDeleteDays": "90", "Document_AddressAndPort": "collect.example.com : 443", "Document_AllowlistedApplicationsUsage": "In use", "Document_ApplicationsInstalledOnDenylistCount": "6", "Document_ApplicationsShownWithinPortalCount": "1250", "Document_CloudApplicationMeteringUsage": "In use", "Document_CloudBasedApplicationsCount": "46", "Document_CustomCompareValuesUsage": "In use", "Document_CustomObjectsUsage": "In use", "Document_DeleteOldFiles": "Enabled", "Document_DenylistedApplicationsUsage": "In use", "Document_Domain": "example.com", "Document_EnableSoftwareRecognitionUpdates": "Enabled", "Document_ExpiredAgreementsCount": "3", "Document_InventoriedDataCentresCount": "2", "Document_InventoriedVirtualMachinesCount": "420", "Document_LoggingLevel": "Information", "Document_MaxFileSize": "100 MB", "Document_NonInventoriedDevicesCount": "37", "Document_NotInventoriedVirtualMachinesCount": "420", "Document_NotificationsUsage": "In use", "Document_OutOfSupportOperatingSystemsCount": "18", "Document_ProjectComments": "Reviewed with the asset team; actions agreed.", "Document_ProxyAddress": "Not used", "Document_SIMVersion": "7.8.0", "Document_SMACCAutoUpdates": "Enabled", "Document_SchedulingAggregation": "Daily at 02:00", "Document_Sitename": "Head office", "Document_SnowInventoryServerAutoUpdates": "Enabled", "Document_SnowLicenseManagerAutoUpdates": "Enabled", "Document_UniqueAgreementsCount": "38", "Document_UniqueLicensesCount": "214", "Document_UseDefaultProxySettings": "Enabled", "Document_UseOfflineMode": "Enabled", "Document_Username": "svc-inventory", "SLM_AutoGenerateDatacenters": "Enabled", "SLM_DeviceQuarantine_ManagementActionDays": "90", "SLM_Quarantine_DeleteActive": "Enabled", "SLM_Quarantine_DeleteDays": "90", "SLM_UserQuarantine_DeleteActive": "Enabled", "SLM_UserQuarantine_DeleteDays": "90"}'::jsonb
+FROM shared.accounts a
+WHERE a.id = d.account_id AND d.document_format <> 'Statement of Work' AND coalesce(d.custom_fields_json::text, '{}') = '{}';
+UPDATE samsync.documents d SET assessment_metrics_json = jsonb_set(d.assessment_metrics_json::jsonb, '{answers}', d.assessment_metrics_json::jsonb -> 'answers' || jsonb_build_object(
+    'objectives', 'One trusted view of installed software and licences, kept up to date by the customer''s own team.',
+    'outcome_text', 'The platform set up, its main data sources connected and the team able to run it.',
+    'days_atlas_ih', '6', 'days_journey_ih', '1'))
+WHERE d.document_format = 'Statement of Work' AND d.assessment_metrics_json::jsonb #>> '{answers,overview_text}' IS NOT NULL
+  AND d.assessment_metrics_json::jsonb #>> '{answers,objectives}' IS NULL;
 
 -- ============================================================ stage three: ORBIT
 -- What SAM Intelligence keeps for a managed customer, this month and last. Shape: OrbitStore.IsService

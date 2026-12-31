@@ -128,9 +128,11 @@ export const TasksPage: React.FC = () => {
                     <tr key={t.id}>
                       <td style={{ fontWeight: 600 }}>{t.taskName}<TaskFlags task={t} /></td>
                       <td>
-                        <Link to={`/consultancy/${t.projectId}?tab=tasks`} className="table-link">
-                          {t.projectName}
-                        </Link>
+                        {t.projectId && (
+                          <Link to={`/consultancy/${t.projectId}?tab=tasks`} className="table-link">
+                            {t.projectName}
+                          </Link>
+                        )}
                       </td>
                       <td>{canWrite ? <TaskAssigneePicker task={t} /> : t.assignedTo}</td>
                       <td>

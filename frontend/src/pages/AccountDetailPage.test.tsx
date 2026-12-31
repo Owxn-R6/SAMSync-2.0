@@ -268,6 +268,18 @@ it('shows the server health alert banner when a Dedicated or shared SPE server s
   el.remove();
 });
 
+it('shows just the dates of a renewal with no deal length', async () => {
+  const all = data.renewals;
+  data.renewals = [{ ...all[0]!, dealLength: '' }];
+  const el = document.createElement('div');
+  const root = createRoot(el);
+  await act(async () => root.render(<MemoryRouter initialEntries={['/accounts/a1?tab=renewals']}><Routes><Route path="/accounts/:id" element={<AccountDetailPage />} /></Routes></MemoryRouter>));
+  expect(el.textContent).toContain('2026');
+  expect(el.textContent).not.toContain('(Annual)');
+  act(() => root.unmount());
+  data.renewals = all;
+});
+
 it('opens any tab, or the form a link asks for (ORBIT\'s search bar)', async () => {
   const show = async (url: string) => {
     const el = document.createElement('div');

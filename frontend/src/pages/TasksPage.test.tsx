@@ -45,6 +45,14 @@ describe('TasksPage', () => {
     expect(container.textContent).toContain('1 overdue');
   });
 
+  it('gives a task with no project (a playbook task) no empty link', () => {
+    const all = data.tasks;
+    data.tasks = [{ ...task('call', 'New', ''), projectId: '', projectName: '' }];
+    act(() => root.render(<ToastProvider key="playbook"><MemoryRouter><TasksPage /></MemoryRouter></ToastProvider>));
+    data.tasks = all;
+    expect(container.querySelectorAll('tbody a')).toHaveLength(0);
+  });
+
   it('says when there are no tasks, instead of an empty table', () => {
     const all = data.tasks;
     data.tasks = [];
