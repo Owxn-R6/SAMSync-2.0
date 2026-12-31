@@ -20,8 +20,8 @@ button.quarterly-value { cursor: pointer; text-decoration: underline; text-decor
 .quarterly-spark polyline { fill: none; stroke: var(--series-0); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .quarterly-insights { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .quarterly-group { margin: 8px 0; }
-.quarterly-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
-/* An odd one out fills its row */
+.quarterly-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(420px, 40%)), 1fr)); gap: 12px; }
+/* Two across at most, and an odd one out fills its row */
 .quarterly-cards > .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .quarterly-cards > .card { margin: 0; min-width: 0; }
 .quarterly-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0; }
