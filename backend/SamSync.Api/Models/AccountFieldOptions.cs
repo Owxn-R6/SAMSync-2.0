@@ -24,8 +24,6 @@ public static class AccountFieldOptions
             ["SPE"] = ["2", "3", "4", "5"],
         };
 
-    /// <summary>Issue #488: billing schedules are a list admins edit; these are only the starting values.</summary>
-
     public static readonly IReadOnlyList<string> HotLevels = ["Green", "Amber", "Red"];
 
     /// <summary>KEEP IN STEP with MAX_HOT_TEXT_LENGTH in frontend/src/data/hotCustomers.ts.</summary>
