@@ -1031,7 +1031,8 @@ a.plat-item:focus-visible {
 /* Issue #490: the box (span.combobox) carries the select's look; the text field inside is bare */
 .combobox {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   vertical-align: middle;
 }
 
@@ -1152,6 +1153,11 @@ a.plat-item:focus-visible {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+/* It stops below the demo banner, not under it. :where, so the tablet rule further down still wins */
+:where(:root:has(.demo-data-banner)) .record-command-bar {
+  top: 32px;
 }
 
 .record-title {
@@ -3709,6 +3715,11 @@ table.data-table tbody tr:focus-within {
   padding: 6px 12px;
   border-radius: 10px;
 }
+.kpi-compact button.kpi-card {
+  flex-direction: row;
+  align-items: baseline;
+  width: auto;
+}
 .kpi-compact .kpi-value {
   font-size: 17px;
   margin: 0;
@@ -5150,6 +5161,10 @@ table.data-table th .th-sort:focus-visible {
 
 /* Issue #677: numbers that open their records */
 button.kpi-card {
+  /* A button centres what's inside it, so a tile stretched to its neighbours' height sat lower than them */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   width: 100%;
   text-align: left;
   font: inherit;

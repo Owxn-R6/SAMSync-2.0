@@ -19,7 +19,7 @@ const HelpVideo: React.FC<{ id: string; title: string; about: string }> = ({ id,
           src={`/api/help/media/${id}.mp4`}
           aria-labelledby={id}
           onError={() => setThere(false)}
-          style={{ display: 'block', width: '100%', maxWidth: 960, aspectRatio: '16 / 9', marginTop: 12, borderRadius: 8, background: '#000' }}
+          style={{ display: 'block', width: '100%', maxWidth: 960, aspectRatio: '16 / 9', margin: '12px auto 0', borderRadius: 8, background: '#000' }}
         />
       </div>
     </section>
