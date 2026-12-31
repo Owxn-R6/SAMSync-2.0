@@ -24,7 +24,7 @@
 .inrow { display: flex; gap: 8px; } .inrow input { flex: 1; }
 .secret { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); } .secret span { letter-spacing: 2px; } .secret small { flex: 1; }
 .hint { margin: 10px 20px 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-.perms { padding: 0 20px 6px; } .perms h4, .tsteps h4 { margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.perms { padding: 0 20px 6px; } .perms h4 { margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .perm { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px; } .perm code { font-size: 12px; } .perm small { color: var(--muted); margin-left: auto; }
 .pk { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; flex: none; background: var(--surface-2); color: var(--muted); }
 .perm .pk { background: rgba(46,196,120,.15); color: var(--green); }
@@ -33,7 +33,7 @@
 /* CAREFUL: an animation's name is shared by every page, and the last one with that name wins. Give a new one a new name */
 @keyframes spin { to { transform: rotate(360deg); } }
 .testrow { display: flex; align-items: center; gap: 12px; padding: 10px 20px 18px; } .muted { color: var(--muted); font-size: 12px; }
-.tsteps { margin: -6px 20px 18px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 9px; }
+
 .ts { display: grid; grid-template-columns: 18px auto; column-gap: 10px; font-size: 13px; } .ts small { grid-column: 2; color: var(--muted); font-size: 12px; }
 .found { display: flex; gap: 10px; margin: -4px 20px 18px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 13px; } .found small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; } .found code { font-size: 11.5px; }
 .later { padding: 6px 20px 14px; } .lt { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line, rgba(127,127,127,.12)); font-size: 13px; } .lt:first-child { border-top: 0; } .lt > div { flex: 1; } .lt small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }

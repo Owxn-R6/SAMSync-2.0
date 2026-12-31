@@ -16,5 +16,5 @@
 .engsoon { padding: 30px 32px 32px; } .engsoon .cdot { display: block; width: 12px; height: 12px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--pc) 18%, transparent); margin: 4px 0 20px 6px; }
 .engsoon h2 { margin: 0 0 8px; font-size: 23px; } .engsoon p { margin: 0; max-width: 56ch; color: var(--text-2); line-height: 1.55; } .engsoon h4 { margin: 26px 0 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .engwho { display: flex; flex-wrap: wrap; gap: 8px; } .engwho button { padding: 7px 13px; border-radius: 99px; border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); } .engwho button:hover { background: var(--hover); color: var(--text); }
-.engheld { margin: 16px 20px 0; padding: 11px 14px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--amber) 12%, transparent); } .engnext { margin: 0 0 8px; font-size: 13px; color: var(--text-2); } .engdone { margin: 0; padding: 0 20px 20px; }
+.engheld { margin: 16px 20px 0; padding: 11px 14px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--amber) 12%, transparent); } .engdone { margin: 0; padding: 0 20px 20px; }
 .thfix .fx > b { margin-left: auto; }
