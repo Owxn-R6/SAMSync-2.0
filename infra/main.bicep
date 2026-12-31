@@ -1157,7 +1157,6 @@ resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
   }
 }
 
-// KEEP IN STEP with infra/add-flexera-cases-job-dev.ps1
 var internalKeySecrets = [
   {
     name: 'internal-service-key'
