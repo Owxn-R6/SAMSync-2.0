@@ -15,7 +15,7 @@ await db.connect();
 const dir = new URL('../../db/', import.meta.url);
 // The same scripts, in the same order, as db/apply-db.ps1 -Demo
 const scripts = readdirSync(dir).filter((f) => /^\d{3}_.*\.sql$/.test(f) && !f.startsWith('014_')).sort();
-for (const file of [...scripts, 'demo/demo_seed.sql', 'demo/demo_seed_consultancy.sql', 'demo/demo_seed_servers.sql']) {
+for (const file of [...scripts, 'demo/demo_seed.sql', 'demo/demo_seed_consultancy.sql', 'demo/demo_seed_servers.sql', 'demo/demo_seed_showcase.sql']) {
   await db.query(readFileSync(new URL(file, dir), 'utf8').replace(/^\uFEFF/, '')).catch((e) => {
     throw new Error(`${file}: ${e.message}`);
   });

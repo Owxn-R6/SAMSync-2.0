@@ -43,6 +43,7 @@ if ($Demo) {
     $sqlFiles += (Join-Path $scriptDir 'demo\demo_seed.sql')
     $sqlFiles += (Join-Path $scriptDir 'demo\demo_seed_consultancy.sql')
     $sqlFiles += (Join-Path $scriptDir 'demo\demo_seed_servers.sql')
+    $sqlFiles += (Join-Path $scriptDir 'demo\demo_seed_showcase.sql')
 } else {
     $sqlFiles = $sqlFiles | Where-Object { $seedFiles -notcontains (Split-Path -Leaf $_) }
 }

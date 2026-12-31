@@ -209,7 +209,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
         </form>
       ) : (
         <div className="alert-info">
-          Switch role from <code>ReadOnly</code> to post notes or upload attachments.
+          Your role can read these notes, but not add to them.
         </div>
       )}
 

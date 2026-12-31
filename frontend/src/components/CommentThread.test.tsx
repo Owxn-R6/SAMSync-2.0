@@ -26,6 +26,17 @@ function deleteButton(authorName = note.authorName) {
   return button;
 }
 
+describe('CommentThread without write access', () => {
+  it('says so, without naming a role the reader may not have', () => {
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    act(() => root.render(<CommentThread entityType="Case" entityId="c1" notes={[]} onAddNote={vi.fn()} onDeleteNote={vi.fn()} canWrite={false} />));
+    expect(host.textContent).toContain('Your role can read these notes');
+    expect(host.textContent).not.toContain('ReadOnly');
+    act(() => root.unmount());
+  });
+});
+
 describe('CommentThread delete button', () => {
   afterEach(() => { role = 'Lead'; });
 

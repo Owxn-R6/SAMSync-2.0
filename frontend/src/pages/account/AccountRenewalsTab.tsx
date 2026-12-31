@@ -64,10 +64,15 @@ export function AccountRenewalsTab({ accountId, renewals, products, canWrite, on
                     }}
                   >
                     <div>
-                      <strong style={{ fontSize: 15 }}>
-                        {ren.dealLength} ({ren.billingSchedule})
-                      </strong>{' '}
-                      &bull; {formatDate(ren.startDate)} &rarr; {formatDate(ren.endDate)}
+                      {ren.dealLength && (
+                        <>
+                          <strong style={{ fontSize: 15 }}>
+                            {ren.dealLength} ({ren.billingSchedule})
+                          </strong>{' '}
+                          &bull;{' '}
+                        </>
+                      )}
+                      {formatDate(ren.startDate)} &rarr; {formatDate(ren.endDate)}
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       <span className="badge badge-blue">
