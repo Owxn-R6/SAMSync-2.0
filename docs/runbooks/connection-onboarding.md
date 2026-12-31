@@ -106,19 +106,6 @@ See also [connector-failure.md](connector-failure.md).
 - **Business owner:** ____
 - **Service account:** ____
 
-## Flexera release notes
-
-- **Reads and writes:** reads public pages on docs.flexera.com into `vendor_release_notes`.
-- **Set up in:** Connections, Flexera, Release notes.
-- **Credential and least access:** none. No sign-in.
-- **Read-only test:**
-    - [ ] **Test** reads the public sitemap.
-    - [ ] Start `job-flexera-release-notes-<env>`, check it succeeds, and compare a few products and pages with the site.
-- **Turn on:** enable the connection; the daily job does the reading. Confirm permitted use.
-- **Write-back:** none.
-- **Business owner:** ____
-- **Service account:** ____
-
 ## Xensam
 
 - **Reads and writes:** signs in only. **Nothing is read yet.**

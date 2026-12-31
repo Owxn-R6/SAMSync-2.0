@@ -26,9 +26,7 @@ $sha = '<last-good-sha>'
 az containerapp update -g $rg -n ca-admin-dev      --image "ghcr.io/owxn-r6/samsync-admin:sha-$sha" -o none
 az containerapp update -g $rg -n ca-orbit-api-dev  --image "ghcr.io/owxn-r6/orbit-api:sha-$sha" -o none
 az containerapp update -g $rg -n ca-orbit-site-dev --image "ghcr.io/owxn-r6/orbit-site:sha-$sha" -o none
-foreach ($job in 'job-flexera-cases-dev', 'job-flexera-release-notes-dev') {
-    az containerapp job update -g $rg -n $job --image "ghcr.io/owxn-r6/samsync-flexera-cases:sha-$sha" -o none
-}
+az containerapp job update -g $rg -n job-flexera-cases-dev --image "ghcr.io/owxn-r6/samsync-flexera-cases:sha-$sha" -o none
 ```
 
 An older image may need settings that were removed since (for example the `SMTP_*` variables, now Admin console connections). Put them back if so.
