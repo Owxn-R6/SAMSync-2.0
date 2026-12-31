@@ -165,7 +165,7 @@ export const SurveysCard: React.FC<{ accountId: string }> = ({ accountId }) => {
         )}
         {answered.length === 0 && <span style={{ color: 'var(--muted)' }}>No answers recorded yet.</span>}
         {answered.length > 0 && (
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Survey answers" tabIndex={0}>
             <table className="data-table">
               <thead>
                 <tr>
