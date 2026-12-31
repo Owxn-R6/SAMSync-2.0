@@ -36,6 +36,6 @@ Before you open a PR, run the checks for the parts you changed. CI (`.github/wor
 ## Safety
 
 - Never commit secrets, real customer names or saved ORBIT data. `orbit-build.yml` fails on `config.json`, `*.env`, `*.pfx`, `atlas-*.xml` and similar files.
-- Nothing deploys automatically. Don't run `infra/deploy-*.ps1`, `infra/rollback-dev.ps1` or `db/apply-db.ps1` unless you're asked to, because they change the live Azure dev environment.
+- Nothing deploys automatically. Don't run `infra/deploy.ps1` or `db/apply-db.ps1` unless you're asked to, because they change the live Azure dev environment.
 - Only `main` publishes `:latest` images. The other branches publish their own tags.
 - The developer works on Windows, so give PowerShell commands (`npm.cmd`, `.ps1`) in instructions.
