@@ -272,7 +272,7 @@ public sealed class UpdateTests : IDisposable
         Assert.True(free);
     }
 
-    [Fact]
+    [SavesConfigFact]
     public void Settings_revision_restarts_when_the_server_changes()
     {
         var protector = new PlainProtector();
@@ -508,7 +508,7 @@ public sealed class UpdateTests : IDisposable
         Assert.NotNull((Settings() with { Folders = Enumerable.Repeat(new PushedFolder(@"C:\a", false), 21).ToArray() }).Validate());
     }
 
-    [Fact]
+    [SavesConfigFact]
     public void Applying_settings_keeps_the_sign_in_and_database()
     {
         var protector = new PlainProtector();
