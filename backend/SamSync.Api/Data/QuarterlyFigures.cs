@@ -522,7 +522,7 @@ public static class QuarterlyFigures
                 [new("By service", [new("Service"), new("Customers now", "number"), new("Added", "number"), new("Dropped", "number"), new("Net change", "number"), new("With new customers", "number"), new("With leavers", "number")],
                     [.. rows.Select(r => (IReadOnlyList<Cell>)[new(r.Name), Count(r.Held, id => Customer(id)), Count(r.Added, Change), Count(r.Dropped, Change),
                         new(r.Added.Count - r.Dropped.Count, Records: [.. r.Added.Concat(r.Dropped).Select(Change)]), Count(r.New, Holding), Count(r.Left, Holding)])])],
-                "Worked out from the products on each contract, and products ended by hand.",
+                "Worked out from the products on each contract, and products ended by hand. Licences read from Snow Atlas or another platform aren't counted.",
                 undated > 0 ? $"{Plural(undated, "product is", "products are")} on no contract, so when {(undated == 1 ? "it was" : "they were")} added isn't known." : null);
             if (added.Count + dropped.Count > 0)
                 Say(55 + Math.Abs(added.Count - dropped.Count), "services", $"Existing customers added {Plural(added.Count, "service")} and dropped {dropped.Count}.");
