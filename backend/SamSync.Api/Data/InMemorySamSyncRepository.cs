@@ -418,6 +418,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<MasterServer?> GetServerAsync(string id, CancellationToken ct = default)
         => Task.FromResult(store.Servers.FirstOrDefault(s => s.Id == id) is { } s ? HydrateServer(s, DateTimeOffset.UtcNow) : null);
 
+    public Task<IReadOnlyList<ServerHistoryDay>> GetServerHistoryAsync(string id, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<ServerHistoryDay>>([]);
+
     public async Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default)
         => (await GetServersAsync(ct)).Where(s => s.AccountId == account.Id || (s.LinkedAccountIds?.Contains(account.Id) ?? false)
             || (s.ImpactedAccounts?.Any(i => i.Id == account.Id) ?? false)

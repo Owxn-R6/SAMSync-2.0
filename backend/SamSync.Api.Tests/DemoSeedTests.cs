@@ -4,6 +4,7 @@ using Npgsql;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Messaging;
 using Xunit;
 
 namespace SamSync.Api.Tests;
@@ -135,6 +136,20 @@ public sealed class DemoSeedTests
             }, statuses);
             Assert.False(await demo.Accounts.AnyAsync(a => a.Name.Contains("(Dev)")));
             Assert.False(await demo.AccountRenewals.AnyAsync(r => r.RenewalValue == null));
+
+            // The 30 day history on the server's page, and check-ins older than 90 days going at the next one
+            var slm = await demo.MasterServers.SingleAsync(s => s.ServerName == "DEMO-SLM-01");
+            var repo = new PostgresSamSyncRepository(demo, new PostgresOutboxMessageBus(demo), null);
+            var history = await repo.GetServerHistoryAsync(slm.Id.ToString());
+            Assert.InRange(history.Count, 30, 31);
+            Assert.Equal(history.Select(h => h.Date).Distinct().Order(), history.Select(h => h.Date));
+            Assert.Equal(await demo.ServerPerformanceLogs.Where(l => l.ServerId == slm.Id).MaxAsync(l => l.CpuUsagePct), history.Max(h => h.CpuPeakPercent));
+
+            await Execute(connection, $"INSERT INTO samsync.server_performance_logs (server_id, checked_in_at, cpu_usage_pct, ram_usage_gb) SELECT id, now() - interval '91 days', 1, 1 FROM samsync.master_servers");
+            await repo.RecordServerHeartbeatAsync(new ServerHeartbeatRequest { ServerId = slm.Id.ToString(), ServerName = slm.ServerName, CpuUsagePercent = 20, RamUsageGb = 10 });
+            var old = await demo.ServerPerformanceLogs.AsNoTracking().Where(l => l.CheckedInAt < DateTimeOffset.UtcNow.AddDays(-90)).Select(l => l.ServerId).ToListAsync();
+            Assert.Equal(7, old.Count);   // only its own went
+            Assert.DoesNotContain(slm.Id, old);
 
             // The same script anywhere else is refused before it writes anything
             var live = $"samsync_live_test_{Guid.NewGuid():N}";
