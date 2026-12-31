@@ -380,6 +380,30 @@ public sealed class CalendarSchedulingTests
         Assert.Equal(audits + 1, await db.AuditLogs.CountAsync());
     }
 
+    [Fact]
+    public async Task A_retired_customer_loses_the_meetings_nobody_changed_and_gets_no_more()
+    {
+        await using var db = NewDb();
+        var id = Guid.NewGuid();
+        var account = new SharedAccount { Id = id, Name = "Contoso", IsActive = true };
+        db.Accounts.Add(account);
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = id, NextRenewalDate = Today.AddDays(300) });
+        await db.SaveChangesAsync();
+        var service = new PostgresCalendarService(db);
+        await service.CreateRuleAsync(new UpsertCalendarRuleRequest { Name = "QBR", EventType = "QBR", CadenceType = "Quarterly", AnchorSource = "RenewalDate", HorizonMonths = 12 }, Actor);
+        var planned = await db.CalendarEvents.OrderBy(e => e.ScheduledDate).ToListAsync();
+        Assert.True(planned.Count > 1);
+        await service.UpdateEventAsync(planned[0].Id, new UpdateCalendarEventRequest { ScheduledDate = planned[0].ScheduledDate.AddDays(3).ToString("yyyy-MM-dd"), CascadeFuture = false }, Actor);
+        account.RetiredAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+
+        await Hourly(db);
+        await Hourly(db);
+
+        Assert.Equal(planned[0].Id, Assert.Single(await db.CalendarEvents.ToListAsync()).Id);
+        Assert.Empty(Assert.Single(await service.GetRulesAsync()).Accounts);
+    }
+
     private static async Task Hourly(SamSyncDbContext db)
     {
         var services = new ServiceCollection().AddSingleton(db).BuildServiceProvider();

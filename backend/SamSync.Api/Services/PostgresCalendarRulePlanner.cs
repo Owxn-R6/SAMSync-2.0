@@ -15,7 +15,7 @@ internal sealed class PostgresCalendarRulePlanner(SamSyncDbContext db, SamSyncDb
             .ToListAsync(ct);
 
         var accounts = await db.Accounts.AsNoTracking()
-            .Where(a => a.ArchivedAt == null)
+            .Where(a => a.ArchivedAt == null && a.RetiredAt == null)
             .OrderBy(a => a.Name)
             .ToListAsync(ct);
 
@@ -176,6 +176,18 @@ internal sealed class PostgresCalendarRulePlanner(SamSyncDbContext db, SamSyncDb
             settings.TryGetValue(acc.Id, out var setting);
             var accEvents = existingEvents.Where(e => e.AccountId == acc.Id).ToList();
 
+            // Planned meetings from today on are the rule's to move. Ones already past, deleted, or (hourly) changed by hand are not: only the rule leaves both times the same
+            var open = accEvents.Where(e => e.Status == "Planned" && e.ArchivedAt is null && e.ScheduledDate >= today
+                && !(automatic && e.UpdatedAt != e.CreatedAt)).ToList();
+
+            // KEEP IN STEP: InMemoryCalendarService. A customer who has left has no more meetings
+            if (acc.RetiredAt is not null)
+            {
+                changed |= open.Count > 0;
+                db.CalendarEvents.RemoveRange(open);
+                continue;
+            }
+
             if (setting?.IsOmitted == true)
             {
                 omittedCount++;
@@ -188,10 +200,6 @@ internal sealed class PostgresCalendarRulePlanner(SamSyncDbContext db, SamSyncDb
             renewalsByAcc.TryGetValue(acc.Id, out var accRenewals);
 
             var plan = PlanFor(rule, setting, prof, accRenewals ?? [], services, agreed.GetValueOrDefault(acc.Id), today);
-
-            // Planned meetings from today on are the rule's to move. Ones already past, deleted, or (hourly) changed by hand are not: only the rule leaves both times the same
-            var open = accEvents.Where(e => e.Status == "Planned" && e.ArchivedAt is null && e.ScheduledDate >= today
-                && !(automatic && e.UpdatedAt != e.CreatedAt)).ToList();
 
             if (plan.Anchor is not DateOnly anchorDate)
             {

@@ -116,11 +116,12 @@ public static class DataQuality
         ]);
     }
 
-    /// <summary>The name in lower case without a trailing Ltd, Limited, PLC and so on.</summary>
+    /// <summary>The name's letters and digits in lower case, without a leading The or a trailing Ltd, Limited, PLC and so on: Eco-Online is EcoOnline.</summary>
     private static string NameKey(string name)
     {
         var words = name.ToLowerInvariant().Split([' ', ',', '.'], StringSplitOptions.RemoveEmptyEntries).ToList();
         while (words.Count > 1 && CompanySuffixes.Contains(words[^1])) words.RemoveAt(words.Count - 1);
-        return string.Join(' ', words);
+        if (words.Count > 1 && words[0] == "the") words.RemoveAt(0);
+        return string.Concat(string.Concat(words).Where(char.IsLetterOrDigit));
     }
 }

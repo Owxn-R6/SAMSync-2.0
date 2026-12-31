@@ -522,6 +522,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         {
             var setting = _settings.FirstOrDefault(s => s.RuleId == ruleId && s.AccountId == acc.Id);
             _events.RemoveAll(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status == "Planned" && (e.ScheduledDate >= today || setting?.IsOmitted == true));
+            if (acc.IsRetired) continue;
 
             if (setting?.IsOmitted == true)
             {
@@ -602,7 +603,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         var today = LondonClock.Today();
         return _rules.OrderBy(r => r.Name).Select(rule =>
         {
-            var accDtos = _store.Accounts.OrderBy(a => a.Name).Select(acc =>
+            var accDtos = _store.Accounts.Where(a => !a.IsRetired).OrderBy(a => a.Name).Select(acc =>
             {
                 var setting = _settings.FirstOrDefault(s => s.RuleId == rule.Id && s.AccountId == acc.Id);
                 DateOnly? accRenewal = DateOnly.TryParse(acc.RenewalDate, out var rd) ? rd : null;

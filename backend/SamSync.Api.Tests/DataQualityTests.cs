@@ -220,9 +220,9 @@ public sealed class DataQualityTests(WebApplicationFactory<Program> factory, ITe
 
     [Fact]
     public void Similar_account_names()
-        => Assert.Equal(["a", "b", "c"], Flagged("duplicate-accounts",
+        => Assert.Equal(["a", "b", "c", "d", "e"], Flagged("duplicate-accounts",
             [Acc("a", "Contoso Ltd"), Acc("b", "CONTOSO Limited."), Acc("c", "Contoso PLC"), Acc("clean", "Contoso Foods Ltd"),
-             Acc("gone", "Contoso", retired: true)]));
+             Acc("d", "Wide-World Importers"), Acc("e", "The WideWorld Importers Ltd"), Acc("gone", "Contoso", retired: true)]));
 
     [Fact]
     public void Pending_mappings()
