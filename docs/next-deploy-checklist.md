@@ -1,6 +1,6 @@
 # Next deploy checklist
 
-Dev (`rg-samsync-orbit-dev-eu`) runs `sha-3aa82c9` (main up to PR #394). The earlier checklist (from `sha-fb16c08`, PRs #245 to #302) is done. This page covers what has been merged since and is not deployed. Confirm what dev runs before you start (step 3): this page may be behind. Nothing here is deployed until the owner says so. Do the steps in order and stop at the first failure.
+Dev (`rg-samsync-orbit-dev-eu`) runs `sha-86cdfd0` (main up to PR #804, 31 December 2026), so the script table and the list of changes below are done and kept as the pattern for the next one. This page covers what has been merged since and is not deployed. Confirm what dev runs before you start (step 3): this page may be behind. Nothing here is deployed until the owner says so. Do the steps in order and stop at the first failure.
 
 Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#before-you-start).
 
