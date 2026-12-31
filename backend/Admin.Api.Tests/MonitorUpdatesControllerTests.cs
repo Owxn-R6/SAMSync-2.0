@@ -99,6 +99,13 @@ public sealed class MonitorUpdatesControllerTests(WebApplicationFactory<Program>
         (row.AgentVersion, row.UpdateVersion, row.UpdateState) = ("2.1.57", "2.1.57", "healthy");
         await _db.SaveChangesAsync();
         Assert.Equal(200, Status(await Api().ReleaseToEveryone("2.1.57", default)));
+        // A linked customer with updates switched off stops an install now
+        var linked = Guid.NewGuid();
+        _db.ServerAccounts.Add(new SamServerAccount { ServerId = server, AccountId = linked });
+        _db.MonitorUpdatesOff.Add(new SamMonitorUpdatesOff { AccountId = linked });
+        row.AgentVersion = "2.1.56";
+        await _db.SaveChangesAsync();
+        Assert.Contains("updates switched off", Body(await Api().InstallNow(new([server]), default)));
         Assert.Equal(200, Status(await Api().Pause("2.1.57", default)));
         Assert.Equal(409, Status(await Api().InstallNow(new([server]), default)));
         Assert.Equal(

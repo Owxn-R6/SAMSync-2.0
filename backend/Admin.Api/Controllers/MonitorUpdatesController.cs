@@ -229,13 +229,14 @@ public sealed class MonitorUpdatesController(IServiceProvider services, MonitorR
         var release = await CurrentAsync(db, ct);
         if (release is null || release.Paused) return Conflict(new { error = "There's no release being sent out. Approve or resume one first." });
         var off = await db.MonitorUpdatesOff.Select(o => o.AccountId).ToListAsync(ct);
+        var linkedOff = (await db.ServerAccounts.Where(l => off.Contains(l.AccountId)).Select(l => l.ServerId).ToListAsync(ct)).ToHashSet();
         foreach (var (server, row) in servers)
         {
             var why = row?.AgentVersion is null ? "needs a manual install first"
                 : release.State == MonitorRules.Testing && !row.TestGroup ? "isn't in the test group"
                 : !Newer(release.Version, row.AgentVersion) ? $"already has {row.AgentVersion}"
                 : row.FailedVersion == release.Version ? "failed this version; choose Retry first"
-                : (server.AccountId is { } a && off.Contains(a)) || await db.ServerAccounts.AnyAsync(l => l.ServerId == server.Id && off.Contains(l.AccountId), ct)
+                : (server.AccountId is { } a && off.Contains(a)) || linkedOff.Contains(server.Id)
                     ? "has a customer with updates switched off" : null;
             if (why is not null) return Conflict(new { error = $"{server.ServerName} {why}. Nothing was changed." });
             row!.InstallNowVersion = release.Version;
