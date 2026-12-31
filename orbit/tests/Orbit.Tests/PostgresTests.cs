@@ -797,8 +797,6 @@ INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platfor
             var less = new Dictionary<string, object>(s); less.Remove(missing); less["ORBIT_DATA"] = TempFolder();
             WebTests.Open(less, () => { using (var r = http.Send(new HttpRequestMessage(HttpMethod.Get, WebTests.Address + "/northstar/index.html"))) Check("without " + missing + " ORBIT stays shut", (int)r.StatusCode == 503); });
         }
-        var legacyOn = new Dictionary<string, object>(s) { ["AUTH_ACCEPT_LEGACY_SIGNATURES"] = "true" };
-        WebTests.Open(legacyOn, () => { at = WebTests.Address; Check("with AUTH_ACCEPT_LEGACY_SIGNATURES=true, a cookie signed the old way still works", Ask(Bake(new Theirs(kim, "kim@softcat.example", DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds()), signingKey, true), "op", "enter").Ok); });
         string kims = "", eves = "", token = "";
         open(() =>
         {

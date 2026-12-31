@@ -280,6 +280,12 @@ public sealed class ServerMonitorTests(WebApplicationFactory<Program> factory)
         var entity = await db.MasterServers.SingleAsync();
         Assert.Equal("Green", entity.MonitorRag); // stored RAG before staleness
         Assert.NotNull(entity.DatabaseJson);
+
+        Assert.Null(result.Server.MonitorVersion);
+        db.MonitorServers.Add(new SamMonitorServer { ServerId = entity.Id, AgentVersion = "2.1.57", IntervalSeconds = 300 });
+        await db.SaveChangesAsync();
+        var server = Assert.Single(await repo.GetServersAsync());
+        Assert.Equal(("2.1.57", 300), (server.MonitorVersion, server.CheckInSeconds));
     }
 
     private sealed class StubMessageBus : IMessageBus

@@ -643,7 +643,13 @@ public sealed class MasterServer
     public string? CreatedByName { get; set; }
     public string? LastRejectedAt { get; set; }
     public string? LastRejectedReason { get; set; }
+    /// <summary>What the monitor last reported about itself (db/166). Null for monitors too old to say.</summary>
+    public string? MonitorVersion { get; set; }
+    public int? CheckInSeconds { get; set; }
 }
+
+/// <summary>One UTC day of a server's check-ins: the highest CPU and memory it reported.</summary>
+public sealed record ServerHistoryDay(DateOnly Date, decimal CpuPeakPercent, decimal RamPeakGb);
 
 public sealed class SyncMonitorSetupFolder
 {

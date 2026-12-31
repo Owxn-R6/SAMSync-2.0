@@ -593,6 +593,13 @@ export interface ServerImpactedAccount {
   isHotCustomer?: boolean;
 }
 
+/** One day of a server's check-ins: the highest CPU and memory it reported. */
+export interface ServerHistoryDay {
+  date: string;
+  cpuPeakPercent: number;
+  ramPeakGb: number;
+}
+
 export interface MasterServer {
   id: string;
   serverName: string;
@@ -635,6 +642,9 @@ export interface MasterServer {
   createdByName?: string | null;
   lastRejectedAt?: string | null;
   lastRejectedReason?: string | null;
+  /** What the monitor last said about itself. Null for monitors too old to say. */
+  monitorVersion?: string | null;
+  checkInSeconds?: number | null;
 }
 
 export interface EstateSpeEnvironmentSummary {

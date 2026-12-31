@@ -713,6 +713,10 @@ public sealed class ServersController(ISamSyncRepository repo, IConfiguration co
         return ToResult(res, created: false);
     }
 
+    [HttpGet("{id}/history")]
+    [Authorize(Policy = AuthorizationPolicies.ServersRead)]
+    public async Task<ActionResult<IEnumerable<ServerHistoryDay>>> History(string id, CancellationToken ct) => Ok(await repo.GetServerHistoryAsync(id, ct));
+
     [HttpGet("{id}/agent-config")]
     [Authorize(Policy = AuthorizationPolicies.ServersRead)]
     public async Task<ActionResult<SyncMonitorSetupBundle>> GetAgentConfig(string id, CancellationToken ct)

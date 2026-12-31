@@ -26,6 +26,7 @@ const data = {
   users: [{ id: 'u1', fullName: 'User One' }],
   servers: [] as unknown[],
   loadClosedCases: vi.fn(async () => undefined),
+  loadServers: vi.fn(async () => undefined),
   updateAccount: vi.fn(), setAccountRetired: vi.fn(), deleteAccount: vi.fn(), upsertContact: vi.fn(), addAccountProduct: vi.fn(), upsertRenewal: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
 };
 const roleState = { role: 'Admin', denied: [] as string[] };
@@ -103,6 +104,7 @@ it('opens every tab and drawer', async () => {
   for (const text of ['Customer Information', 'Per-Product License Allocations', 'Renewal Coverage', 'Consultancy Projects', 'Intelligence notes', 'Healthchecks', 'CS2', 'HOT history', 'Edit Customer Renewal', 'New Customer Renewal', 'Licence count for Prod', 'Add Customer Product', 'Edit Contact'])
     expect(joined).toContain(text);
   expect(data.loadClosedCases).toHaveBeenCalledWith('a1');
+  expect(data.loadServers).toHaveBeenCalled(); // the server alert banner needs them
   expect(joined).not.toContain('set by hand');
   expect(joined).not.toContain('CJT Contact');
 });
