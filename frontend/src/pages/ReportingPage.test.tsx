@@ -32,6 +32,8 @@ const data = {
     { id: 'r3', accountId: 'a3', startDate: '2024-01-01', endDate: today, billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 50, expired: true },
     // Contoso's own Microsoft licences, which Snow Atlas read
     { id: 'r4', accountId: 'a1', startDate: '2026-01-01', endDate: addDays(5), billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 7000, expired: false, fromConnector: true },
+    // Gone Co has left, so its old contract isn't in the chart either
+    { id: 'r5', accountId: 'a4', startDate: '2024-01-01', endDate: addDays(-30), billingSchedule: 'Annual', dealLength: '1 year', licenseCount: 9, expired: false },
   ],
   cases: [],
 };
@@ -107,6 +109,9 @@ describe('ReportingPage', () => {
     const kpis = [...summary.querySelectorAll('.kpi-card')].map((el) => el.textContent);
     expect(kpis).toEqual(['Customers3 — show them', 'Active2 — show them', 'Due ≤90 days1 — show it', 'Expired1 — show it']);
     expect(details.querySelector('.table-wrap table.data-table')).not.toBeNull();
+    // Only Gone Co's contract is overdue, and they've left
+    expect(summary.textContent).toContain('Renewals by Time Horizon');
+    expect(summary.textContent).not.toContain('Overdue');
   });
 
   it('leaves out licences a connector read until asked for', async () => {
