@@ -48,6 +48,12 @@ param appCpu string = '0.25'
 @description('Memory for the same apps')
 param appMemory string = '0.5Gi'
 
+@description('vCPU for the Sync API: opening Sync asks it for about 20 lists at once')
+param syncApiCpu string = '0.5'
+
+@description('Memory for the Sync API')
+param syncApiMemory string = '1.0Gi'
+
 @description('vCPU for the PDF renderer (Chromium). Container Apps pairs it with memory at 1 vCPU : 2 GiB')
 param pdfRendererCpu string = '1.0'
 
@@ -628,8 +634,8 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
           probes: appProbes(8080, '/health/ready', '/health/live', 10)
           image: samsyncApiImage
           resources: {
-            cpu: json(appCpu)
-            memory: appMemory
+            cpu: json(syncApiCpu)
+            memory: syncApiMemory
           }
           env: concat(
             [
