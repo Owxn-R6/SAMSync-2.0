@@ -128,12 +128,16 @@ export const ReportingPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<RenewalFilter>('All');
   const [withLicences, setWithLicences] = useState(false);
-  const renewals = useMemo(() => (withLicences ? allRenewals : allRenewals.filter((r) => !r.fromConnector)), [allRenewals, withLicences]);
+  // Customers who have left have nothing to renew
+  const current = useMemo(() => accounts.filter((a) => !a.isRetired), [accounts]);
+  const renewals = useMemo(() => {
+    const ids = new Set(current.map((a) => a.id));
+    return allRenewals.filter((r) => ids.has(r.accountId) && (withLicences || !r.fromConnector));
+  }, [allRenewals, current, withLicences]);
 
   const rows = useMemo((): ReportRow[] => {
     const today = localDate();
-    // Customers who have left have nothing to renew
-    return accounts.filter((acc) => !acc.isRetired).map((acc) => {
+    return current.map((acc) => {
       const prods = accountProducts.filter((p) => p.accountId === acc.id);
       const accRenewals = renewals.filter((r) => r.accountId === acc.id);
       const primaryRen = primaryRenewal(accRenewals, today);
@@ -156,7 +160,7 @@ export const ReportingPage: React.FC = () => {
         expired: accRenewals.some((r) => r.expired),
       };
     });
-  }, [accounts, accountProducts, renewals]);
+  }, [current, accountProducts, renewals]);
 
   const hasFilters = search.trim() !== '' || expiredFilter !== 'All';
 
