@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -16,6 +18,7 @@ namespace SamSync.Automation;
 /// tenant (MadeUpAtlas, in this process: nothing goes on the network), read by the real Snow Atlas adapter and stored by the
 /// real pipeline, so ORBIT scores it exactly like a real connection's reading. Deterministic per customer (seeded by the
 /// account ID) with a small change each day, so trends and review packs move. Runs after each poll-due, once a day per customer.
+/// Each poll also checks in the made-up servers, so Estate Health doesn't show them all as silent.
 /// Only ever writes to the demo database: it refuses any database whose name lacks "demo" or that is the live one.
 /// </summary>
 public sealed class DemoFeed(
@@ -40,6 +43,7 @@ public sealed class DemoFeed(
 
         await using var db = openDemo();
         await EnsureDemoAsync(db, liveConnection, ct);
+        await CheckInServersAsync(db, now, ct);
 
         var accounts = await db.Accounts.AsNoTracking().Where(a => a.ArchivedAt == null).Select(a => a.Id).ToListAsync(ct);
         var feeds = await db.PlatformConnections
@@ -91,6 +95,41 @@ public sealed class DemoFeed(
         }
         logger.LogInformation("The demo feed stored {Count} made-up Snow Atlas reading(s) in the demo database.", read);
         return read;
+    }
+
+    /// <summary>The made-up servers of db/demo/demo_seed_servers.sql (KEEP IN STEP): db/003's one, then md5('demo-server-2' to '8').</summary>
+#pragma warning disable CA5351 // md5 only rebuilds the seed's fixed ids. It protects nothing
+    public static readonly Guid[] MadeUpServers =
+    [
+        Guid.Parse("92929292-9292-9292-9292-929292929101"),
+        .. Enumerable.Range(2, 7).Select(n => Guid.Parse(Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes($"demo-server-{n}"))))),
+    ];
+#pragma warning restore CA5351
+
+    /// <summary>
+    /// No monitor runs for the made-up servers, so each poll checks them in: only those ids, their readings left as seeded (the red
+    /// one stays red) and no alert raised. A CPU and memory reading every six hours, 30 days kept.
+    /// </summary>
+    private static async Task CheckInServersAsync(SamSyncDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var servers = await db.MasterServers.Where(s => MadeUpServers.Contains(s.Id) && s.ArchivedAt == null).ToListAsync(ct);
+        if (servers.Count == 0) return;   // the seed hasn't run, so neither have its grants
+
+        var ids = servers.Select(s => s.Id).ToList();
+        var at = now.ToUniversalTime();
+        await db.MasterServers.Where(s => ids.Contains(s.Id)).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastTelemetryAt, at), ct);
+        await db.MonitorServers.Where(m => ids.Contains(m.ServerId)).ExecuteUpdateAsync(u => u.SetProperty(m => m.ReportedAt, at), ct);
+        await db.ServerPerformanceLogs.Where(l => ids.Contains(l.ServerId) && l.CheckedInAt < at.AddDays(-30)).ExecuteDeleteAsync(ct);
+
+        var recent = await db.ServerPerformanceLogs.Where(l => ids.Contains(l.ServerId) && l.CheckedInAt > at.AddHours(-6))
+            .Select(l => l.ServerId).Distinct().ToListAsync(ct);
+        db.ServerPerformanceLogs.AddRange(servers.Where(s => !recent.Contains(s.Id)).Select(s => new SamServerPerformanceLog
+        {
+            Id = Guid.NewGuid(), ServerId = s.Id, CheckedInAt = at,
+            CpuUsagePct = s.LatestCpuUsagePct ?? 0, RamUsageGb = s.LatestRamUsageGb ?? 0,
+        }));
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
     }
 
     /// <summary>Fails closed unless the target is a demo database (the db scripts' and apply-db.ps1's rule) and not the live one.</summary>
