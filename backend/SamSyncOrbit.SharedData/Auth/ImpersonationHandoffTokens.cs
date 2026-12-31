@@ -32,8 +32,7 @@ public static class ImpersonationHandoffTokens
         string signingKey,
         string? token,
         string expectedTargetApp,
-        out ImpersonationHandoffPayload? payload,
-        bool acceptLegacy = true)
+        out ImpersonationHandoffPayload? payload)
     {
         payload = null;
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32)
@@ -59,7 +58,7 @@ public static class ImpersonationHandoffTokens
             return false;
         }
 
-        if (!TokenKeys.Verify(Encoding.UTF8.GetBytes(signingKey), TokenKeys.Handoff, parts[0], providedSig, acceptLegacy))
+        if (!TokenKeys.Verify(Encoding.UTF8.GetBytes(signingKey), TokenKeys.Handoff, parts[0], providedSig))
         {
             return false;
         }
