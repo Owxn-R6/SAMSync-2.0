@@ -113,7 +113,7 @@ public sealed class DemoFeed(
     private static async Task CheckInServersAsync(SamSyncDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var servers = await db.MasterServers.Where(s => MadeUpServers.Contains(s.Id) && s.ArchivedAt == null).ToListAsync(ct);
-        if (servers.Count == 0) return;   // the seed hasn't run, so neither have its grants
+        if (servers.All(s => s.Id == MadeUpServers[0])) return;   // only db/003's own: the seed hasn't run, so neither have its grants
 
         var ids = servers.Select(s => s.Id).ToList();
         var at = now.ToUniversalTime();

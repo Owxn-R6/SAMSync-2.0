@@ -635,6 +635,9 @@ export interface MasterServer {
   createdByName?: string | null;
   lastRejectedAt?: string | null;
   lastRejectedReason?: string | null;
+  /** What the monitor last said about itself. Null for monitors too old to say. */
+  monitorVersion?: string | null;
+  checkInSeconds?: number | null;
 }
 
 export interface EstateSpeEnvironmentSummary {

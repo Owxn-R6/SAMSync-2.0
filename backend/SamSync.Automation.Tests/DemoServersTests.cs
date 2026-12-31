@@ -31,6 +31,13 @@ public sealed class DemoServersTests
                          .Order(StringComparer.Ordinal).Append(Path.Combine(db, "demo", "demo_seed.sql")).Append(Path.Combine(db, "demo", "demo_seed_servers.sql")))
                 await OrbitContextPostgresTests.Execute(connection, await File.ReadAllTextAsync(script));
 
+            // The app deployed before the seed ran: only db/003's server is there, without the seed's grants, and the feed carries on
+            var engine = new NpgsqlConnectionStringBuilder(connection) { Options = "-c role=role_auto_engine" }.ConnectionString;
+            await OrbitContextPostgresTests.Execute(connection, "REVOKE ALL ON samsync.monitor_servers FROM role_auto_engine");
+            await OrbitContextPostgresTests.Execute(connection, "UPDATE samsync.master_servers SET archived_at = now() WHERE id <> '92929292-9292-9292-9292-929292929101'");
+            await Feed(engine, "Host=elsewhere;Database=samsync_orbit_dev").RunDueAsync(DateTimeOffset.UtcNow.AddDays(-2), default);
+            await OrbitContextPostgresTests.Execute(connection, "UPDATE samsync.master_servers SET archived_at = NULL; GRANT SELECT, UPDATE ON samsync.monitor_servers TO role_auto_engine");
+
             // A server somebody added by hand, and the made-up ones silent for a day with a reading that is too old to keep
             var other = Guid.NewGuid();
             await OrbitContextPostgresTests.Execute(connection, $"""
