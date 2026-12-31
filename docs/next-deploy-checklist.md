@@ -1,6 +1,6 @@
 # Next deploy checklist
 
-Dev (`rg-samsync-orbit-dev-eu`) runs `sha-3aa82c9` (main up to PR #394). The earlier checklist (from `sha-fb16c08`, PRs #245 to #302) is done. This page covers what has been merged since and is not deployed. Nothing here is deployed until the owner says so. Do the steps in order and stop at the first failure.
+Dev (`rg-samsync-orbit-dev-eu`) runs `sha-86cdfd0` (main up to PR #804, 31 December 2026), so the script table and the list of changes below are done and kept as the pattern for the next one. This page covers what has been merged since and is not deployed. Confirm what dev runs before you start (step 3): this page may be behind. Nothing here is deployed until the owner says so. Do the steps in order and stop at the first failure.
 
 Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#before-you-start).
 
@@ -46,8 +46,14 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 | 136 | Parent account and contact "reports to" columns (#556); empty for everyone, no new grants | Before images (every app maps the columns) |
 | 166 | Service Monitor releases, per-server update state and customers with updates off ([design/monitor-updates.md](design/monitor-updates.md)); only new tables | Before images |
 | 167 | Lets Sync make the ServiceNow import due when a customer is mapped; until it runs, saving a mapping fails | Any time |
+| 168 | A project's statement of work drives its tasks | Before images |
+| 169 | Every project has a CJT; project hours can be part hours | Before images |
+| 170 | Time taken per task, hours per SOW item, project alerts | Before images |
+| 171 | Live data lock. **Switches to demo** the first time it runs; live stays locked until an Admin sets the unlock password | Before images |
 
-- [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop. Expected and harmless: "has changed since it was recorded" for 001, 011, 012, 013, 020 and 023 (#514 made their `CREATE ROLE` race-safe; they stay `Skip`, and the roles already exist).
+The table does not list every script since the deployed commit. The full list is `git diff --name-status <deployed-sha> origin/main -- db`.
+
+- [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect as `Run` only the numbered scripts added since the deployed commit (and, with `-Demo`, the files in `db/demo/`). Anything else: stop. Load the demo data only after the new images are running, or the old staff mirror archives the demo staff again. Expected and harmless: "has changed since it was recorded" for 001, 011, 012, 013, 020 and 023 (#514 made their `CREATE ROLE` race-safe; they stay `Skip`, and the roles already exist).
 - [ ] 5. Apply: `infra\deploy.ps1` with `-ApplyDatabase` does live and demo in step 6, or run the two commands without `-DryRun`.
 
 ## Release
@@ -64,7 +70,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 ## Smoke checks
 
 - [ ] 7a. Service Monitor updates (#755): the images need the private blob container `monitor-releases`, which `main.bicep` adds (step 7 with `-Infrastructure`; the admin app also makes it on the first release check). No new roles. Until a signing key is in `update-keys.json` the console says signed releases aren't set up.
-- [ ] 8. Every app is on the new sha and `Healthy`; both Flexera jobs show the new image.
+- [ ] 8. Every app is on the new sha and `Healthy`; the Flexera case job shows the new image. Delete the removed `job-flexera-release-notes-dev` job by hand if it is still there.
 - [ ] 9. Sign in to SAMSync, ORBIT and the Admin console. Open Accounts, Cases and an account; save a note and a case change (proves 063).
 - [ ] 10. Admin console, Import: dry run a small customers CSV, apply it, then undo the batch.
 - [ ] 11. SAMSync, Accounts: tick two rows, mass update one field, check the audit log.
@@ -94,4 +100,5 @@ Put the images from step 3 back ([runbooks/rollback.md](runbooks/rollback.md)). 
 - Forgot password and set-your-password emails (once an Email connection is on).
 - Escalations count working hours and go to the Leads of the owner's team, who acknowledge them.
 - People are picked from users, and dropdowns filter as you type.
+- Sync and ORBIT show demo data until an Admin unlocks live in the Admin console.
 - ServiceNow: still nothing is sent. Automatic raising exists but is off.
