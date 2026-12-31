@@ -21,7 +21,9 @@ public sealed class HelpMediaController(IHelpMediaStore store) : ControllerBase
     [HttpGet("{name}")]
     public async Task<IActionResult> Get(string name, CancellationToken ct)
     {
-        if (!Files.TryGetValue(name, out var type) || await store.OpenAsync(name, ct) is not { } file) return NotFound();
+        if (!Files.TryGetValue(name, out var type)) return NotFound();
+        // Not uploaded here, such as on a developer's machine: nothing to show rather than a fault, and the page hides its player
+        if (await store.OpenAsync(name, ct) is not { } file) return NoContent();
         Response.Headers.CacheControl = "private, max-age=3600";
         return File(file, type, enableRangeProcessing: true);
     }

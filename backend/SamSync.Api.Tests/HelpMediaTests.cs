@@ -29,6 +29,7 @@ public sealed class HelpMediaTests(WebApplicationFactory<Program> factory) : ICl
         Assert.Empty(store.Asked);
         var file = Assert.IsType<FileStreamResult>(await controller.Get("sync-quick-start.mp4", default));
         Assert.Equal(("video/mp4", true), (file.ContentType, file.EnableRangeProcessing));
+        Assert.IsType<NoContentResult>(await new HelpMediaController(new NoHelpMediaStore()).Get("sync-quick-start.mp4", default));
     }
 
     [Fact]
