@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using SamSync.Api.Auth;
 using SamSync.Api.Controllers;
@@ -331,6 +332,30 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         Assert.NotNull(await auth.ValidateClientSecretAsync("sam_cli_a", "right", null));
         await auth.ValidateClientSecretAsync("sam_cli_a", "wrong", null);
         Assert.False(auth.IsSecretLockedOut("sam_cli_a", DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public async Task A_client_id_with_line_breaks_cannot_add_lines_to_the_log()
+    {
+        using var provider = BuildDb(out var config);
+        var log = new LastLine();
+        var auth = new ApiClientAuthService(provider.GetRequiredService<IServiceScopeFactory>(), config, log);
+        var http = new DefaultHttpContext();
+        http.Request.Headers.Authorization = "Basic " + Convert.ToBase64String("nobody\r\nfail: made up:wrong"u8);
+
+        Assert.False((await auth.AuthenticateRequestAsync(http, "test")).Succeeded);
+
+        Assert.Contains("nobody fail", log.Text);
+        Assert.DoesNotContain('\n', log.Text);
+    }
+
+    private sealed class LastLine : ILogger<ApiClientAuthService>
+    {
+        public string Text { get; private set; } = "";
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Text = formatter(state, exception);
     }
 
     [Fact]

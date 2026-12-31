@@ -331,7 +331,7 @@ public sealed class ApiClientAuthService(
         var validated = await ValidateClientSecretAsync(clientId, clientSecret, remoteIp, ct);
         if (validated is null)
         {
-            logger.LogWarning("Rejected API client authentication attempt for ClientId {ClientId}.", clientId);
+            logger.LogWarning("Rejected API client authentication attempt for ClientId {ClientId}.", clientId.ReplaceLineEndings(" "));
             return AuthenticateResult.Fail("Invalid API client credentials.");
         }
 

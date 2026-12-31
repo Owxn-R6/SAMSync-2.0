@@ -111,6 +111,27 @@ public sealed class DataModeTests
         => new(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase(name).Options);
 
     [Fact]
+    public async Task Staff_mirror_leaves_the_made_up_demo_staff_alone()
+    {
+        var seed = Guid.Parse($"{DemoUserMirror.SeedStaffIdPrefix}01");
+        var real = Guid.NewGuid();
+        await using var live = InMemory($"live-{Guid.NewGuid():N}");
+        await using var demo = InMemory($"demo-{Guid.NewGuid():N}");
+        live.Users.AddRange(new SharedUser { Id = seed, FullName = "Old Seed", Email = "seed@dev.example", IsActive = false, ArchivedAt = DateTimeOffset.UtcNow },
+            new SharedUser { Id = real, FullName = "Real Person", Email = "real@corp.example", IsActive = false, ArchivedAt = DateTimeOffset.UtcNow });
+        demo.Users.AddRange(new SharedUser { Id = seed, FullName = "Made Up", Email = "seed@dev.example" },
+            new SharedUser { Id = real, FullName = "Real Person", Email = "real@corp.example" });
+        await live.SaveChangesAsync();
+        await demo.SaveChangesAsync();
+
+        Assert.Equal(1, await DemoUserMirror.SyncAsync(live, demo));
+
+        var kept = await demo.Users.AsNoTracking().SingleAsync(u => u.Id == seed);
+        Assert.Equal(("Made Up", true, null), (kept.FullName, kept.IsActive, kept.ArchivedAt));
+        Assert.False((await demo.Users.AsNoTracking().SingleAsync(u => u.Id == real)).IsActive);
+    }
+
+    [Fact]
     public async Task Staff_mirror_copies_people_but_never_credentials_and_live_wins_an_email_clash()
     {
         var id = Guid.NewGuid();

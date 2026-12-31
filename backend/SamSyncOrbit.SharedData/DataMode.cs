@@ -93,6 +93,9 @@ public sealed class ActiveDataMode
 /// <summary>Copies the staff directory (never credentials) from live to demo, so demo rows can name and reference real staff.</summary>
 public static class DemoUserMirror
 {
+    // db/003's made-up staff. Live holds them too, archived, so a copy would archive them in demo (issue #786).
+    public const string SeedStaffIdPrefix = "11111111-1111-1111-1111-1111111111";
+
     public static async Task<int> SyncAsync(SharedDbContext live, SharedDbContext demo, CancellationToken ct = default)
     {
         var liveUsers = await live.Users.AsNoTracking().ToListAsync(ct);
@@ -100,7 +103,9 @@ public static class DemoUserMirror
         var changed = 0;
         foreach (var u in liveUsers)
         {
-            if (!demoUsers.TryGetValue(u.Id, out var d))
+            var found = demoUsers.TryGetValue(u.Id, out var d);
+            if (found && u.Id.ToString().StartsWith(SeedStaffIdPrefix, StringComparison.Ordinal)) continue;
+            if (!found)
             {
                 // A live user may share an email with a made-up demo user; the live one wins.
                 var clash = await demo.Users.FirstOrDefaultAsync(x => x.Email == u.Email, ct);
@@ -111,12 +116,12 @@ public static class DemoUserMirror
                 }
                 demo.Users.Add(d = new SharedUser { Id = u.Id });
             }
-            else if (d.FullName == u.FullName && d.Email == u.Email && d.AppRole == u.AppRole && d.TeamName == u.TeamName && d.SubRole == u.SubRole
+            else if (d!.FullName == u.FullName && d.Email == u.Email && d.AppRole == u.AppRole && d.TeamName == u.TeamName && d.SubRole == u.SubRole
                      && d.IsActive == u.IsActive && d.ArchivedAt == u.ArchivedAt)
             {
                 continue;
             }
-            d.FullName = u.FullName;
+            d!.FullName = u.FullName;
             d.Email = u.Email;
             d.AppRole = u.AppRole;
             d.TeamName = u.TeamName;

@@ -31,7 +31,7 @@ describe('readCaptureMessage', () => {
 describe('buildBookmarklet', () => {
   it('only talks to this SAMSync site and only runs on docs.flexera.com', () => {
     const code = buildBookmarklet('https://samsync.example.com/some/page?x=1');
-    expect(code.startsWith('javascript:')).toBe(true);
+    expect(code).toMatch(/^javascript:/);
     expect(code).toContain('var o="https://samsync.example.com";');
     expect(code).toContain('location.hostname!=="docs.flexera.com"');
     expect(code).toContain('e.origin!==o||e.source!==w');

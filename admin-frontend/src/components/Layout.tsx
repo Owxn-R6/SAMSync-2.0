@@ -199,7 +199,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
           </div>
           <div className="mono" style={{ fontSize: 11 }}>{me.email}</div>
           <div style={{ marginTop: 4 }}>
-            <span className="pill pill-info">{me.mode === 'demo' ? 'Local Demo Mode' : 'PostgreSQL Live'}</span>
+            <span className="pill pill-info">{me.mode === 'demo' ? 'Local Demo Mode' : 'PostgreSQL'}</span>
           </div>
         </div>
       </aside>
