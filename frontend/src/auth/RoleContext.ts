@@ -21,6 +21,8 @@ export type PermissionAction =
   | 'dataquality:read'
   | 'escalations:read'
   | 'reporting:export'
+  /** The quarterly management report: CJT, Leads and Admins. The API enforces it (QuarterlyRead policy). */
+  | 'reporting:quarterly'
   | 'pages:edit'
   | 'automation:manage'
   | 'calendar:write'
