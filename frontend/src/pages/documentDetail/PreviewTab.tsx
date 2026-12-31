@@ -27,7 +27,10 @@ export const PreviewTab: React.FC<Props> = ({
   generatingPdf,
   sowApprovalRequired = false,
   handleGeneratePdf,
-}) => (
+}) => {
+  // A Statement of Work's questions come in plain words, in issueBlockers
+  const missingFields = (preview?.missingFields ?? []).filter((f) => !preview?.issueBlockers || !f.startsWith('answers.'));
+  return (
   <div>
     <div className="card">
       <div className="card-header">
@@ -84,11 +87,11 @@ export const PreviewTab: React.FC<Props> = ({
         </div>
       </div>
       <div className="card-body">
-        {preview && preview.missingFields.length > 0 && (
+        {missingFields.length > 0 && (
           <div className="alert-info" style={{ marginBottom: 12 }}>
-            <strong>Unpopulated placeholders ({preview.missingFields.length}):</strong>{' '}
-            {preview.missingFields.slice(0, 8).join(', ')}
-            {preview.missingFields.length > 8 ? ` (+${preview.missingFields.length - 8} more)` : ''}
+            <strong>Unpopulated placeholders ({missingFields.length}):</strong>{' '}
+            {missingFields.slice(0, 8).join(', ')}
+            {missingFields.length > 8 ? ` (+${missingFields.length - 8} more)` : ''}
           </div>
         )}
 
@@ -157,4 +160,5 @@ export const PreviewTab: React.FC<Props> = ({
       </div>
     </div>
   </div>
-);
+  );
+};

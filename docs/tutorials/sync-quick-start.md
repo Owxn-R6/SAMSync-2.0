@@ -1,95 +1,105 @@
 # Sync quick start: video script
 
-- **Length:** 3 to 4 minutes (about 3 min 50 s as written)
-- **Audience:** new Sync users: Support, Consultant, Lead and Admin
-- **Demo customers:** Fabrikam Bank (HOT), Blue Yonder Airlines (HOT)
+What the video says, chapter by chapter. These words are its captions. The actions are in [sync.mjs](../../tests/tutorials/sync.mjs), which is what the recorder reads: change the words there, then here.
 
-## Scenes
+- **Signed in as:** Sam Taylor, a made-up Consultant (no setup menu)
+- **Customers:** the made-up stories in [the demo guide](../demo-guide.md)
+- **Voice:** an offline British voice, over quiet music
 
-### 1. Sign in (20 s)
+## 1. Home and finding things
 
-- **Goal:** get in for the first time.
-- **Page:** sign-in page
-- **Actions:** show "Work Email" and "Password". Cut to the signed-in app.
-- **Narration:** "Welcome to Sync. Sign in with your work email and password. The first time, you may be asked to choose a new password."
-- **Caption:** Sign in with your work email
+- Hello, and welcome to Sync. Let's take a look around.
+- This is your home page. Sync gathers what needs you, right at the top.
+- Overdue, due today and coming soon, so nothing slips past you.
+- Switch to Team, and you see everyone's numbers.
+- The bell tells you when a case or a task comes your way.
+- To find anything, press Ctrl+K and start typing.
+- Customers, cases, projects and documents, all in one search.
 
-### 2. Home (20 s) - check before recording
+## 2. Customer management
 
-- **Goal:** know where to start each day.
-- **Page:** `/`
-- **Actions:** point at the summary cards. Switch between "Mine" and "Team".
-- **Narration:** "This is your starting page. It shows what needs attention. Choose Mine for your own work, or Team for everyone's."
-- **Caption:** Start here: what needs attention
+- Let's start with a customer. Here they all are, with renewal dates and health.
+- Search or filter, and save the view you use most.
+- Open one, and everything we know about them is on one page.
+- At the top is the health of their service, worked out by ORBIT.
+- Below are their platforms, their contacts and our notes.
+- Calls, meetings and visits are logged, so the whole team can see them.
+- Survey scores show how they feel about us.
+- The Products tab shows what they have, and which renewal covers it.
+- And the Timeline tells their story, in date order.
 
-### 3. Find your way (30 s)
+## 3. HOT customers
 
-- **Goal:** use the menu and search.
-- **Page:** any
-- **Actions:** point along the menu. Open "Insights". Press Ctrl K, type "Fabrikam", open Fabrikam Bank.
-- **Narration:** "The menu is on the left. Reports sit under Insights. Press Ctrl K to jump to any customer, project, document, case or page."
-- **Caption:** Ctrl K: find anything
+- Sometimes a customer needs extra care. We call them HOT, and they're listed here.
+- The most urgent come first, each with the reason and their open cases.
+- Open one, and the HOT tab shows how serious it was, and when.
+- The notes tell the story, and show it coming down from red to amber.
+- A recovery playbook on the Plan tab keeps everyone on the next step.
+- To mark a customer HOT, open their page and tick this box.
+- Say why in a sentence, so that everyone understands.
+- Save it, and they join the list straight away.
 
-### 4. Support: cases (30 s)
+## 4. Case management
 
-- **Goal:** find and open a case.
-- **Page:** `/cases`, then `/cases/:id`
-- **Actions:** tick "Mine", then untick it. Search "Fabrikam". Open a case and show its details and notes.
-- **Narration:** "Support work starts in Cases. Search by number, customer or description. Open a case to see its details and add notes."
-- **Caption:** Cases: search, open, update
+- Support work lives in Cases. Tick Mine to see just your own.
+- Search by number, customer, or what it's about.
+- Open one, and you have the whole story on one page.
+- The conversation is all here, from the first call to the latest update.
+- When several customers hit the same thing, we link their cases into a problem.
+- The problem keeps the root cause, the workaround and everyone it affects.
 
-### 5. Support: HOT customers (20 s)
+## 5. Project management
 
-- **Goal:** know which customers are urgent.
-- **Page:** `/hot`
-- **Actions:** point at Fabrikam Bank and its open cases.
-- **Narration:** "HOT Customers lists the most urgent first, with each open case."
-- **Caption:** HOT Customers: most urgent first
+- Now, projects. Lamna Healthcare is a new customer, being set up.
+- It all starts with the statement of work: what they agreed to, and when.
+- From that, Sync builds the tasks for you, in order.
+- Each one has planned hours, and you note the time it really took.
+- If a project looks like running over the time that was planned, Sync warns you.
+- And if the consultant on a project has left, it asks for a new one.
 
-### 6. Consultant: projects and tasks (35 s)
+## 6. Reviews and renewals
 
-- **Goal:** manage your delivery work.
-- **Page:** `/consultancy`, `/consultancy/:id`, `/consultancy?tab=tasks`
-- **Actions:** open the Fabrikam Bank project. Point at "Project Details", "Consultancy Tasks" and "Add Task". Go back and open the tasks tab.
-- **Narration:** "Consultants work in Consultancy. A project holds its details, notes, tasks and documents. The tasks tab shows tasks across projects."
-- **Caption:** Consultancy: projects and tasks
+- Next, renewals. Proseware's is coming up, and they've said they're staying.
+- Sync shows the date they must decide by, and what happens next.
+- The Plan tab holds our goals for them, each with an owner.
+- A playbook lays out the steps to get ready for the renewal.
+- One click makes the QBR pack, as a PDF, ready to share.
+- Vendor audits are tracked too. Let's look at one, for Contoso.
+- Their Oracle audit has every date in one place.
+- The calendar puts reviews, renewals and project work side by side.
+- Turn kinds of event off, to leave just the ones you want.
+- And the renewals report shows what's coming, across every customer.
+- Open vendor audits are listed here as well.
 
-### 7. Consultant: documents (20 s)
+## 7. Service and service health
 
-- **Goal:** create a document.
-- **Page:** `/documents`
-- **Actions:** click "New Document". Show the choices, then close without saving.
-- **Narration:** "In Documents, choose New Document to start a healthcheck or buildsheet."
-- **Caption:** Documents: New Document
+- Now, our services. Caledonia's page warns that their licence server needs help.
+- Open the server: a service has stopped, and files are queuing up.
+- Thirty days of history shows how hard the server has been working.
+- Estate Health shows every server we look after, in one place.
+- Green is fine, amber wants a look, and red needs you now.
+- This amber one has a disk filling up, so we can act early.
+- And this one's healthy, with plenty of room.
+- Snow Atlas customers are here too, with how many devices are reporting.
 
-### 8. Lead and Admin: reporting (20 s)
+## 8. Document generation
 
-- **Goal:** find the reports.
-- **Page:** `/reporting`
-- **Actions:** click through "Renewals", "Case analytics", "Escalations" and "Report Designer".
-- **Narration:** "Leads and Admins use Reporting for renewals, case trends and escalations. You can also build your own report."
-- **Caption:** Insights, then Reporting
+- Finally, documents: health checks, build sheets and statements of work.
+- Choose New Document, and then pick the template you want to use.
+- Then the customer, and the name and project fill themselves in.
+- Create it, and fill in the parts that only you know.
+- Add the work you'll be doing, in plain words, just as you'd say it.
+- Save it, then preview it, just as it will look on paper.
+- When you're happy with it, make the PDF.
+- Finished documents are kept here too. Let's open a health check.
+- Here it is, just as the customer will read it.
+- A build sheet works the same way, so here is one of those.
+- It records how their platform is set up.
+- Before a document goes out, a colleague can review it for you.
 
-### 9. Lead and Admin: the Admin group (20 s)
+## 9. Over to ORBIT
 
-- **Goal:** know where admin lives.
-- **Page:** menu, "Admin" group
-- **Actions:** open "Admin" and point at each item. Open the logo menu and point at the admin console (Admins only).
-- **Narration:** "Setup pages are in the Admin group. What you see depends on your role. People and connections are managed in the admin console."
-- **Caption:** Admin: in the menu and the admin console
-
-### 10. Get help (15 s)
-
-- **Goal:** know where to get help.
-- **Page:** `/help`
-- **Actions:** open "Help", then "Quick help" at the bottom of the menu.
-- **Narration:** "Help has short guides. Quick help has shortcuts and terms. If you are still stuck, ask your team lead."
-- **Caption:** Help and Quick help
-
-## Optional 60-second role shorts
-
-| Role | Scenes (seconds) | Opening line |
-|---|---|---|
-| Support | 3 Ctrl K (15), 4 Cases (30), 5 HOT (15) | "Sync for Support in one minute." |
-| Consultant | 3 Ctrl K (10), 6 Projects and tasks (35), 7 Documents (15) | "Sync for Consultants in one minute." |
-| Lead / Admin | 2 Home (10, check before recording), 8 Reporting (30), 9 Admin (20) | "Sync for Leads and Admins in one minute." |
+- If you get stuck, Help has short guides to everyday jobs.
+- ORBIT sits alongside Sync. Switch to it from the logo.
+- It has the same sign-in and the same customers.
+- That's Sync. Thanks for watching.

@@ -19,7 +19,7 @@ describe('PreviewTab', () => {
         preview={{
           renderedHtml: '<p>Customer wording</p>',
           tocEntries: [],
-          missingFields: [],
+          missingFields: ['answers.products', 'contact.name'],
           issueBlockers: ['Snow Atlas: in hours (days)'],
           legalReview: [{ id: 'ACC-01', section: 'Acceptance', text: 'Wording to check' }],
           templateId: 't',
@@ -34,6 +34,8 @@ describe('PreviewTab', () => {
     expect(container.textContent).toContain('Needs legal review');
     expect(container.textContent).toContain('Wording to check');
     expect(container.textContent).toContain('Snow Atlas: in hours (days)');
+    expect(container.textContent).toContain('contact.name');
+    expect(container.textContent).not.toContain('answers.products');
     expect(container.querySelector('iframe')?.getAttribute('srcdoc') ?? '').not.toContain('legal review');
     await act(async () => root.unmount());
   });

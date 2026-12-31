@@ -45,4 +45,7 @@ function open(chip, { day = false, saved = {} } = {}) {
   const w = open('yes'); w.run('S = { in: false, view: "brief", wait: true }; lightOn = false'); w.frames = []; w.run('setLight()'); assert.strictEqual(w.frames.length, 0);
   w.run('S.wait = false; setLight()'); assert.strictEqual(w.frames.length, 1); assert.deepStrictEqual([w.run('LG.k'), w.run('LG.mv'), w.run('lightMood().a')], [.72, 1, w.run('LIGHT.a')]);
 }
+{ // Under the demo banner the light starts below it, or with no graphics chip the bottom of the page is black (seen recording the tutorial video, 31 Dec 2026)
+  assert(fs.readFileSync(path.join(__dirname, '..', 'web', 'northstar', 'styles', '01-base.css'), 'utf8').includes('body:has(#demo-banner) > #light { top: 29px; height: calc(100% - 29px); }'));
+}
 console.log('Light checks passed');
