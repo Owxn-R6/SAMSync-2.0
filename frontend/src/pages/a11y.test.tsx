@@ -15,7 +15,7 @@ const caseRecord = {
 };
 // Anything a page asks for that is not listed here is an empty list, the same one each time so effects don't loop
 const data = new Proxy<Record<string, unknown>>(
-  { cases: [caseRecord], accounts: [account], health: {}, loadClosedCases: () => Promise.resolve(), allCasesLoaded: true },
+  { cases: [caseRecord], accounts: [account], health: {}, loadClosedCases: () => Promise.resolve(), loadServers: () => Promise.resolve(), allCasesLoaded: true },
   { get: (target, key: string) => (target[key] ??= []) }
 );
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));

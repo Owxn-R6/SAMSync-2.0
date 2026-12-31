@@ -12,11 +12,12 @@ class FakeEventSource {
   }
 }
 
-const harness = () => {
+const harness = (onRefused?: () => void) => {
   const made: FakeEventSource[] = [];
   const timers: { fn: () => void; ms: number; cleared: boolean }[] = [];
   const conn = openReconnectingEventSource('/api/notifications/stream', {
     attach: () => undefined,
+    onRefused,
     createEventSource: () => {
       const es = new FakeEventSource();
       made.push(es);
@@ -68,6 +69,15 @@ describe('openReconnectingEventSource', () => {
     made[1].onopen?.();
     failHard(made[1]);
     expect(timers.map((t) => t.ms)).toEqual([2000, 2000]);
+  });
+
+  it('says when the server refuses the stream, not when the connection drops', () => {
+    let refused = 0;
+    const { made, failHard } = harness(() => (refused += 1));
+    made[0].onerror?.();
+    expect(refused).toBe(0);
+    failHard(made[0]);
+    expect(refused).toBe(1);
   });
 
   it('stops for good when closed', () => {

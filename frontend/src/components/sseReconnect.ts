@@ -11,6 +11,8 @@ export interface SseConnection {
 export interface SseOptions {
   /** Called with each new EventSource, to add its listeners. */
   attach: (es: EventSource) => void;
+  /** Called when the server refuses the stream. EventSource hides the status, so this is where to check for a signed-out session. */
+  onRefused?: () => void;
   /** For tests. */
   createEventSource?: (url: string) => EventSource;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -38,6 +40,8 @@ export const openReconnectingEventSource = (url: string, options: SseOptions): S
       // CONNECTING means the browser is already retrying by itself
       if (closed || !es || es.readyState !== 2 /* EventSource.CLOSED */) return;
       es.close();
+      options.onRefused?.();
+      if (closed) return;
       const wait = sseBackoffDelay(attempt);
       attempt += 1;
       timer = setTimer(() => {

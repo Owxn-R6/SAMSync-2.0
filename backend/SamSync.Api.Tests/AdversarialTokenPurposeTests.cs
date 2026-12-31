@@ -27,24 +27,20 @@ public sealed class AdversarialTokenPurposeTests
         foreach (var signedFor in Purposes)
         foreach (var checkedAs in Purposes)
             Assert.Equal(signedFor == checkedAs,
-                TokenKeys.Verify(Master, checkedAs, "payload", TokenKeys.Sign(Master, signedFor, "payload"), acceptLegacy: false));
+                TokenKeys.Verify(Master, checkedAs, "payload", TokenKeys.Sign(Master, signedFor, "payload")));
     }
 
     [Theory]
-    [InlineData(TokenKeys.Session, null, true)]
-    [InlineData(TokenKeys.ApiToken, null, false)]
-    [InlineData(TokenKeys.Handoff, null, false)]
-    [InlineData("legacy", null, false)]    // signed the old way: refused by default
-    [InlineData("legacy", "false", false)]
-    [InlineData("legacy", "true", true)]   // accepted only while the setting is on
-    [InlineData("legacy", " TRUE ", true)]
-    public async Task The_session_cookie_must_be_signed_as_a_session(string signedAs, string? acceptLegacy, bool accepted)
+    [InlineData(TokenKeys.Session, true)]
+    [InlineData(TokenKeys.ApiToken, false)]
+    [InlineData(TokenKeys.Handoff, false)]
+    [InlineData("legacy", false)]    // signed with AUTH_SIGNING_KEY itself, the old way
+    public async Task The_session_cookie_must_be_signed_as_a_session(string signedAs, bool accepted)
     {
         var userId = Guid.NewGuid();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AUTH_SIGNING_KEY"] = Key,
-            [TokenKeys.AcceptLegacySetting] = acceptLegacy,
         }).Build();
         var dbName = $"purpose-{Guid.NewGuid():N}";
         var services = new ServiceCollection();
@@ -80,7 +76,7 @@ public sealed class AdversarialTokenPurposeTests
         var payload = new ImpersonationHandoffPayload("n", Guid.NewGuid(), Guid.NewGuid(), "samsync", Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeSeconds());
         var body = ImpersonationHandoffTokens.CreateToken(Key, payload).Split('.')[0];
         var token = $"{body}.{Base64Url.EncodeToString(TokenKeys.Sign(Master, signedAs, body))}";
-        Assert.Equal(accepted, ImpersonationHandoffTokens.TryValidateToken(Key, token, "samsync", out _, acceptLegacy: false));
+        Assert.Equal(accepted, ImpersonationHandoffTokens.TryValidateToken(Key, token, "samsync", out _));
     }
 
     [Theory]
@@ -94,7 +90,7 @@ public sealed class AdversarialTokenPurposeTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["AUTH_SIGNING_KEY"] = Key, [TokenKeys.AcceptLegacySetting] = "false" }).Build());
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AUTH_SIGNING_KEY"] = Key }).Build());
         services.AddDbContext<SamSyncDbContext>(o => o.UseInMemoryDatabase(dbName));
         services.AddSingleton<ApiClientAuthService>();
         using var provider = services.BuildServiceProvider();
