@@ -177,8 +177,13 @@ export const ServerPanel: React.FC<{ server: MasterServer }> = ({ server }) => {
     : [];
 
   const facts: [string, string][] = [
-    ['Expected check-in', "Every 5 minutes unless the monitor is set otherwise (its setting isn't sent to Sync)"],
-    ['Agent version', 'Not sent by the monitor'],
+    [
+      'Expected check-in',
+      server.checkInSeconds
+        ? `Every ${server.checkInSeconds % 60 ? `${server.checkInSeconds} seconds` : server.checkInSeconds === 60 ? 'minute' : `${server.checkInSeconds / 60} minutes`}`
+        : 'Every 5 minutes unless the monitor is set otherwise (it is too old to say)',
+    ],
+    ['Agent version', server.monitorVersion ?? 'Not known (the monitor is too old to say)'],
     [
       'Record created',
       `${formatDateTime(server.createdAt)} ${server.createdByName ? `by ${server.createdByName}` : '(registered by its monitor)'}`,

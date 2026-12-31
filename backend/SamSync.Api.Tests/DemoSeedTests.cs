@@ -1,5 +1,8 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SamSync.Api.Data;
+using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
 using Xunit;
 
@@ -71,6 +74,81 @@ public sealed class DemoSeedTests
                 "Signed/1/Completed/OnTrack/False/", "Signed/1/In Progress/AtRisk/False/", "Signed/1/In Progress/OnTrack/False/",
                 "Signed/1/In Progress/OnTrack/False/Left",
             }, states.Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            await Execute(TestEnvironment.Postgres, $"DROP DATABASE {name}");
+        }
+    }
+
+    [Fact]
+    public async Task The_server_seed_gives_the_intended_statuses_runs_twice_and_refuses_a_live_database()
+    {
+        var name = $"samsync_demo_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(TestEnvironment.Postgres) { Database = name, Pooling = false }.ConnectionString;
+        await Execute(TestEnvironment.Postgres, $"CREATE DATABASE {name}");
+        try
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!Directory.Exists(Path.Combine(root.FullName, "db"))) root = root.Parent!;
+            var db = Path.Combine(root.FullName, "db");
+            foreach (var script in Directory.GetFiles(db, "*.sql")
+                         .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !Path.GetFileName(f).StartsWith("014_", StringComparison.Ordinal))
+                         .Order(StringComparer.Ordinal).Append(Path.Combine(db, "demo", "demo_seed.sql")))
+                await Execute(connection, await File.ReadAllTextAsync(script));
+
+            var seed = await File.ReadAllTextAsync(Path.Combine(db, "demo", "demo_seed_servers.sql"));
+            var options = new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options;
+            async Task<int[]> Counts()
+            {
+                await using var read = new SamSyncDbContext(options);
+                return [await read.MasterServers.CountAsync(), await read.ServerAccounts.CountAsync(), await read.MonitorServers.CountAsync(),
+                    await read.ServerPerformanceLogs.CountAsync(), await read.AccountPlatforms.CountAsync(), await read.HotCustomerPeriods.CountAsync()];
+            }
+            await Execute(connection, seed);
+            var first = await Counts();
+            await Execute(connection, seed);
+            Assert.Equal(first, await Counts());
+            Assert.Equal(960, first[3]);   // 8 servers, 120 readings each
+
+            await using var demo = new SamSyncDbContext(options);
+            var statuses = new List<string>();
+            foreach (var s in await demo.MasterServers.OrderBy(s => s.ServerName).ToListAsync())
+            {
+                T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web)!;
+                // What the seed says the monitor's last check-in came to must be what Sync's rules make of those readings
+                var eval = ServerMonitorRules.Evaluate(new ServerHeartbeatRequest
+                {
+                    CpuUsagePercent = (int)s.LatestCpuUsagePct!, RamUsageGb = (double)s.LatestRamUsageGb!,
+                    Drives = Read<List<ServerDrive>>(s.DrivesJson), Services = Read<List<ServerService>>(s.ServicesJson),
+                    Folders = Read<List<ServerFolderStatus>>(s.FoldersJson),
+                    Database = s.DatabaseJson is null ? null : Read<ServerDatabaseStatus>(s.DatabaseJson),
+                }, s.RamGb);
+                Assert.Equal(s.MonitorRag, eval.MonitorRag);
+                Assert.True(await demo.ServerAccounts.AnyAsync(a => a.ServerId == s.Id), s.ServerName);
+                statuses.Add($"{s.ServerName} {s.OverallRag}");
+            }
+            Assert.Equal(new[]
+            {
+                "DEMO-SIM-01 Green", "DEMO-SLM-01 Red", "DEMO-SLM-02 Amber", "DEMO-SLM-03 Green", "DEMO-SLM-04 Green",
+                "DEMO-SPE2-APP-01 Green", "DEMO-SPE2-DB-01 Green", "DEMO-SPE3-APP-01 Amber",
+            }, statuses);
+            Assert.False(await demo.Accounts.AnyAsync(a => a.Name.Contains("(Dev)")));
+            Assert.False(await demo.AccountRenewals.AnyAsync(r => r.RenewalValue == null));
+
+            // The same script anywhere else is refused before it writes anything
+            var live = $"samsync_live_test_{Guid.NewGuid():N}";
+            var liveConnection = new NpgsqlConnectionStringBuilder(connection) { Database = live }.ConnectionString;
+            await Execute(TestEnvironment.Postgres, $"CREATE DATABASE {live}");
+            try
+            {
+                var refused = await Assert.ThrowsAsync<PostgresException>(() => Execute(liveConnection, seed));
+                Assert.Contains("only runs against a demo database", refused.MessageText);
+            }
+            finally
+            {
+                await Execute(TestEnvironment.Postgres, $"DROP DATABASE {live} WITH (FORCE)");
+            }
         }
         finally
         {

@@ -84,6 +84,11 @@ public sealed partial class PostgresSamSyncRepository
             .Where(u => creatorIds.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
+        var monitors = await db.MonitorServers.AsNoTracking()
+            .Where(m => serverIds.Contains(m.ServerId))
+            .Select(m => new { m.ServerId, m.AgentVersion, m.IntervalSeconds })
+            .ToDictionaryAsync(m => m.ServerId, ct);
+
         var now = DateTimeOffset.UtcNow;
         return servers.Select(s =>
         {
@@ -144,6 +149,8 @@ public sealed partial class PostgresSamSyncRepository
                 Services = DeserializeList<ServerService>(s.ServicesJson),
                 Automations = DeserializeList<ServerAutomation>(s.AutomationsJson),
                 LastTelemetryAt = s.LastTelemetryAt?.ToString("O"),
+                MonitorVersion = monitors.GetValueOrDefault(s.Id)?.AgentVersion,
+                CheckInSeconds = monitors.GetValueOrDefault(s.Id)?.IntervalSeconds,
                 MonitorRag = s.LastTelemetryAt is DateTimeOffset at
                     ? ServerMonitorRules.ApplyStaleness(s.MonitorRag, at, now)
                     : null,

@@ -643,6 +643,9 @@ public sealed class MasterServer
     public string? CreatedByName { get; set; }
     public string? LastRejectedAt { get; set; }
     public string? LastRejectedReason { get; set; }
+    /// <summary>What the monitor last reported about itself (db/166). Null for monitors too old to say.</summary>
+    public string? MonitorVersion { get; set; }
+    public int? CheckInSeconds { get; set; }
 }
 
 public sealed class SyncMonitorSetupFolder

@@ -74,6 +74,7 @@ export const AccountDetailPage: React.FC = () => {
     cases,
     servers = [],
     loadClosedCases,
+    loadServers,
     updateAccount,
     setAccountRetired,
     deleteAccount,
@@ -178,6 +179,11 @@ export const AccountDetailPage: React.FC = () => {
     if (tab === 'cases' && id) void loadClosedCases(id).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to the tab, not on every context change
   }, [tab, id]);
+  // For the server alerts at the top of the page
+  useEffect(() => {
+    void loadServers().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per customer opened, not on every context change
+  }, [id]);
   const tabContacts = useMemo(() => contacts.filter((c) => c.accountId === id), [contacts, id]);
   const tabProducts = useMemo(() => accountProducts.filter((p) => p.accountId === id), [accountProducts, id]);
   const tabRenewals = useMemo(() => renewals.filter((r) => r.accountId === id), [renewals, id]);
