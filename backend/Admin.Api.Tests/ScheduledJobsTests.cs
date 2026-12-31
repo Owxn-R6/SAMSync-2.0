@@ -121,7 +121,7 @@ public sealed class ScheduledJobsTests(WebApplicationFactory<Program> factory) :
             var rule = Guid.NewGuid();
             await Execute(connection, $"INSERT INTO platform.automation_rules (id, name, trigger_type, is_enabled, is_built_in, schedule_interval_minutes) VALUES ('{rule}', 'Digest', 'Schedule', true, true, 60)");
 
-            foreach (var key in new[] { $"rule:{rule}", "job:flexera-release-notes" })
+            foreach (var key in new[] { $"rule:{rule}", "job:flexera-cases" })
             {
                 var result = Assert.IsType<ObjectResult>(await controller.Run(key, default));
                 Assert.Equal(StatusCodes.Status502BadGateway, result.StatusCode);

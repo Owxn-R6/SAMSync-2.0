@@ -51,7 +51,6 @@ public sealed class ScheduledJobsController(
         new("job:connector-poller", "connector-poller", "Connector polling", "Every 5 minutes",
             "Reads the data sets that are due from the connected platforms, processes queued outbound changes, and refreshes the demo customers' made-up feed (demo database only)."),
         new("job:flexera-cases", "flexera-cases", "Flexera cases", "Every 30 minutes", "Reads the Flexera support cases."),
-        new("job:flexera-release-notes", "flexera-release-notes", "Flexera release notes", "Daily at 05:30 UTC", "Reads Flexera's release notes."),
     ];
 
     [HttpGet]

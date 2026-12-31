@@ -1157,7 +1157,7 @@ resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
   }
 }
 
-// KEEP IN STEP with infra/add-flexera-cases-job-dev.ps1 and add-flexera-release-notes-job-dev.ps1
+// KEEP IN STEP with infra/add-flexera-cases-job-dev.ps1
 var internalKeySecrets = [
   {
     name: 'internal-service-key'
@@ -1210,46 +1210,6 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
             memory: '2.0Gi'
           }
           env: concat(flexeraEnv, flexeraJobKeyEnv)
-        }
-      ]
-    }
-  }
-}
-
-resource flexeraReleaseNotesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs) {
-  name: 'job-flexera-release-notes-${environmentName}'
-  location: location
-  dependsOn: [
-    autoEngineApp
-  ]
-  properties: {
-    environmentId: acaEnv.id
-    workloadProfileName: 'Consumption'
-    configuration: {
-      triggerType: 'Schedule'
-      replicaTimeout: 3000
-      replicaRetryLimit: 0
-      scheduleTriggerConfig: {
-        cronExpression: '30 5 * * *'
-        parallelism: 1
-        replicaCompletionCount: 1
-      }
-      registries: ghcrRegistries
-      secrets: concat(ghcrSecrets, internalKeySecrets)
-    }
-    template: {
-      containers: [
-        {
-          name: 'job-flexera-release-notes-${environmentName}'
-          image: flexeraImage
-          args: [
-            'release-notes'
-          ]
-          resources: {
-            cpu: json('1.0')
-            memory: '2.0Gi'
-          }
-          env: flexeraEnv
         }
       ]
     }
@@ -1586,7 +1546,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
                 value: miAdminApi.properties.clientId
               }
               {
-                // Issue #565: the scheduled jobs' resource IDs ({0} is connector-poller, flexera-cases or flexera-release-notes)
+                // Issue #565: the scheduled jobs' resource IDs ({0} is connector-poller or flexera-cases)
                 name: 'CONTAINER_APP_JOB_ID_FORMAT'
                 value: '${resourceGroup().id}/providers/Microsoft.App/jobs/job-{0}-${environmentName}'
               }

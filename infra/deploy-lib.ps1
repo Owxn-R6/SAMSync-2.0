@@ -12,7 +12,7 @@ function Get-Workloads([string]$Environment) {
         @('app', 'ca-samsync-api', 'samsync-api'), @('app', 'ca-samsync-site', 'samsync-site'), @('app', 'ca-admin', 'samsync-admin'),
         @('app', 'ca-orbit-api', 'orbit-api'), @('app', 'ca-orbit-site', 'orbit-site'),
         @('app', 'ca-notify-engine', 'samsync-notifications'), @('app', 'ca-auto-engine', 'samsync-automation'),
-        @('job', 'job-flexera-cases', 'samsync-flexera-cases'), @('job', 'job-flexera-release-notes', 'samsync-flexera-cases')
+        @('job', 'job-flexera-cases', 'samsync-flexera-cases')
     )
     foreach ($r in $rows) { [pscustomobject]@{ Kind = $r[0]; Name = "$($r[1])-$Environment"; Image = $r[2] } }
 }

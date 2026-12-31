@@ -2,21 +2,14 @@ using SamSync.FlexeraCases;
 using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 
-// Flexera jobs, run as Azure Container Apps Jobs from one image:
-//   (no argument)    the case job, every 30 minutes: signs in to the Flexera Community with a headless browser,
-//                    reads the case list's own JSON and sends the cases to the automation engine.
-//   release-notes    the release notes job, once a day: reads docs.flexera.com's public release notes (no sign-in).
+// The Flexera case job, an Azure Container Apps Job that runs every 30 minutes: signs in to the Flexera Community with a
+// headless browser, reads the case list's own JSON and sends the cases to the automation engine.
 // Exit codes: 0 saved, 1 the run failed (and the engine was told, so the Connections tab shows it), 2 misconfigured.
 
 if (args.Length > 0 && args[0] == "install-browsers")
 {
     // Used by the Dockerfile so the browser matches this Playwright version exactly.
     return Microsoft.Playwright.Program.Main(["install", "--with-deps", "chromium"]);
-}
-
-if (args.Length > 0 && args[0] == "release-notes")
-{
-    return await ReleaseNotesJob.RunAsync(Environment.GetEnvironmentVariable);
 }
 
 // Issue #666: with its own key the job asks the engine for the sign-in; it has no database access

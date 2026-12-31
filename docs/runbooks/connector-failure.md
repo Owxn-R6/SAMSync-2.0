@@ -14,7 +14,6 @@ psql $db -c "SELECT c.connection_name, d.dataset_key, d.is_enabled, d.last_polle
 az containerapp logs show -g $rg -n ca-auto-engine-dev --tail 100 --type console
 az containerapp job execution list -g $rg -n job-connector-poller-dev -o table
 az containerapp job execution list -g $rg -n job-flexera-cases-dev -o table
-az containerapp job execution list -g $rg -n job-flexera-release-notes-dev -o table
 ```
 
 ## Fix
