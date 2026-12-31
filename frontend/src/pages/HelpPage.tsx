@@ -2,10 +2,32 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HELP_CHEAT_SHEETS } from '../data/helpCheatSheets';
 
+const HelpVideo: React.FC<{ id: string; title: string; about: string }> = ({ id, title, about }) => {
+  // No video where none has been uploaded, such as a developer's own machine
+  const [there, setThere] = useState(true);
+  if (!there) return null;
+  return (
+    <section className="card" aria-labelledby={id} style={{ marginBottom: 16 }}>
+      <div className="card-header">
+        <h2 id={id}>{title}</h2>
+      </div>
+      <div className="card-body">
+        <p className="page-desc">{about} Every customer in it is made up.</p>
+        <video
+          controls
+          preload="metadata"
+          src={`/api/help/media/${id}.mp4`}
+          aria-labelledby={id}
+          onError={() => setThere(false)}
+          style={{ display: 'block', width: '100%', maxWidth: 960, aspectRatio: '16 / 9', marginTop: 12, borderRadius: 8, background: '#000' }}
+        />
+      </div>
+    </section>
+  );
+};
+
 export const HelpPage: React.FC = () => {
   const [query, setQuery] = useState('');
-  // No video where none has been uploaded, such as a developer's own machine
-  const [video, setVideo] = useState(true);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -30,24 +52,8 @@ export const HelpPage: React.FC = () => {
         </div>
       </div>
 
-      {video && (
-        <section className="card" aria-labelledby="help-video" style={{ marginBottom: 16 }}>
-          <div className="card-header">
-            <h2 id="help-video">Quick start video</h2>
-          </div>
-          <div className="card-body">
-            <p className="page-desc">A five minute tour of Sync. Every customer in it is made up.</p>
-            <video
-              controls
-              preload="metadata"
-              src="/api/help/media/sync-quick-start.mp4"
-              aria-labelledby="help-video"
-              onError={() => setVideo(false)}
-              style={{ display: 'block', width: '100%', maxWidth: 960, aspectRatio: '16 / 9', marginTop: 12, borderRadius: 8, background: '#000' }}
-            />
-          </div>
-        </section>
-      )}
+      <HelpVideo id="sync-quick-start" title="Sync quick start video" about="A five minute tour of Sync." />
+      <HelpVideo id="orbit-quick-start" title="ORBIT quick start video" about="A four minute tour of ORBIT." />
 
       <div className="toolbar">
         <div className="toolbar-left">
