@@ -1621,18 +1621,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         return null;
     }
 
-    private static decimal? GetDecimal(JsonElement obj, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            if (!TryGetPropertyIgnoreCase(obj, name, out var prop)) continue;
-            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out var dv)) return dv;
-            if (prop.ValueKind == JsonValueKind.String && decimal.TryParse(prop.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
-                return parsed;
-        }
-        return null;
-    }
-
     // ServiceNow priority "1".."4" (or a label such as "2 - High") becomes SAMSync's P1..P4
     internal static string? MapServiceNowPriority(string? raw)
     {

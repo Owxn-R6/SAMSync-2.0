@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using SamSyncOrbit.SharedData.Auth;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

@@ -1,4 +1,3 @@
-using SamSync.Automation;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 

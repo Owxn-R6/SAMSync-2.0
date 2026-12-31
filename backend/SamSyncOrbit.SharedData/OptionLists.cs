@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSyncOrbit.SharedData;
 
@@ -28,7 +27,6 @@ public static class OptionLists
     /// <summary>Case and spacing don't make a different value.</summary>
     public static string Tidy(string value) => string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    private static string Key(string value) => Tidy(value).ToLowerInvariant();
 
     /// <summary>The values offered now, in the admins' order, for every list.</summary>
     public static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> OfferedAsync(SamSyncDbContext db, CancellationToken ct = default)
@@ -64,37 +62,5 @@ public static class OptionLists
         }
         await db.SaveChangesAsync(ct);
         return changed;
-    }
-
-    /// <summary>
-    /// For an import: the list's own spelling of <paramref name="value"/>, adding it at the end of the list when it
-    /// isn't there. A retired value is matched, not brought back. Saves straight away; returns null for a blank value.
-    /// The caller copies reference data to the demo database afterwards when it writes to the live one.
-    /// </summary>
-    public static async Task<(string Value, bool Added)?> EnsureValueAsync(SamSyncDbContext db, string category, string? value, CancellationToken ct = default)
-    {
-        if (!IsList(category)) throw new ArgumentException($"{category} is not an editable list.", nameof(category));
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        var tidy = Tidy(value);
-        if (tidy.Length > 200) throw new ArgumentException("A list value must be 200 characters or fewer.", nameof(value));
-
-        var rows = await db.LookupCatalog.Where(l => l.Category == category).ToListAsync(ct);
-        var match = rows.Where(r => Key(r.DisplayName) == Key(tidy)).OrderByDescending(r => r.IsActive).FirstOrDefault();
-        if (match is not null) return (match.DisplayName, false);
-
-        var now = DateTimeOffset.UtcNow;
-        db.LookupCatalog.Add(new SamLookupItem
-        {
-            Id = Guid.NewGuid(),
-            Category = category,
-            Code = $"v_{Guid.NewGuid():N}",
-            DisplayName = tidy,
-            SortOrder = rows.Count == 0 ? 10 : rows.Max(r => r.SortOrder) + 10,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now,
-        });
-        await db.SaveChangesAsync(ct);
-        return (tidy, true);
     }
 }

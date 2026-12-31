@@ -22,7 +22,6 @@ public interface IConnectorAdapter
 public interface IConnectorAdapterRegistry
 {
     IConnectorAdapter? Resolve(string? platformType);
-    IReadOnlyCollection<IConnectorAdapter> GetAll();
 }
 
 public sealed class ConnectorAdapterRegistry : IConnectorAdapterRegistry
@@ -47,6 +46,4 @@ public sealed class ConnectorAdapterRegistry : IConnectorAdapterRegistry
 
         return _adapters.TryGetValue(platformType.Trim(), out var adapter) ? adapter : null;
     }
-
-    public IReadOnlyCollection<IConnectorAdapter> GetAll() => _adapters.Values;
 }

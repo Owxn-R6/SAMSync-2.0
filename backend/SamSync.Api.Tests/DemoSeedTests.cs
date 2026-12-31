@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SamSyncOrbit.SharedData;
-using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
 namespace SamSync.Api.Tests;

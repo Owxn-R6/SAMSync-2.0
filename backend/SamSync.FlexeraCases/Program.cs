@@ -1,5 +1,4 @@
 using SamSync.FlexeraCases;
-using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Adapters;
 
 // The Flexera case job, an Azure Container Apps Job that runs every 30 minutes: signs in to the Flexera Community with a
