@@ -27,7 +27,7 @@ public static class ConnectorDatasetCatalog
 {
     /// <summary>Platforms whose data a separate job sends in; the poller never reads them. KEEP IN STEP: JOB_FED_TYPES in admin-frontend vendors.ts</summary>
     public static readonly IReadOnlySet<string> PushOnlyPlatforms =
-        new HashSet<string>(["FlexeraCommunity", "FlexeraDocs"], StringComparer.OrdinalIgnoreCase);
+        new HashSet<string>(["FlexeraCommunity"], StringComparer.OrdinalIgnoreCase);
 
     public static bool IsPushOnlyPlatform(string? platformType)
         => !string.IsNullOrWhiteSpace(platformType) && PushOnlyPlatforms.Contains(platformType.Trim());
@@ -217,29 +217,6 @@ public static class ConnectorDatasetCatalog
                 new("summary", "orbit.account_metrics_daily", "breakdown_json"),
             ],
             NaturalKey: "(account_id, metric_date, source_platform='FlexeraOne')"),
-
-        // Flexera's public release notes (docs.flexera.com), one row per page. See FlexeraDocsConnectorAdapter.
-        new ConnectorDatasetDefinition(
-            PlatformType: "FlexeraDocs",
-            DatasetKey: "release_notes",
-            DisplayName: "Flexera Release Notes (docs.flexera.com)",
-            Direction: "Inbound",
-            TargetSchema: "shared",
-            TargetTable: "vendor_release_notes",
-            AvailableFields: ["url", "productSlug", "productName", "pageSlug", "title", "contentText", "contentHtml", "contentSha256"],
-            DefaultSelectedFields: ["url", "productSlug", "productName", "pageSlug", "title", "contentText", "contentHtml", "contentSha256"],
-            FixedColumnMappings:
-            [
-                new("url", "shared.vendor_release_notes", "url"),
-                new("productSlug", "shared.vendor_release_notes", "product_slug"),
-                new("productName", "shared.vendor_release_notes", "product_name"),
-                new("pageSlug", "shared.vendor_release_notes", "page_slug"),
-                new("title", "shared.vendor_release_notes", "title"),
-                new("contentText", "shared.vendor_release_notes", "content_text"),
-                new("contentHtml", "shared.vendor_release_notes", "content_html", "Unsanitised page HTML; sanitise before showing it"),
-                new("contentSha256", "shared.vendor_release_notes", "content_sha256", "last_changed_at moves only when this changes"),
-            ],
-            NaturalKey: "url"),
 
         // Flexera Community support cases, sent in every 30 minutes by the Flexera case job (backend/SamSync.FlexeraCases).
         new ConnectorDatasetDefinition(

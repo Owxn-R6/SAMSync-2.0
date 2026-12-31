@@ -16,7 +16,7 @@ public abstract class ConnectionsControllerBase : ControllerBase
     protected static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     protected static readonly string[] ValidPlatformTypes =
-        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity", "FlexeraCCO", "Xensam", "Smtp", "NotificationWebhook", "AzureOpenAI", "OutgoingWebhook"];
+        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraCommunity", "FlexeraCCO", "Xensam", "Smtp", "NotificationWebhook", "AzureOpenAI", "OutgoingWebhook"];
 
     protected static readonly string[] ValidAuthModes =
         ["OAuthClientCredentials", "OAuthAuthorizationCode", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO", "None"];

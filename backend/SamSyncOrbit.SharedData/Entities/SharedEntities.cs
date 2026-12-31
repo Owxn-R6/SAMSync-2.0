@@ -214,7 +214,7 @@ public sealed class SharedConnectorRecord
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
-/// <summary>One vendor release notes page (today Flexera's docs.flexera.com), kept by the FlexeraDocs connector.</summary>
+/// <summary>One vendor release notes page (today Flexera's docs.flexera.com), saved by Send to Sync.</summary>
 public sealed class SharedVendorReleaseNote
 {
     public Guid Id { get; set; }

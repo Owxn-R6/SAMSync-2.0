@@ -5,8 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace SamSyncOrbit.SharedData.ReleaseNotes;
 
-// Lives in SharedData so both the FlexeraDocs connector (automation engine, release notes job) and SAMSync.Api
-// (the docs.flexera.com Sync button) read a page the same way. SAMSync.Api must not reference the connectors.
+// Read by the docs.flexera.com Sync button in SamSync.Api.
 /// <summary>One release notes page as it is kept: where it is, which product, its title, its text, and a hash of the text.</summary>
 public sealed partial record FlexeraReleaseNotePage(
     string Url,

@@ -7,6 +7,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Admin.Api.Auth;
+using Admin.Api.Data;
+using SamSyncOrbit.SharedData.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -437,30 +439,28 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
-    public async Task Connections_accept_a_FlexeraDocs_connection_with_no_sign_in()
+    public async Task A_connection_of_a_retired_platform_is_listed_and_can_be_switched_off_and_archived()
     {
         var client = factory.CreateBrowserClient();
-        var listed = await client.GetFromJsonAsync<JsonObject>("/api/connections");
-        Assert.Contains("FlexeraDocs", listed!["platformTypes"]!.AsArray().Select(n => (string?)n));
-        Assert.Contains("None", listed["authModes"]!.AsArray().Select(n => (string?)n));
-
-        var createRes = await client.PostAsJsonAsync("/api/connections", new
+        var id = Guid.NewGuid();
+        var store = factory.Services.GetRequiredService<AdminInMemoryStore>();
+        lock (store.SyncRoot)
         {
-            platformType = "FlexeraDocs",
-            displayName = "Flexera release notes",
-            baseUrl = "https://docs.flexera.com",
-            authMode = "None",
-            isEnabled = true,
-            metadataJson = "{\"batchSize\":30}",
-        });
-        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
-        var created = await createRes.Content.ReadFromJsonAsync<JsonObject>();
-        Assert.Equal("FlexeraDocs", (string?)created!["platformType"]);
-        Assert.Equal("None", (string?)created["authMode"]);
-        Assert.False((bool?)created["hasCredentials"]);
+            store.Connections.Add(new SharedPlatformConnection
+            {
+                Id = id, PlatformType = "FlexeraDocs", ConnectionName = "Old release notes", BaseUrl = "https://docs.flexera.com",
+                AuthMode = "None", IsEnabled = true,
+            });
+        }
 
-        var delRes = await client.DeleteAsync($"/api/connections/{(string?)created["id"]}");
-        Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
+        var listed = await client.GetFromJsonAsync<JsonObject>("/api/connections");
+        Assert.Contains(listed!["connections"]!.AsArray(), c => (string?)c!["id"] == id.ToString());
+        Assert.DoesNotContain("FlexeraDocs", listed["platformTypes"]!.AsArray().Select(n => (string?)n));
+
+        var toggled = await client.PostAsync($"/api/connections/{id}/toggle", null);
+        Assert.Equal(HttpStatusCode.OK, toggled.StatusCode);
+        Assert.False((bool?)(await toggled.Content.ReadFromJsonAsync<JsonObject>())!["isEnabled"]);
+        Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync($"/api/connections/{id}")).StatusCode);
     }
 
     [Theory]

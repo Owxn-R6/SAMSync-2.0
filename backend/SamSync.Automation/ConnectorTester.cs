@@ -250,6 +250,17 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
         }
 
         var now = support.Time.GetUtcNow();
+        var adapter = support.AdapterRegistry.Resolve(conn.PlatformType);
+        if (adapter is null)
+        {
+            // Nothing to test: a retired platform isn't recorded as failing
+            return new ConnectorTestResponse(
+                conn.Id, conn.PlatformType, conn.ConnectionName, testMode,
+                Succeeded: false, Status: "Blocked", HttpStatusCode: null, LatencyMs: 0,
+                Message: $"Sync no longer reads '{conn.PlatformType}' connections. Switch it off or archive it.",
+                BlockedBySsrf: false, RateLimited: false,
+                CircuitState: conn.CircuitState, ConsecutiveFailures: conn.ConsecutiveFailures, TestedAt: now);
+        }
 
         if (!await support.TryAcquireRateLimitAsync(db, conn, ct))
         {
@@ -274,13 +285,6 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
                 Succeeded: false, Status: "Blocked", HttpStatusCode: 429, LatencyMs: 0,
                 Message: msg, BlockedBySsrf: false, RateLimited: true,
                 CircuitState: conn.CircuitState, ConsecutiveFailures: conn.ConsecutiveFailures, TestedAt: now);
-        }
-
-        var adapter = support.AdapterRegistry.Resolve(conn.PlatformType);
-        if (adapter is null)
-        {
-            var msg = $"No connector adapter registered for platform '{conn.PlatformType}'.";
-            return await FinalizeTestFailureAsync(db, bus, conn, testMode, triggeredBy, null, 0, msg, blockedBySsrf: false, creds: null, now, ct);
         }
 
         ConnectorCredentials? creds = null;
