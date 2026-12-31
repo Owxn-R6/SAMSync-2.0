@@ -87,11 +87,22 @@ public sealed class RenewalForecastTests(WebApplicationFactory<Program> factory)
 
         var renewal = (await repo.GetRenewalsAsync(null)).Single();
         Assert.Null(renewal.RenewalValue);
+        Assert.False(renewal.FromConnector);
         renewal.RenewalValue = 12_345.67m;
         await repo.UpdateRenewalAsync(renewal.Id, renewal, "lead@example.test");
 
         Assert.Equal(12_345.67m, (await repo.GetRenewalsAsync(null)).Single().RenewalValue);
         Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "RenewalFollowUpChanged" && a.DiffJson!.Contains("12345.67")));
+    }
+
+    [Fact]
+    public async Task A_licence_read_by_a_connector_is_marked()
+    {
+        await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseInMemoryDatabase($"renewal-source-{Guid.NewGuid():N}").Options);
+        var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+        db.AddRange(account, new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = account.Id, StartDate = new(2026, 1, 1), EndDate = new(2027, 1, 1), Source = "connector" });
+        await db.SaveChangesAsync();
+        Assert.True((await new PostgresSamSyncRepository(db, new NoBus(), null!).GetRenewalsAsync(null)).Single().FromConnector);
     }
 
     private static HttpClient Client(WebApplicationFactory<Program> f, string role)

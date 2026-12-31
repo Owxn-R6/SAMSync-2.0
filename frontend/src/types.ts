@@ -175,6 +175,8 @@ export interface AccountRenewal {
   decideBy?: string;
   /** Issue #549: what it's worth in pounds, or null when nobody has said. Only finance roles get it (consultancy:finance). */
   renewalValue?: number | null;
+  /** One of the customer's own licences, read by a connector: not a contract with us. Read-only. */
+  fromConnector?: boolean;
 }
 
 /** One renewal in the forecast (GET /api/renewals/forecast). KEEP IN STEP with RenewalForecastRow in RenewalForecast.cs. */

@@ -288,7 +288,10 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         if (!CanSeeValue) return Forbid();
         if (months is < 1 or > 36) return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { ["months"] = ["months must be between 1 and 36."] }));
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
-        return Ok(RenewalForecast.Compute(await repo.GetRenewalsAsync(accountId, ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings,
+        var renewals = await repo.GetRenewalsAsync(accountId, ct);
+        // Across every customer it's what our contracts are worth. A customer's own page lists their licences too
+        if (string.IsNullOrEmpty(accountId)) renewals = [.. renewals.Where(r => !r.FromConnector)];
+        return Ok(RenewalForecast.Compute(renewals, await repo.GetOrbitIndicatorRowsAsync(ct), settings,
             LondonClock.Today(), months));
     }
 

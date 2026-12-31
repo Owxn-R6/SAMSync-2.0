@@ -196,6 +196,9 @@ public sealed class AccountRenewal
     /// <summary>Issue #549: what the renewal is worth in pounds, or null when nobody has said. Only finance roles see or change it.</summary>
     public decimal? RenewalValue { get; set; }
 
+    /// <summary>One of the customer's own licences (Microsoft, Adobe and so on), read by a connector: not a contract with us. Read-only.</summary>
+    public bool FromConnector { get; set; }
+
     /// <summary>A copy without the value, for someone who may not see it. The lists are shared, not copied: nobody changes them.</summary>
     public AccountRenewal WithoutValue() { var copy = (AccountRenewal)MemberwiseClone(); copy.RenewalValue = null; return copy; }
 
