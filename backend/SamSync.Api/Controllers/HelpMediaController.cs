@@ -14,6 +14,7 @@ public sealed class HelpMediaController(IHelpMediaStore store) : ControllerBase
     private static readonly Dictionary<string, string> Files = new(StringComparer.Ordinal)
     {
         ["sync-quick-start.mp4"] = "video/mp4",
+        ["orbit-quick-start.mp4"] = "video/mp4",
     };
 
     [HttpGet("{name}")]

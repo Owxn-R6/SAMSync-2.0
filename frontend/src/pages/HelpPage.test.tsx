@@ -58,14 +58,14 @@ describe('HelpPage', () => {
     expect(container.textContent).not.toContain('SAMSync');
   });
 
-  it('shows the video, and nothing in its place when there is no video', () => {
-    const video = container.querySelector('video')!;
-    expect(video.getAttribute('src')).toBe('/api/help/media/sync-quick-start.mp4');
+  it('shows both videos, and nothing in place of one that is not there', () => {
+    const sources = () => Array.from(container.querySelectorAll('video')).map((v) => v.getAttribute('src'));
+    expect(sources()).toEqual(['/api/help/media/sync-quick-start.mp4', '/api/help/media/orbit-quick-start.mp4']);
     act(() => {
-      video.dispatchEvent(new Event('error'));
+      container.querySelectorAll('video')[1].dispatchEvent(new Event('error'));
     });
-    expect(container.querySelector('video')).toBeNull();
-    expect(container.textContent).not.toContain('Quick start video');
+    expect(sources()).toEqual(['/api/help/media/sync-quick-start.mp4']);
+    expect(container.textContent).not.toContain('ORBIT quick start video');
   });
 
   it('filters cheat sheets by keyword and shows empty state on no match', async () => {
