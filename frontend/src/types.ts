@@ -593,6 +593,13 @@ export interface ServerImpactedAccount {
   isHotCustomer?: boolean;
 }
 
+/** One day of a server's check-ins: the highest CPU and memory it reported. */
+export interface ServerHistoryDay {
+  date: string;
+  cpuPeakPercent: number;
+  ramPeakGb: number;
+}
+
 export interface MasterServer {
   id: string;
   serverName: string;

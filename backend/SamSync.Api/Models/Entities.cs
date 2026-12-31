@@ -648,6 +648,9 @@ public sealed class MasterServer
     public int? CheckInSeconds { get; set; }
 }
 
+/// <summary>One UTC day of a server's check-ins: the highest CPU and memory it reported.</summary>
+public sealed record ServerHistoryDay(DateOnly Date, decimal CpuPeakPercent, decimal RamPeakGb);
+
 public sealed class SyncMonitorSetupFolder
 {
     public string Path { get; set; } = string.Empty;

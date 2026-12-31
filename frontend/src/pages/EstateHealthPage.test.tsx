@@ -163,6 +163,11 @@ vi.mock('../api/client', async (orig) => ({
     fromApi: true,
     data: endpoint.includes('agent-config')
       ? { schemaVersion: 1, monitor: { serverId: 'srv-spe2', serverName: 'SC-SPE2-SLM01' } }
+      : endpoint.endsWith('/history')
+        ? [
+            { date: '2026-12-01', cpuPeakPercent: 41, ramPeakGb: 8 },
+            { date: '2026-12-02', cpuPeakPercent: 88, ramPeakGb: 12 },
+          ]
       : estateFixture,
   })),
 }));
@@ -203,6 +208,7 @@ describe('EstateHealthPage', () => {
     const alertsRegion = container.querySelector('[aria-labelledby="srv-alerts"]')!;
     expect(alertsRegion.textContent).toContain('Windows service is Stopped');
     expect(alertsRegion.textContent).toContain('SnowLicenseManagerWeb');
+    expect(container.querySelector('[aria-labelledby="srv-history"]')!.textContent).toContain('Highest 88% on 2 Dec 2026');
 
     // Toggle "Issues only" hides the healthy server and healthy SLM tenant
     const issuesCheckbox = [...container.querySelectorAll('label')]

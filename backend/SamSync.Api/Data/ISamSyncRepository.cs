@@ -147,6 +147,8 @@ public interface ISamSyncRepository
 
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
     Task<MasterServer?> GetServerAsync(string id, CancellationToken ct = default);
+    /// <summary>The last 30 days of check-ins, one entry per day that had any.</summary>
+    Task<IReadOnlyList<ServerHistoryDay>> GetServerHistoryAsync(string id, CancellationToken ct = default);
     /// <summary>The servers that can count for this account: its own, linked ones and its shared SPE environment's.</summary>
     Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default);
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
