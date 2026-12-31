@@ -58,9 +58,9 @@ describe('HelpPage', () => {
     expect(container.textContent).not.toContain('SAMSync');
   });
 
-  it('shows the video with captions, and nothing in its place when there is no video', () => {
+  it('shows the video, and nothing in its place when there is no video', () => {
     const video = container.querySelector('video')!;
-    expect(video.querySelector('track[kind="captions"]')).not.toBeNull();
+    expect(video.getAttribute('src')).toBe('/api/help/media/sync-quick-start.mp4');
     act(() => {
       video.dispatchEvent(new Event('error'));
     });
