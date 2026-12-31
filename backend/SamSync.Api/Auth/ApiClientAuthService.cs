@@ -234,7 +234,7 @@ public sealed class ApiClientAuthService(
             return null;
         }
 
-        if (!TokenKeys.Verify(GetSigningKeyBytes(), TokenKeys.ApiToken, parts[1], providedSig, TokenKeys.AcceptsLegacy(configuration[TokenKeys.AcceptLegacySetting])))
+        if (!TokenKeys.Verify(GetSigningKeyBytes(), TokenKeys.ApiToken, parts[1], providedSig))
         {
             return null;
         }

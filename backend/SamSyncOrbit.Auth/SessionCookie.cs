@@ -97,7 +97,7 @@ public static class SessionCookie
             return null;
         }
 
-        if (!TokenKeys.Verify(keyBytes, TokenKeys.Session, parts[0], providedSig, TokenKeys.AcceptsLegacy(config[TokenKeys.AcceptLegacySetting])))
+        if (!TokenKeys.Verify(keyBytes, TokenKeys.Session, parts[0], providedSig))
         {
             return null;
         }

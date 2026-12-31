@@ -59,7 +59,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 .\infra\deploy.ps1 -Environment dev -ImageTag "sha-<commit>" -ApplyDatabase -Apply
 ```
 
-- [ ] 7. Optional, only if the owner wants the Bicep applied this time: add `-Infrastructure` and read the what-if. Since #399 it should only remove `VISUAL_WORKFLOW_URL` (n8n), `SAMSYNC_API_URL`, `ORBIT_API_URL` and `ORBIT_LOCK_KEY` with its secret, plus (since #443) the ORBIT API's unused `AZURE_CLIENT_ID`, `STORAGE_ACCOUNT_URL`, `PDF_RENDERER_URL`, `NOTIFY_ENGINE_URL` and `AUTO_ENGINE_URL`, so the first `-Apply` needs `-AllowRemove`. It also adds `SAMSYNC_SITE_URL` to the Sync API (without it no password link is made), the `/health/live` and `/health/ready` probes and the `pg-admin-password` secret. It sets `AUTH_ACCEPT_LEGACY_SIGNATURES=false` (the code already refuses old signatures without it) and adds the alerts from `monitoring.bicep`.
+- [ ] 7. Optional, only if the owner wants the Bicep applied this time: add `-Infrastructure` and read the what-if. Since #399 it should only remove `VISUAL_WORKFLOW_URL` (n8n), `SAMSYNC_API_URL`, `ORBIT_API_URL` and `ORBIT_LOCK_KEY` with its secret, plus (since #443) the ORBIT API's unused `AZURE_CLIENT_ID`, `STORAGE_ACCOUNT_URL`, `PDF_RENDERER_URL`, `NOTIFY_ENGINE_URL` and `AUTO_ENGINE_URL`, so the first `-Apply` needs `-AllowRemove`. It also adds `SAMSYNC_SITE_URL` to the Sync API (without it no password link is made), the `/health/live` and `/health/ready` probes and the `pg-admin-password` secret. It also removes `AUTH_ACCEPT_LEGACY_SIGNATURES` (nothing reads it any more) and adds the alerts from `monitoring.bicep`.
 
 ## Smoke checks
 

@@ -687,10 +687,6 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
               }
-              {
-                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
-                value: 'false'
-              }
             ],
             [
               {
@@ -1321,10 +1317,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
               }
-              {
-                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
-                value: 'false'
-              }
             ],
             [
               {
@@ -1600,10 +1592,6 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
-              }
-              {
-                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
-                value: 'false'
               }
             ],
             [

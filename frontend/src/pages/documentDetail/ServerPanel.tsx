@@ -1,6 +1,8 @@
-import React from 'react';
-import { formatDateTime } from '../../utils/localDate';
-import type { HealthStatus, MasterServer } from '../../types';
+import React, { useEffect, useState } from 'react';
+import { fetchWithFallback } from '../../api/client';
+import { useRole } from '../../auth/RoleContext';
+import { formatDate, formatDateTime } from '../../utils/localDate';
+import type { HealthStatus, MasterServer, ServerHistoryDay } from '../../types';
 import {
   diskRag,
   formatCheckInAge,
@@ -73,6 +75,54 @@ const Group: React.FC<{ id: string; title: string; readings: Reading[]; healthy?
           <Rows readings={fine} />
         </details>
       )}
+    </Section>
+  );
+};
+
+/** Each day's highest reading as a share of the whole, on a fixed 0 to 100 scale. The words say the same as the line. */
+const Trend: React.FC<{ label: string; points: { date: string; pct: number }[] }> = ({ label, points }) => {
+  const start = Date.parse(points[0].date);
+  const span = Date.parse(points[points.length - 1].date) - start || 1;
+  const top = points.reduce((a, b) => (b.pct > a.pct ? b : a));
+  return (
+    <li className="srv-row srv-trend">
+      <span>{label}</span>
+      <svg aria-hidden="true" viewBox="0 0 200 36" preserveAspectRatio="none">
+        <line x1="0" x2="200" y1="35" y2="35" stroke="var(--border)" vectorEffect="non-scaling-stroke" />
+        <polyline
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+          points={points.map((p) => `${((200 * (Date.parse(p.date) - start)) / span).toFixed(1)},${(35 - (34 * Math.min(p.pct, 100)) / 100).toFixed(1)}`).join(' ')}
+        />
+      </svg>
+      <span className="srv-value">
+        Highest {Math.round(top.pct)}% on {formatDate(top.date)}
+      </span>
+    </li>
+  );
+};
+
+const History: React.FC<{ server: MasterServer }> = ({ server }) => {
+  const { role } = useRole();
+  const [days, setDays] = useState<ServerHistoryDay[]>([]);
+  useEffect(() => {
+    let current = true;
+    void fetchWithFallback<ServerHistoryDay[]>(`/servers/${encodeURIComponent(server.id)}/history`, role, [])
+      .then((r) => current && setDays(r.fromApi ? r.data : []))
+      .catch(() => current && setDays([]));
+    return () => {
+      current = false;
+    };
+  }, [server.id, role]);
+  if (days.length < 2) return null;
+  return (
+    <Section id="srv-history" title="Last 30 days, highest each day">
+      <ul className="srv-rows">
+        <Trend label="CPU" points={days.map((d) => ({ date: d.date, pct: d.cpuPeakPercent }))} />
+        {server.ramGb > 0 && <Trend label="RAM" points={days.map((d) => ({ date: d.date, pct: (d.ramPeakGb / server.ramGb) * 100 }))} />}
+      </ul>
     </Section>
   );
 };
@@ -177,8 +227,13 @@ export const ServerPanel: React.FC<{ server: MasterServer }> = ({ server }) => {
     : [];
 
   const facts: [string, string][] = [
-    ['Expected check-in', "Every 5 minutes unless the monitor is set otherwise (its setting isn't sent to Sync)"],
-    ['Agent version', 'Not sent by the monitor'],
+    [
+      'Expected check-in',
+      server.checkInSeconds
+        ? `Every ${server.checkInSeconds % 60 ? `${server.checkInSeconds} seconds` : server.checkInSeconds === 60 ? 'minute' : `${server.checkInSeconds / 60} minutes`}`
+        : 'Every 5 minutes unless the monitor is set otherwise (it is too old to say)',
+    ],
+    ['Agent version', server.monitorVersion ?? 'Not known (the monitor is too old to say)'],
     [
       'Record created',
       `${formatDateTime(server.createdAt)} ${server.createdByName ? `by ${server.createdByName}` : '(registered by its monitor)'}`,
@@ -217,6 +272,7 @@ export const ServerPanel: React.FC<{ server: MasterServer }> = ({ server }) => {
       </Section>
 
       <Group id="srv-resources" title="CPU, RAM and disks" readings={resources} />
+      {reported && server.id && <History server={server} />}
       <Group id="srv-services" title="Windows services" readings={services} healthy={(n) => `${plural(n, 'service', 'services')} running`} />
       <Group id="srv-folders" title="Folder queues" readings={folders} healthy={(n) => `${plural(n, 'folder', 'folders')} OK`} />
       <Group id="srv-sql" title="SQL probe" readings={probe} healthy={(n) => `${plural(n, 'SQL check', 'SQL checks')} OK`} />
