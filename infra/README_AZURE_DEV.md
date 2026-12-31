@@ -52,7 +52,7 @@ Run `.\infra\deploy.ps1 -Environment dev -ImageTag <tag> -Infrastructure` (see [
 
 ---
 
-## Step 3: Bootstrap the 40-Table Shared PostgreSQL Database (`db/apply-db.ps1`)
+## Step 3: Bootstrap the Shared PostgreSQL Database (`db/apply-db.ps1`)
 
 Using the Postgres server created in Step 2:
 
@@ -62,8 +62,10 @@ Using the Postgres server created in Step 2:
 
 This applies:
 - `001_schemas_and_roles.sql` — creates `shared`, `samsync`, `orbit`, `platform` + 6 roles
-- `002_init_40_tables.sql` — creates all **40 tables + 1 view** (`shared.v_contacts_with_hc_flag`)
-- `003_seed_dev_data.sql` — loads synthetic dev accounts, users, connections, cases, servers, and ORBIT metrics
+- `002_init_40_tables.sql` — creates the first tables; the later numbered scripts add the rest
+- every later numbered script except `014`, which is run by hand
+
+The made-up data (`003_seed_dev_data.sql`, `007_orbit_seed_demo.sql` and `db/demo/`) goes only into the demo database: run it again with `-Demo`.
 
 ---
 
@@ -88,7 +90,7 @@ az deployment group create -g <resource-group> --template-file infra/monitoring.
 
 ## Keeping the apps warm during working hours
 
-On the Consumption plan every app scales to zero when nobody uses it, so the first visit of the day waits for a cold start. The user-facing apps (`ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-orbit-api-dev`, `ca-orbit-site-dev`, `ca-admin-dev`) have a cron scale rule that holds one replica from 7am to 7pm UK time, Monday to Friday. Outside that window they still scale to zero, and a request still wakes them.
+On the Consumption plan every app scales to zero when nobody uses it, so the first visit of the day waits for a cold start. The user-facing apps (`ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-orbit-api-dev`, `ca-orbit-site-dev`, `ca-admin-dev`) have a cron scale rule that holds one replica from 7am to 7pm UK time, Monday to Friday. Outside that window they still scale to zero, and a request still wakes them. The Sync API is the exception: `syncApiMinReplicas` (1) keeps it running all the time.
 
 - **Bicep:** `keepWarmDuringWorkHours = true` in `env/dev.bicepparam`. Change the window with `workHoursStart`, `workHoursEnd` and `workHoursTimeZone`.
 - **Live apps, no full redeploy:** run `.\infra\set-work-hours-dev.ps1`. It only changes the scale rules (each app gets a new revision). Use `-Start '0 7 * * *' -End '0 19 * * *'` to include weekends, or `-Off` to go back to scale to zero all day.

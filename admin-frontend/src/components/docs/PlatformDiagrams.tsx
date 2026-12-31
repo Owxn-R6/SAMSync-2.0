@@ -53,13 +53,13 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
     { id: 'ca-auto-engine', title: 'ca-auto-engine', subtitle: 'Connectors & Test (:8080)', x: 274, y: 54, w: 204, h: 66, statusColor: autoColor },
     { id: 'ca-notify-engine', title: 'ca-notify-engine', subtitle: 'Alerts & Escalations (Internal)', x: 274, y: 306, w: 204, h: 66, statusColor: notifyColor },
     { id: 'job-connector-poller', title: 'job-connector-poller', subtitle: 'Cron */5 * * * * (wakes engine)', x: 274, y: 384, w: 204, h: 52, statusColor: 'var(--info-fg)' },
-    { id: 'job-flexera', title: 'job-flexera-*', subtitle: 'Cases */30m', x: 274, y: 448, w: 204, h: 52, statusColor: 'var(--info-fg)' },
+    { id: 'job-flexera', title: 'job-flexera-cases', subtitle: 'Cases */30m', x: 274, y: 448, w: 204, h: 52, statusColor: 'var(--info-fg)' },
     { id: 'ca-pdf-renderer', title: 'ca-pdf-renderer', subtitle: 'Gotenberg HTML to PDF (:3000)', x: 274, y: 512, w: 204, h: 52, statusColor: 'var(--info-fg)' },
 
     // Zone 3: Shared Data & Secret Vault (x=532)
     { id: 'postgres', title: 'PostgreSQL 16', subtitle: 'shared | samsync | orbit | platform', x: 534, y: 150, w: 200, h: 86, statusColor: dbColor },
     { id: 'secret-vault', title: 'IConnectorSecretStore', subtitle: 'AES-256-GCM / Key Vault (optional)', x: 534, y: 54, w: 200, h: 74, statusColor: 'var(--accent)' },
-    { id: 'storage', title: 'Blob Storage', subtitle: 'docs | imports | attachments', x: 534, y: 258, w: 200, h: 62, statusColor: 'var(--info-fg)' },
+    { id: 'storage', title: 'Blob Storage', subtitle: 'docs | imports | attachments | MSI', x: 534, y: 258, w: 200, h: 62, statusColor: 'var(--info-fg)' },
 
     // Zone 4: External Platforms (x=780)
     { id: 'external-apis', title: 'External Platforms', subtitle: 'ServiceNow | Snow | Flexera | email', x: 774, y: 54, w: 184, h: 112, statusColor: 'var(--info-fg)' },
@@ -186,7 +186,7 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
         {/* notify -> postgres */}
         <path d="M 478 330 L 522 330 L 522 228 L 530 228" fill="none" stroke="var(--muted)" strokeWidth="1.3" markerEnd="url(#arrow-muted)" />
 
-        {/* flexera jobs -> auto-engine (joins the poller line) */}
+        {/* flexera job -> auto-engine (joins the poller line) */}
         <path d="M 478 474 L 494 474 L 494 410" fill="none" stroke="var(--info-fg)" strokeWidth="1.4" strokeDasharray="4 3" />
 
         {nodes.map(renderNode)}
@@ -196,10 +196,10 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
           Boundary Rules (Click any node to inspect)
         </text>
         <text x="534" y="390" fill="var(--muted)" fontSize="10.5">
-          • Only ca-auto-engine polls; Flexera jobs send it what they read
+          • Only ca-auto-engine polls; the Flexera job sends it cases
         </text>
         <text x="534" y="408" fill="var(--muted)" fontSize="10.5">
-          • Only ca-admin writes secrets; engines and cases job read them
+          • Only ca-admin writes secrets; only the engines read them
         </text>
         <text x="534" y="426" fill="var(--muted)" fontSize="10.5">
           • Sync &amp; ORBIT see no secrets; ORBIT talks only to PostgreSQL
@@ -300,10 +300,10 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
           NO DIRECT CROSS-SCHEMA FKs
         </text>
 
-        {schemaCard('shared', 'shared.* (32 tables)', 'customers · contacts · cases · renewals · connections', 270, 22, 340, 86, 'var(--green-fg)')}
-        {schemaCard('samsync', 'samsync.* (16 tables)', 'documents · consultancy · calendar · problems', 28, 142, 276, 80, 'var(--info-fg)')}
+        {schemaCard('shared', 'shared.* (37 tables + 2 views)', 'customers · contacts · cases · renewals · connections', 270, 22, 340, 86, 'var(--green-fg)')}
+        {schemaCard('samsync', 'samsync.* (37 tables + 4 views)', 'documents · consultancy · calendar · problems', 28, 142, 276, 80, 'var(--info-fg)')}
         {schemaCard('orbit', 'orbit.* (6 tables + 2 views)', 'platform_checks · signals · metrics_daily · settings', 576, 142, 276, 80, 'var(--amber-fg)')}
-        {schemaCard('platform', 'platform.* (17 tables)', 'connection_secrets · rules · app_events · outbound (not sent)', 250, 230, 380, 72, 'var(--accent)')}
+        {schemaCard('platform', 'platform.* (19 tables)', 'connection_secrets · rules · app_events · outbound (not sent)', 250, 230, 380, 72, 'var(--accent)')}
       </svg>
     </div>
   );

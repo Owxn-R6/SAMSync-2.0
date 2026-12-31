@@ -489,7 +489,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                   <div className="doc-callout info">
                     <Database size={16} />
                     <div>
-                      <strong>Live and demo:</strong> two databases on one server, both built by the same <code>db/*.sql</code> scripts (<code>apply-db.ps1</code>, then <code>-Demo</code>). The admin console Settings switch (<code>shared.app_settings</code> <code>data_mode</code>) picks which one Sync and ORBIT show. Only customer data is split: in demo mode, release notes, products, lookups, document templates, Page Studio, calendar rules and ServiceNow codes are still read from and saved to live. The engines, connectors and jobs only ever use live, and so do the admin console's Connections and Import pages.
+                      <strong>Live and demo:</strong> two databases on one server, both built by the same <code>db/*.sql</code> scripts (<code>apply-db.ps1</code>, then <code>-Demo</code>). The admin console Settings switch (<code>shared.app_settings</code> <code>data_mode</code>) picks which one Sync and ORBIT show. It is demo by default, and live needs a separate unlock password. Only customer data is split: in demo mode, release notes, products, lookups, document templates, Page Studio, calendar rules and ServiceNow codes are still read from and saved to live. The engines, connectors and jobs only ever use live, and so do the admin console's Connections and Import pages.
                       <br />
                       <strong>Database logins:</strong> every app currently connects with the server admin login, so the role grants below describe the intended split; they take effect once each app has its own login. db/087, db/088 and <code>deploy.ps1 -AppDbLogins</code> are ready for that (<code>docs/runbooks/app-db-logins.md</code>, #37); it is not switched on.
                     </div>
@@ -636,7 +636,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                           <tr>
                             <td><strong>Dev ($0) Secret Vault</strong></td>
                             <td>AES-256-GCM using 32-byte <code>CONNECTOR_ENCRYPTION_KEY</code>, 12B random nonce, <code>connection_id</code> AAD</td>
-                            <td><code>platform.connection_secrets</code>: written by <code>ca-admin</code>; read by <code>ca-auto-engine</code>, <code>ca-notify-engine</code> and the Flexera cases job, which hold the same key. Grants revoke it from the app, BI, notify and PUBLIC roles, but apps still use the admin login (#37)</td>
+                            <td><code>platform.connection_secrets</code>: written by <code>ca-admin</code>; read by <code>ca-auto-engine</code> and <code>ca-notify-engine</code>, which hold the same key. The Flexera cases job holds no key: the engine gives it its sign-in for its own <code>FLEXERA_JOB_KEY</code>. Grants revoke it from the app, BI, notify and PUBLIC roles, but apps still use the admin login (#37)</td>
                           </tr>
                           <tr>
                             <td><strong>Enterprise Secret Vault</strong></td>
@@ -647,6 +647,16 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                             <td><strong>Write-Only Browser Contract</strong></td>
                             <td>Client secret / API key / password accepted on write only; API returns <code>hasCredentials</code>, <code>clientIdDisplay</code>, masked <code>secretHint</code></td>
                             <td><code>ConnectionsController</code> &amp; <code>ConnectionsPage</code></td>
+                          </tr>
+                          <tr>
+                            <td><strong>Live Data Lock</strong></td>
+                            <td>Demo data unless an Admin unlocks live with a separate password; only a salted hash is kept (<code>platform.live_lock</code>), five wrong tries refuse for 15 minutes, and unlock, lock and refusals are audited. For the build phase only</td>
+                            <td><code>Admin.Api</code>; real-customer screens answer 423 while locked</td>
+                          </tr>
+                          <tr>
+                            <td><strong>Server Monitor Updates</strong></td>
+                            <td>Only releases signed with a key the agent already holds install; signature, hash, size and version are all checked. Sign-ins and connection strings are never pushed or returned</td>
+                            <td>The monitor agent, <code>Admin.Api</code>, <code>SamSync.Api</code></td>
                           </tr>
                           <tr>
                             <td><strong>Bulk Data</strong></td>
@@ -705,7 +715,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card">
                       <h3 className="card-title" style={{ marginBottom: 8 }}>ServiceNow changes are not sent</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Sync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21): the outbound processor marks every job <code>NotSent</code>. Automatic raising (pending release) only adds to that list and is off until an admin switches it on. An automation rule&apos;s ServiceNow case request (pending release) also only goes on that list; a rule&apos;s case changes and notes record no ServiceNow request. The loop guard (correlation ID and origin tag) only applies once sending is switched on.
+                        Sync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21): the outbound processor marks every job <code>NotSent</code>. Automatic raising only adds to that list and is off until an admin switches it on. An automation rule&apos;s ServiceNow case request also only goes on that list; a rule&apos;s case changes and notes record no ServiceNow request. The loop guard (correlation ID and origin tag) only applies once sending is switched on.
                       </p>
                     </div>
                   </div>
