@@ -36,18 +36,15 @@ export const HelpPage: React.FC = () => {
             <h2 id="help-video">Quick start video</h2>
           </div>
           <div className="card-body">
-            <p className="page-desc">A five minute tour of Sync, with captions. Every customer in it is made up.</p>
+            <p className="page-desc">A five minute tour of Sync. Every customer in it is made up.</p>
             <video
               controls
               preload="metadata"
-              poster="/api/help/media/sync-quick-start.jpg"
               src="/api/help/media/sync-quick-start.mp4"
               aria-labelledby="help-video"
               onError={() => setVideo(false)}
               style={{ display: 'block', width: '100%', maxWidth: 960, aspectRatio: '16 / 9', marginTop: 12, borderRadius: 8, background: '#000' }}
-            >
-              <track kind="captions" srcLang="en-GB" label="English" src="/api/help/media/sync-quick-start.vtt" default />
-            </video>
+            />
           </div>
         </section>
       )}
