@@ -24,6 +24,10 @@ public sealed class QuarterlyReaderPostgresTests
         INSERT INTO shared.products (id, product_name, product_set, product_vendor) VALUES (md5('p')::uuid, 'Made up product', 'Platform', 'Made up');
         INSERT INTO shared.account_products (id, account_id, product_id) SELECT md5('ap' || n)::uuid, md5('a' || n)::uuid, md5('p')::uuid FROM generate_series(1, 600) n;
         INSERT INTO shared.renewal_products (renewal_id, account_product_id) SELECT md5('r' || n)::uuid, md5('ap' || n)::uuid FROM generate_series(1, 100) n;
+        -- Snow Atlas read a licence for a customer retired without a contract: not a contract with us, and not a service
+        INSERT INTO shared.account_renewals (id, account_id, start_date, end_date, source) VALUES (md5('read')::uuid, md5('a600')::uuid, '2026-06-01', '2027-06-01', 'connector');
+        INSERT INTO shared.account_products (id, account_id, product_id, source, source_ref) VALUES (md5('readp')::uuid, md5('a600')::uuid, md5('p')::uuid, 'SnowAtlas', 'LIC-1');
+        INSERT INTO shared.renewal_products (renewal_id, account_product_id) VALUES (md5('read')::uuid, md5('readp')::uuid);
         INSERT INTO shared.cases (id, account_id, case_number, opened_at, short_description)
             SELECT md5('c' || n)::uuid, md5('a' || (1 + n % 600))::uuid, 'CS' || n, TIMESTAMPTZ '2026-01-01' + (n % 360) * INTERVAL '1 day', 'Made up' FROM generate_series(1, 3000) n;
         INSERT INTO shared.contact_survey_responses (id, account_id, survey_type, score, responded_on) VALUES (md5('s')::uuid, md5('a1')::uuid, 'NPS', 9, '2026-12-01');
@@ -49,6 +53,8 @@ public sealed class QuarterlyReaderPostgresTests
             await using var db = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
             var quarter = new Q.Quarter(new DateOnly(2026, 11, 1));
             var data = await QuarterlyReader.ReadAsync(db, quarter, default);
+            Assert.DoesNotContain(data.Contracts, c => c.Start == new DateOnly(2026, 6, 1) && c.End == new DateOnly(2027, 6, 1));
+            Assert.Single(data.Products, p => p.Account == data.Customers.Single(c => c.Name == "Customer 600").Id);
             var report = Q.Compute(data, quarter, new DateOnly(2027, 1, 5));
 
             var joining = report.Sections.Single(s => s.Id == "joining");

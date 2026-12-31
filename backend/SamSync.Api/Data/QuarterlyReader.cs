@@ -18,13 +18,14 @@ public static class QuarterlyReader
         var profiles = (await db.AccountProfiles.AsNoTracking()
             .Select(p => new { p.AccountId, p.CjtContactUserId, p.SamSupportUserId, p.IntelAnalystUserId, p.IsManagedService }).ToListAsync(ct))
             .ToDictionary(p => p.AccountId);
-        var renewals = await db.AccountRenewals.AsNoTracking().Where(r => r.ArchivedAt == null)
+        // A connector's readings list the customer's own licences (Microsoft, Adobe and so on), not what they buy from us
+        var renewals = await db.AccountRenewals.AsNoTracking().Where(r => r.ArchivedAt == null && r.Source != "connector")
             .Select(r => new Q.Contract(r.Id, r.AccountId, r.StartDate, r.EndDate, r.RenewalValue, r.IsNoticeServed, r.OwnerUserId, r.Outcome, r.Answer)).ToListAsync(ct);
         var links = (await db.RenewalProducts.AsNoTracking().Select(l => new { l.RenewalId, l.AccountProductId }).ToListAsync(ct))
             .ToLookup(l => l.AccountProductId, l => l.RenewalId);
         var products = await (from a in db.AccountProducts.AsNoTracking()
                               join p in db.Products on a.ProductId equals p.Id
-                              where a.ArchivedAt == null
+                              where a.ArchivedAt == null && a.Source == null
                               select new { a.Id, a.AccountId, p.ProductName, a.EndedAt }).ToListAsync(ct);
         var hot = await db.HotCustomerPeriods.AsNoTracking()
             .Select(h => new Q.Hot(h.AccountId, h.StartedAt, h.EndedAt, h.LevelAtStart, h.Reason)).ToListAsync(ct);
