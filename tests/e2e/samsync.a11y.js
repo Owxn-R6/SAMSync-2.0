@@ -7,7 +7,7 @@ for (const theme of themes) {
   test.describe(`${theme} theme`, () => {
     test.beforeEach(({ page }) => useTheme(page, theme));
 
-    for (const path of ['/', '/accounts', '/hot', '/calendar', '/consultancy', '/tasks', '/documents', '/reporting', '/cases', '/problems', '/releases', '/data-quality', '/help']) {
+    for (const path of ['/', '/accounts', '/hot', '/calendar', '/consultancy', '/tasks', '/documents', '/reporting', '/reporting?tab=quarterly&section=joining', '/cases', '/problems', '/releases', '/data-quality', '/help']) {
       test(`${path} has no serious accessibility problems`, async ({ page, watch }) => {
         await page.goto(path);
         await expect(h1(page)).toBeVisible();
@@ -51,6 +51,6 @@ test('the page title follows the page', async ({ page, watch }) => {
 });
 
 test('no page scrolls sideways on a narrow screen', async ({ page, watch }) => {
-  await expectNoSidewaysScroll(page, ['/', '/accounts', '/calendar', '/consultancy', '/tasks', '/reporting', '/cases', '/problems']);
+  await expectNoSidewaysScroll(page, ['/', '/accounts', '/calendar', '/consultancy', '/tasks', '/reporting', '/reporting?tab=quarterly&section=consultancy', '/cases', '/problems']);
   await watch();
 });

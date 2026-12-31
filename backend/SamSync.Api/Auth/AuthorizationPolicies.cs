@@ -80,6 +80,8 @@ public static class AuthorizationPolicies
     /// <summary>Raw connector records (GET /api/connector-data): every field a source sent, before any role or finance rule. Admins only, people only.</summary>
     public const string ConnectorDataRead = "ConnectorDataRead";
     public const string EscalationsRead = "EscalationsRead";
+    /// <summary>The quarterly management report, money included (owner decision, 31 Dec). People only.</summary>
+    public const string QuarterlyRead = "QuarterlyRead";
     public const string AutomationManage = "AutomationManage";
     public const string NotificationsSend = "NotificationsSend";
     /// <summary>Issue #138: build and copy a customer mailing list. Admins only, never API clients.</summary>
@@ -165,6 +167,10 @@ public static class AuthorizationPolicies
         options.AddPolicy(EscalationsRead, p => p.RequireAssertion(ctx =>
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
             && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead))));
+
+        options.AddPolicy(QuarterlyRead, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead) || ctx.User.IsInRole(Roles.Cjt))));
 
         // CJT (Customer Journey) manage the whole customer journey: they create, update and retire everything, but never
         // delete or reach anything admin-only (owner decision, 23 Dec). Retiring is soft (SetAccountRetiredAsync keeps the data). ORBIT follows the same rule (OrbitStore.SaveEntry).

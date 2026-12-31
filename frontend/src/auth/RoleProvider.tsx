@@ -7,6 +7,7 @@ import { RoleContext, type PermissionAction, type AuthStatus } from './RoleConte
 
 const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Admin: [
+    'reporting:quarterly',
     'accounts:write',
     'dataquality:read',
     'escalations:read',
@@ -32,6 +33,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'releases:write',
   ],
   Lead: [
+    'reporting:quarterly',
     'accounts:write',
     'dataquality:read',
     'escalations:read',
@@ -72,6 +74,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   ],
   // CJT run the whole customer journey: they create, update and retire everything, but never delete or administer (owner decision, 23 Dec)
   CJT: [
+    'reporting:quarterly',
     'accounts:write',
     'accounts:retire',
     'consultancy:write',

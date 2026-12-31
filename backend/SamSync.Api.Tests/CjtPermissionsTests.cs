@@ -18,7 +18,7 @@ public sealed class CjtPermissionsTests(WebApplicationFactory<Program> factory) 
     [
         P.AccountsRead, P.AccountsWrite, P.AccountsRetire, P.RenewalsRead, P.RenewalsWrite, P.ConsultancyRead, P.ConsultancyWrite, P.TasksRead, P.TasksWrite,
         P.DocumentsRead, P.DocumentsWrite, P.ServersRead, P.ServersWrite, P.CasesRead, P.CasesWrite, P.MappingsRead, P.MappingsWrite,
-        P.PagesRead, P.NotesRead, P.NotesWrite, P.CalendarRead, P.CalendarWrite, P.ReleasesRead, P.ReleasesWrite, P.AnyAuthenticated, P.ContactsOptOut,
+        P.PagesRead, P.NotesRead, P.NotesWrite, P.CalendarRead, P.CalendarWrite, P.ReleasesRead, P.ReleasesWrite, P.AnyAuthenticated, P.ContactsOptOut, P.QuarterlyRead,
     ];
 
     private static readonly string[] CjtMayNot =

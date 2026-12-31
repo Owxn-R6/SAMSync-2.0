@@ -23,6 +23,7 @@ import { DashboardWidgetGrid } from '../components/charts/DashboardWidgetGrid';
 import type { VisualWidgetConfig } from '../components/charts/chartTypes';
 import { useOptionalPageOverride } from '../context/PageContentContext';
 import { ReportDesigner } from './ReportDesigner';
+import { QuarterlyReport } from './QuarterlyReport';
 
 const RENEWAL_VISUALS: VisualWidgetConfig[] = [
   {
@@ -108,18 +109,20 @@ export const ReportingPage: React.FC = () => {
     }
   }, [reportingOverride?.layoutJson]);
 
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const wanted = params.get('tab');
   const linkedTab =
     wanted === 'escalations' && can('escalations:read')
       ? 'escalations'
-      : wanted === 'designer' || wanted === 'cases'
+      : (wanted === 'quarterly' && can('reporting:quarterly')) || wanted === 'renewals' || wanted === 'designer' || wanted === 'cases'
         ? wanted
         : null;
-  const [tab, setTab] = useState<'renewals' | 'cases' | 'escalations' | 'designer'>(linkedTab ?? 'renewals');
+  const [tab, setTab] = useState<'quarterly' | 'renewals' | 'cases' | 'escalations' | 'designer'>(
+    (linkedTab as 'quarterly' | null) ?? (can('reporting:quarterly') ? 'quarterly' : 'renewals')
+  );
   // Ctrl+K can pick another tab while Reporting is already open. A link with no tab leaves the page as it is
   useOnChange(useLocation().key, () => {
-    if (linkedTab) setTab(linkedTab);
+    if (linkedTab) setTab(linkedTab as typeof tab);
   });
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<RenewalFilter>('All');
@@ -197,7 +200,7 @@ export const ReportingPage: React.FC = () => {
         <div>
           <h1>Reporting</h1>
           <p className="page-desc">
-            Renewal exposure, case analytics, escalation tracking, and custom report designer.
+            {can('reporting:quarterly') ? 'The quarter at a glance, renewal' : 'Renewal'} exposure, case analytics, escalation tracking, and custom report designer.
           </p>
         </div>
         {tab === 'renewals' && (
@@ -213,6 +216,20 @@ export const ReportingPage: React.FC = () => {
       </div>
 
       <div className="tabs" role="tablist" aria-label="Reporting views">
+        {can('reporting:quarterly') && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'quarterly'}
+            className={`tab-btn ${tab === 'quarterly' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('quarterly');
+              if (params.has('section')) setParams({ tab: 'quarterly' });
+            }}
+          >
+            Quarterly
+          </button>
+        )}
         <button type="button" role="tab" aria-selected={tab === 'renewals'} className={`tab-btn ${tab === 'renewals' ? 'active' : ''}`} onClick={() => setTab('renewals')}>
           Renewals
         </button>
@@ -229,7 +246,9 @@ export const ReportingPage: React.FC = () => {
         </button>
       </div>
 
-      {tab === 'designer' ? (
+      {tab === 'quarterly' && can('reporting:quarterly') ? (
+        <QuarterlyReport />
+      ) : tab === 'designer' ? (
         <ReportDesigner />
       ) : tab === 'escalations' ? (
         <EscalationsReport />

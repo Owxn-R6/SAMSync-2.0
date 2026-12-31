@@ -31,10 +31,11 @@ The apps, and the PDF service, stay awake 07:00 to 19:00 UK, Monday to Friday. O
 | 18 to 24 | Proseware | Renewals, Plan |
 | 24 to 30 | Alpine Ski House, then Consultancy | Projects and tasks |
 | 30 to 36 | Lamna, then Documents | SOW, build sheet, a healthcheck preview |
-| 36 to 40 | Cases, Problems, Calendar, Reporting | Case analytics; a problem with its cases |
+| 36 to 40 | Reporting, **Quarterly**, then Cases | Headline row, Worth knowing (press a line), See the detail on Services gained and lost, then PDF |
 | 40 to 45 | ORBIT | My day, Customers, Customer Journey |
 
 ## Worth knowing
+- The quarterly report has two years of history (`demo_seed_quarterly.sql`): seven customers who left with reasons, one new one (Relecloud Media) beside Lamna, services added and dropped, past projects and HOT spells. Fabrikam Bank shows as "ended, waiting to see". Quarterly shows Admins, Leads and CJT only.
 - Contoso Pharma's audit is also on the Reporting page.
 - A customer shows "Health not scored yet" until ORBIT has read it.
 - Product Releases are made-up samples, not a publisher's release notes.
