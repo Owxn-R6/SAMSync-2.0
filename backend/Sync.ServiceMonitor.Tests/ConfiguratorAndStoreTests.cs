@@ -30,7 +30,7 @@ public sealed class ConfiguratorAndStoreTests
         return Path.Combine(dir, "config.json");
     }
 
-    [Fact]
+    [SavesConfigFact]
     public void MonitorConfigStore_encrypts_secrets_on_save_and_reads_legacy_plaintext()
     {
         var path = TempConfigPath();
@@ -81,7 +81,7 @@ public sealed class ConfiguratorAndStoreTests
         }
     }
 
-    [Fact]
+    [SavesConfigFact]
     public void Installing_with_a_setup_file_takes_the_sign_in_from_it_over_the_installer_defaults()
     {
         var dir = Path.Combine(Path.GetTempPath(), "sync monitor " + Guid.NewGuid().ToString("N"));
@@ -180,7 +180,7 @@ public sealed class ConfiguratorAndStoreTests
         Assert.True(ServerRolePresets.GetPreset("Snow DB").EnableDatabaseProbeByDefault);
     }
 
-    [Fact]
+    [SavesConfigFact]
     public void InstallCliRunner_imports_bundle_applies_overrides_and_preserves_on_upgrade()
     {
         var path = TempConfigPath();
@@ -245,7 +245,7 @@ public sealed class ConfiguratorAndStoreTests
         }
     }
 
-    [Fact]
+    [SavesConfigFact]
     public async Task MonitorWorker_waits_gracefully_when_unconfigured_then_sends_after_config_saved()
     {
         var path = TempConfigPath();

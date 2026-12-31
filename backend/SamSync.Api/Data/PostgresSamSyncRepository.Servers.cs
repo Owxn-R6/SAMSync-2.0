@@ -13,6 +13,22 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<MasterServer?> GetServerAsync(string id, CancellationToken ct = default)
         => Guid.TryParse(id, out var serverId) ? (await ListServersAsync(db.MasterServers.Where(s => s.Id == serverId), ct)).SingleOrDefault() : null;
 
+    /// <summary>A check-in every few minutes adds up, and the page shows 30 days, so older readings than this go.</summary>
+    private const int HistoryDaysKept = 90;
+
+    public async Task<IReadOnlyList<ServerHistoryDay>> GetServerHistoryAsync(string id, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var serverId)) return [];
+        var from = DateTimeOffset.UtcNow.AddDays(-30);
+        var days = await db.ServerPerformanceLogs.AsNoTracking()
+            .Where(l => l.ServerId == serverId && l.CheckedInAt >= from)
+            .GroupBy(l => l.CheckedInAt.Date)
+            .Select(g => new { Day = g.Key, Cpu = g.Max(l => l.CpuUsagePct), Ram = g.Max(l => l.RamUsageGb) })
+            .OrderBy(d => d.Day)
+            .ToListAsync(ct);
+        return days.Select(d => new ServerHistoryDay(DateOnly.FromDateTime(d.Day), d.Cpu, d.Ram)).ToList();
+    }
+
     public async Task<IReadOnlyList<MasterServer>> GetAccountServersAsync(Account account, CancellationToken ct = default)
     {
         if (!Guid.TryParse(account.Id, out var id)) return [];
@@ -434,6 +450,11 @@ public sealed partial class PostgresSamSyncRepository
         });
 
         await db.SaveChangesAsync(ct);
+        if (db.Database.IsRelational())   // the tests' in-memory database can't delete this way
+        {
+            var oldest = now.AddDays(-HistoryDaysKept);
+            await db.ServerPerformanceLogs.Where(l => l.ServerId == entity.Id && l.CheckedInAt < oldest).ExecuteDeleteAsync(ct);
+        }
         var resultDto = (await GetServerAsync(entity.Id.ToString(), ct))!;
 
         if (shouldAlert)
