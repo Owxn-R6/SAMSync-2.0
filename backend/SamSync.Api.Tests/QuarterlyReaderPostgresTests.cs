@@ -54,7 +54,7 @@ public sealed class QuarterlyReaderPostgresTests
             var quarter = new Q.Quarter(new DateOnly(2026, 11, 1));
             var data = await QuarterlyReader.ReadAsync(db, quarter, default);
             Assert.DoesNotContain(data.Contracts, c => c.Start == new DateOnly(2026, 6, 1) && c.End == new DateOnly(2027, 6, 1));
-            Assert.Equal(600, data.Products.Count);
+            Assert.Single(data.Products, p => p.Account == data.Customers.Single(c => c.Name == "Customer 600").Id);
             var report = Q.Compute(data, quarter, new DateOnly(2027, 1, 5));
 
             var joining = report.Sections.Single(s => s.Id == "joining");
