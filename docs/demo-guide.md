@@ -37,5 +37,11 @@ The apps, and the PDF service, stay awake 07:00 to 19:00 UK, Monday to Friday. O
 ## Worth knowing
 - The quarterly report has two years of history (`demo_seed_quarterly.sql`): seven customers who left with reasons, one new one (Relecloud Media) beside Lamna, services added and dropped, past projects and HOT spells. Fabrikam Bank shows as "ended, waiting to see". Quarterly shows Admins, Leads and CJT only.
 - Contoso Pharma's audit is also on the Reporting page.
+- Home and ORBIT count 23 customers and the quarterly report 22: one has no contract dates, and the report says so.
 - A customer shows "Health not scored yet" until ORBIT has read it.
 - Product Releases are made-up samples, not a publisher's release notes.
+
+## Pages to steer clear of
+These work, but have nothing to show until their platforms are connected:
+- ORBIT: Aternity DEX and FinOps (every page), and Intelligence, **Service score** and **Overview**.
+- Sync, Estate Health: the **Snow SLM Customers** card. The demo has no Snow License Manager readings, so every customer on it needs attention. The Snow Atlas card is fine.

@@ -353,4 +353,14 @@ public sealed class EstateHealthTests(WebApplicationFactory<Program> factory)
     {
         public Task PublishAsync(string sourceApp, string eventType, object payload, string? correlationId = null, CancellationToken ct = default) => Task.CompletedTask;
     }
+
+    [Theory]
+    [InlineData("Demo feed (made up)", false)]
+    [InlineData("Contoso Snow Atlas", true)]
+    public void A_switched_off_connection_needs_attention_unless_it_is_the_demos_made_up_one(string name, bool attention)
+    {
+        var summary = new SnowAtlasSummary { Status = SnowAtlasReader.Ok, Connection = new SnowAtlasConnectionInfo { Name = name, Enabled = false } };
+        var tenant = ServerMonitorRules.BuildSnowAtlasTenant(new Account { Id = "a1", Name = "Contoso" }, summary, null);
+        Assert.Equal(attention, tenant.NeedsAttention);
+    }
 }

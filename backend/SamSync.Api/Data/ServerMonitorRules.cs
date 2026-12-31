@@ -477,7 +477,8 @@ public static partial class ServerMonitorRules
         };
 
         var reasons = new List<string>();
-        if (summary.Connection is { Enabled: false })
+        // The demo's made-up connection is always off, so that nothing polls it. KEEP IN STEP with DemoFeed.ConnectionName
+        if (summary.Connection is { Enabled: false, Name: not "Demo feed (made up)" })
         {
             reasons.Add("Connection disabled");
         }
