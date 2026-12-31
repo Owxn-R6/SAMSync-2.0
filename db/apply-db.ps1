@@ -41,6 +41,7 @@ $sqlFiles = @(Get-NumberedScripts $scriptDir | Where-Object { $manualScripts -no
 $seedFiles = @('003_seed_dev_data.sql', '007_orbit_seed_demo.sql')
 if ($Demo) {
     $sqlFiles += (Join-Path $scriptDir 'demo\demo_seed.sql')
+    $sqlFiles += (Join-Path $scriptDir 'demo\demo_seed_consultancy.sql')
 } else {
     $sqlFiles = $sqlFiles | Where-Object { $seedFiles -notcontains (Split-Path -Leaf $_) }
 }
