@@ -246,6 +246,63 @@ public sealed class DemoSeedTests
         }
     }
 
+    [Fact]
+    public async Task The_quarterly_seed_tells_its_story_on_the_demo_days_and_runs_twice()
+    {
+        var name = $"samsync_demo_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(TestEnvironment.Postgres) { Database = name, Pooling = false }.ConnectionString;
+        var copies = new List<string> { name };
+        await Execute(TestEnvironment.Postgres, $"CREATE DATABASE {name}");
+        try
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!Directory.Exists(Path.Combine(root.FullName, "db"))) root = root.Parent!;
+            var db = Path.Combine(root.FullName, "db");
+            foreach (var script in Directory.GetFiles(db, "*.sql")
+                         .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !Path.GetFileName(f).StartsWith("014_", StringComparison.Ordinal))
+                         .Order(StringComparer.Ordinal)
+                         .Concat(new[] { "demo_seed.sql", "demo_seed_consultancy.sql", "demo_seed_servers.sql", "demo_seed_showcase.sql" }.Select(f => Path.Combine(db, "demo", f))))
+                await Execute(connection, await File.ReadAllTextAsync(script));
+            var seed = await File.ReadAllTextAsync(Path.Combine(db, "demo", "demo_seed_quarterly.sql"));
+
+            const string Untouched = "SELECT (SELECT count(*) FROM shared.cases) || '/' || (SELECT count(*) FROM platform.outbox_events) || '/' || (SELECT count(*) FROM platform.notifications) || '/' || (SELECT count(*) FROM platform.outbound_sync_jobs) || '/' || (SELECT count(*) FROM samsync.account_profiles WHERE is_hot_customer)";
+            var before = await Text(connection, Untouched);
+
+            // The demo's own days, each as if everything had been loaded then as far as this seed goes
+            foreach (var day in new[] { "2027-01-04", "2027-01-08" })
+            {
+                var copy = $"{name}_{copies.Count}";
+                await Execute(TestEnvironment.Postgres, $"CREATE DATABASE {copy} TEMPLATE {name}");
+                copies.Add(copy);
+                var other = new NpgsqlConnectionStringBuilder(connection) { Database = copy }.ConnectionString;
+                await Execute(other, $"SET demo.today = '{day}';\n" + seed);
+                Assert.Equal("", await Text(other, BookedOnADayOff));
+            }
+
+            await Execute(connection, seed);
+            var first = await Contents(connection);
+            await Execute(connection, seed);
+            Assert.Equal(first, await Contents(connection));
+            Assert.Equal(before, await Text(connection, Untouched));
+
+            await using var demo = new SamSyncDbContext(new DbContextOptionsBuilder<SamSyncDbContext>().UseSharedPostgres(connection).Options);
+            var today = LondonClock.Today();
+            var quarter = QuarterlyFigures.Quarter.Default(today);
+            var report = QuarterlyFigures.Compute(await QuarterlyReader.ReadAsync(demo, quarter, default), quarter, today);
+            // Every quarter of the trend has customers, and the business has grown
+            var customers = report.Headlines.Single(h => h.Id == "customers").Trend;
+            Assert.All(customers, p => Assert.True(p.Value > 10, p.Quarter));
+            Assert.True(customers[^1].Value >= customers[0].Value);
+            Assert.All(report.Sections, s => Assert.True(s.Tables.Count > 0, s.Id));
+            Assert.NotEmpty(report.Insights);
+        }
+        finally
+        {
+            foreach (var copy in copies)
+                await Execute(TestEnvironment.Postgres, $"DROP DATABASE {copy} WITH (FORCE)");
+        }
+    }
+
     // Anything the showcase books, or says was done, on a weekend or holiday
     private const string BookedOnADayOff = """
         SELECT coalesce(string_agg(what || ' ' || d, ', '), '') FROM (

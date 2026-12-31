@@ -2,6 +2,7 @@
 .quarterly { display: flex; flex-direction: column; gap: 16px; --series-0: #6628d9; --series-1: #d97706; }
 [data-theme='dark'] .quarterly { --series-0: #8b5cf6; }
 .quarterly > .btn { align-self: flex-start; }
+.quarterly-bar-top > :first-child { max-width: 320px; }
 .quarterly-bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .quarterly-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .quarterly-headlines { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }

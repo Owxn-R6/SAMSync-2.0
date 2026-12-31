@@ -96,6 +96,19 @@ export const HELP_CHEAT_SHEETS: HelpCheatSheet[] = [
     links: [{ label: 'Open Reporting', to: '/reporting' }],
   },
   {
+    id: 'quarterly-report',
+    title: 'The quarterly report',
+    summary: 'The quarter at a glance for CJT, Leads and Admins: customers, services and teams.',
+    keywords: ['quarterly', 'quarter', 'management', 'joined', 'left', 'churn', 'services', 'consultancy', 'free work', 'workload', 'pdf'],
+    steps: [
+      'Open Reporting, then Quarterly. Quarters follow the Softcat financial year, which starts on 1 August.',
+      'Joined and left come from contract dates. A customer has left (churn) when a contract ends and nothing covers or follows it within 30 days.',
+      'Press any number to see the records behind it, or "See the detail" for a section\'s table and CSV export.',
+      'Use "Choose sections" to show more or less (Room to grow and Workload start switched off), and PDF to share the result.',
+    ],
+    links: [{ label: 'Open the quarterly report', to: '/reporting' }],
+  },
+  {
     id: 'mailing-lists-calendar',
     title: 'Mailing Lists & Calendar',
     summary: 'Prepare compliant BCC recipient lists and coordinate customer delivery schedules.',

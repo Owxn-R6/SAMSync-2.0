@@ -28,7 +28,13 @@ vi.mock('../context/PageContentContext', () => ({
 vi.mock('../components/CaseAiSummaryPanel', () => ({ CaseAiSummaryPanel: () => null }));
 vi.mock('../components/CommentThread', () => ({ CommentThread: () => null }));
 vi.mock('../api/client', () => ({
-  apiJson: (path: string) => Promise.resolve(path === '/data-quality' ? { checks: [] } : []),
+  apiJson: (path: string) =>
+    Promise.resolve(
+      path === '/data-quality' ? { checks: [] }
+      : path.endsWith('/quarterly/sections') ? { sections: [], short: false }
+      : path.startsWith('/reports/quarterly') ? { quarters: [], headlines: [], insights: [], sections: [] }
+      : []
+    ),
   fetchWithFallback: () => Promise.resolve({ data: [] }),
 }));
 

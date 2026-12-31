@@ -92,8 +92,17 @@ public sealed class QuarterlyReportController(IServiceProvider services, IPdfRen
 /// <summary>The report on paper: the headline row, Worth knowing and the chosen sections. Never the person by person table.</summary>
 public static class QuarterlyPdf
 {
-    private const int MaxRows = 8;
-    private static string E(object? s) => WebUtility.HtmlEncode(Convert.ToString(s, System.Globalization.CultureInfo.GetCultureInfo("en-GB")) ?? "");
+    private const int MaxRows = 5;
+    private static readonly System.Globalization.CultureInfo Uk = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
+    private static string E(object? s) => WebUtility.HtmlEncode(Convert.ToString(s, Uk) ?? "");
+
+    private static string Show(object? v, string type) => v switch
+    {
+        null => "-",
+        string s when type == "date" => E(DateOnly.ParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).ToString("d MMM yyyy", Uk)),
+        decimal d => E(d.ToString("#,0.##", Uk)),
+        _ => E(v),
+    };
 
     public static string Html(Q.Report r, IReadOnlyCollection<string> sections, bool brief, DateTimeOffset madeAt)
     {
@@ -101,9 +110,9 @@ public static class QuarterlyPdf
         var b = new StringBuilder("<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><title>Quarterly report</title><style>")
             .Append("@page{size:A4;margin:12mm}body{margin:0;color:#1f2937;font:11.5px/1.45 'Segoe UI',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}")
             .Append("header{padding:18px 22px;border-radius:12px;color:#fff;background:#6b3f6b}header h1{margin:4px 0 2px;font-size:22px}header p{margin:0}")
-            .Append("h2{margin:18px 0 8px;font-size:15px;color:#6b3f6b;break-after:avoid}section{break-inside:avoid-page}")
-            .Append(".figures{display:flex;flex-wrap:wrap;gap:8px}.figures div{flex:1 1 26%;border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px}")
-            .Append(".figures b{display:block;font-size:18px}.figures small{display:block;color:#555}table{width:100%;border-collapse:collapse;margin-top:8px}")
+            .Append("h2{margin:14px 0 6px;font-size:15px;color:#6b3f6b;break-after:avoid}section{break-inside:avoid-page}")
+            .Append(".figures{display:flex;flex-wrap:wrap;gap:8px}.figures div{flex:1 1 21%;border:1px solid #e5e7eb;border-radius:8px;padding:5px 8px}")
+            .Append(".figures b{display:block;font-size:16px}.figures small{display:block;color:#555}table{width:100%;border-collapse:collapse;margin-top:8px}")
             .Append("th{text-align:left;color:#555;font-size:10.5px}td,th{padding:3px 4px;border-top:1px solid #e5e7eb}.n{text-align:right}.muted{color:#555;margin:6px 0}")
             .Append("</style></head><body>");
         b.Append("<header><div>Quarterly report").Append(r.Mine ? ", my customers" : "").Append("</div><h1>").Append(E(r.Label)).Append("</h1><p>")
@@ -128,7 +137,7 @@ public static class QuarterlyPdf
                 string Align(int i) => table.Columns[i].Type == "number" ? " class=\"n\"" : "";
                 b.Append("<table><thead><tr>").Append(string.Concat(table.Columns.Select((c, i) => $"<th{Align(i)}>{E(c.Label)}</th>"))).Append("</tr></thead><tbody>");
                 foreach (var row in table.Rows.Take(MaxRows))
-                    b.Append("<tr>").Append(string.Concat(row.Select((c, i) => $"<td{Align(i)}>{(c.V is null ? "-" : E(c.V))}</td>"))).Append("</tr>");
+                    b.Append("<tr>").Append(string.Concat(row.Select((c, i) => $"<td{Align(i)}>{Show(c.V, table.Columns[i].Type)}</td>"))).Append("</tr>");
                 b.Append("</tbody></table>");
                 if (table.Rows.Count > MaxRows) b.Append("<p class=\"muted\">And ").Append(table.Rows.Count - MaxRows).Append(" more in Sync.</p>");
             }

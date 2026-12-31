@@ -122,7 +122,7 @@ const Bars: React.FC<{ chart: Chart }> = ({ chart }) => {
             <th scope="row">{r.label}</th>
             {r.values.map((v, i) => (
               <td key={chart.series[i]} title={`${r.label}, ${chart.series[i]}: ${number(v)}`}>
-                <span className={`quarterly-bar series-${i}`} style={{ width: `${(v * 75) / max}%` }} aria-hidden="true" />
+                <span className={`quarterly-bar series-${i}`} style={{ width: `${(v * 55) / max}%` }} aria-hidden="true" />
                 <span>{number(v)}</span>
               </td>
             ))}
@@ -361,7 +361,7 @@ export const QuarterlyReport: React.FC = () => {
                       </button>
                     </div>
                     <div className="card-body">
-                      <Figures section={{ ...s, figures: s.figures.slice(0, 4) }} />
+                      <Figures section={{ ...s, figures: s.figures.slice(0, s.id === 'joining' ? 5 : 4) }} />
                       {s.chart && s.chart.rows.length > 0 && <Bars chart={s.chart} />}
                     </div>
                   </article>

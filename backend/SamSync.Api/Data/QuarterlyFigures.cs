@@ -426,10 +426,10 @@ public static class QuarterlyFigures
                 [
                     new("Opened", Number(opened.Count), [.. opened.Select(CaseRecord)]),
                     new("Closed", Number(closed.Count), [.. closed.Select(CaseRecord)]),
-                    new("Opened per customer", now.Closing.Count == 0 ? "-" : ((decimal)opened.Count / now.Closing.Count).ToString("0.0", Uk), [.. opened.Select(CaseRecord)]),
                     new("NPS", nps.Nps is { } n ? Number(n) : "-", nps.Records, Plural(nps.Answers, "answer")),
                     new("CSAT out of 5", csat.Count == 0 ? "-" : csat.Average(s => (decimal)s.Score).ToString("0.0", Uk),
                         [.. csat.OrderBy(s => s.On).Select((s, i) => new Record($"csat{i}", $"{Name(s.Account)}: {s.Score} on {Day(s.On)}", $"/accounts/{s.Account}"))], Plural(csat.Count, "answer")),
+                    new("Opened per customer", now.Closing.Count == 0 ? "-" : ((decimal)opened.Count / now.Closing.Count).ToString("0.0", Uk), [.. opened.Select(CaseRecord)]),
                 ],
                 new("Top categories of cases opened", ["Cases"], [.. categories.Take(5).Select(g => new ChartRow(g.Key, [g.Count()]))]),
                 [
