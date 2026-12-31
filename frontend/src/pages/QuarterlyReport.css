@@ -20,7 +20,9 @@ button.quarterly-value { cursor: pointer; text-decoration: underline; text-decor
 .quarterly-spark polyline { fill: none; stroke: var(--series-0); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .quarterly-insights { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .quarterly-group { margin: 8px 0; }
-.quarterly-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; align-items: start; }
+.quarterly-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+/* An odd one out fills its row */
+.quarterly-cards > .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .quarterly-cards > .card { margin: 0; min-width: 0; }
 .quarterly-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0; }
 .quarterly-figures dt { font-size: 0.8rem; color: var(--text-secondary); }
@@ -37,3 +39,5 @@ button.quarterly-value { cursor: pointer; text-decoration: underline; text-decor
 .quarterly-bar.series-0 { background: var(--series-0); }
 .quarterly-bar.series-1 { background: var(--series-1); }
 .quarterly-choice { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.quarterly-group-choice { border: 0; border-top: 1px solid var(--border); margin: 12px 0 0; padding: 8px 0 0; }
+.quarterly-group-choice legend { padding: 0 8px 0 0; font-weight: 600; font-size: 0.85rem; color: var(--text-secondary); }

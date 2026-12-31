@@ -64,6 +64,21 @@ public sealed class QuarterlyReportController(IServiceProvider services, IPdfRen
         if (await ReportAsync(quarter, mine, ct) is not { } report) return BadRequest(new { error = "Choose one of the last 8 quarters." });
         var html = QuarterlyPdf.Html(report, sections is null ? Q.DefaultSections : sections.Split(','), brief, DateTimeOffset.UtcNow);
         var pdf = await pdfRenderer.RenderHtmlToPdfAsync(new RenderedDocumentBundle(html, "", "", [], html), new PdfRenderOptions { DisplayHeaderFooter = false }, ct);
+        if (Db is { } db)
+        {
+            db.AuditLogs.Add(new SharedAuditLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = await UserIdAsync(db, ct),
+                SourceApp = "samsync",
+                Action = "QuarterlyReportDownloaded",
+                EntitySchema = "shared",
+                EntityTable = "accounts",
+                DiffJson = JsonSerializer.Serialize(new { actorEmail = User.FindFirstValue(ClaimTypes.Email), data = new { report.Quarter, mine } }, JsonSerializerOptions.Web),
+                OccurredAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync(ct);
+        }
         return File(pdf, "application/pdf", $"Quarterly report {report.Quarter}.pdf");
     }
 

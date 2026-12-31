@@ -144,6 +144,22 @@ public sealed class QuarterlyFiguresTests(WebApplicationFactory<Program> factory
     }
 
     [Fact]
+    public void What_we_have_now_is_held_against_how_the_last_quarter_ended()
+    {
+        // HOT on the same day of the last quarter, but cleared before it ended: one more now, not the same
+        var data = Q.Input.Empty with
+        {
+            Customers = [C(1), C(2)],
+            Contracts = [K(1, "2025-01-01", "2028-01-01"), K(2, "2025-01-01", "2028-01-01")],
+            Hot = [new(Id(1), At("2026-08-05T09:00:00Z"), At("2026-10-20T09:00:00Z")), new(Id(2), At("2026-11-05T09:00:00Z"), null)],
+        };
+        var r = Run(data);
+        Assert.True(r.Partial);
+        Assert.Equal("Up 1 on Q1 FY27", r.Headlines.Single(h => h.Id == "hot").Change);
+        Assert.Contains(r.Insights, i => i.Text == "HOT customers: 1, up from 0.");
+    }
+
+    [Fact]
     public void Services_are_gained_and_lost_only_where_the_contracts_say_so()
     {
         Q.Contract first = K(1, "2025-01-01", "2026-11-10"), second = K(1, "2026-11-11", "2027-11-11"),

@@ -233,6 +233,8 @@ public static class QuarterlyFigures
         var book = new Book(data, today);
         var now = book.Window(q, asOf, today);
         var before = book.Window(prev, prevAsOf, today);
+        // What we have now (customers, services, HOT) is held against how that quarter ended, so the change adds up
+        var ended = book.Window(prev, prev.End, today);
 
         var names = data.Customers.ToDictionary(c => c.Id, c => c.Name);
         var people = data.People.ToDictionary(p => p.Id);
@@ -267,9 +269,9 @@ public static class QuarterlyFigures
 
         // ---------------------------------------------------------------- headline row
         var windows = Enumerable.Range(0, 8).Select(i => q.Add(i - 7)).Select(x => x == q ? now : book.Window(x, x.End < today ? x.End : today, today)).ToList();
-        Headline Head(string id, string label, Func<Window, decimal?> value, int better, Func<decimal?, string> show, List<Record> records, bool percent = false)
+        Headline Head(string id, string label, Func<Window, decimal?> value, int better, Func<decimal?, string> show, List<Record> records, bool percent = false, bool level = false)
         {
-            var (a, b) = (value(now), value(before));
+            var (a, b) = (value(now), value(level ? ended : before));
             var diff = a is { } x && b is { } y ? Math.Round(x - y, percent ? 0 : 1, MidpointRounding.AwayFromZero) : (decimal?)null;
             var direction = diff is > 0 ? "up" : diff is < 0 ? "down" : "same";
             var change = diff is null ? "Nothing to compare with"
@@ -286,12 +288,12 @@ public static class QuarterlyFigures
         string Plain(decimal? v) => v is { } x ? Number(x) : "-";
         List<Headline> headlines =
         [
-            Head("customers", "Customers now", w => w.Closing.Count, 1, Plain, Customers(now.Closing)),
+            Head("customers", "Customers now", w => w.Closing.Count, 1, Plain, Customers(now.Closing), level: true),
             Head("joined", "Joined", w => w.Joined.Count, 1, Plain, Dated(now.Joined)),
             Head("left", "Left", w => w.Left.Count, -1, Plain, Dated(now.Left)),
             Head("kept", "Customers kept", w => w.Kept, 1, Percent, Customers(lostOpening), percent: true),
-            Head("services", "Services per customer", w => w == now ? services.Average : Services(w).Average, 1, v => v is { } x ? x.ToString("0.0", Uk) : "-", services.Records),
-            Head("hot", "HOT now", w => HotAt(w.AsOf).Select(h => h.Account).Distinct().Count(), -1, Plain, HotRecords(hotNow)),
+            Head("services", "Services per customer", w => w == now ? services.Average : Services(w).Average, 1, v => v is { } x ? x.ToString("0.0", Uk) : "-", services.Records, level: true),
+            Head("hot", "HOT now", w => HotAt(w.AsOf).Select(h => h.Account).Distinct().Count(), -1, Plain, HotRecords(hotNow), level: true),
         ];
 
         var insights = new List<(int Weight, Insight Insight)>();
@@ -380,7 +382,7 @@ public static class QuarterlyFigures
                         .Select(h => (IReadOnlyList<Cell>)[CustomerCell(h.Account), new(h.Level), new(HotStart(h) is { } s ? Iso(s) : null),
                             new(HotEnd(h) is { } e && e <= asOf ? Iso(e) : null), new(string.IsNullOrWhiteSpace(h.Reason) ? "No reason recorded" : h.Reason)])])],
                 "Only the level a customer started at is kept, so changes of level aren't shown.");
-            var (a, b) = (HotRecords(hotNow).Count, HotAt(prevAsOf).Select(h => h.Account).Distinct().Count());
+            var (a, b) = (HotRecords(hotNow).Count, HotAt(prev.End).Select(h => h.Account).Distinct().Count());
             if (a != b) Say(60 + Math.Abs(a - b) * 2, "hot", $"HOT customers: {a}, {Versus(a, b)}.");
         }
 
@@ -398,7 +400,10 @@ public static class QuarterlyFigures
                     new("Any contact logged", Percent(Ratio(spoken.Count, now.Closing.Count)), Customers(spoken)),
                     new("Nobody has spoken to", Number(quiet.Count), Customers(quiet)),
                 ],
-                null,
+                new("Customers with a QBR or any contact, by quarter", ["QBR", "Any contact"],
+                    [.. windows.Select(w => new ChartRow(w.Q.Short, [
+                        data.Activities.Where(a => a.Qbr && w.Has(a.Date)).Select(a => a.Account).Distinct().Count(w.Closing.Contains),
+                        data.Activities.Where(a => w.Has(a.Date)).Select(a => a.Account).Distinct().Count(w.Closing.Contains)]))]),
                 [new("Customers with no contact logged this quarter", [new("Customer"), new("Last contact", "date")],
                     [.. quiet.OrderBy(Name).Select(id => (IReadOnlyList<Cell>)[CustomerCell(id), new(Last(id) is { } d ? Iso(d) : null)])])],
                 "Contact means an activity logged on the customer.");

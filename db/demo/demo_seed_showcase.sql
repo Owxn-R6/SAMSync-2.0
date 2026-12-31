@@ -262,8 +262,8 @@ SELECT * FROM (VALUES
     (102,19,'O','P4',2,0,'AG2','Which devices should be in the pilot','Agreeing the first 50 devices for the agent pilot.')
 ) v(i, n, st, p, ago, took, code, title, description);
 
--- Spread the finished ones out, or the last two months look like a surge
-UPDATE cs SET ago = ago + 50 + (i % 4) * 25 WHERE st IN ('R', 'C') AND ago BETWEEN 8 AND 60;
+-- Spread half the finished ones out, or the last two months look like a surge
+UPDATE cs SET ago = ago + 50 + (i % 4) * 25 WHERE st IN ('R', 'C') AND ago BETWEEN 8 AND 60 AND i % 2 = 0;
 
 CREATE TEMP TABLE cs2 ON COMMIT DROP AS
 SELECT c.*, a.id AS account_id, a.name AS account_name, t.category, t.subcategory,

@@ -379,7 +379,7 @@ export const QuarterlyReport: React.FC = () => {
             Short view (headline figures and Worth knowing only)
           </label>
           {[...new Set(data.sections.map((s) => s.group))].map((group) => (
-            <fieldset key={group} disabled={choice.short}>
+            <fieldset key={group} className="quarterly-group-choice" disabled={choice.short}>
               <legend>{group}</legend>
               {data.sections.filter((s) => s.group === group).map((s) => (
                 <label className="quarterly-choice" key={s.id}>

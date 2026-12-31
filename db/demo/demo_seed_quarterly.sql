@@ -150,8 +150,9 @@ WHERE p.id = md5('demo-ap2-' || v.n)::uuid AND p.ended_at IS NULL;
 
 -- ------------------------------------------------------------ past projects
 -- k: quarters back. d: the day it started. len: days it ran; 0 = still open. x: hours taken against planned. inv: invoiced
+-- Finished quarters get each one twice, the second for another customer three days later: a busy team, not a sudden rush now
 CREATE TEMP TABLE qp ON COMMIT DROP AS
-SELECT v.*, md5('demo-quarterly-project-' || v.i)::uuid AS id, a.id AS account_id, a.name || ' ' || v.label AS project_name,
+SELECT v.i + 100 * c.c AS i, v.k, a.n, v.work, v.label, v.chargeable, v.hours, v.d + 3 * c.c AS d, v.len, v.x, v.inv, md5('demo-quarterly-project-' || (v.i + 100 * c.c))::uuid AS id, a.id AS account_id, a.name || ' ' || v.label AS project_name,
        (SELECT id FROM qst WHERE who = (ARRAY['jordan', 'rowan', 'alex'])[1 + v.i % 3]) AS consultant,
        (SELECT id FROM qst WHERE who = CASE WHEN v.i % 2 = 0 THEN 'noor' ELSE 'taylor' END) AS cjt
 FROM (VALUES
@@ -173,7 +174,8 @@ FROM (VALUES
     (31, 0, 12, 'Scoping',     'recovery support',        false, 24,  8, 30, 1.1, false),(32, 0,  8, 'Upgrade',    'upgrade put right',      false, 20, 14, 25, 1.2, false),
     (33, 0, 14, 'Healthcheck', 'goodwill healthcheck',    false, 16, 25, 20, 1.0, false),(34, 0, 17, 'Buildsheet', 'connector build',        true,  32, 30,  0, 0.5, false)
 ) v(i, k, n, work, label, chargeable, hours, d, len, x, inv)
-JOIN qa a ON a.n = v.n;
+JOIN generate_series(0, 1) c(c) ON c.c = 0 OR v.k > 0
+JOIN qa a ON a.n = CASE WHEN c.c = 0 THEN v.n ELSE 7 + (v.n - 2) % 12 END;
 
 -- The trigger would stamp every finished one as finished now
 ALTER TABLE samsync.consultancy_projects DISABLE TRIGGER consultancy_projects_completed_at;
