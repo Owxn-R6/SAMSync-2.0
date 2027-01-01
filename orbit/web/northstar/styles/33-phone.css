@@ -14,6 +14,7 @@
   :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { font-size: 16px !important; }
 
   /* ---------- the bar along the bottom ---------- */
+  #live-unlocked { bottom: calc(var(--ph-foot) + 8px); }
   .phbar { position: fixed; inset: auto 0 0; z-index: 30; display: flex; height: var(--ph-foot); padding: 0 8px env(safe-area-inset-bottom, 0px); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 -1px 0 var(--line-2); }
   .phbar button { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px 2px 2px; font-size: 12px; font-weight: 600; color: var(--muted); transition: color .18s; } .phbar button > span:not(.tdot) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phbar .i { width: 22px; height: 22px; } .phbar .tdot { width: 14px; height: 14px; margin: 4px; } .phbar button.on { color: var(--text); } .phbar button.on .i { color: var(--pink-ink); } .phbar button:focus-visible { outline: 2px solid var(--pink); outline-offset: -4px; border-radius: 14px; }
