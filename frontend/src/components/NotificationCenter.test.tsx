@@ -60,6 +60,14 @@ describe('NotificationCenter types', () => {
     expect(container.querySelector('.notif-list')!.textContent).not.toContain('Escalation here');
   });
 
+  it('goes back to the bell when Escape closes it', async () => {
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Filter by type"]')!;
+    select.focus();
+    await act(async () => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(container.querySelector('.notif-list')).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('.notif-bell-btn'));
+  });
+
   it('shows urgent types locked on and saves a type switched off', async () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[title="Notification preferences"]')!.click());
     const [urgent, renewals] = [...container.querySelectorAll<HTMLInputElement>('.notif-pref-types input')];
