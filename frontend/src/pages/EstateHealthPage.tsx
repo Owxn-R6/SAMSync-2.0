@@ -571,7 +571,7 @@ export const EstateHealthPage: React.FC = () => {
       {(viewTab === 'all' || viewTab === 'servers') && data.speEnvironments.length > 0 && hostingFilter !== 'Dedicated' && (
         <div style={{ marginBottom: 16 }}>
           <h2 style={{ fontSize: 16, marginBottom: 10 }}>Shared SPE Environments</h2>
-          <div className="kpi-grid">
+          <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
             {data.speEnvironments.map((env) => (
               <div key={env.speEnvironment} className="card" data-testid={`spe-card-${env.speEnvironment}`}>
                 <div className="card-header" style={{ padding: '10px 14px' }}>

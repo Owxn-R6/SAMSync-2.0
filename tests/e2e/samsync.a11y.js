@@ -51,6 +51,17 @@ test('the page title follows the page', async ({ page, watch }) => {
 });
 
 test('no page scrolls sideways on a narrow screen', async ({ page, watch }) => {
-  await expectNoSidewaysScroll(page, ['/', '/accounts', '/calendar', '/consultancy', '/tasks', '/reporting', '/reporting?tab=quarterly&section=consultancy', '/cases', '/problems']);
+  await expectNoSidewaysScroll(page, ['/', '/accounts', '/calendar', '/consultancy', '/tasks', '/reporting', '/reporting?tab=quarterly&section=consultancy', '/cases', '/problems', '/estate-health']);
+  await page.goto('/problems');
+  await expectNoSidewaysScroll(page, [await page.locator('main a[href^="/problems/"]').first().getAttribute('href')]);
+  await watch();
+});
+
+test('the Columns panel fits on a phone', async ({ page, watch }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto('/accounts');
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Customize columns' });
+  await expect.poll(async () => { const b = await panel.boundingBox(); return b.x >= 0 && b.x + b.width <= 375; }).toBe(true);
   await watch();
 });

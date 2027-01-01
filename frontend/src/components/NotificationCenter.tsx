@@ -315,6 +315,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpen(false);
+        // Back to the bell, its first button
+        wrapperRef.current?.querySelector('button')?.focus();
       }
     };
     document.addEventListener('mousedown', onMouseDown);

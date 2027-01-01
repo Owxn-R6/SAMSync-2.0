@@ -344,30 +344,32 @@ const CaseTable: React.FC<{ rows: LinkedCase[]; onUnlink?: (c: LinkedCase) => vo
   rows.length === 0 ? (
     <p className="page-desc">{vendor ? 'No vendor cases linked.' : 'No customer cases linked.'}</p>
   ) : (
-    <table className="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Case</th>
-          <th scope="col">{vendor ? 'Vendor reference' : 'Customer'}</th>
-          <th scope="col">Short description</th>
-          <th scope="col">State</th>
-          {onUnlink && <th scope="col"><span className="sr-only">Unlink</span></th>}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((c) => (
-          <tr key={c.id}>
-            <td><Link className="table-link" to={`/cases/${c.id}`}>{c.caseNumber}</Link></td>
-            <td>{vendor ? [c.vendorName, c.vendorCaseRef].filter(Boolean).join(' ') : c.accountName}</td>
-            <td>{c.shortDescription}</td>
-            <td>{c.state}</td>
-            {onUnlink && (
-              <td><button type="button" className="btn btn-sm" onClick={() => onUnlink(c)}>Unlink</button></td>
-            )}
+    <div className="table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Case</th>
+            <th scope="col">{vendor ? 'Vendor reference' : 'Customer'}</th>
+            <th scope="col">Short description</th>
+            <th scope="col">State</th>
+            {onUnlink && <th scope="col"><span className="sr-only">Unlink</span></th>}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((c) => (
+            <tr key={c.id}>
+              <td><Link className="table-link" to={`/cases/${c.id}`}>{c.caseNumber}</Link></td>
+              <td>{vendor ? [c.vendorName, c.vendorCaseRef].filter(Boolean).join(' ') : c.accountName}</td>
+              <td>{c.shortDescription}</td>
+              <td>{c.state}</td>
+              {onUnlink && (
+                <td><button type="button" className="btn btn-sm" onClick={() => onUnlink(c)}>Unlink</button></td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 
 export const ProblemDetailPage: React.FC = () => {

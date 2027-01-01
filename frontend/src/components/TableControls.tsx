@@ -9,6 +9,12 @@ interface HeadProps<T> {
   trailingCells?: number;
 }
 
+// It opens from the button's left edge, which on a phone is often too far right for it to fit
+function keepOnScreen(popover: HTMLDivElement | null) {
+  const over = popover ? popover.getBoundingClientRect().right - (document.documentElement.clientWidth - 24) : 0;
+  if (popover && over > 0) popover.style.left = `${-over}px`;
+}
+
 /** Lets users show, hide, reorder, and reset columns for an opted-in table view. */
 export function ColumnChooser<T>({ table }: { table: TableControls<T> }) {
   const [open, setOpen] = useState(false);
@@ -56,7 +62,7 @@ export function ColumnChooser<T>({ table }: { table: TableControls<T> }) {
         <Columns3 size={14} aria-hidden="true" /> Columns
       </button>
       {open && (
-        <div id={popoverId} className="col-chooser-popover" role="dialog" aria-label="Customize columns">
+        <div id={popoverId} ref={keepOnScreen} className="col-chooser-popover" role="dialog" aria-label="Customize columns">
           <div className="col-chooser-header">
             <span className="col-chooser-title">Columns</span>
             <button type="button" className="btn btn-ghost btn-sm" onClick={table.resetColumns}>
